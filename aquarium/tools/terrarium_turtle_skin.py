@@ -122,19 +122,19 @@ def _above(n):
     relief -= .0007 * chips
     # colour (turtle_inat_021): brown horn in bands that follow the growth lines, dark soft clouds round the old middle, and only a breath of dried silt
     soft = noise((n, n), 45 * k, rng)
-    horn = mix(np.array([.118, .084, .050]), np.array([.052, .043, .033]), ramp(-1.4, 1.4, .8 * band + .5 * f[200] + (one - .5) * .8))
+    horn = mix(np.array([.082, .062, .037]), np.array([.036, .033, .025]), ramp(-1.4, 1.4, .8 * band + .5 * f[200] + (one - .5) * .8))
     cloud = ramp(.0, 1.25, 1.25 * g + .60 * soft + .50 * f[200])
     horn = mix(horn, np.array([.017, .019, .021]), .84 * cloud)
     horn = horn * (1 + .10 * f[24] + .08 * f[8] + .05 * f[3])[..., None] * (1 - .30 * groove)[..., None]
     film = ramp(-.6, 2.2, .7 * f[200] + .5 * soft + .30 * f[24] + .8 * groove) * (.45 + .55 * ramp(.0, .9, r))
-    c = mix(horn, np.array([.150, .142, .110]), .34 * film)
-    c = mix(c, np.array([.22, .205, .150]), .30 * ramp(1.1, 2.2, f[24] + .6 * f[8] + .4 * f[200]))                            # flecks
+    c = mix(horn, np.array([.105, .104, .080]), .17 * film)
+    c = mix(c, np.array([.17, .160, .120]), .16 * ramp(1.1, 2.2, f[24] + .6 * f[8] + .4 * f[200]))                            # flecks
     c = mix(c, np.array([.020, .019, .017]), .62 * shoulder * ramp(-1.6, .4, f[24]))
     c = mix(c, np.array([.215, .205, .165]), .74 * np.exp(-(d / .0017) ** 2) * ramp(-1.7, -.2, f[24] + .4 * f[70]))
     lip = ramp(.980, .994, r)                                                            # the thin yellow edge all round
     c = mix(c, np.array([.30, .225, .100]) * (1 + .25 * f[24])[..., None], .72 * lip * ramp(-1.9, .2, f[24] + .6 * f[70]))
-    rough = .29 + .26 * film + .05 * f[24] - .06 * (1 - film) * ramp(.3, .8, r)
-    return np.clip(c, 0, 1), relief, np.clip(rough, .25, .9)
+    rough = .24 + .20 * film + .05 * f[24] - .06 * (1 - film) * ramp(.3, .8, r)
+    return np.clip(c, 0, 1), relief, np.clip(rough, .18, .9)
 
 
 def _below(n):
@@ -164,10 +164,11 @@ def _below(n):
     d2, _ = _lines(ls, n, rng, .003)
     streak = noise((n, n), (6 * k, 60 * k), rng)
     # plastron: honey and bone, burnt brown clouds towards its edges (turtle_023); the seams stand pale
-    bone = mix(np.array([.33, .205, .080]), np.array([.40, .335, .225]), ramp(-1, 1, f[200] + .5 * streak))
-    burnt = ramp(-.9, 1.9, .9 * f[70] + .7 * f[24] + .5 * f[8] + .7 * streak + 1.5 * ramp(.075, .0, rim_) + .6 * ramp(.10, .36, np.abs(z + .05)) - .75)
+    bone = mix(np.array([.225, .130, .042]), np.array([.285, .200, .098]), ramp(-1.3, 1.6, f[200] + .5 * streak))
+    burnt = np.clip(.17 + .26 * f[70] + .16 * f[24] + .06 * f[8] + .14 * streak + .10 * f[200] + .75 * ramp(.095, .0, rim_) + .22 * ramp(.10, .40, np.abs(z + .05)), 0, 1) ** 1.4      # soft clouds, thickest at the edge
+    burnt = np.maximum(burnt, .8 * ramp(1.3, 2.3, f[8] + .5 * f[24]) * ramp(-.4, 1.2, f[70]))      # and flecks
     c1 = mix(bone * (1 + .07 * f[8] + .05 * streak)[..., None], np.array([.085, .040, .022]), .85 * burnt)
-    c1 = mix(c1, np.array([.50, .46, .40]), .75 * np.exp(-(d1 / .0042) ** 2) * ramp(-1.8, 0, f[24]))
+    c1 = mix(c1, np.array([.34, .28, .20]), .60 * np.exp(-(d1 / .0042) ** 2) * ramp(-1.8, 0, f[24]))
     r1 = -.0014 * np.exp(-(d1 / .0016) ** 2) + .0003 * f[24] + .00015 * f[8]
     # rim and bridge from below: brown black with a grey bloom, honey at the bridge
     c2 = mix(np.array([.055, .034, .026]), np.array([.17, .115, .075]), ramp(.1, 1.5, f[24] + .6 * f[8] + .4 * f[70]))
@@ -204,7 +205,7 @@ def _folds(phase, f, wide=.16, broken=.4):
     return np.exp(-(w / wide) ** 2) * ramp(-1.4, broken, f[70] + .6 * f[24]), np.abs(w)
 
 
-SLATE, SMOKE, PALE = np.array([.046, .046, .043]), np.array([.095, .092, .083]), np.array([.215, .205, .180])
+SLATE, SMOKE, PALE = np.array([.032, .034, .031]), np.array([.068, .068, .060]), np.array([.190, .182, .150])
 
 
 def _neck_skin(n, rng):
@@ -224,7 +225,7 @@ def _neck_skin(n, rng):
     c_ = c_ * (1 + .13 * f[24] + .10 * f[8])[..., None] * rng.uniform(.88, 1.14, int(i.max()) + 1)[i][..., None]
     c_ = c_ * (.74 + .32 * bead)[..., None] * (1 - .50 * long_ - .36 * ring)[..., None]
     c_ = mix(c_, np.array([.10, .098, .085]), (.25 * ramp(.2, 1.6, f[70] + .5 * f[24]))[..., None])
-    return r, c, c_, relief, .56 + .06 * f[24]
+    return r, c, c_, relief, .44 + .06 * f[24]
 
 
 def _limb_skin(n, rng, box, hind):
@@ -263,7 +264,7 @@ def _limb_skin(n, rng, box, hind):
     c_ = c_ * (1 - .46 * ring * (1 - foot))[..., None] * (1 - .26 * fine * (1 - foot) * (1 - big))[..., None] * (1 - foot * (1 - toe) * .38 * webline)[..., None]
     c_ = c_ * mix(1.0, .62 + .50 * bars, foot * toe)[..., None]
     c_ = mix(c_, np.array([.165, .160, .140]), (.45 * big * plate * ramp(.2, 1.3, f[24] + .5 * f[70]))[..., None])
-    return r, c, c_, relief, .58 + .05 * f[24]
+    return r, c, c_, relief, .44 + .05 * f[24]
 
 
 def _sock_skin(n, rng):
@@ -273,8 +274,8 @@ def _sock_skin(n, rng):
     a, _ = _folds(v * 34, f, .22, .5)
     b, _ = _folds(u * 30 + v * 9, f, .18, .8)
     e, _ = _pebbles(u * .9, v * .9, (.010, .008), rng)
-    c_ = mix(PALE * .75, SMOKE, ramp(-1, 1, f[70])) * (1 + .1 * f[24])[..., None] * (1 - .5 * np.maximum(a, .7 * b))[..., None]
-    return r, c, c_, -.0038 * a - .0026 * b + .0008 * ramp(0, .3, e), np.full(sh, .6)
+    c_ = mix(PALE * .75, SMOKE, ramp(-1, 1, f[70])) * (1 + .1 * f[24])[..., None] * (1 - .42 * np.maximum(a, .25 * b))[..., None]
+    return r, c, c_, -.0038 * a - .0008 * b + .0008 * ramp(0, .3, e), np.full(sh, .46)
 
 
 def _small(n, rng):
@@ -283,7 +284,7 @@ def _small(n, rng):
     f = {s: noise(u.shape, s * n / 1024, rng, (False, True)) for s in (8, 24, 70)}
     ring, _ = _folds(v * 16, f, .2, .4)
     e, _ = _pebbles(u * .2, v * .17, (.012, .008), rng)
-    out.append((r, c, mix(SMOKE, SLATE, ramp(-1, 1, f[70])) * (.6 + .45 * ramp(0, .3, e))[..., None] * (1 - .4 * ring)[..., None], .0016 * ramp(0, .3, e) - .002 * ring, np.full(u.shape, .58)))
+    out.append((r, c, mix(SMOKE, SLATE, ramp(-1, 1, f[70])) * (.6 + .45 * ramp(0, .3, e))[..., None] * (1 - .4 * ring)[..., None], .0016 * ramp(0, .3, e) - .002 * ring, np.full(u.shape, .44)))
     r, c, u, v = _grid(n, T.CLAW_AT)
     f = noise(u.shape, (30 * n / 1024, 5 * n / 1024), rng)
     out.append((r, c, mix(np.array([.045, .038, .030]), np.array([.42, .36, .25]), ramp(.25, .95, v + .05 * f)) * (1 + .10 * f)[..., None], .0002 * f, np.full(u.shape, .30)))
@@ -333,7 +334,7 @@ def _head_skin(n, rng):
     c_ = mix(c_, throat, soft * (1 - .9 * chin))
     c_ = c_ * (1 - .55 * plate * (1 - soft))[..., None]
     # the ear drum: a big round plate, brown, in a dark ring
-    c_ = mix(c_, mix(np.array([.032, .030, .026]), np.array([.105, .062, .028]), ramp(-1.2, 1.6, f[24] + .8 * f[70] + .8 * (1 - ear))) * (1 + .16 * f[8])[..., None], ramp(1.03, .93, ear))
+    c_ = mix(c_, mix(np.array([.032, .030, .026]), np.array([.088, .056, .030]), ramp(-1.2, 1.9, f[24] + .8 * f[70] + .8 * (1 - ear))) * (1 + .16 * f[8])[..., None], ramp(1.03, .93, ear))
     c_ = c_ * (1 - .62 * np.exp(-((ear - 1.04) / .07) ** 2))[..., None]
     # the marks
     wob = .10 * f[70] + .09 * f[24] + .03 * f[8]

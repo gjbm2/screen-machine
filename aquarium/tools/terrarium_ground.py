@@ -20,7 +20,7 @@ from aquarium.tools.terrarium_wood import enclosure, scan
 
 METRES = {"mud_forest": 2.35, "damp_sand": 2.04, "dry_decay_leaves": 2.0, "ganges_river_pebbles": 2.16}
 DEEP = {"mud_forest": 28, "damp_sand": 12, "dry_decay_leaves": 14, "ganges_river_pebbles": 30}          # millimetres, bottom to top
-SKIRT = .30                                              # metres of the section against the glass
+SKIRT = .37                                              # metres of the section against the glass
 STEP = .006
 
 
@@ -75,7 +75,7 @@ def _look(room, beach, x, z, n_noise):
     mud, dm = _lay("mud_forest", x, z, .55, (.52, .10), .6)
     leaf, dl = _lay("dry_decay_leaves", x, z, .55, (.2, .7), .3)
     stone, dp = _lay("ganges_river_pebbles", x, z, .55, (.4, .1), 1.1)
-    sand = sand * (np.array([.92, .96, 1.02]) if beach else np.array([.60, .66, .72]))      # the scan is an orange beach; south it is river silt
+    sand = sand * (np.array([.60, .76, .98]) if beach else np.array([.40, .53, .70]))      # the scan is an orange beach; south it is river silt
     mud = mud * np.array([1.30, 1.28, 1.22])
     leaf = leaf * np.array([.48, .56, .57])
     back = ramp(.30, .60, -flat - TS.edge(room.g["edge"], x) + .06 * f[90])                                      # how far inland
@@ -85,7 +85,7 @@ def _look(room, beach, x, z, n_noise):
         pebble = ramp(.65, .95, .55 * f[90] + .35 * f[300] - .35 * np.abs(y + .05) / .08)
     else:
         soil = np.maximum(ramp(-.02, .035, y + .016 * f[90]), .75 * ramp(-.3, .8, f[90] + .6 * f[300] + .3 * f[25]))
-        litter = ramp(.35, .9, .7 * f[90] + .5 * f[25] + ramp(.03, .12, y) - .45)
+        litter = ramp(.10, .65, .7 * f[90] + .5 * f[25] + ramp(.03, .12, y) - .30)
         pebble = ramp(.35, .75, .6 * f[90] + .5 * f[300] - .1)
     c, r = mix(sand, mud, soil), ds * (1 - soil) + dm * soil
     pebble = pebble * (1 - soil) * ramp(-.003, .006, dp)
@@ -93,6 +93,7 @@ def _look(room, beach, x, z, n_noise):
     litter = litter * ramp(.004, .018, y) * ramp(-.0015, .0010, dl + .001 * f[25])
     c, r = mix(c, leaf, litter), r * (1 - litter) + (dl + .003) * litter
     c = c * (1 + .06 * f[90] + .05 * f[300])[..., None]
+    c = c * mix(1.0, np.array([.74, .70, .66]) if beach else np.array([.54, .50, .47]), ramp(.004, .035, y + .006 * f[90]))          # the land is dark earth, never dry
     edge_ = y + .004 * f[90]
     wet = ramp(.030, .008, edge_)
     c = c * (1 - .50 * wet)[..., None]
@@ -102,7 +103,7 @@ def _look(room, beach, x, z, n_noise):
     return np.clip(c, 0, 1), r, np.clip(.92 - .36 * wet, .5, 1)
 
 
-@functools.lru_cache(4)
+@functools.lru_cache(1)
 def ground(screen=0, n=2048):
     room = enclosure(screen)
     W, B = 2 * S.HALF_W, room.depth
@@ -114,14 +115,42 @@ def ground(screen=0, n=2048):
     x = (np.arange(n) + .5) / n * W - S.HALF_W
     top = room.height(np.stack([x, 0 * x, 0 * x], 1))
     X, D = np.meshgrid(x, (np.arange(h1) + .5) / h1 * SKIRT)
-    a, da = _lay("damp_sand", X, D, .5, (.3, .2))
-    b, db = _lay("mud_forest", X, D, .4, (.1, .6))
+    low = top.max() - top[None] + D                      # depth under the highest place: earth lies in level beds, whatever the slope cut through them
+    a, da = _lay("damp_sand", X, low, .5, (.3, .2))
+    b, db = _lay("mud_forest", X, low, .4, (.1, .6))
+    b = (b @ np.array([.30, .59, .11]))[..., None] * np.array([1.30, .98, .68]) * .8 + .2 * b
+    from scipy.ndimage import gaussian_filter as soften
+    b = .35 * b + .65 * soften(b, (18 * n / 1650, 18 * n / 1650, 0))          # earth cut through and pressed on the glass: the scan's leaves lie on top, not in it
     f = {s: noise(X.shape, s * n / 1650, rng) for s in (25, 90)}
-    layer = noise(X.shape, (12 * n / 1650, 260 * n / 1650), rng)
+    beds = noise((round(1.6 * h1), n), (12 * n / 1650, 260 * n / 1650), rng)
+    layer = map_coordinates(beds, [np.clip((low + .008 * f[90]) / SKIRT * h1, 0, len(beds) - 1), np.broadcast_to(np.arange(n), X.shape)], order=1)
+    g = {s: noise(X.shape, max(s * n / 1650, .7), rng) for s in (1.1, 2.6, 6.5)}           # grit, crumbs, clods, in millimetres
+    crumb = .16 * g[1.1] + .20 * g[2.6] + .15 * g[6.5]
+    hole = ramp(-.9, -1.9, g[2.6] + .8 * g[6.5])          # dark gaps between crumbs, where the earth does not touch the glass
+    grit = ramp(1.7, 2.4, g[1.1] + .5 * g[2.6])
     over = (top - room.wl)[None] - D                     # each texel's height over the water
-    soil = ramp(.0, .05, over + .02 * layer) if screen == 0 else ramp(.5, 1.2, layer)
-    s_c = mix(a * (np.array([.62, .64, .66]) if screen else np.array([.46, .50, .53])), b * 1.1, soil) * (1 + .14 * layer + .06 * f[25])[..., None] * (1 - .35 * ramp(0, .10, D))[..., None]
-    s_c = mix(s_c, np.array([.045, .060, .020]), .55 * ramp(.045, .0, D) * ramp(-.5, .8, f[90] + .4 * f[25]))
+    st, dst = _lay("ganges_river_pebbles", X, low, .42, (.6, .2), .4)
+    s_c = mix(a * (np.array([.52, .64, .76]) if screen else np.array([.30, .36, .44])), b * (np.array([.80, .84, .86]) if screen else np.array([.62, .62, .62])), ramp(-.6, .7, layer) if screen else .85)
+    s_c = s_c * (1 + .16 * layer + .10 * f[25] + .10 * f[90])[..., None] * np.clip(1 + crumb - .55 * hole, .25, 1.9)[..., None]
+    s_c = mix(s_c, np.array([.17, .145, .11]), .55 * grit)
+    y_ = top[None] - D                                   # height in the tank
+    drain = ramp(.018, -.018, y_ + .405 + .012 * f[90] + .008 * f[25])             # washed stones at the bottom of a planted bank, to drain it
+    lone = ramp(.7, 1.0, f[25] + .5 * f[90]) * ramp(.03, .06, D) * (1 - drain) * ramp(.004, .009, dst)
+    rock = np.maximum(drain * ramp(-.004, .004, dst), lone)
+    s_c = mix(s_c, st * np.array([.62, .62, .60]), rock)
+    humus = ramp(.034, .010, D + .008 * f[25] + .006 * f[90]) * ramp(-.01, .02, over)
+    s_c = mix(s_c, np.array([.020, .015, .010]) * (1 + .5 * f[25])[..., None], .85 * humus)
+    root = np.zeros(X.shape)                             # pale rootlets pressed on the glass, down from what grows above
+    for _ in range(26 if screen == 0 else 9):
+        x0, long, w = rng.uniform(-.2 if screen == 0 else .3, .82), rng.uniform(.03, .15), rng.uniform(.0006, .0016)
+        way = x0 + rng.uniform(-.25, .25) * D + .006 * np.sin(D * rng.uniform(40, 110) + rng.uniform(0, 6)) + .0025 * np.sin(D * rng.uniform(200, 400))
+        root = np.maximum(root, ramp(1.3, .6, np.abs(X - way) / (w * (1.1 - .8 * np.clip(D / long, 0, 1)))) * ramp(long, .8 * long, D))
+    root = root * ramp(-.05, .02, over)
+    s_c = mix(s_c, np.array([.26, .20, .12]), .75 * root)
+    wet_glass = ramp(.0, -.02, over)
+    s_c = mix(s_c, np.array([.040, .055, .018]), .50 * wet_glass * ramp(-.3, 1.2, f[90] + .5 * f[25] - 8 * np.clip(D - .1, 0, 1)))         # green film where the water stands against the glass
+    s_c = mix(s_c, np.array([.045, .070, .018]), .75 * ramp(.022, .0, D + .008 * f[25]) * ramp(-.5, .8, f[90] + .4 * f[25]))
+    da = da * (1 - rock) + (dst * 2 + .004) * rock + .002 * root + .004 * (crumb - .8 * hole) * (1 - rock)
     maps = {"color": np.concatenate([c, np.clip(s_c, 0, 1)]), "relief": np.concatenate([r, .25 * (da + db)]), "rough": np.concatenate([q, np.full(X.shape, .45)])}
     # the mesh: a grid, lifted by the scans' own relief where a grid can hold it
     gx, gd = np.linspace(-S.HALF_W, S.HALF_W, round(W / STEP) + 1), np.linspace(0, B, round(B / STEP) + 1)

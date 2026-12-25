@@ -1,6 +1,6 @@
 """The terrarium's shapes and skins: the pictures the rounds were judged by, the export for the engine, the keeper's contact picture (24 Dec 2026).
 
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_shapes OUT [turtle] [wood] [ground] [glass]      # OUT-turtle.jpg and so on: each beside its photographs
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_shapes OUT [turtle] [wood] [ground] [glass] [set] [leaves]      # OUT-turtle.jpg and so on: each beside its photographs
     python -m aquarium.tools.terrarium_shapes contact                     # the keeper's picture, from the last round's sheets
 """
 from __future__ import annotations
@@ -21,14 +21,14 @@ TU, IN = PHOTOS / "turtle", PHOTOS / "turtle_inat"
 
 def turtle(size=.36, at=(0, 0, 0), R=np.eye(3), n=1024, wet=0.0, waterline=None, tint=(1, 1, 1), **pose):
     m = T.build()
-    p = T.pose(m, **{**T.REST, **pose}) * size
+    p = T.pose(m, **(pose if "ankle" in pose else T.stance(**{**T.REST, **pose}))) * size
     return D.Thing(p @ np.asarray(R).T + np.asarray(at), m["faces"], m["uv"], K.maps(n), wet=wet, waterline=waterline, tint=tint)
 
 
 def head_of(**pose):
     """The middle of a head, metres, of a .36 m turtle at the origin."""
     m = T.build()
-    p = T.pose(m, **{**T.REST, **pose})[m["kind"] == T.HEAD] * .36
+    p = T.pose(m, **T.stance(**{**T.REST, **pose}))[m["kind"] == T.HEAD] * .36
     return (p.max(0) + p.min(0)) / 2
 
 
@@ -39,6 +39,15 @@ def ground(y=-.0705, half=.7, n=256, color=(.16, .13, .095)):
     rng = np.random.default_rng(1)
     maps = {"color": np.clip(np.array(color) * (1 + .10 * D.noise((n, n), 3, rng) + .06 * D.noise((n, n), 30, rng))[..., None], 0, 1), "relief": .0006 * D.noise((n, n), 3, rng), "rough": np.full((n, n), .9)}
     return D.Thing(np.stack([x, 0 * x + y, z], -1).reshape(-1, 3), T.quads(12, 12), np.stack([(x + half) / (2 * half), (z + half) / (2 * half)], -1).reshape(-1, 2), maps)
+
+
+def head_sheet(out, n=1024):
+    f, lit = ground(), dict(light=D.Light(lamp=(-.52, .74, -.42)))
+    t, h = turtle(n=n, look=(.0, .35), out=1.0, wet=.7), head_of(look=(.0, .35), out=1.0)
+    from_ = lambda *d: view([t, f], h + np.array(d), h + np.array([0, 0, .01]), .15, (900, 600), **lit)      # noqa: E731
+    up = dict(light=D.Light(lamp=(-.35, -.80, -.45), sky=(.16, .15, .11), ground=(.48, .53, .52)))
+    print(D.beside([[from_(-.6, .06, -.12), from_(-.02, -.05, -.6), (IN / "turtle_inat_012.jpg", (.1, .1, .75, .85)), (TU / "turtle_008.jpg", (0, 0, 1, 1))],
+                    [view([turtle(n=n, held=np.zeros(4), foot=T.SWIM["foot"], az=T.SWIM["az"], out=.3)], (0, -1.3, .02), (0, 0, 0), .56, (900, 600), **up), view([t, f], (-1.0, .3, -.6), (0, 0, -.05), .5, (900, 600), **lit)]], out, 460, ["the head again, wet", "below; wet"]))
 
 
 def yaw(deg, pitch=0.0):
@@ -111,24 +120,90 @@ def litter_thing(screen=0):
     return D.Thing(m["points"], m["faces"], m["uv"], m["maps"])
 
 
-def contact(run="r5"):
-    """The keeper's picture: each thing beside its photograph, cut from the last round's sheets (no drawing: quick)."""
+def set_things(screen=0, n=2048, moss=True):
+    """Everything in one enclosure that does not move."""
+    from aquarium.tools import terrarium_plants as PL
+    from aquarium.tools import terrarium_rest as RE
+    thing = lambda m, **kw: D.Thing(m["points"], m["faces"], m["uv"], m["maps"], tile=m.get("tile", False), **kw)      # noqa: E731
+    wl = enclosure_level()
+    out = [ground_thing(screen, n), litter_thing(screen), thing(RE.limbs(screen), waterline=wl), thing(RE.rocks(screen), waterline=wl), thing(RE.wall(screen, n)), thing(PL.plants(screen), thin=.55)]
+    return out + ([thing(RE.moss(screen), thin=.4)] if moss else []) + ([log_thing(n)] if screen == 0 else [])
+
+
+def enclosure_level():
+    from aquarium.tools import terrarium_wood as W
+    return W.level()
+
+
+SHADE = D.Light(lamp=(.18, .88, .44), sky=(.46, .50, .44), side=(.17, .20, .15), ground=(.07, .06, .045), power=(8.2, 7.6, 6.5))
+
+
+def set_sheet(out, n=1024, tn=512):
+    """Both enclosures whole through the real TVs with everything that grows in them, beside the zoo's."""
+    a = D.draw([*set_things(0, n), boa_thing(1024)[0], *climbers(at=34.0, n=tn)], tv(), (1280, 720), light=SHADE)
+    b = D.draw(set_things(1, n), tv(screen=1), (1280, 720), light=SHADE)
+    print(D.beside([[a, b], [(p, (0, 0, 1, 1)) for p in GROUND_PHOTOS]], out, [700, 560], ["the two TVs, whole, without the water", "photographs"]))
+
+
+PLANTS = PHOTOS / "plants"
+
+
+def boa_thing(n=2048, at=None):
+    from aquarium.tools import terrarium_boa as B
+    m = B.build()
+    at = at or B.still()
+    return D.Thing(B.pose(m, *at), m["faces"], B.uv_of(m, at[0]), B.maps(n), tile=True), at
+
+
+def boa_sheet(out, n=2048):
+    """The coil on its branch, and its head, beside photographs."""
+    from aquarium.tools import terrarium_rest as RE
+    boa, (line, _, at, axes) = boa_thing(n)
+    m = RE.limbs(0)
+    set_ = [boa, D.Thing(m["points"], m["faces"], m["uv"], m["maps"], tile=True)]
+    c = (line.min(0) + line.max(0)) / 2
+    lit = dict(light=D.Light(lamp=(.2, .8, .55)))
+    h = at + axes[:, 2] * .03
+    see = lambda frm, at_, wide: view(set_, at_ + np.array(frm), at_, wide, (900, 600), **lit)      # noqa: E731
+    BO = PHOTOS / "boa"
+    print(D.beside([[see((.1, -.12, 1.5), c, .42), (BO / "boa_016.jpg", (0, 0, 1, 1)), (BO / "boa_022.jpg", (0, 0, 1, 1))],
+                    [see(tuple(axes[:, 0] * .5 + axes[:, 1] * .12 - axes[:, 2] * .22), h, .12), see(tuple(axes[:, 1] * .5 - axes[:, 2] * .22), h, .14), (BO / "boa_030.jpg", (0, 0, 1, 1)), (BO / "boa_013.jpg", (0, 0, 1, 1))]],
+                   out, 520, ["the coil as the glass shows it, photographs", "the head: side, above; photographs"]))
+
+
+def leaves_sheet(out, n=1024):
+    """Parts of the TV's picture, near a pixel a pixel, beside photographs of the same plants."""
+    v = lambda t, box, k: D.draw(t, tv(box, k), (960, 540), light=SHADE)      # noqa: E731
+    s = [*set_things(0, n), boa_thing(n)[0]]
+    a, b = v(s, (.70, .30, 1.0, .60), 0), v(s, (.02, .0, .32, .30), 0)
+    del s
+    r = set_things(1, n)
+    rows = [[a, (PLANTS / "011.jpg", (0, 0, 1, 1)), (PLANTS / "077.jpg", (0, 0, 1, 1))],
+            [b, (PLANTS / "031.jpg", (0, 0, 1, 1)), (PLANTS / "059.jpg", (0, 0, 1, 1))],
+            [v(r, (.08, .28, .38, .58), 1), v(r, (.68, .25, .98, .55), 1), (PLANTS / "010.jpg", (0, 0, 1, 1))]]
+    print(D.beside(rows, out, 540, ["left TV: right side", "left TV: the wall's top, the boa's branch", "right TV: the stump; the rocks and the beach"]))
+
+
+def contact():
+    """The keeper's picture: each thing beside its photographs, cut from the last round's sheets (no drawing: quick)."""
     from PIL import Image
     here = HOME / "shapes"
-    cut = lambda sheet, *box: np.asarray(Image.open(here / f"{run}-{sheet}.jpg").convert("RGB").crop(box))      # noqa: E731
-    w, t = 630, lambda k: 28 + 450 * k                   # turtle sheet: rows 420 high under a 28 px title line; ours is the first 630 px
-    row = lambda k, x=0: cut("turtle", x, t(k), x + w, t(k) + 420)      # noqa: E731
+    cut = lambda sheet, x, y, w, h: np.asarray(Image.open(here / f"{sheet}.jpg").convert("RGB").crop((x, y, x + w, y + h)))      # noqa: E731
+    turtle = lambda k, x=0: cut("r6-turtle", x, 28 + 450 * k, 630, 420)      # noqa: E731
     out = workspace() / "review" / "terrarium-shapes"
     out.mkdir(parents=True, exist_ok=True)
+    whole = (0, 0, 1, 1)
+    ph = PHOTOS
     rows = [
-        [row(0), (IN / "turtle_inat_021.jpg", (.05, .35, 1, 1)), row(1), (TU / "turtle_020.jpg", (.05, .1, .98, .85))],
-        [row(4), (IN / "turtle_inat_012.jpg", (.1, .1, .75, .85)), row(5), (TU / "turtle_008.jpg", (0, 0, 1, 1)), row(3), (TU / "turtle_023.jpg", (.1, .05, 1, 1))],
-        [cut("glass", 0, 28, 1280, 748), (IN / "turtle_inat_049.jpg", (0, 0, 1, 1))],
-        [cut("wood", 0, 28, 1066, 628), (TU / "turtle_015.jpg", (0, .3, 1, .95)), np.asarray(film_frame(34.0))],
-        [cut("ground", 0, 28, 1102, 648), cut("ground", 1108, 28, 2210, 648), (SET / "set_002.jpg", (0, 0, 1, 1))],
+        [cut("s5-set", 0, 28, 1244, 700), cut("s5-set", 1250, 28, 1244, 700)],
+        [turtle(0), (IN / "turtle_inat_021.jpg", (.05, .35, 1, 1)), turtle(1), (TU / "turtle_020.jpg", (.05, .1, .98, .85))],
+        [cut("r6-head", 0, 28, 690, 460), (IN / "turtle_inat_012.jpg", (.1, .1, .75, .85)), cut("r6-head", 696, 28, 690, 460), (TU / "turtle_008.jpg", whole)],
+        [cut("b3-boa", 0, 28, 780, 519), (ph / "boa" / "boa_016.jpg", whole), cut("b3-boa", 0, 578, 780, 519), (ph / "boa" / "boa_030.jpg", whole)],
+        [cut("f5-fish", 0, 28, 674, 460), (ph / "dollar" / "011.jpg", (.05, .10, .85, .86)), cut("f5-fish", 0, 1008, 674, 460), (ph / "tetra" / "009.jpg", (.05, .1, .9, .8))],
+        [cut("g2-frog", 0, 28, 706, 520), (ph / "frog" / "023.jpg", (.15, .3, .85, 1)), cut("g2-frog", 0, 578, 706, 520), (ph / "frog" / "009.jpg", (.15, .25, .85, .95))],
     ]
-    print(D.beside(rows, out / "shapes.jpg", [420, 420, 560, 420, 420], ["the river turtle: side, three quarters", "head, face, below", "at life size close behind the glass (dry), and a photograph",
-                   "the log with the motion run's turtles, a photograph, the film", "the two tanks' ground through the real TVs (no water, walls or plants yet), and a zoo's"], 2540))
+    print(D.beside(rows, out / "shapes.jpg", [640, 380, 380, 380, 360, 380], ["the two tanks through the real TVs (no water is drawn), the boa hung on its branch at the left", "the river turtle, and photographs", "its head, wet", "the emerald tree boa",
+                   "the silver dollar; the tetra", "the dart frog, two looks"], 2540))
 
 
 def film_frame(second):
@@ -180,7 +255,9 @@ def ground_sheet(out, n=2048, tn=512):
 if __name__ == "__main__":
     import time
     a, t0 = sys.argv[1:], time.time()
-    jobs = {"turtle": turtle_sheet, "wood": wood_sheet, "ground": ground_sheet, "glass": glass_sheet}
+    from aquarium.tools import terrarium_wood
+    terrarium_wood.MOST = 2048
+    jobs = {"turtle": turtle_sheet, "wood": wood_sheet, "ground": ground_sheet, "glass": glass_sheet, "set": set_sheet, "leaves": leaves_sheet, "head": head_sheet, "boa": boa_sheet}
     if a == ["contact"]:
         contact()
         raise SystemExit

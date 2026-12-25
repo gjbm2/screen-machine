@@ -17,7 +17,7 @@
    "screen": "south-screen",
    "about": "south (left TV): the boa and turtles",
    "shell": {"depth": 0.95},
-   "ground": {"edge": {"base": 0.12, "steps": [[0.7, 0.42, -0.95]], "bumps": [[0.2, -0.8, 0.35]]}, "land": 0.16, "deep": 0.255, "slope": 0.62, "cut": 0.05},
+   "ground": {"edge": {"base": 0.12, "steps": [[0.7, 0.42, -0.95]], "bumps": [[0.2, -0.8, 0.35]]}, "land": 0.16, "deep": 0.255, "slope": 0.62, "cut": 0.05, "level_to": 0.26},
    "lamps": [[0.26, 0.75, 0.46, 3.0], [-0.55, 0.8, 0.7, 1.8]],
    "solids": [
     {"name": "log", "from": [0.62, 0.07, 0.54], "to": [-0.2, -0.05, 0.43], "r": 0.14},
@@ -25,29 +25,55 @@
     {"name": "log's butt", "from": [-0.2, -0.07, 0.36], "to": [-0.2, -0.07, 0.5882], "r": 0.14},
     {"name": "root prong, near", "from": [-0.22, -0.13, 0.39], "to": [-0.46, -0.34, 0.34], "r": 0.05},
     {"name": "root prong, far", "from": [-0.22, -0.13, 0.5746], "to": [-0.45, -0.34, 0.5973], "r": 0.05},
-    {"name": "broken limb", "from": [0.36, 0.14, 0.6019], "to": [0.26, 0.5, 0.6793], "r": 0.035},
-    {"name": "boa's branch", "from": [-0.8162, 0.36, 0.7824], "to": [0.22, 0.33, 0.5547], "r": 0.036},
-    {"name": "branch stub", "from": [-0.5, 0.35, 0.6731], "to": [-0.7137, 0.62, 0.5911], "r": 0.022},
-    {"name": "branch prop", "from": [-0.05, 0.34, 0.6002], "to": [0.3, 0.6496, 0.8644], "r": 0.03},
+    {"name": "broken limb", "from": [0.37, 0.13, 0.63], "to": [0.31, 0.42, 0.77], "r": 0.033},
+    {"name": "boa's branch", "from": [-0.8162, 0.4, 0.82], "to": [0.2, 0.46, 0.79], "r": 0.036},
+    {"name": "branch stub", "from": [-0.5, 0.42, 0.81], "to": [-0.7, 0.67, 0.72], "r": 0.022},
+    {"name": "branch prop", "from": [-0.02, 0.455, 0.796], "to": [0.3, 0.72, 0.9], "r": 0.03},
     {"name": "cove root, thick", "from": [-0.754, 0.5, 0.91], "to": [-0.7, -0.3, 0.7369], "r": 0.05},
     {"name": "cove root, thin", "from": [-0.7195, 0.3, 0.9191], "to": [-0.4, -0.26, 0.7824], "r": 0.035},
     {"name": "cove root, left", "from": [-0.7971, 0.2, 0.8644], "to": [-0.7811, -0.34, 0.6367], "r": 0.04},
     {"name": "sunk branch", "from": [-0.6, -0.36, 0.34], "to": [0.02, -0.3, 0.2], "r": 0.03},
-    {"name": "edge rock", "at": [0.75, 0.0, 0.15], "half": [0.1, 0.07, 0.09]},
+    {"name": "edge rock", "at": [0.79, 0.02, 0.08], "half": [0.08, 0.08, 0.08]},
     {"name": "floor rock", "at": [-0.3, -0.36, 0.5091], "half": [0.14, 0.07, 0.11]},
     {"name": "cove rock", "at": [-0.7068, -0.3, 0.6002], "half": [0.1, 0.06, 0.09]},
     {"name": "back rock", "at": [0.05, 0.03, 0.7824], "half": [0.16, 0.09, 0.12]}
    ],
    "plants": [
-    {"at": [0.7536, 0.1, 0.24], "size": 0.3, "n": 7, "seed": 3},
-    {"at": [0.3, 0.14, 0.8417], "size": 0.5, "n": 9, "seed": 5},
-    {"at": [-0.55, 0.14, 0.8918], "size": 0.42, "n": 8, "seed": 7},
-    {"at": [0.7688, 0.16, 0.705], "size": 0.55, "n": 8, "seed": 9},
-    {"at": [-0.7137, 0.62, 0.5911], "size": 0.16, "n": 6, "seed": 11},
-    {"at": [-0.2, 0.5, 0.91], "size": 0.36, "n": 8, "seed": 13},
-    {"at": [0.55, 0.62, 0.91], "size": 0.4, "n": 8, "seed": 15},
-    {"at": [-0.7854, 0.56, 0.8189], "size": 0.34, "n": 7, "seed": 17, "lean": 0.3},
-    {"at": [0.1, 0.6496, 0.9191], "size": 0.3, "n": 7, "seed": 19}
+    {"kind": "heart", "at": [0.7536, 0.1, 0.24], "size": 0.3, "n": 7, "seed": 3},
+    {"kind": "heart", "at": [0.3, 0.14, 0.8417], "size": 0.5, "n": 9, "seed": 5},
+    {"kind": "velvet", "at": [-0.55, 0.14, 0.8918], "size": 0.42, "n": 8, "seed": 7},
+    {"kind": "monstera", "at": [0.7688, 0.16, 0.705], "size": 0.55, "n": 8, "seed": 9},
+    {"kind": "strap", "at": [-0.7, 0.67, 0.72], "size": 0.2, "n": 12, "seed": 11},
+    {"kind": "fern", "at": [-0.62, 0.8, 0.9], "size": 0.46, "n": 9, "seed": 13},
+    {"kind": "fern", "at": [-0.22, 0.9, 0.91], "size": 0.55, "n": 10, "seed": 15},
+    {"kind": "fern", "at": [0.16, 0.76, 0.91], "size": 0.46, "n": 9, "seed": 19},
+    {"kind": "fern", "at": [0.52, 0.88, 0.91], "size": 0.6, "n": 10, "seed": 21},
+    {"kind": "fern", "at": [-0.8, 0.62, 0.62], "size": 0.38, "n": 8, "seed": 17, "lean": 0.4},
+    {"kind": "fern", "at": [0.8, 0.66, 0.5], "size": 0.42, "n": 8, "seed": 23, "lean": -0.4}
+   ],
+   "hangs": [
+    {"at": [-0.72, 0.93, 0.9], "long": 0.5, "seed": 60, "kind": "heart", "size": 0.09},
+    {"at": [-0.44, 0.95, 0.9], "long": 0.55, "seed": 61, "kind": "heart", "size": 0.085},
+    {"at": [-0.34, 0.9, 0.9], "long": 0.62, "seed": 62, "kind": "heart", "size": 0.1},
+    {"at": [0, 0.95, 0.9], "long": 0.5, "seed": 67, "kind": "monstera", "size": 0.1},
+    {"at": [0.28, 0.9, 0.89], "long": 0.6, "seed": 63, "kind": "heart", "size": 0.11},
+    {"at": [0.38, 0.95, 0.9], "long": 0.72, "seed": 64, "kind": "monstera", "size": 0.12},
+    {"at": [0.7, 0.95, 0.86], "long": 0.6, "seed": 65, "kind": "heart", "size": 0.12},
+    {"at": [0.81, 0.72, 0.42], "long": 0.5, "seed": 66, "kind": "heart", "size": 0.09},
+    {"at": [0.81, 0.8, 0.62], "long": 0.4, "seed": 68, "kind": "monstera", "size": 0.1},
+    {"at": [-0.81, 0.72, 0.36], "long": 0.42, "seed": 69, "kind": "heart", "size": 0.075}
+   ],
+   "low": [
+    {"kind": "heart", "on": [0.62, 0.1], "size": 0.15, "n": 8, "seed": 101},
+    {"kind": "velvet", "on": [0.42, 0.08], "size": 0.12, "n": 7, "seed": 102},
+    {"kind": "fern", "on": [0.76, 0.34], "size": 0.24, "n": 9, "seed": 103},
+    {"kind": "fern", "on": [0.55, 0.8], "size": 0.22, "n": 9, "seed": 104},
+    {"kind": "heart", "on": [-0.12, 0.86], "size": 0.2, "n": 8, "seed": 105},
+    {"kind": "velvet", "on": [0.7, 0.12], "size": 0.13, "n": 7, "seed": 106}
+   ],
+   "creeper": [
+    {"u": [-1.7, 0.2], "h": [0.03, 0.93], "count": 1500, "seed": 71},
+    {"u": [0.2, 1.72], "h": [0.16, 0.93], "count": 1150, "seed": 72}
    ],
    "vines": [{"at": [-0.45, 0.0, 0.9009], "width": 0.9, "n": 5, "top": 0.6496, "seed": 41}],
    "turtles": {
@@ -64,13 +90,13 @@
    "screen": "north-screen",
    "about": "north (right TV): turtles, fish and frogs",
    "shell": {"depth": 0.95},
-   "ground": {"edge": {"base": 0.8, "steps": [[-0.48, -0.05, 0.8]], "waves": [[0.06, 3.1, 0.4]]}, "land": 0.13, "deep": 0.255, "slope": 0.46, "cut": 0.018},
+   "ground": {"edge": {"base": 0.8, "steps": [[-0.48, -0.05, 0.8]], "waves": [[0.06, 3.1, 0.4]]}, "land": 0.13, "deep": 0.255, "slope": 0.46, "cut": 0.018, "level_to": 0.26},
    "lamps": [[0.48, 0.75, 0.55, 3.0], [-0.3, 0.8, 0.7, 1.8]],
    "solids": [
     {"name": "stump", "from": [-0.36, -0.44, 0.539], "to": [-0.3, 0.22, 0.5625], "r": 0.085},
     {"name": "arching root", "from": [-0.3, 0.1, 0.5625], "to": [0.1, -0.4, 0.42], "r": 0.04},
-    {"name": "root, left", "from": [-0.34, 0.05, 0.5625], "to": [-0.7096, -0.42, 0.6171], "r": 0.045},
-    {"name": "root, back", "from": [-0.3, 0.16, 0.5625], "to": [-0.2, -0.4, 0.703], "r": 0.035},
+    {"name": "root, left", "from": [-0.34, 0.05, 0.5625], "to": [-0.6, -0.42, 0.4], "r": 0.045},
+    {"name": "root, back", "from": [-0.32, 0.16, 0.5625], "to": [-0.36, -0.4, 0.69], "r": 0.035},
     {"name": "beach limb", "from": [0.72, 0.17, 0.8905], "to": [0.05, -0.16, 0.8358], "r": 0.05},
     {"name": "shelf rock", "at": [0.8058, 0.24, 0.7811], "half": [0.2, 0.15, 0.22]},
     {"name": "beach rock", "at": [0.8062, 0.13, 0.6796], "half": [0.12, 0.1, 0.14]},
@@ -79,18 +105,41 @@
     {"name": "corner rock", "at": [0.7619, 0.06, 0.8983], "half": [0.14, 0.11, 0.09]},
     {"name": "floor rock, left", "at": [-0.66, -0.4, 0.36], "half": [0.15, 0.08, 0.11]},
     {"name": "floor rock, right", "at": [0.2, -0.42, 0.5469], "half": [0.11, 0.06, 0.09]},
-    {"name": "hanging root, left", "from": [-0.7419, 0.62, 0.9139], "to": [-0.7, -0.2, 0.8124], "r": 0.04},
-    {"name": "hanging root, right", "from": [-0.52, 0.56, 0.9178], "to": [-0.45, -0.05, 0.8358], "r": 0.03}
+    {"name": "hanging root, left", "from": [-0.7419, 0.9, 0.915], "to": [-0.72, -0.2, 0.9], "r": 0.04},
+    {"name": "hanging root, right", "from": [-0.52, 0.9, 0.92], "to": [-0.47, -0.05, 0.905], "r": 0.03}
    ],
    "plants": [
-    {"at": [-0.62, 0.12, 0.871], "size": 0.5, "n": 9, "seed": 21},
-    {"at": [0.1, 0.12, 0.8905], "size": 0.4, "n": 7, "seed": 23},
-    {"at": [0.7702, 0.38, 0.7733], "size": 0.34, "n": 7, "seed": 25, "lean": -0.3},
-    {"at": [0.766, 0.09, 0.24], "size": 0.3, "n": 6, "seed": 27, "lean": -0.2},
-    {"at": [-0.15, 0.52, 0.91], "size": 0.38, "n": 8, "seed": 43},
-    {"at": [0.45, 0.6496, 0.91], "size": 0.36, "n": 8, "seed": 45},
-    {"at": [-0.7636, 0.6, 0.8905], "size": 0.34, "n": 7, "seed": 47},
-    {"at": [0.8132, 0.62, 0.8124], "size": 0.3, "n": 7, "seed": 49, "lean": -0.3}
+    {"kind": "monstera", "at": [-0.62, 0.12, 0.871], "size": 0.5, "n": 9, "seed": 21},
+    {"kind": "heart", "at": [0.1, 0.12, 0.8905], "size": 0.4, "n": 7, "seed": 23},
+    {"kind": "velvet", "at": [0.7702, 0.38, 0.7733], "size": 0.34, "n": 7, "seed": 25, "lean": -0.3},
+    {"kind": "velvet", "at": [0.766, 0.09, 0.24], "size": 0.3, "n": 6, "seed": 27, "lean": -0.2},
+    {"kind": "fern", "at": [-0.15, 0.7, 0.91], "size": 0.5, "n": 9, "seed": 43},
+    {"kind": "fern", "at": [0.42, 0.86, 0.91], "size": 0.55, "n": 10, "seed": 45},
+    {"kind": "fern", "at": [-0.66, 0.86, 0.89], "size": 0.5, "n": 9, "seed": 47},
+    {"kind": "fern", "at": [0.8, 0.7, 0.76], "size": 0.4, "n": 8, "seed": 49, "lean": -0.3},
+    {"kind": "fern", "at": [0.12, 0.92, 0.91], "size": 0.5, "n": 9, "seed": 50},
+    {"kind": "fern", "at": [-0.8, 0.6, 0.5], "size": 0.4, "n": 8, "seed": 48, "lean": 0.4}
+   ],
+   "hangs": [
+    {"at": [-0.42, 0.92, 0.9], "long": 0.68, "seed": 81, "kind": "heart", "size": 0.1},
+    {"at": [-0.02, 0.95, 0.9], "long": 0.6, "seed": 82, "kind": "monstera", "size": 0.11},
+    {"at": [0.24, 0.93, 0.9], "long": 0.7, "seed": 83, "kind": "heart", "size": 0.09},
+    {"at": [0.62, 0.92, 0.88], "long": 0.45, "seed": 84, "kind": "heart", "size": 0.11},
+    {"at": [-0.3, 0.95, 0.9], "long": 0.4, "seed": 86, "kind": "heart", "size": 0.08},
+    {"at": [-0.81, 0.72, 0.36], "long": 0.5, "seed": 85, "kind": "heart", "size": 0.1},
+    {"at": [0.81, 0.74, 0.4], "long": 0.45, "seed": 87, "kind": "heart", "size": 0.09},
+    {"at": [0.5, 0.95, 0.9], "long": 0.35, "seed": 88, "kind": "monstera", "size": 0.1}
+   ],
+   "low": [
+    {"kind": "fern", "on": [0.22, 0.84], "size": 0.24, "n": 9, "seed": 111},
+    {"kind": "heart", "on": [0.34, 0.88], "size": 0.18, "n": 8, "seed": 112},
+    {"kind": "velvet", "on": [0.68, 0.36], "size": 0.14, "n": 7, "seed": 113},
+    {"kind": "fern", "on": [0.74, 0.52], "size": 0.2, "n": 8, "seed": 114},
+    {"kind": "heart", "on": [-0.72, 0.8], "size": 0.2, "n": 8, "seed": 115}
+   ],
+   "creeper": [
+    {"u": [-1.7, -0.1], "h": [0.03, 0.93], "count": 1300, "seed": 91},
+    {"u": [-0.1, 1.72], "h": [0.1, 0.93], "count": 1300, "seed": 92}
    ],
    "vines": [{"at": [0.05, 0.0, 0.9061], "width": 0.8, "n": 5, "top": 0.6496, "seed": 51}],
    "turtles": {
@@ -99,7 +148,7 @@
     "on": "sand",
     "line_up": [0.05, -0.12, 0.3],
     "in": [[0, 0.25], [-0.15, 0.35]],
-    "begins": [[0.62, null, 0.6, 60, "lie"], [-0.45, -0.12, 0.24, 80, "roam"], [0.05, -0.12, 0.24, 250, "roam"]],
+    "begins": [[0.5, null, 0.64, 60, "lie"], [-0.45, -0.12, 0.24, 80, "roam"], [0.05, -0.12, 0.24, 250, "roam"]],
     "_src": "motion: the beach's dry sand under the lamp, and the way in off the beach's foot"
    }
   }
@@ -117,7 +166,7 @@
    "count": 6,
    "capacity": 8,
    "wpo_cm": 16,
-   "extra": 20,
+   "extra": 41,
    "variants": 3,
    "lengths_m": [0.36, 0.32, 0.34, 0.32, 0.33, 0.3],
    "lengths_src": "note: 30 to 40 cm of shell; motion: the beach's walker is 32 cm, or it finds no level sand",
@@ -148,8 +197,8 @@
    "wpo_cm": 2,
    "extra": 0,
    "length": 0.055,
-   "body": {"at": [-0.36, 0.3828, 0.6822], "along_to": [-0.0671, 0.3743, 0.6178], "coil": 0.28, "tube": 0.032},
-   "body_src": "note: a coil 28 cm across; film: loops laid over a level branch, lower at each side; tube: half its thickness at its thickest. at, along_to: on the top of `boa's branch`, and the way it runs. length: the head's",
+   "body": {"at": [-0.36, 0.4644, 0.8065], "along_to": [-0.067, 0.4817, 0.7979], "branch": 0.036, "tube": 0.032, "long": 1.55, "straight": 0.10},
+   "body_src": "film and photographs: loops within loops, hung over a level branch, the head in the middle. straight: the coil is a racetrack, 2 x 0.10 m of straight run across the branch, so it is about twice as long across the branch as along it and its loops hang about 10 cm down both sides (photographs 1 to 4 and 9 of photos-boa-and-set.jpg; terrarium world round 2). long: metres, tail to snout; the coil's size follows from it (about 36 cm along the branch); tube: half its thickness at its thickest; branch: half the branch's thickness there. at, along_to: on the top of `boa's branch`, and the way it runs. length: the head's",
    "urges": {
     "look": {"every_s": [260, 700], "for_s": [25, 80], "turns_s": [6, 18], "turn_rad_s": 0.16, "at_night": 2.0},
     "look_src": "film: in six minutes by day it does not stir at all; note: active mostly at night, at most 3 cm/s. Oftener than nature here (every 4 to 12 minutes it lifts its head and looks), three times as often at night",

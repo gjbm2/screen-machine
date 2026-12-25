@@ -1,14 +1,21 @@
 """The terrarium's meshes and maps for the engine: <workspace>/assets/terrarium/SM_Terrarium_*.glb and T_Terrarium_*.png (24 Dec 2026, stage "shapes").
 
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_export [4096] [turtle] [log] [ground] [litter]      # texels; default: all
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_export [4096] [turtle] [log] [ground] [litter] [boa] [limbs] [rocks] [wall] [plants] [moss]      # texels; default: all
 
 SM_Terrarium_Turtle   shell lengths (scale it by the shell's length in metres), nose -Z, up +Y. POSITION is the standing pose; a shader poses it from
     UV0      the sheet
     UV1      LEG: along, lat.   NECK: along, right.   HEAD: right, up.          (SHELL: 0, 0)
     UV2      LEG: thick, part.  NECK: up, part.       HEAD: forward, part.      part: 0 shell; 1, 2, 3, 4 the legs (front left, front right, hind left, hind right); 5 neck; 6 head
+    UV3      anchor right, up.   UV4   anchor tail, stay: the loose skin at a limb's and the neck's root: the posed point times (1 - stay) plus the anchor times stay
     colour   r 1 on horn (shell, claws), 0 on skin; g 1 on the eyeballs
   as aquarium/tools/terrarium_turtle.pose does: that function is the shader to write.
 SM_Terrarium_Log, SM_Terrarium_Ground_South, _North, SM_Terrarium_Litter_South, _North (both on the maps T_Terrarium_Litter)   metres, in their tank's own frame (x right from the middle of the glass, y up from its middle, z = 0 the glass, the tank at -z).
+SM_Terrarium_Limbs_South, _North (T_Terrarium_Bark), _Rocks_ (T_Terrarium_Stone): the map REPEATS, its uv runs past 1.   _Wall_ (each its own map, twice as wide as high),
+_Plants_ (T_Terrarium_Leaves; single sheets: two sided, light comes through), _Moss_ (T_Terrarium_Moss; two sided).
+SM_Terrarium_Boa      POSITION the coil as the world begins; a shader lays it along SHAPE row 0 as aquarium/tools/terrarium_boa.pose does, from
+    UV0      the sheet (T_Terrarium_Boa; the body's v is a share of its length: times metres of body / .45, repeating)
+    UV1      body: share of the length from the tail, angle round it (0 belly, pi back).   head, eyes: right, up in head lengths from the snout
+    UV2      head, eyes: tail-ward;   part: 0 body, 1 head, 2 eyes
 Maps: _C colour (sRGB), _N normal (green up), _R roughness.
 """
 from __future__ import annotations
@@ -32,7 +39,9 @@ def _span(P, F, UV, box):
     a, b, d = (F[k, i] for i in range(3))
     e1, e2, d1, d2 = P[b] - P[a], P[d] - P[a], UV[b] - UV[a], UV[d] - UV[a]
     det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
-    ok = np.abs(det) > 1e-14
+    ok = np.abs(det) > 1e-9 * np.abs(det).max()
+    if not ok.any():
+        return None
     pu = (e1 * d2[:, 1:] - e2 * d1[:, 1:])[ok] / det[ok, None]
     pv = (e2 * d1[:, :1] - e1 * d2[:, :1])[ok] / det[ok, None]
     w = np.abs(det[ok])
@@ -68,7 +77,7 @@ def write_maps(name, maps, P, F, UV, boxes):
 def turtle(n=2048):
     from aquarium.tools import terrarium_turtle_skin as K
     m = T.build()
-    P = T.pose(m, **T.REST)
+    P = T.pose(m, **T.stance(**T.REST))
     rigid = m["kind"] == T.SHELL
     p = np.where(rigid[:, None], 0, m["p"])
     part = np.select([rigid, m["kind"] == T.LEG, m["kind"] == T.NECK], [0, 1 + m["leg"], 5], 6).astype(float)
@@ -78,7 +87,7 @@ def turtle(n=2048):
         c[a:b, 0] = name in ("carapace", "under", "plastron") or name.startswith("claw")
         c[a:b, 1] = name == "eye"
     f = G.folder("terrarium") / "SM_Terrarium_Turtle.glb"
-    G.glb(f, "SM_Terrarium_Turtle", P, m["faces"], G.smooth(P, m["faces"]), [m["uv"], p[:, :2], np.stack([p[:, 2], part], 1)], c)
+    G.glb(f, "SM_Terrarium_Turtle", P, m["faces"], G.smooth(P, m["faces"]), [m["uv"], p[:, :2], np.stack([p[:, 2], part], 1), m["anchor"][:, :2], np.stack([m["anchor"][:, 2], m["stay"]], 1)], c)
     print(G.check(f))
     boxes = [(0, 0, .5, .5), (.5, 0, 1, .5)]
     for cell, bs in (("skin", (T.NECK_AT_, T.FORE_AT, T.HIND_AT, T.SOCK_AT, T.TAIL_AT, T.CLAW_AT)), ("head", (T.HEAD_AT_, T.EYE_AT, T.NOSE_AT))):
@@ -87,13 +96,34 @@ def turtle(n=2048):
     write_maps("Turtle", K.maps(n), P * K.LIFE, m["faces"], m["uv"], boxes)
 
 
+def boa(n=2048):
+    from aquarium.tools import terrarium_boa as B
+    m = B.build()
+    at = B.still()
+    P = B.pose(m, *at)
+    head = m["kind"] > 0
+    uv1 = m["p"][:, :2]
+    uv2 = np.stack([np.where(head, m["p"][:, 2], 0), m["kind"]], 1)
+    f = G.folder("terrarium") / "SM_Terrarium_Boa.glb"
+    G.glb(f, "SM_Terrarium_Boa", P, m["faces"], G.smooth(P, m["faces"]), [m["uv"], uv1, uv2], np.ones((len(P), 4)))
+    print(G.check(f))
+    write_maps("Boa", B.maps(n), *_once(P, m["faces"], B.uv_of(m, at[0])), [(0, 0, .5, 1), (.5, 0, 1, .5), (.5, .5, 1, 1)])
+
+
+def _once(P, F, UV):
+    """Every face by itself with its uv brought back to the map's first copy."""
+    q = UV[F]
+    q = q - np.floor(q.mean(1, keepdims=True))
+    return P[F].reshape(-1, 3), np.arange(F.size).reshape(-1, 3), q.reshape(-1, 2)
+
+
 def still(name, m, boxes, maps=""):
     f = G.folder("terrarium") / f"SM_Terrarium_{name}.glb"
     c = np.ones((len(m["points"]), 4))
     G.glb(f, f"SM_Terrarium_{name}", m["points"], m["faces"], G.smooth(m["points"], m["faces"]), [m["uv"]], c)
     print(G.check(f))
     if maps is not None:
-        write_maps(maps or name, m["maps"], m["points"], m["faces"], m["uv"], boxes)
+        write_maps(maps or name, m["maps"], *(_once if m.get("tile") else lambda *q: q)(m["points"], m["faces"], m["uv"]), boxes)
 
 
 def main(which):
@@ -120,6 +150,18 @@ def main(which):
         boxes = [(j * third, i * third, (j + 1) * third, (i + 1) * third) for i in (0, 1) for j in (0, 1, 2)] + [(0, 2 * third, 1, 1)]
         for k, name in enumerate(("Litter_South", "Litter_North")):
             still(name, LI.litter(k), boxes, maps="Litter" if k == 0 else None)
+
+    if not which or "boa" in which:
+        boa(n // 2)
+    from aquarium.tools import terrarium_plants as PL
+    from aquarium.tools import terrarium_rest as RE
+    five = [(j / PL.GRID, i / PL.GRID, (j + 1) / PL.GRID, (i + 1) / PL.GRID) for i in range(PL.GRID) for j in range(PL.GRID)]
+    for word, make, maps, boxes in (("limbs", RE.limbs, "Bark", [(0, 0, 1, 1)]), ("rocks", RE.rocks, "Stone", [(0, 0, 1, 1)]), ("wall", lambda k: RE.wall(k, n // 2), None, [(0, 0, 1, 1)]),
+                                    ("plants", PL.plants, "Leaves", five), ("moss", RE.moss, "Moss", [(0, 0, .5, 1), (.5, 0, 1, 1)])):
+        if which and word not in which:
+            continue
+        for k, side in enumerate(("South", "North")):
+            still(f"{word.capitalize()}_{side}", make(k), boxes, maps="" if maps is None else maps if k == 0 else None)
 
 
 if __name__ == "__main__":

@@ -36,16 +36,21 @@ PIECES = (("log", (0.0, 0.0, .50, .62), 300, 168), ("bank", (.50, .46, .90, .74)
 GUT = .004
 
 
+MOST = 4096                                              # texels of a scan that are read; the sheets of the rounds set it lower: memory
+
+
 @functools.lru_cache
 def scan(name, mm):
     """A scanned surface: colour (linear) and relief in metres about its middle, `mm` its whole depth in millimetres. Both run round at their edges."""
     from PIL import Image
-    c = np.asarray(Image.open(SURFACES / f"{name}_diffuse.jpg").convert("RGB"), float) / 255
+    im = Image.open(SURFACES / f"{name}_diffuse.jpg").convert("RGB")
+    im = im.resize((min(im.width, MOST), min(im.height, MOST)), Image.LANCZOS) if max(im.size) > MOST else im
+    c = np.asarray(im, np.float32) / 255
     c = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
-    d = np.asarray(Image.open(SURFACES / f"{name}_displacement.png").resize(c.shape[1::-1]), float)
+    d = np.asarray(Image.open(SURFACES / f"{name}_displacement.png").resize(c.shape[1::-1]), np.float32)
     d = d[..., 0] if d.ndim == 3 else d
     d = d / (65535 if d.max() > 255 else 255)
-    return c, (d - np.median(d)) * mm / 1000
+    return c.astype(np.float32), ((d - np.median(d)) * mm / 1000).astype(np.float32)
 
 
 def level():
@@ -274,7 +279,7 @@ def _surface(k, v, u, skins, bumps=True):
     return P.reshape(*shape, 3), W.reshape(shape)
 
 
-@functools.lru_cache(2)
+@functools.lru_cache(1)
 def log(n=2048):
     """The whole log. `n`: the sheet's texels each way (4096 to keep: 2,300 a metre at the log's own scale; 2048 for the rounds)."""
     skins = [Skin(k, int(n * .56)) for k in range(6)]

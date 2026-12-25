@@ -10,6 +10,7 @@ SCENE_FILM_SS=1 in front for one to judge by. `take` prints what happened, secon
 """
 from __future__ import annotations
 
+import functools
 import json
 import sys
 
@@ -17,7 +18,6 @@ import numpy as np
 
 from aquarium.service import panes as PN
 from aquarium.service.world import terrarium as Q
-from aquarium.service.world import terrarium_turtle as TT
 from aquarium.tools import kept
 from aquarium.tools import scene_film as F
 from aquarium.tools import terrarium_motion as M
@@ -105,29 +105,41 @@ def _frog(R, X, L, reach, crouch):
     return np.concatenate([p for p, _ in parts]) @ R.T + X, np.concatenate([q + n for (_, q), n in zip(parts, n0)])
 
 
+@functools.lru_cache(1)
+def _turtle():
+    """The turtle's own mesh (what the engine draws), and each face's grey: its skin's maps, much smaller, as brightness."""
+    from aquarium.tools import terrarium_turtle as TU
+    from aquarium.tools import terrarium_turtle_skin as K
+    m = TU.build()
+    c = K.maps(256)["color"] @ np.array([.21, .72, .07])
+    u = np.clip((m["uv"][m["faces"]].mean(1) * c.shape[0]).astype(int), 0, c.shape[0] - 1)
+    return m, np.clip(.42 * (c[u[:, 1], u[:, 0]] / .05) ** .5, .12, 1.5)
+
+
 def things(tp, cast, middle, f, room):
     """Every animal of one tank at frame f, as grey shapes in the enclosure's frame."""
+    from aquarium.tools import terrarium_boa as B
+    from aquarium.tools import terrarium_turtle as TU
     out, off = [], middle[room]
     t, L, tank = tp["turtle"], cast.length, cast.tank
     at = cast.slots("turtle").start
     for i in range(t.X.shape[1]):
         if tank[at + i] != room:
             continue
-        x, Li, R = t.x[f, i], L[at + i], t.R[f, i]
-        foot = x[3:15].reshape(4, 3) * 1.25 * TT.LEG[:, None] * Li + TT.HIP * Li
-        p, faces, tone = M.mesh(Li, foot, x[15:19] * np.pi, np.r_[t.k[f, i], t.bend[f, i]], float(x[0]), x[1:3] * 1.2, R[1])
-        out.append((p @ R.T + t.X[f, i] - off, faces, tone))
+        Li, R = L[at + i], t.R[f, i]
+        m, tone = _turtle()
+        p = TU.pose(m, **TU.of_record(t.x[f, i], np.r_[t.k[f, i], t.bend[f, i]], R, Li)) * Li
+        out.append((p @ R.T + t.X[f, i] - off, m["faces"], tone))
     tone = lambda pf, v: (pf[0] - off, pf[1], np.full(len(pf[1]), v))      # noqa: E731
     if tank[cast.slots("boa").start] == room:
         row = tp.rows[0][f] / 100
         P = np.column_stack([row[:, 1], row[:, 2], -row[:, 0]])
-        out.append(tone(M._tube(P, row[:, 3], 10), TONE["boa"]))
-        b = tp["boa"]
+        b, m = tp["boa"], B.build()
         X, R = b.X[f, 0], b.R[f, 0]
-        out.append(tone(M._blob(X - R[:, 2] * .016, np.stack([R[:, 0] * .021, R[:, 1] * .015, R[:, 2] * .036], 1), 12, 8), TONE["boa"]))
+        out.append(tone((B.pose(m, P, row[:, 3], X, R), m["faces"]), TONE["boa"]))
         if b.amp[f, 0] > .05:
-            tip = X - R[:, 2] * (.05 + .035 * b.amp[f, 0]) + R[:, 1] * .012 * np.sin(2 * np.pi * b.phase[f, 0]) * b.amp[f, 0]
-            out.append(tone(M._tube([X - R[:, 2] * .045, tip], [.0016, .0010], 4), .1))
+            tip = X - R[:, 2] * (.006 + .035 * b.amp[f, 0]) + R[:, 1] * .012 * np.sin(2 * np.pi * b.phase[f, 0]) * b.amp[f, 0]
+            out.append(tone(M._tube([X, tip], [.0016, .0010], 4), .1))
     for name in ("dollar", "tetra"):
         s, row, who = tp[name], cast.by_name[name], cast.slots(name).start
         for i in range(s.X.shape[1]):

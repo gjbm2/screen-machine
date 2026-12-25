@@ -1,11 +1,11 @@
 """The terrarium's two animals that neither swim nor walk: the emerald tree boa and the dart frogs. Used by aquarium/service/world/terrarium.py;
 their numbers are the rows `boa` and `frog` of aquarium/scene/terrarium.json. Nothing here sets where a body goes: muscles push, weight pulls, things are in the way.
 
-The boa. Its coil lies on the branch and does not change by day (six minutes of zoo film: not at all), so it is one fixed centre line. The front 30 cm,
-neck and head, are a chain of points with their weight, each joint with muscles that bend it toward the curve the snake wants, with a limit to their strength
-(`STRONG`), and a slow tone that builds up until the bend is held against the weight. The points keep their distance, rub along the coil and the branch, and
-lie on them when the muscles let go. What it wants: to lie; to lift its head and look, the head turning now and then; to hang its head over the pool
-(mostly at night); and to flick its tongue.
+The boa. Its coil lies over the branch (`drape`) and does not change by day (six minutes of zoo film: not at all), so it is one fixed centre line. The front
+30 cm, neck and head, are a chain of points with their weight, each joint with muscles that bend it toward the curve the snake wants, with a limit to their
+strength (`STRONG`) and a tone that holds up what is in front of it. The points keep their distance, rub along the coil and the branch, and lie on them when
+the muscles let go. What it wants: to lie; to lift its head and look, the head turning now and then; to hang its head over the pool (mostly at night); and to
+flick its tongue.
 
 The frogs. A small body on springy legs. A hop is one push of the legs over their own length (about 50 ms), then flight under its weight, then legs that take
 the landing up; the toes hold on. The body's axes follow by turning moments: to the way it jumps, and to the ground it lands on. It hops to another place that it can
@@ -33,101 +33,168 @@ def _unit(v):
 
 NODES, STEP = 13, .026                          # the front part: points, metres between them
 HEAD_KG = .060                                  # the head and the first of the neck
-STIFF, DAMP = 1500.0, 3.0                       # N/m of bend; N s/m: a joint's own friction
-STRONG = 45.0                                   # N: the most a joint's muscles give (about twice what holds the front 30 cm out level)
-TONE = 2.5                                      # a second: how fast the tone builds up that holds the weight
-SUBS = 24                                       # (a joint's friction is only steady while 6 DAMP / a point's weight x the step stays under one)
+STIFF, DAMP = 9000.0, 1500.0                    # N/m of bend; N s/m: a joint's own friction (muscle gives way slowly: it neither swings nor quivers)
+STRONG = 120.0                                  # N: the most a joint's muscles give (about three times what holds the front 30 cm out level)
+TONE = 4.0                                      # a second: how fast the tone that holds the weight comes and goes
+TIGHT, SOFT_SKIN = 3e4, 900.0                   # N/m: against being stretched; against being pressed on something
+SUBS = 4
 POINTS = 64                                     # of the whole snake, tail to snout, as it is sent
 
 
-def coil(mid, along, big, tube, turns=(-.35, 1.9), n=220):
-    """The part that lies: a spiral over the branch, each loop within and on the last, lower at each side by its own weight. -> points tail first."""
-    along = _unit(np.asarray(along, float))
-    side = _unit(np.cross((0, 1, 0), along))
-    return np.array([_loop(mid, along, side, big, tube, t) for t in np.linspace(*turns, n)])
+def fat(k):
+    """How thick it is along itself, 0 the tail's tip .. 1 the snout, of its thickest: thickest past the middle, a thin neck."""
+    return np.interp(k, [0, .12, .35, .75, .90, .965, 1.0], [.18, .62, .95, 1.0, .72, .50, .56])
 
 
-def _loop(mid, along, side, big, tube, t):
-    r = max(big * (1 - .30 * t), .30 * big)
-    off = r * math.sin(2 * math.pi * t)
-    return np.asarray(mid) + along * r * math.cos(2 * math.pi * t) + side * off + np.array([0, tube * (1 + 1.35 * max(t, -.2)) - .45 * off * off / big, 0])
+def drape(top, along, front, branch, tube, long, head_to=.9, straight=0.0):
+    """How it lies at rest: loops within loops, as a rope is coiled flat, and that flat coil hung over the branch like a cloth: over its top, then straight down at
+    each side. Each loop keeps the next at the distance of their two half thicknesses. The head is in the middle, on top. -> points STEP apart, tail first.
+    `straight`: the coil is wound as a racetrack, round at its two ends along the branch and with straight runs this long (m, each side of the middle) across
+    it, so that its loops go over the branch and hang down both sides (the photographs: a saddle, not a disc on top)."""
+    total, r, phi, s, h = long, .034, 0.0, .040, .002                      # wound from the head outward
+    flat = [(0.0, r)]
+    while s < total:
+        k = 1 - s / total
+        turn = (2 * math.pi * r + 4 * straight) / total                     # the loop outside this one is a turn nearer the tail
+        a = phi + head_to
+        sp = math.hypot(r * math.sin(a), r * math.cos(a) + straight * 4 * math.cos(a) / math.cosh(4 * math.sin(a)) ** 2)
+        d = h / max(sp, 1e-4)
+        r += d * tube * (fat(k) + fat(max(k - turn, 0))) * 1.07 / (2 * math.pi)
+        phi += d
+        s += h
+        flat.append((phi, r))
+    phi, r = np.array(flat).T
+    r = r * (1 + .02 * np.sin(1.0 * phi + 1) * np.clip(phi / 6, 0, 1))
+    phi = phi + head_to
+    x, w = r * np.cos(phi), r * np.sin(phi) + straight * np.tanh(4 * np.sin(phi)) + .022     # along the branch; across it, + toward the front
+    q = branch + tube
+    a = np.clip(w / q, -math.pi / 2, math.pi / 2)
+    out, up = q * np.sin(a), q * np.cos(a) - np.maximum(np.abs(w) - q * math.pi / 2, 0)
+    P = np.asarray(top) + np.outer(x, along) + np.outer(out, front) + np.outer(up - branch, (0, 1, 0))
+    tip = _unit(P[0] - P[4])                                                # and the head straight on
+    P = np.concatenate([(P[0] + np.outer(np.arange(20, 0, -1) * .002, tip)), P])[::-1]
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    at = np.arange(int(d[-1] / STEP), -1, -1) * -STEP + d[-1]
+    return np.stack([np.interp(at, d, P[:, c]) for c in range(3)], 1)
 
 
 @fast
-def _chain(P, V, B, tone, girth, coils, coil_r, room, S, dt, kg):
-    """One tick of the front part. P, V (N, 3); B (N, 3) the bends it wants; tone (N, 3) kept."""
-    N = len(P)
+def _chain(P, V, B, tone, held, girth, coils, coil_r, room, S, dt, kg):
+    """One tick of the front part. P, V (N, 3); B (N, 3) the bends it wants; tone (N, 3) kept: it goes, slowly, to what
+    holds the weight of all that is in front of each joint (`held` 1), or to nothing (0: it lies). The first two points lie in the coil. All pushes (bend, tone,
+    weight, length, what it lies on) are taken at the end of each part of the tick (one band matrix, solved whole), so nothing quivers."""
+    N, W = len(P), 9
+    M = 3 * (N - 2)
     h = dt / SUBS
-    F = np.empty((N, 3))
-    for s in range(SUBS):
-        for i in range(N):
-            F[i, 0], F[i, 1], F[i, 2] = -3.0 * kg[i] * V[i, 0], -G * kg[i] - 3.0 * kg[i] * V[i, 1], -3.0 * kg[i] * V[i, 2]
+    A, F = np.empty((M, W)), np.empty(M)                           # A[i, j]: row i, column i - j
+    f = np.zeros(3)
+    for _ in range(SUBS):
+        A[:] = 0.0
+        for i in range(2, N):
+            for c in range(3):
+                k = 3 * (i - 2) + c
+                A[k, 0] = kg[i] / h + 3.0 * kg[i]
+                F[k] = kg[i] * V[i, c] / h - (G * kg[i] if c == 1 else 0.0)
+        bend = DAMP + STIFF * h
+        mx = mz = w = px = pz = 0.0
+        for i in range(N - 2, 0, -1):                              # the weight's turning moment at each joint, and the muscles' answer to it
+            w += kg[i + 1]
+            px, pz = px + kg[i + 1] * P[i + 1, 0], pz + kg[i + 1] * P[i + 1, 2]
+            mx, mz = G * (px - w * P[i, 0]), G * (pz - w * P[i, 2])         # (r x up) is (-z, 0, x)
+            ex, ey, ez = P[i + 1, 0] - P[i, 0], P[i + 1, 1] - P[i, 1], P[i + 1, 2] - P[i, 2]
+            q = -held / (STEP * STEP)
+            f[0], f[1], f[2] = q * -mx * ey, q * (mx * ex + mz * ez), q * -mz * ey          # M x link, M = (-mz, 0, mx)
+            for c in range(3):
+                tone[i, c] += (f[c] - tone[i, c]) * TONE * h
         for i in range(1, N - 1):
             q = 0.0
-            f = np.zeros(3)
             for c in range(3):
                 e = P[i - 1, c] - 2 * P[i, c] + P[i + 1, c] - B[i, c]
-                tone[i, c] += STIFF * e * TONE * h
-                f[c] = STIFF * e + tone[i, c] + DAMP * (V[i - 1, c] - 2 * V[i, c] + V[i + 1, c])
+                f[c] = STIFF * e + tone[i, c]
                 q += f[c] * f[c]
             q = math.sqrt(q)
             if q > STRONG:
                 for c in range(3):
                     f[c] *= STRONG / q
-                    tone[i, c] *= STRONG / q
+            for a in range(3):
+                ia, wa = i - 3 + a, -2.0 if a == 1 else 1.0
+                if ia < 0:
+                    continue
+                for c in range(3):
+                    F[3 * ia + c] -= wa * f[c]
+                    for b in range(a + 1):
+                        ib = i - 3 + b
+                        if ib >= 0:
+                            A[3 * ia + c, 3 * (a - b)] += bend * wa * (-2.0 if b == 1 else 1.0)
+        for i in range(1, N - 1):                                  # its length
+            f[0], f[1], f[2] = P[i + 1, 0] - P[i, 0], P[i + 1, 1] - P[i, 1], P[i + 1, 2] - P[i, 2]
+            L = math.sqrt(f[0] ** 2 + f[1] ** 2 + f[2] ** 2)
+            pull = TIGHT * (L - STEP)
+            o, u = 3 * (i - 1), 3 * (i - 2)
             for c in range(3):
-                F[i - 1, c] -= f[c]
-                F[i, c] += 2 * f[c]
-                F[i + 1, c] -= f[c]
-        for i in range(2, N):                                      # the first two lie in the coil
-            for c in range(3):
-                V[i, c] += F[i, c] / kg[i] * h
-            if s % 6 == 0:                                         # what it lies on: the coil, the branch
-                best, bx, by, bz = 1e9, 0.0, 1.0, 0.0
-                for k in range(len(coils) - 1):
-                    if i < 5 and k > len(coils) - 8:               # its own neighbours along the body
-                        continue
-                    ax, ay, az = coils[k, 0], coils[k, 1], coils[k, 2]
-                    ex, ey, ez = coils[k + 1, 0] - ax, coils[k + 1, 1] - ay, coils[k + 1, 2] - az
-                    qx, qy, qz = P[i, 0] - ax, P[i, 1] - ay, P[i, 2] - az
-                    t = min(max((qx * ex + qy * ey + qz * ez) / (ex * ex + ey * ey + ez * ez + 1e-12), 0.0), 1.0)
-                    qx, qy, qz = qx - t * ex, qy - t * ey, qz - t * ez
-                    d = math.sqrt(qx * qx + qy * qy + qz * qz)
-                    if d - coil_r[k] < best:
-                        best, bx, by, bz = d - coil_r[k], qx / (d + 1e-9), qy / (d + 1e-9), qz / (d + 1e-9)
-                g, nx, ny, nz, _, _ = SO.nearest_of(P[i, 0], P[i, 1], P[i, 2], room, S, True)
-                if g < best:
-                    best, bx, by, bz = g, nx, ny, nz
-                deep = girth[i] - best
-                if deep > 0:
-                    vn = V[i, 0] * bx + V[i, 1] * by + V[i, 2] * bz
-                    push = max(min(25.0 * deep, .15) - vn, 0.0)    # metres a second out of it; a soft body
-                    V[i, 0] += push * bx
-                    V[i, 1] += push * by
-                    V[i, 2] += push * bz
-                    vn += push
-                    tx, ty, tz = V[i, 0] - vn * bx, V[i, 1] - vn * by, V[i, 2] - vn * bz
-                    v = math.sqrt(tx * tx + ty * ty + tz * tz)
-                    k = min(.5 * push / (v + 1e-9), 1.0)           # scales on scales
-                    V[i, 0] -= k * tx
-                    V[i, 1] -= k * ty
-                    V[i, 2] -= k * tz
-        for _ in range(6):                                         # a body neither stretches nor shortens: the points' speeds along it are evened out
-            for i in range(1, N - 1):
-                dx, dy, dz = P[i + 1, 0] - P[i, 0], P[i + 1, 1] - P[i, 1], P[i + 1, 2] - P[i, 2]
-                L = math.sqrt(dx * dx + dy * dy + dz * dz)
-                dx, dy, dz = dx / L, dy / L, dz / L
-                r = (V[i + 1, 0] - V[i, 0]) * dx + (V[i + 1, 1] - V[i, 1]) * dy + (V[i + 1, 2] - V[i, 2]) * dz + (L - STEP) * 60.0
-                wa, wb = (0.0 if i < 2 else 1 / kg[i]), 1 / kg[i + 1]
-                j = r / (wa + wb)
-                V[i, 0] += wa * j * dx
-                V[i, 1] += wa * j * dy
-                V[i, 2] += wa * j * dz
-                V[i + 1, 0] -= wb * j * dx
-                V[i + 1, 1] -= wb * j * dy
-                V[i + 1, 2] -= wb * j * dz
+                F[o + c] -= pull * f[c] / L
+                if u >= 0:
+                    F[u + c] += pull * f[c] / L
+                for d in range(3):
+                    k = TIGHT * h * f[c] * f[d] / (L * L)
+                    if d <= c:
+                        A[o + c, c - d] += k
+                        if u >= 0:
+                            A[u + c, c - d] += k
+                    if u >= 0:
+                        A[o + c, 3 + c - d] -= k
+        for i in range(2, N):                                      # what it lies on: the coil, the branch
+            best, bx, by, bz = 1e9, 0.0, 1.0, 0.0
+            for k in range(len(coils) - 1):
+                if i < 5 and k > len(coils) - 8:                   # its own neighbours along the body
+                    continue
+                ax, ay, az = coils[k, 0], coils[k, 1], coils[k, 2]
+                ex, ey, ez = coils[k + 1, 0] - ax, coils[k + 1, 1] - ay, coils[k + 1, 2] - az
+                qx, qy, qz = P[i, 0] - ax, P[i, 1] - ay, P[i, 2] - az
+                t = min(max((qx * ex + qy * ey + qz * ez) / (ex * ex + ey * ey + ez * ez + 1e-12), 0.0), 1.0)
+                qx, qy, qz = qx - t * ex, qy - t * ey, qz - t * ez
+                d = math.sqrt(qx * qx + qy * qy + qz * qz)
+                if d - coil_r[k] < best:
+                    best, bx, by, bz = d - coil_r[k], qx / (d + 1e-9), qy / (d + 1e-9), qz / (d + 1e-9)
+            for k in range(2, i - 4):                              # and its own front part, where it folds back on itself
+                qx, qy, qz = P[i, 0] - P[k, 0], P[i, 1] - P[k, 1], P[i, 2] - P[k, 2]
+                d = math.sqrt(qx * qx + qy * qy + qz * qz)
+                if d - girth[k] < best:
+                    best, bx, by, bz = d - girth[k], qx / (d + 1e-9), qy / (d + 1e-9), qz / (d + 1e-9)
+            g, nx, ny, nz, _, _ = SO.nearest_of(P[i, 0], P[i, 1], P[i, 2], room, S, True)
+            if g < best:
+                best, bx, by, bz = g, nx, ny, nz
+            deep = girth[i] - best
+            if deep > 0:
+                push = min(SOFT_SKIN * deep, 25.0)
+                vn = V[i, 0] * bx + V[i, 1] * by + V[i, 2] * bz
+                v = math.sqrt(max(V[i, 0] ** 2 + V[i, 1] ** 2 + V[i, 2] ** 2 - vn * vn, 0.0))
+                rub = .5 * push / max(v, .004)                     # scales on scales
+                f[0], f[1], f[2] = bx, by, bz
+                o = 3 * (i - 2)
+                for c in range(3):
+                    F[o + c] += push * f[c]
+                    A[o + c, 0] += rub
+                    for d in range(c + 1):
+                        A[o + c, c - d] += (SOFT_SKIN * h + 15.0 - rub) * f[c] * f[d]
+        for i in range(M):                                         # A = L L', then F -> the new speeds
+            for j in range(max(0, i - W + 1), i + 1):
+                q = A[i, i - j]
+                for k in range(max(0, i - W + 1), j):
+                    q -= A[i, i - k] * A[j, j - k]
+                A[i, i - j] = math.sqrt(max(q, 1e-9)) if i == j else q / A[j, 0]
+            q = F[i]
+            for k in range(max(0, i - W + 1), i):
+                q -= A[i, i - k] * F[k]
+            F[i] = q / A[i, 0]
+        for i in range(M - 1, -1, -1):
+            q = F[i]
+            for k in range(i + 1, min(M, i + W)):
+                q -= A[k, k - i] * F[k]
+            F[i] = q / A[i, 0]
         for i in range(2, N):
             for c in range(3):
+                V[i, c] = F[3 * (i - 2) + c]
                 P[i, c] += V[i, c] * h
 
 
@@ -139,27 +206,17 @@ class Boa:
         b = row["body"]
         mid, along = at(b["at"]), at(b["along_to"]) - at(b["at"])
         self.along, self.tube = _unit(along), b["tube"]
-        self.side = _unit(np.cross((0, 1, 0), self.along))
-        self.lies = coil(mid, along, b["coil"] / 2 - b["tube"], b["tube"])
         out = np.array([0.0, 0, 1.0])
         self.out = _unit(out - (out @ self.along) * self.along)
-        long = np.r_[0, np.cumsum(np.linalg.norm(np.diff(self.lies, axis=0), axis=1))]
-        s = np.linspace(0, long[-1], int(long[-1] / STEP) + 1)
-        self.fixed = np.stack([np.interp(s, long, self.lies[:, c]) for c in range(3)], 1)                       # evenly spaced
-        self.length = float(long[-1]) + STEP * NODES
-        k = np.arange(len(self.fixed)) / (len(self.fixed) + NODES)
-        self.fixed_r = self.fat(k)
-        kn = (len(self.fixed) + np.arange(NODES)) / (len(self.fixed) + NODES)
-        self.girth = self.fat(kn)
+        front = _unit(np.array([self.out[0], 0, self.out[2]]))
+        P = drape(mid, self.along, front, b["branch"], b["tube"], b["long"], straight=b.get("straight", 0.0))
+        self.length = STEP * (len(P) - 1)
+        thick = self.tube * fat(np.arange(len(P)) / (len(P) - 1))
+        self.fixed, self.fixed_r = P[:-NODES], thick[:-NODES]                                                    # what lies, by day and by night
+        self.girth = thick[-NODES:]
         self.kg = 1050 * math.pi * self.girth ** 2 * STEP
         self.kg[-1] = HEAD_KG
-        # at rest: the spiral goes on inward, and the head lies in the middle
-        t, P = 1.9, [self.fixed[-1]]
-        while len(P) < NODES + 1:
-            t += .002
-            q = _loop(mid, self.along, self.side, b["coil"] / 2 - b["tube"], b["tube"], t)
-            if np.linalg.norm(q - P[-1]) >= STEP:
-                P.append(q)
+        P = P[-NODES - 1:]
         self.rest = np.array([_unit(b - a) for a, b in zip(P[:-1], P[1:])])                                      # the way each piece lies, (NODES, 3): from the coil's last point on
         self.P = np.array(P[1:])
         self.V, self.tone = np.zeros((NODES, 3)), np.zeros((NODES, 3))
@@ -170,10 +227,6 @@ class Boa:
         self.tongue, self.flicks, self.next_flick = 0.0, 0, rng.uniform(*self.u["flick"]["every_s"]) * .5
         self.breath, self.quiet = 0.0, 0.0
         self.said: list[str] = []
-
-    def fat(self, k):
-        """Half its thickness, 0 tail .. 1 snout: thickest past the middle, a thin neck."""
-        return self.tube * np.interp(k, [0, .12, .35, .75, .90, .965, 1.0], [.18, .62, .95, 1.0, .72, .50, .56])
 
     def want(self, what: str) -> bool:
         """Asked from outside: "look", "flick" or "hang"."""
@@ -205,30 +258,8 @@ class Boa:
             self.next_gaze = self.t + r.uniform(*u["look"]["turns_s"])
             a = r.uniform(-1.25, 1.25)
             self.gaze = _unit(math.cos(a) * self.out + math.sin(a) * self.along + np.array([0, r.uniform(-.30, .15), 0]))
-        # the line it means to lie in
-        s = np.arange(NODES) / (NODES - 1)
-        up = np.array([0, 1.0, 0])
-        if self.does == "lies":
-            goal = self.rest
-        else:
-            first = self.rest[0]
-            keys = [first, _unit(up + .5 * first), _unit(up * .9 + .5 * self.gaze), _unit(self.gaze + .25 * up), self.gaze] if self.does == "looks" else \
-                   [first, _unit(self.out + .45 * up + .3 * first), _unit(self.out - .5 * up), _unit(-up + .35 * self.out), _unit(self.gaze - .35 * up)]
-            goal = np.stack([np.interp(s, [0, .22, .5, .78, 1], [k[c] for k in keys]) for c in range(3)], 1)
-            goal /= np.linalg.norm(goal, axis=1)[:, None]
-        turn = u["look"]["turn_rad_s"] * dt
-        d = goal - self.T
-        far = np.linalg.norm(d, axis=1)
-        self.T += d * np.minimum(turn / np.maximum(far, 1e-9), 1 - math.exp(-dt / .8))[:, None]
-        self.T /= np.linalg.norm(self.T, axis=1)[:, None]
-        B = np.zeros((NODES, 3))
-        B[1:-1] = (self.T[2:] - self.T[1:-1]) * STEP
-        # lying, and nothing moves any more: it is left as it lies until it wants something
-        self.quiet = self.quiet + dt if self.does == "lies" and np.abs(self.V).max() < .004 and far.max() < .03 else 0.0
-        if self.quiet > 2:
-            self.V[:] = 0.0
-        else:
-            _chain(self.P, self.V, B, self.tone, self.girth, self.fixed, self.fixed_r, self.room, self.S, dt, self.kg)
+        if not (self.quiet > 2 and self.does == "lies"):          # lying, and nothing moves any more: it is left as it lies until it wants something
+            self._bends(dt)
         # the tongue: out, waved up and down two or three times, in again: under a second
         if self.t > self.next_flick:
             self.flicks = max(self.flicks, int(r.integers(1, 4)))
@@ -242,6 +273,36 @@ class Boa:
             if self.tongue >= 1:
                 self.tongue, self.flicks = 0.0, self.flicks - 1
         self.breath = (self.breath + dt / 9.0) % 1.0
+
+    def _bends(self, dt):
+        # the line it means to lie in
+        s = np.arange(NODES) / (NODES - 1)
+        up = np.array([0, 1.0, 0])
+        if self.does == "lies":
+            goal = self.rest
+        else:
+            first = self.rest[1]
+            keys = [first, _unit(up + .5 * first), _unit(up * .9 + .5 * self.gaze), _unit(self.gaze + .25 * up), self.gaze] if self.does == "looks" else \
+                   [first, _unit(self.out + .45 * up + .3 * first), _unit(self.out - .5 * up), _unit(-up + .35 * self.out), _unit(self.gaze - .35 * up)]
+            goal = np.stack([np.interp(s, [0, .22, .5, .78, 1], [k[c] for k in keys]) for c in range(3)], 1)
+            goal /= np.linalg.norm(goal, axis=1)[:, None]
+            goal[:2] = self.rest[:2]                                                                             # these lie in the coil
+        turn = self.u["look"]["turn_rad_s"] * dt
+        cos = np.clip((goal * self.T).sum(1), -1, 1)[:, None]                                                    # each piece turns toward it the short way round
+        far = np.arccos(cos)
+        side = goal - cos * self.T + (cos < -.98) * .1 * up
+        side -= (side * self.T).sum(1, keepdims=True) * self.T
+        side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+        by = np.minimum(turn, far * (1 - math.exp(-dt / .8)))
+        self.T = np.cos(by) * self.T + np.sin(by) * side
+        self.T /= np.linalg.norm(self.T, axis=1)[:, None]
+        B = np.zeros((NODES, 3))
+        B[1:-1] = (self.T[2:] - self.T[1:-1]) * STEP
+        self.quiet = self.quiet + dt if self.does == "lies" and np.abs(self.V).max() < .004 and far.max() < .03 else 0.0
+        if self.quiet > 2:
+            self.V[:] = 0.0
+        else:
+            _chain(self.P, self.V, B, self.tone, float(self.does != "lies" or far.max() > .25), self.girth, self.fixed, self.fixed_r, self.room, self.S, dt, self.kg)
 
     @property
     def out_tongue(self) -> float:
@@ -258,7 +319,7 @@ class Boa:
         Q = np.concatenate([self.fixed, self.P])
         k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]
         s = np.linspace(0, k[-1], n)
-        return np.stack([np.interp(s, k, Q[:, c]) for c in range(3)], 1), self.fat(s / k[-1])
+        return np.stack([np.interp(s, k, Q[:, c]) for c in range(3)], 1), self.tube * fat(s / k[-1])
 
 
 # ---------------------------------------------------------------------------------------------------------------- the frogs
@@ -277,7 +338,7 @@ def _frogs(X, V, R, W, state, aim, run, face, under, room, wl, S, dt, idle):
     for i in range(len(X)):
         # one that sits still, facing the way it means to, stays as it is
         far = -(R[i, 0, 2] * face[i, 0] + R[i, 2, 2] * face[i, 2]) / math.sqrt(max((R[i, 0, 2] ** 2 + R[i, 2, 2] ** 2) * (face[i, 0] ** 2 + face[i, 2] ** 2), 1e-12))
-        quiet = state[i] == SIT and V[i, 0] ** 2 + V[i, 1] ** 2 + V[i, 2] ** 2 < 4e-6 and W[i, 0] ** 2 + W[i, 1] ** 2 + W[i, 2] ** 2 < 4e-4 and far > .995
+        quiet = state[i] == SIT and V[i, 0] ** 2 + V[i, 1] ** 2 + V[i, 2] ** 2 < 4e-5 and W[i, 0] ** 2 + W[i, 1] ** 2 + W[i, 2] ** 2 < 4e-4 and far > .93      # (on a slope the two never quite meet)
         idle[i] = idle[i] + dt if quiet else 0.0
         if idle[i] > .5:
             continue
@@ -306,19 +367,21 @@ def _frogs(X, V, R, W, state, aim, run, face, under, room, wl, S, dt, idle):
             elif gap < TALL + .004:                                # its legs are on something
                 deep = TALL - gap
                 vn = V[i, 0] * nx + V[i, 1] * ny + V[i, 2] * nz
-                push = SOFT * SOFT * deep - 2 * SOFT * vn          # the legs' spring; the toes hold on as well
-                push = max(push, -HOLD * G) if state[i] == SIT else max(push, 0.0)
+                firm = 1.0 + min((max(deep, 0.0) / .006) ** 2, 9.0)   # folded past half its stance the legs are bent right up and hold (world round 5: a hard landing put it 10 mm into the ground)
+                push = SOFT * SOFT * deep * firm - 2 * SOFT * math.sqrt(firm) * vn          # the legs' spring; the toes hold on as well
+                grip = HOLD * G * max(1 - 2 * wet, 0.0)            # toes hold on land; under water it floats up off the bottom (24 Dec: two frogs sat down there for good)
+                push = max(push, -grip) if state[i] == SIT else max(push, 0.0)
                 fx, fy, fz = fx + push * nx, fy + push * ny, fz + push * nz
                 ux, uy, uz = V[i, 0] - vn * nx, V[i, 1] - vn * ny, V[i, 2] - vn * nz
                 gn = fx * nx + fy * ny + fz * nz
                 sx, sy, sz = fx - gn * nx, fy - gn * ny, fz - gn * nz                       # what pulls it along the ground, and its slide: friction and toes stop both
                 ax, ay, az = -sx - ux / h, -sy - uy / h, -sz - uz / h
                 m = math.sqrt(ax * ax + ay * ay + az * az)
-                k = min(1.0, (.9 * max(push, 0.0) + HOLD * G) / (m + 1e-9))
+                k = min(1.0, (.9 * max(push, 0.0) + grip) / (m + 1e-9))
                 fx, fy, fz = fx + k * ax, fy + k * ay, fz + k * az
                 tx, ty, tz = nx, ny, nz
                 hard, slow = 700.0, 45.0
-                if state[i] == FLY and V[i, 0] ** 2 + V[i, 1] ** 2 + V[i, 2] ** 2 < .04:
+                if state[i] == FLY and wet < .5 and V[i, 0] ** 2 + V[i, 1] ** 2 + V[i, 2] ** 2 < .04:
                     state[i] = SIT
                 under[i, 0], under[i, 1], under[i, 2] = nx, ny, nz
             elif state[i] == SIT:
@@ -387,6 +450,7 @@ class Frogs:
         self.face = np.stack([np.sin(a), 0 * a, -np.cos(a)], 1)
         self.R = np.stack([np.stack([np.cos(a), 0 * a, np.sin(a)], 1), np.tile([0., 1, 0], (n, 1)), -self.face], 2)
         self.state, self.aim, self.run, self.under = np.zeros(n, np.int64), np.zeros((n, 3)), np.zeros(n), self.ways[first].copy()
+        self.ticks = 0
         self.t, self.next = 0.0, np.array([rng.uniform(*self.u["hop"]["every_s"]) for _ in range(n)]) * rng.uniform(.1, 1, n)
         self.turn = rng.uniform(5, 40, n)
         self.left = np.zeros(n, int)                               # hops still to come in this run of hops
@@ -437,7 +501,7 @@ class Frogs:
     def _clear(self, i, v, T):
         t = np.linspace(.12, .9, 9)[:, None] * T
         P = self.X[i] + v * t - np.array([0, .5 * G, 0]) * t * t
-        return SO.nearest_many(np.ascontiguousarray(P), np.full(9, self.room), self.S, True)[0].min() > .016 and P[:, 1].min() > self.wl + .012
+        return SO.nearest_many(np.ascontiguousarray(P), np.full(9, self.room), self.S, True)[0].min() > .016 and P[:, 1].min() > min(self.wl + .012, self.X[i, 1] + .004)      # from the water's edge it may start low
 
     def _choose(self, i, away=None, far=1.0):
         """Another place its jump reaches, with nothing in the way."""
@@ -471,6 +535,7 @@ class Frogs:
     def tick(self, dt, turtles=None, night=0.0):
         """turtles (m, 3): where they are, in this tank."""
         self.t += dt
+        self.ticks += 1
         r, u = self.rng, self.u
         for i in range(self.n):
             wet = self.X[i, 1] < self.wl + .002
@@ -489,9 +554,9 @@ class Frogs:
                 continue
             if self.state[i] != SIT:
                 continue
-            if turtles is not None and len(turtles) and self.goal[i] is None:
+            if turtles is not None and len(turtles) and self.goal[i] is None and (self.ticks + i) % 8 == 0:      # it looks round 7 times a second
                 far = np.linalg.norm(turtles - self.X[i], axis=1)
-                if far.min() < u["yields_m"] and self.t > self.used[i] and r.uniform() < 3 * dt:
+                if far.min() < u["yields_m"] and self.t > self.used[i] and r.uniform() < 24 * dt:
                     if self._choose(i, away=turtles[int(np.argmin(far))], far=1.4):
                         self.used[i] = self.t + r.uniform(20, 60)          # and has got used to it for a while
                         self.said.append(("frog gives way", i))
@@ -516,9 +581,10 @@ class Frogs:
                         self.left[i] -= 1
                         self.next[i] = self.t + r.uniform(.8, 2.5)
         _frogs(self.X, self.V, self.R, self.W, self.state, self.aim, self.run, self.face, self.under, self.room, self.wl, self.S, dt, self.idle)
-        out = np.where(self.state == PUSH, 1.0, np.where(self.state == FLY, .75, 0.0))
-        self.reach += (out - self.reach) * np.where(out > self.reach, min(dt / .025, 1), min(dt / .10, 1))
-        self.crouch = np.where(self.state == SIT, self.crouch * np.where([g is not None for g in self.goal], 1.0, 1 - min(dt / .3, 1)), 0.0)
+        if (self.idle < .5).any() or self.reach.max() > 1e-3 or self.crouch.max() > 1e-3 or any(g is not None for g in self.goal):
+            out = np.where(self.state == PUSH, 1.0, np.where(self.state == FLY, .75, 0.0))
+            self.reach += (out - self.reach) * np.where(out > self.reach, min(dt / .025, 1), min(dt / .10, 1))
+            self.crouch = np.where(self.state == SIT, self.crouch * np.where([g is not None for g in self.goal], 1.0, 1 - min(dt / .3, 1)), 0.0)
         for i in range(self.n):                                    # the throat: quick shallow breaths in runs, with stops
             self.calls[i] = r.uniform(0, 1) < .75 if r.uniform() < dt / 6 else self.calls[i]
         self.throat = (self.throat + dt * 2.4) % 1.0

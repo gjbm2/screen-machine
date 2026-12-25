@@ -89,7 +89,7 @@ def _put(top, x, z):
     return y, (top(x + e, z) - top(x - e, z)) / (2 * e), (top(x, z + e) - top(x, z - e)) / (2 * e)
 
 
-@functools.lru_cache(2)
+@functools.lru_cache(1)
 def litter(screen=0):
     room = enclosure(screen)
     gx, gd, Y = surface(screen)
@@ -110,17 +110,17 @@ def litter(screen=0):
                 return True
         return False
     # leaves: in drifts, most on the dry bank, fewer below the water
-    want = 210 if screen == 0 else 80
+    want = 460 if screen == 0 else 170
     drift = gaussian_filter(rng.normal(0, 1, (48, 82)), 3.0)
     drift = drift / drift.std()
     n = tries = 0
-    while n < want and tries < 9000:
+    while n < want and tries < 22000:
         tries += 1
         x, d = rng.uniform(-S.HALF_W + .03, S.HALF_W - .03), rng.uniform(.060, room.depth - .05)
         y, sx, sz = (float(q[0]) for q in _put(top, x, -d))
         over = y - room.wl
         inland = float(-(-d) - TS.edge(room.g["edge"], np.array([x]))[0])
-        p = (.95 if over > .012 else .10) if screen == 0 else (.75 * float(ramp(.12, .40, np.array(inland))) if over > .010 else .05)
+        p = (.95 if over > .012 else .10) if screen == 0 else (.9 * float(ramp(.06, .30, np.array(inland))) if over > .010 else .05)
         p *= float(ramp(-1.0, 1.2, drift[int(d / room.depth * 47), int((x / S.HALF_W + 1) / 2 * 81)]))
         if rng.uniform() > p or np.hypot(sx, sz) > .75 or under_log(x, y + .004, -d):
             continue

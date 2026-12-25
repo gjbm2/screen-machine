@@ -9,13 +9,15 @@ counts and what is still wrong: aquarium/handover/wip/terrarium/world.md.
                The turtles are to them (and to the frogs) moving solid things, two capsules each.
   the splash   what drops into the water frightens the fish near it, and breaks the surface
 
-What it sends beyond the record's own fields. Turtle (`extra` 20; everything -1..1; the body's axes are right, up, tail):
+What it sends beyond the record's own fields. Turtle (`extra` 41; everything -1..1; the body's axes are right, up, tail):
   phase        its stroke (the front left leg's); amp: how hard its legs work, 0..1
   x[0]         how far its neck is out: 0 drawn in, 1 stretched
   x[1], x[2]   where its head looks, over 1.2 radians: to its right, up
-  x[3..14]     where its four feet are, each from its own hip in 1.25 leg lengths: right, up, tail; front left, front right, hind left, hind right
-  x[15..18]    how each foot's web is turned about the leg: the direction its sweep faces seen from above, over pi (terrarium_motion.mesh, `az`)
-  x[19]        how wet its shell is: 1 just out of the water, 0 dry
+  x[3..14]     where its four ankles are, each from its own hip (HIP) in 1.25 leg lengths (LEG): right, up, tail; front left, front right, hind left, hind right
+  x[15..26]    the way each foot's toes point, a unit vector in the body's axes, in the same order
+  x[27..38]    the way each foot's sole faces, the same
+  x[39]        how wet its shell is: 1 just out of the water, 0 dry
+  x[40]        how far its eyes are shut, 0..1 (the material draws the lid over the eyeball)
   k[0..2], bend  how far each foot's web is spread, 0 folded .. 1: front left, front right, hind left, hind right
 Boa: the record is its head (place, axes); amp: its tongue, 0 in .. 1 out; phase: the tongue's flutter; pect: its breath. Its body is SHAPE row 0:
   64 points from tail to snout, w = its half width there (cm).
@@ -42,7 +44,7 @@ from aquarium.service.world.tanks import tanks
 
 VIEW = "terrarium"
 EVENTS = base.events(VIEW)
-SUBSTEPS = 2                                    # the fish: 120 a second
+SUBSTEPS = 1                                    # the fish: 60 a second. fins.md asks for 120; measured A/B here (world.md, round 3): 3.5 ms a step against 4.2, chatter .10 against .08, no deeper into the set
 CAPS = 2                                        # capsules a turtle, for those who keep out of its way
 BREAKS = 64
 
@@ -107,7 +109,7 @@ class World(base.World):
                                origin=np.array([t.origin for t in self.tanks]))
         kicks = [s.get("kicks") for s in self.fish]
         self.over, self.under = (np.concatenate([np.full(s["count"], (k or {"over": 0, "under": 0})[w], float) for s, k in zip(self.fish, kicks)]) for w in ("over", "under"))
-        self.glides = np.zeros(len(self.F), bool)
+        self.glides, self.wished = np.zeros(len(self.F), bool), np.zeros((len(self.F), 3))
         # -- what broke the surface: x, z, when, how hard
         self.breaks = np.zeros((len(self.sets), BREAKS, 4))
         self.next_break = np.zeros(len(self.sets), int)
@@ -183,8 +185,11 @@ class World(base.World):
     def _fish(self, dt):
         life, b, h = self.life, self.b, dt / SUBSTEPS
         there = self.water.velocity(b.X, self.t, self.F_room)
-        life.step(dt, b.X, np.ascontiguousarray(b.fwd), np.ascontiguousarray(b.vel), there)
-        life.give(b)
+        if self.tick % 2 == 0:                                     # 30 looks and wishes a second are plenty for a fish; its reflexes run on
+            life.step(2 * dt, b.X, np.ascontiguousarray(b.fwd), np.ascontiguousarray(b.vel), there)
+            life.give(b)
+            self.wished[:] = b.want
+        b.want[:] = self.wished
         # kick and glide: it beats until it is faster than it wants, holds still until it is slower
         ask = np.sqrt((life.want ** 2).sum(1))
         has = (b.vel * life.want).sum(1) / np.maximum(ask, 1e-6)
@@ -295,9 +300,9 @@ class World(base.World):
         c, t = self.cast, self.turtles
         s, R, L = t.s, t.swim.R, t.L[:, None, None]
         X = t.swim.X + self.middle[self.T_room]
-        feet = (s["q"] - TT.HIP[None] * L) / (1.25 * TT.LEG[None, :, None] * L)
+        feet = (t.ankle - TT.HIP[None] * L) / (1.25 * TT.LEG[None, :, None] * L)
         frame = t.frame()
-        x = np.column_stack([frame["out"], frame["look"] / 1.2, feet.reshape(t.n, 12), (s["az"] / np.pi + 1) % 2 - 1, t.wet])
+        x = np.column_stack([frame["out"], frame["look"] / 1.2, feet.reshape(t.n, 12), t.toe.reshape(t.n, 12), t.palm.reshape(t.n, 12), t.wet, t.lids])
         base.write_bodies(records["turtle"], X, R, phase=s["ph"][:, 0], amp=t.mean, k=s["spread"][:, :3], bend=s["spread"][:, 3], x=x)
         if self.boa:
             at, axes = self.boa.head()

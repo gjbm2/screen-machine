@@ -12,6 +12,7 @@ scene_film's `cover`.
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -30,6 +31,15 @@ class Thing:
     wet: float = 0.0                         # 0 dry .. 1 just out of the water: darker, and a sheen
     waterline: float | None = None           # wet below this height as well
     tint: tuple = (1.0, 1.0, 1.0)
+    thin: float = 0.0                        # a leaf: how much of the light on its far side comes through
+    tile: bool = False                       # its map repeats: uv may run past 1
+
+    paint: np.ndarray | None = None          # n x 4: colour and roughness on the points themselves, times the maps
+
+    def __post_init__(self):                 # half the memory: the maps are the greatest part of it
+        for k in ("color", "relief", "rough"):
+            if getattr(self.maps.get(k), "dtype", None) == np.float64:
+                self.maps[k] = self.maps[k].astype(np.float32)
 
 
 @dataclass
@@ -137,11 +147,11 @@ def _prepared(maps, times):
     """color, relief's two slopes (a texel), rough; made smaller first when the picture shows many texels a pixel."""
     key = ("_ready", times)
     if key not in maps:
-        c = _smaller(np.asarray(maps["color"], float), times)
-        r = _smaller(np.asarray(maps["relief"], float)[..., None], times)[..., 0]
-        q = _smaller(np.asarray(maps["rough"], float)[..., None], times)
+        c = _smaller(np.asarray(maps["color"]), times)
+        r = _smaller(np.asarray(maps["relief"])[..., None], times)[..., 0]
+        q = _smaller(np.asarray(maps["rough"])[..., None], times)
         gv, gu = np.gradient(r)
-        maps[key] = np.ascontiguousarray(np.concatenate([c, gu[..., None] * r.shape[1], gv[..., None] * r.shape[0], q], 2))
+        maps[key] = np.ascontiguousarray(np.concatenate([c, gu[..., None] * r.shape[1], gv[..., None] * r.shape[0], q], 2).astype(np.float32))
     return maps[key]
 
 
@@ -159,7 +169,7 @@ def _sky(n=44):
     return np.stack([r * np.cos(a), y, r * np.sin(a)], 1)
 
 
-def draw(things, cam, size, light=LIGHT, ss=2, back=None, shadow=900, sky=44, floor=None):
+def draw(things, cam, size, light=LIGHT, ss=int(os.environ.get("SCENE_FILM_SS", 2)), back=None, shadow=900, sky=44, floor=None):
     """`back`: a picture (h x w x 3, linear) behind everything, or None for the light's own. -> h x w x 3 bytes."""
     w, h = size[0] * ss, size[1] * ss
     eye, ll, right, up, toward, width, height, glass = F.frame(cam)
@@ -194,7 +204,7 @@ def draw(things, cam, size, light=LIGHT, ss=2, back=None, shadow=900, sky=44, fl
     area = np.maximum((fn * fn).sum(1), 1e-24)[:, None]
     g1, g2 = np.cross(e2, fn) / area, np.cross(fn, e1) / area               # the two barycentric gradients on the face's plane
     gu, gv = d1[:, :1] * g1 + d2[:, :1] * g2, d1[:, 1:] * g1 + d2[:, 1:] * g2
-    col, rough, wet = np.empty((len(X), 3)), np.empty(len(X)), np.empty(len(X))
+    col, rough, wet, thin = np.empty((len(X), 3)), np.empty(len(X)), np.empty(len(X)), np.zeros(len(X))
     for i, t in enumerate(things):
         s = np.flatnonzero((face >= f0[i]) & (face < f0[i + 1]))
         if not len(s):
@@ -203,7 +213,11 @@ def draw(things, cam, size, light=LIGHT, ss=2, back=None, shadow=900, sky=44, fl
         pixel = np.median(dist[s]) / glass * width / w
         ready = _prepared(t.maps, int(np.clip(np.floor(np.log2(max(pixel / texel, 1.0)) + .35), 0, 5)))
         o = np.empty((len(s), 6))
-        _sample(ready, uv[s, 0], uv[s, 1], o)
+        at_ = uv[s] % 1 if t.tile else uv[s]
+        _sample(ready, at_[:, 0], at_[:, 1], o)
+        thin[s] = t.thin
+        if t.paint is not None:
+            o[:, [0, 1, 2, 5]] *= (np.asarray(t.paint)[tri[s] - n0[i]] * bb[s][:, :, None]).sum(1)
         col[s] = o[:, :3] * t.tint
         g = o[:, 3:4] * gu[s] + o[:, 4:5] * gv[s]
         nn = n[s] - g + n[s] * (g * n[s]).sum(1, keepdims=True)
@@ -236,8 +250,8 @@ def draw(things, cam, size, light=LIGHT, ss=2, back=None, shadow=900, sky=44, fl
     for d in dirs:
         r, v = lit(d, None)
         c = np.where(r[1] > 0, abs(r[1]) ** .7 * sk + (1 - abs(r[1]) ** .7) * sd, sd * (1 - abs(r[1]) ** .6) + gr * abs(r[1]) ** .6)
-        cos = np.maximum(n @ r, 0)
-        out += (cos * v)[:, None] * c * 4 / sky
+        cos = n @ r
+        out += ((np.maximum(cos, 0) + thin * np.maximum(-cos, 0)) * v)[:, None] * c * 4 / sky
         open_ += v / sky
         lobe = np.exp((ref @ r - 1) / np.maximum(alpha * 1.1, .05))                                                  # the sky seen in a glossy skin, broadly
         gloss += (lobe * v)[:, None] * c
@@ -263,7 +277,7 @@ def draw(things, cam, size, light=LIGHT, ss=2, back=None, shadow=900, sky=44, fl
             G_ = 1 / (4 * (face_ * (1 - kk) + kk) * (cos * (1 - kk) + kk))
             fl = .04 + .96 * (1 - np.maximum((hv * r).sum(1), 0)) ** 5
             c = np.array(power, float) / m
-            out += (cos * v)[:, None] * c / np.pi * 1.0
+            out += ((cos + thin * np.maximum(-(n @ r), 0)) * v)[:, None] * c / np.pi * 1.0
             spec += (np.minimum(D_ * G_ * fl, 12) * cos * v)[:, None] * c / 1.0 * .32
     pic = np.empty((h, w, 3))
     pic[:] = np.array(light.back) if back is None else np.repeat(np.repeat(back, ss, 0), ss, 1)
@@ -295,7 +309,7 @@ def noise(shape, size, rng, wrap=(False, False)):
         a = np.pad(a, 4, mode="wrap")
         ax = [x + 4 for x in ax]
     out = map_coordinates(a, np.meshgrid(*ax, indexing="ij"), order=1 if min(size) < 3 else 3, mode="nearest")
-    return (out - out.mean()) / max(out.std(), 1e-9)
+    return ((out - out.mean()) / max(out.std(), 1e-9)).astype(np.float32)
 
 
 def ramp(a, b, x):
@@ -305,7 +319,7 @@ def ramp(a, b, x):
 
 def mix(a, b, t):
     """From a to b by t. Colours are (..., 3); a share without a colour axis is given one."""
-    a, b, t = np.asarray(a, float), np.asarray(b, float), np.asarray(t, float)
+    a, b, t = np.asarray(a, np.float32), np.asarray(b, np.float32), np.asarray(t, np.float32)
     if t.ndim and t.shape[-1] not in (1, 3) and any(q.ndim and q.shape[-1] == 3 for q in (a, b)):
         t = t[..., None]
     return a * (1 - t) + b * t

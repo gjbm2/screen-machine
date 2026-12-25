@@ -17,6 +17,7 @@ from aquarium.service.world import solids as SO
 from aquarium.service.world import terrarium as Q
 from aquarium.service.world import terrarium_small as SM
 from aquarium.service.world import terrarium_turtle as TT
+from aquarium.tools import terrarium_turtle as TU
 
 VIEWS = TSC.VIEWS
 
@@ -39,8 +40,8 @@ test_a_setting_it_does_not_know = TSC.test_a_setting_it_does_not_know
 def ten():
     """Ten minutes of it, with what was found at each half second and the reflexes of a few seconds."""
     w = Q.World(None, 3, VIEWS)
-    worst = {"fish in the set": 0.0, "fish out of the water": 0.0, "frog in the ground": 0.0, "boa in the branch": 0.0, "turtle fastest": 0.0, "fish in fish": 0.0, "fish in turtle": 0.0}
-    log, asks, took = [], [], []
+    worst = {"fish in the set": 0.0, "fish out of the water": -9.0, "frog in the ground": 0.0, "boa in the branch": 0.0, "turtle fastest": 0.0, "fish in fish": 0.0, "fish in turtle": 0.0}
+    log, asks, took, legs, mesh = [], [], [], [], TU.build()
     for n in range(36000):
         if n % 3000 == 1500:
             w.event(w.events[(n // 3000) % len(w.events)])
@@ -50,6 +51,12 @@ def ten():
         if 6000 <= n < 6600:
             log.append(w.b.controls().copy())
             asks.append(np.concatenate([w.turtles.ask[:, :7], w.turtles.look], 1))
+        if n % 240 == 0:                                           # the drawn legs, elbow to toes: how much of each is inside the shell; inside what is around
+            q, t = w.turtles.frame(), w.turtles
+            for i in range(t.n):
+                R, L = t.swim.R[i], t.L[i]
+                P = TU.pose(mesh, ankle=q["ankle"][i] / L, toe=q["toe"][i], palm=q["palm"][i], spread=q["spread"][i], out=float(q["out"][i]), look=q["look"][i], up=R[1])
+                legs.append(TU.hidden(mesh, P, R, t.swim.X[i], L, lambda p, k=t.room[i]: t.pools[k].touch(p)[0]))
         if n % 30:
             continue
         X = np.ascontiguousarray(w.b.X)
@@ -67,7 +74,7 @@ def ten():
         g = SO.nearest_many(np.ascontiguousarray(w.boa.P[3:]), np.zeros(SM.NODES - 3, np.int64), w.S, True)[0]
         worst["boa in the branch"] = max(worst["boa in the branch"], float((w.boa.girth[3:] - g).max()))
         worst["turtle fastest"] = max(worst["turtle fastest"], float(np.linalg.norm(w.turtles.swim.xi[:, :3], axis=1).max()))
-    return w, worst, np.array(log), np.array(asks), np.array(took)
+    return w, worst, np.array(log), np.array(asks), np.array(legs), np.array(took)
 
 
 def test_nothing_goes_through_anything(ten):
@@ -83,10 +90,18 @@ def test_nothing_goes_through_anything(ten):
 
 
 def test_its_reflexes_do_not_chatter(ten):
-    _, _, log, asks, _ = ten
+    log, asks = ten[2:4]
     fish, turtles = FN.chatter(log), FN.chatter(asks)
     print("\nCHATTER fish", fish.mean(0).round(2), "turtles", turtles.mean(0).round(2))
     assert np.median(fish) < .2 and turtles.mean() < .2
+
+
+def test_no_leg_disappears(ten):
+    """The owner, 24 Dec: "check that legs don't disappear". Every turtle's four legs every four seconds: climbing, lying, swimming."""
+    h = ten[4]
+    print("\nLEGS inside the shell, inside what is around: mean", h.mean((0, 1)).round(3), "over a quarter", (h > .25).mean((0, 1)).round(4), "over half", (h > .5).mean((0, 1)).round(4), "most", h.max((0, 1)).round(2))
+    # a leg drawn in beside the shell, or a foot pressed on sand, is partly hidden in the photographs too; none may be gone, and few may be mostly gone
+    assert h.sum(2).max() < .92 and (h.sum(2) > .5).mean() < .02 and (h.sum(2) > .25).mean() < .15
 
 
 def test_its_cost_over_ten_minutes(ten):
@@ -108,7 +123,7 @@ def test_the_record_comes_back(scene):
     X = np.stack([rec["p"][:, 1], rec["p"][:, 2], -rec["p"][:, 0]], 1) / 100
     assert np.abs(X - t.swim.X - w.middle[w.T_room]).max() < 1e-4 and np.abs(axes(rec["q"] / 32767.0) - t.swim.R).max() < 2e-3
     feet = rec["x"][:, 3:15].reshape(-1, 4, 3) / 127 * 1.25 * TT.LEG[None, :, None] * t.L[:, None, None] + TT.HIP[None] * t.L[:, None, None]
-    assert np.abs(feet - t.s["q"]).max() < .003
+    assert np.abs(feet - t.ankle).max() < .003
     rows = {r[0]: r[3] for r in shapes.unpack_shapes(*got[1])}
     line, thick = w.boa.line()
     assert set(rows) == {0, 1, 2} and all(a.shape == (64, 4) for a in rows.values())

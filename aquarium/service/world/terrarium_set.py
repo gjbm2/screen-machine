@@ -5,7 +5,7 @@ Each enclosure has its own frame: u to the viewer's right from the middle of its
 (a point is (u, y, -d)). In the scene's file heights are `h`, metres above the waterline, and places are (u, h, d). The front glass is the TV's
 whole picture (owner, 24 Dec), so the frame is the pane's own.
 
-    tanks[k]: ground {edge: {base, steps, bumps, waves}, land, deep, slope, cut}   where the water ends (metres behind the glass, along u), and the
+    tanks[k]: ground {edge: {base, steps, bumps, waves}, land, deep, slope, cut, level_to}   where the water ends (metres behind the glass, along u), and the
               bank's and the pool's shape from there: `height()`
               solids [{name, from, to, r}] a round limb, [{name, at, half}] a rock; plants [{at, size, n, seed, lean}], vines [{at, width, n, top, seed}]: leaves and hanging roots, which stop nobody
 """
@@ -19,6 +19,12 @@ FLOOR, WATER, SURFACE, SET, WALL, RIM, ANIMAL, LAMP, SECTION, LID = range(10)   
 def smooth(x):
     x = np.clip(x, 0, 1)
     return x * x * (3 - 2 * x)
+
+
+def smooth_floor(x):
+    """0 well below 0, x well above it, a smooth bend between -.5 and .5."""
+    x = np.asarray(x, float)
+    return np.where(x < -.5, 0.0, np.where(x > .5, x, (x + .5) ** 2 / 2))
 
 
 def edge(e: dict, u):
@@ -96,7 +102,10 @@ class Enclosure:
     def height(self, P):
         """The ground's height under points (m, 3)."""
         g = self.g
-        return self.wl + rise(-P[:, 2] - edge(g["edge"], P[:, 0]), g["land"], g["deep"], g["slope"], g["cut"])
+        d, near = -P[:, 2], g.get("level_to", 0.0)
+        if near:                                              # the bed runs level up to the glass: a bank that fell to it made a slot a turtle could stand in on its edge
+            d = np.where(d < near + .06, near + .12 * smooth_floor((d - near) / .12), d)
+        return self.wl + rise(d - edge(g["edge"], P[:, 0]), g["land"], g["deep"], g["slope"], g["cut"])
 
     def solids(self, leaves=True) -> list[dict]:
         """Wood and rock, in the file's order; then, with `leaves`, the plants and the hanging roots."""
