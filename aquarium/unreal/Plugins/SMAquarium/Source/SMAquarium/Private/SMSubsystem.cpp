@@ -302,7 +302,7 @@ TArray<FSMView*> USMSubsystem::GetViewsToDraw()
 
 void USMSubsystem::Submit(FSMView& View)
 {
-	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime);
+	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime, View.Hdr.Gain);
 	View.bCut = false;
 	++View.FramesDrawn;
 	if (View.Format.View == Views.CreateConstIterator().Key())
@@ -430,6 +430,22 @@ void USMSubsystem::Handle(const FRequest& Request)
 	else if (Op == TEXT("idr"))
 	{
 		bHasView ? Views[Index]->Encoder->GetLink().RequestKey() : void(Error = NoView());
+	}
+	else if (Op == TEXT("view_gain"))		// the room's brightness on an HDR view; an SDR view's is stream_service's own
+	{
+		FSMHdrLook Look = bHasView ? Views[Index]->Hdr : FSMHdrLook();
+		if (!bHasView)
+		{
+			Error = NoView();
+		}
+		else if (!Views[Index]->Format.bHdr || !Request->TryGetNumberField(TEXT("gain"), Look.Gain) || !Look.IsGood())
+		{
+			Error = TEXT("view_gain needs an HDR view and a gain of 0 to 1");
+		}
+		else
+		{
+			Views[Index]->Hdr = Look;
+		}
 	}
 	else if (Op == TEXT("set"))
 	{
@@ -613,6 +629,16 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	Request->TryGetNumberField(TEXT("bitrate"), Format.Bitrate);
 	double Resolution = 0.5;
 	Request->TryGetNumberField(TEXT("resolution"), Resolution);
+	FSMHdrLook Hdr;
+	Request->TryGetBoolField(TEXT("hdr"), Format.bHdr);
+	Request->TryGetNumberField(TEXT("hdr_white"), Hdr.White);
+	Request->TryGetNumberField(TEXT("hdr_peak"), Hdr.Peak);
+	Request->TryGetNumberField(TEXT("gain"), Hdr.Gain);
+	if (Format.bHdr && !Hdr.IsGood())
+	{
+		return TEXT("view_open: hdr_white, hdr_peak or gain is out of range");
+	}
+	Format.HdrPeak = FMath::RoundToInt32(Hdr.Peak);
 	if (Format.View < 0 || Format.View > 0xFFFF || Format.Width < 64 || Format.Height < 64 || int64(Format.Width) * Format.Height > MaxPixels
 		|| (Format.Width | Format.Height) & 1 || Format.Fps < 1 || Format.Fps > 240 || Format.Bitrate < 1'000'000 || Format.Bitrate > 800'000'000
 		|| Resolution < 0.25 || Resolution > 2.0)
@@ -627,7 +653,8 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 
 	const TUniquePtr<FSMView>* Open = Views.Find(Format.View);
 	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height && (*Open)->Format.Fps == Format.Fps
-		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
+		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.bHdr == Format.bHdr && (!Format.bHdr || (*Open)->Format.HdrPeak == Format.HdrPeak)
+		&& (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
 	if (!bSame)
 	{
 		CloseView(Format.View);
@@ -642,6 +669,7 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	View.bCut |= FVector::Dist(View.Glass.Eye, Glass.Eye) > 50.0;
 	View.Glass = Glass;
 	View.Resolution = float(Resolution);
+	View.Hdr = Hdr;
 
 	float Nearest = Glass.Distance;
 	for (const auto& [Index, Other] : Views)

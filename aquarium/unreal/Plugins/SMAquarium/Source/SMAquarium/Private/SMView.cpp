@@ -42,7 +42,7 @@ UTextureRenderTarget2D* FSMView::MakeTarget(FIntPoint Size)
 {
 	UTextureRenderTarget2D* New = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
 	New->ClearColor = FLinearColor::Black;
-	// 10 bits, display-encoded by the tonemapper (a float target would come out linear)
+	// 10 bits, display-encoded by the tonemapper (a float target would come out linear), or by SMHdr.usf for an HDR view
 	New->InitCustomFormat(Size.X, Size.Y, PF_A2B10G10R10, false);
 	New->UpdateResourceImmediate(true);
 	return New;
@@ -70,7 +70,8 @@ TUniquePtr<FSceneViewFamilyContext> FSMView::MakeFamily(TConstArrayView<FSMView*
 	FTextureRenderTargetResource* Picture = Into->GameThread_GetRenderTargetResource();
 	TUniquePtr<FSceneViewFamilyContext> Family = MakeUnique<FSceneViewFamilyContext>(
 		FSceneViewFamily::ConstructionValues(Picture, World->Scene, FEngineShowFlags(ESFIM_Game)).SetTime(World->GetTime()).SetRealtimeUpdate(true));
-	Family->SceneCaptureSource = SCS_FinalColorLDR;
+	const bool bHdr = Windows[0]->Format.bHdr;
+	Family->SceneCaptureSource = bHdr ? SCS_FinalColorHDR : SCS_FinalColorLDR;
 	Family->ViewMode = VMI_Lit;
 	Family->bIsMainViewFamily = true;
 	Family->bIsFirstViewInMultipleViewFamily = bFirst;
@@ -82,6 +83,15 @@ TUniquePtr<FSceneViewFamilyContext> FSMView::MakeFamily(TConstArrayView<FSMView*
 	for (const FSceneViewExtensionRef& Extension : Family->ViewExtensions)
 	{
 		Extension->SetupViewFamily(*Family);
+	}
+	if (bHdr)
+	{
+		const TSharedRef<FSMHdrExtension, ESPMode::ThreadSafe> Hdr = MakeShared<FSMHdrExtension, ESPMode::ThreadSafe>();
+		for (FSMView* Window : Windows)
+		{
+			Hdr->Add(Window->State.GetReference()->GetViewKey(), Window->Hdr);
+		}
+		Family->ViewExtensions.Add(Hdr);
 	}
 	int32 X = 0;
 	for (FSMView* Window : Windows)

@@ -29,11 +29,11 @@ void USMViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 	TArray<TUniquePtr<FSceneViewFamilyContext>> Families;
 	TArray<FSceneViewFamily*> Raw;
 	FIntPoint Size(0, 0);
-	bool bAlike = true;			// a family has one resolution fraction
+	bool bAlike = true;			// a family has one resolution fraction, and is HDR or not
 	for (const FSMView* View : Views)
 	{
 		Size = FIntPoint(Size.X + View->Format.Width, FMath::Max(Size.Y, View->Format.Height));
-		bAlike &= View->Resolution == Views[0]->Resolution;
+		bAlike &= View->Resolution == Views[0]->Resolution && View->Format.bHdr == Views[0]->Format.bHdr;
 	}
 	if (CVarOneFamily.GetValueOnGameThread() && Views.Num() > 1 && bAlike && Size.X <= int32(GetMax2DTextureDimension()))
 	{

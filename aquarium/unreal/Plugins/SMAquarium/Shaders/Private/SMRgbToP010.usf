@@ -1,0 +1,47 @@
+// SMHdr.usf's picture (PQ, BT.2020 R'G'B') to BT.2020 non-constant limited 4:2:0, 10 bits in the upper end of 16, sited as SMRgbToNv12.usf sites it.
+#include "/Engine/Public/Platform.ush"
+
+Texture2D<float4> Picture;
+RWTexture2D<float> OutLuma;
+RWTexture2D<float2> OutChroma;
+int2 PictureSize;
+int2 PictureAt;
+uint Frame;
+
+float Noise(int2 At, float Shift)
+{
+	const float2 P = At + 5.588238 * float(Frame & 63) + Shift;
+	return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
+}
+
+// a code of 0 to 1023, rounded with half a code of moving noise, as the 16 bits that hold it
+float Hold(float Code, int2 At, float Shift)
+{
+	return clamp(floor(Code + Noise(At, Shift)), 0.0, 1023.0) * 64.0 / 65535.0;
+}
+
+float3 Load(int2 At)
+{
+	return saturate(Picture.Load(int3(PictureAt + clamp(At, 0, PictureSize - 1), 0)).rgb);
+}
+
+[numthreads(8, 8, 1)]
+void MainCS(uint2 Id : SV_DispatchThreadID)
+{
+	const int2 Corner = int2(Id) * 2;
+	const float3 K = float3(0.2627, 0.6780, 0.0593);
+	float3 Sum = 0.0;
+	for (int Row = 0; Row < 2; ++Row)
+	{
+		const float3 Before = Load(Corner + int2(-1, Row));
+		const float3 Even = Load(Corner + int2(0, Row));
+		const float3 Odd = Load(Corner + int2(1, Row));
+		Sum += Before + 2.0 * Even + Odd;
+		OutLuma[Corner + int2(0, Row)] = Hold(64.0 + 876.0 * dot(Even, K), Corner + int2(0, Row), 0.0);
+		OutLuma[Corner + int2(1, Row)] = Hold(64.0 + 876.0 * dot(Odd, K), Corner + int2(1, Row), 0.0);
+	}
+	const float3 Mean = Sum / 8.0;
+	const float Y = dot(Mean, K);
+	const float Cb = (Mean.b - Y) / 1.8814, Cr = (Mean.r - Y) / 1.4746;
+	OutChroma[Id] = float2(Hold(512.0 + 896.0 * Cb, Id, 17.0), Hold(512.0 + 896.0 * Cr, Id, 41.0));
+}

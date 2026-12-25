@@ -43,3 +43,41 @@ void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIn
 	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToNv12 %dx%d", Size.X, Size.Y),
 		TShaderMapRef<FSMRgbToNv12CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
 }
+
+class FSMRgbToP010CS : public FGlobalShader
+{
+	DECLARE_GLOBAL_SHADER(FSMRgbToP010CS);
+	SHADER_USE_PARAMETER_STRUCT(FSMRgbToP010CS, FGlobalShader);
+
+	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, Picture)
+		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float>, OutLuma)
+		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float2>, OutChroma)
+		SHADER_PARAMETER(FIntPoint, PictureSize)
+		SHADER_PARAMETER(FIntPoint, PictureAt)
+		SHADER_PARAMETER(uint32, Frame)
+	END_SHADER_PARAMETER_STRUCT()
+
+	static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+	{
+		return IsD3DPlatform(Parameters.Platform) && IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM6);
+	}
+};
+
+IMPLEMENT_GLOBAL_SHADER(FSMRgbToP010CS, "/Plugin/SMAquarium/Private/SMRgbToP010.usf", "MainCS", SF_Compute);
+
+void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma)
+{
+	const FIntPoint Half = Size / 2;
+	OutLuma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_G16, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Luma"));
+	OutChroma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Half, PF_G16R16, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Chroma"));
+	auto* Pass = Graph.AllocParameters<FSMRgbToP010CS::FParameters>();
+	Pass->Picture = Picture;
+	Pass->OutLuma = Graph.CreateUAV(OutLuma);
+	Pass->OutChroma = Graph.CreateUAV(OutChroma);
+	Pass->PictureSize = Size;
+	Pass->PictureAt = At;
+	Pass->Frame = Frame;
+	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToP010 %dx%d", Size.X, Size.Y),
+		TShaderMapRef<FSMRgbToP010CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
+}

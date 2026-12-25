@@ -1,6 +1,7 @@
 """Build the Unreal project's C++ (aquarium/unreal/Source and Plugins/SMAquarium) in the workspace.
 
     ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_build            # sync, build the editor target, check
+    ... unreal_build --only Plugins/SMAquarium/Source/SMAquarium/Private/SMView.cpp      # copy these files alone, then build
     ... unreal_build --check                                                  # is the built plug-in up to date?
     ... unreal_build --project AquariumDev                                    # a second copy, to work on the plug-in
                                                                               # while others use the main one
@@ -52,6 +53,17 @@ def sync(dst: Path) -> list[str]:
                 if rel not in have:
                     q.unlink()
                     changed.append(f"removed {Path(part) / rel}")
+    return changed
+
+
+def copy_only(dst: Path, paths: list[str]) -> list[str]:
+    for rel in paths:
+        if not (SRC / rel).is_file() or not any(Path(rel).is_relative_to(part) for part in CODE):
+            sys.exit(f"not a file of the code in {SRC}: {rel}")
+    changed = [rel for rel in paths if not (dst / rel).exists() or (dst / rel).read_bytes() != (SRC / rel).read_bytes()]
+    for rel in changed:
+        (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SRC / rel, dst / rel)
     return changed
 
 
@@ -133,11 +145,12 @@ def main() -> None:
     ap.add_argument("--project", default="Aquarium", help="folder under <workspace>/unreal")
     ap.add_argument("--config", default="Development", choices=["Debug", "DebugGame", "Development"])
     ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--only", nargs="+", metavar="PATH", help="files under aquarium/unreal: these are copied and nothing else")
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     dst = project_dir(a.project)
     if not a.check:
-        changed = sync(dst)
+        changed = copy_only(dst, a.only) if a.only else sync(dst)
         share_content(dst)
         print(f"synced to {dst}: " + (", ".join(changed[:8]) + (f" and {len(changed) - 8} more" if len(changed) > 8 else "") or "no change"))
         if not build(dst, a.config, a.jobs):

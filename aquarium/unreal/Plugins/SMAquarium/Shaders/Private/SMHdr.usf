@@ -1,0 +1,129 @@
+// An HDR view's picture (SMHdr.h): the engine's tonemap pass has done everything but its film curve, and this does the rest. The film curve as SDR has it
+// (toe, slope, shoulder and both clips from the view's own settings); where that passes the knee the light is raised by the ratio of two luminances, so the
+// colour stays the SDR picture's own; then nits, BT.2020 and PQ. The same arithmetic as aquarium/handover/wip/hdr/grade.py.
+#include "/Engine/Public/Platform.ush"
+
+Texture2D<float4> Picture;
+int2 InputAt;
+int2 OutputAt;
+// (one a line: Unreal reads only the first name of a line)
+float FilmSlope;
+float FilmToe;
+float FilmShoulder;
+float FilmBlackClip;
+float FilmWhiteClip;
+float ToneCurve;		// how much of the film curve the view has: 0 in a scene that turned it off, whose light is its picture as it is
+float White;			// nits of SDR white
+float Peak;				// the most light, in SDR whites
+float Gain;				// the room's brightness, as stream_service puts it on SDR code values
+float KneeLog;			// log10 of the light from which the HDR curve is its own
+float CurveStep;		// decades between two entries
+uint CurveNum;
+StructuredBuffer<float> Curve;	// ln of display light, from KneeLog on
+uint Frame;
+
+// linear Rec.709 to ACES AP0, AP0 to AP1, and back
+static const float3x3 From709 = { 0.4396308647, 0.3829868853, 0.1773773364, 0.0897779265, 0.8134419155, 0.0967848481, 0.0175411906, 0.1115466602, 0.8709130905 };
+static const float3x3 Ap0ToAp1 = { 1.4514393161, -0.2365107469, -0.2149285693, -0.0765537734, 1.1762296998, -0.0996759264, 0.0083161484, -0.0060324498, 0.9977163014 };
+static const float3x3 To709 = { 1.7050619229, -0.6217884775, -0.0832553710, -0.1302603476, 1.1408020636, -0.0105494222, -0.0240030748, -0.1289687121, 1.1529713290 };
+static const float3x3 To2020 = { 0.627403896, 0.329283039, 0.043313066, 0.069097289, 0.919540395, 0.011362316, 0.016391439, 0.088013308, 0.895595253 };
+static const float3 LumaAp1 = float3(0.2722287168, 0.6740817658, 0.0536895174);
+static const float3 Luma709 = float3(0.2126, 0.7152, 0.0722);
+
+float Log10(float X) { return log2(max(X, 1e-6)) * 0.30102999566; }
+
+float3 Film(float3 X)
+{
+	const float3 L = float3(Log10(X.x), Log10(X.y), Log10(X.z));
+	const float ToeScale = 1.0 + FilmBlackClip - FilmToe;
+	const float ShoulderScale = 1.0 + FilmWhiteClip - FilmShoulder;
+	const float Grey = -0.74472749489;		// log10 0.18
+	float ToeAt;
+	if (FilmToe > 0.8)
+	{
+		ToeAt = (1.0 - FilmToe - 0.18) / FilmSlope + Grey;
+	}
+	else
+	{
+		const float B = (0.18 + FilmBlackClip) / ToeScale - 1.0;
+		ToeAt = Grey - 0.5 * log((1.0 + B) / (1.0 - B)) * (ToeScale / FilmSlope);
+	}
+	const float Straight = (1.0 - FilmToe) / FilmSlope - ToeAt;
+	const float ShoulderAt = FilmShoulder / FilmSlope - Straight;
+	const float3 Line = FilmSlope * (L + Straight);
+	const float3 Low = -FilmBlackClip + 2.0 * ToeScale / (1.0 + exp(-2.0 * FilmSlope / ToeScale * (L - ToeAt)));
+	const float3 High = 1.0 + FilmWhiteClip - 2.0 * ShoulderScale / (1.0 + exp(2.0 * FilmSlope / ShoulderScale * (L - ShoulderAt)));
+	const float3 ToePart = select(L < ToeAt, Low, Line), ShoulderPart = select(L > ShoulderAt, High, Line);
+	float3 T = saturate((L - ToeAt) / (ShoulderAt - ToeAt));
+	T = ShoulderAt < ToeAt ? 1.0 - T : T;
+	T = (3.0 - 2.0 * T) * T * T;
+	return max(0.0, lerp(ToePart, ShoulderPart, T));
+}
+
+float Opened(float X, float Sdr)
+{
+	const float At = (Log10(X) - KneeLog) / CurveStep;
+	if (At <= 0.0)
+	{
+		return Sdr;
+	}
+	const uint I = min(uint(At), CurveNum - 2);
+	return exp(lerp(Curve[I], Curve[I + 1], saturate(At - I)));
+}
+
+float3 Decode(float3 V) { return select(V <= 0.04045, V / 12.92, pow(max((V + 0.055) / 1.055, 0.0), 2.4)); }
+float3 Encode(float3 V) { return select(V <= 0.0031308, 12.92 * V, 1.055 * pow(max(V, 1e-9), 1.0 / 2.4) - 0.055); }
+float3 Pq(float3 Nits)
+{
+	const float3 Y = pow(saturate(Nits / 10000.0), 0.1593017578125);
+	return pow((0.8359375 + 18.8515625 * Y) / (1.0 + 18.6875 * Y), 78.84375);
+}
+
+// one moving pattern a channel, half a 10 bit code either way: the target has 10 bits
+float3 Dither(float2 At)
+{
+	const float2 P = At + 5.588238 * float(Frame & 63);
+	const float3 N = float3(dot(P, float2(0.06711056, 0.00583715)), dot(P + 17.0, float2(0.06711056, 0.00583715)), dot(P + 41.0, float2(0.06711056, 0.00583715)));
+	return (frac(52.9829189 * frac(N)) - 0.5) / 1023.0;
+}
+
+// (the first input is not used, but the engine's vertex shader, ScreenPassVS, sends it first: without it the two do not fit)
+void MainPS(noperspective float4 UVAndScreenPos : TEXCOORD0, float4 At : SV_POSITION, out float4 Out : SV_Target0)
+{
+	const int2 Here = int2(At.xy) - OutputAt;
+	const float3 Scene = max(Picture.Load(int3(Here + InputAt, 0)).rgb, 0.0);
+
+	// ACES' glow in the darks and its hold on strong reds, as the engine's curve has them
+	float3 P = mul(From709, Scene);
+	const float Most = max3(P.x, P.y, P.z), Least = min3(P.x, P.y, P.z);
+	const float Saturation = (max(Most, 1e-10) - max(Least, 1e-10)) / max(Most, 1e-2);
+	const float Chroma = sqrt(max(P.z * (P.z - P.y) + P.y * (P.y - P.x) + P.x * (P.x - P.z), 0.0));
+	const float Yc = (P.x + P.y + P.z + 1.75 * Chroma) / 3.0;
+	const float S = (Saturation - 0.4) / 0.2;
+	const float T = max(1.0 - abs(S / 2.0), 0.0);
+	const float Glow = 0.05 * (1.0 + sign(S) * (1.0 - T * T)) / 2.0;
+	P *= 1.0 + (Yc <= 2.0 / 3.0 * 0.08 ? Glow : Yc >= 0.16 ? 0.0 : Glow * (0.08 / Yc - 0.5));
+	const float Hue = (P.x == P.y && P.y == P.z) ? 0.0 : degrees(atan2(1.7320508 * (P.y - P.z), 2.0 * P.x - P.y - P.z));
+	float M = max(1.0 - abs(2.0 * Hue / 135.0), 0.0);
+	M = M * M * (3.0 - 2.0 * M);
+	P.x += M * M * Saturation * (0.03 - P.x) * 0.18;
+
+	float3 Q = max(mul(Ap0ToAp1, P), 0.0);
+	Q = lerp(dot(Q, LumaAp1), Q, 0.96);
+	float3 A = Film(Q);
+	float3 B = float3(Opened(Q.x, A.x), Opened(Q.y, A.y), Opened(Q.z, A.z));
+	A = lerp(dot(A, LumaAp1), A, 0.93);
+	B = lerp(dot(B, LumaAp1), B, 0.93);
+
+	const float3 Sdr = saturate(lerp(Scene, mul(To709, A), ToneCurve));
+	float Up = max(dot(mul(To709, B), Luma709) / max(dot(Sdr, Luma709), 1e-6), 1.0);
+	Up = lerp(1.0, min(Up, Peak / max(max3(Sdr.x, Sdr.y, Sdr.z), 1e-6)), ToneCurve);
+	float3 Light = Sdr * Up;
+	if (Gain < 0.9995)
+	{
+		Light = Decode(Encode(Light) * Gain);
+	}
+	const float3 Code = Pq(max(mul(To2020, Light), 0.0) * White);
+	Out.rgb = saturate(Code + Dither(At.xy));
+	Out.a = dot(Code, float3(0.2627, 0.6780, 0.0593));		// what FXAA goes by, when it follows
+}

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "SceneTypes.h"
 #include "SMEncoder.h"
+#include "SMHdr.h"
 #include "UObject/StrongObjectPtr.h"
 
 class FSceneViewFamilyContext;
@@ -28,6 +29,7 @@ struct FSMView
 	FSMVideoFormat Format;
 	FSMGlass Glass;
 	float Resolution = 0.5f;
+	FSMHdrLook Hdr;							// of an HDR view (Format.bHdr)
 	bool bCut = true;						// the next frame has nothing to do with the last
 	int32 FramesDrawn = 0;
 
@@ -41,7 +43,7 @@ struct FSMView
 	~FSMView();
 
 	static UTextureRenderTarget2D* MakeTarget(FIntPoint Size);
-	/** One view family of these windows, side by side in the target, ready to render. */
+	/** One view family of these windows, side by side in the target, ready to render. All of them HDR, or none. */
 	static TUniquePtr<FSceneViewFamilyContext> MakeFamily(TConstArrayView<FSMView*> Windows, UTextureRenderTarget2D* Into, UWorld* World, bool bFirst,
 		const TOptional<float>& ExposureBias);
 
