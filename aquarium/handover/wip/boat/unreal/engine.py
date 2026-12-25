@@ -1,6 +1,6 @@
 """The engine itself with the boat: a private engine (project AquariumBoat, P4000, own link port) fed with a recorded visit, its video kept and stills taken.
 Fashioned after wip/fast-start/start_bench.py. From the run tree (mkrun.py), the shared session's lock held:
-    ./engine.sh RUN REC.pkl NAME [win=devtest-r] [from=0] [secs=20] [shots=2,8,12] [w=1920 h=1080 res=0.6] [bench=1] [wake=1] [hold=TICK] [sea=SEC]
+    ./engine.sh RUN REC.pkl NAME [win=devtest-r | devtest-l+devtest-r] [from=0] [secs=20] [shots=2,8,12] [w=1920 h=1080 res=0.6] [bench=1] [wake=1] [hold=TICK] [sea=SEC]
 hold: one tick over and over (a still world; the sea goes on). sea: the sea too stands still, at this second (sm.Sea.Time), so that two plug-ins or two sets of materials can be laid over each other. bench: sm.Wake 0 and 1 in turns, five times each, 6 s a turn, GPU time a frame.
 It starts nothing while a screen is live or an aquarium is watched, and ends its engine at once if that begins."""
 import asyncio,json,os,pickle,re,socket,statistics,subprocess,sys,time,uuid
@@ -26,7 +26,7 @@ def restamp(msg,seq,t):
 class Run:
     def __init__(s,rec,name):
         s.d=pickle.load(open(rec,'rb')); s.name=name; s.run=uuid.uuid4().hex[:12]; s.next=0; s.waiting={}; s.says=[]; s.first=asyncio.Event(); s.ready=asyncio.Event(); s.frames=[]; s.control=None; s.most=0
-        s.video=open(OUT/(name+'.h265'),'wb'); s.t0=None; s.tick=0; s.came=[]
+        s.wins=g('win','devtest-r').split('+'); s.video=[open(OUT/(name+x+'.h265'),'wb') for x in (['']+['.'+v for v in s.wins[1:]])]; s.other=[[] for _ in s.wins]; s.before=[0]*len(s.wins); s.t0=None; s.tick=0; s.came=[]
     async def ask(s,op,timeout=120,**f):
         s.next+=1; fu=s.waiting[s.next]=asyncio.get_running_loop().create_future(); s.control.write(json.dumps({'id':s.next,'op':op,**f}).encode()+b'\n')
         r=await asyncio.wait_for(fu,timeout)
@@ -52,18 +52,22 @@ class Run:
                 while True:
                     h=P.unpack_header(await r.readexactly(32)); b=await r.readexactly(h.size)
                     n=time.monotonic()
+                    s.video[h.index].write(b)
+                    if h.index:
+                        if s.t0: s.other[h.index].append(n-s.t0)
+                        else: s.before[h.index]+=1
+                        continue
                     if not s.first.is_set(): s.seen=s.gap=n; s.first.set()
                     if s.came and n-s.came[-1]>0.3: s.gap=n
                     s.came.append(n)
                     if s.t0: s.frames.append(time.monotonic()-s.t0)
-                    s.video.write(b)
         except (OSError,asyncio.IncompleteReadError): pass
         finally: w.close()
     async def setup(s):
         q={**config.quality()['laptop'],'sm.OneFamily':1,'r.AllowOcclusionQueries':0,'sm.Wake':g('wake',1),**({'sm.Sea.Time':g('sea',0.0)} if 'sea' in A else {})}
         for n,v in q.items(): await s.ask('cvar',name=n,value=str(v))
         await s.ask('species',list=s.d['species']); s.ready.set()
-        await s.ask('view_open',view=0,screen='boat0',w=g('w',1920),h=g('h',1080),fps=g('fps',60),resolution=g('res',0.6),bitrate=60_000_000,**s.d['windows'][g('win','devtest-r')])
+        for i,x in enumerate(s.wins): await s.ask('view_open',view=i,screen='boat%d'%i,w=g('w',1920),h=g('h',1080),fps=g('fps',60),resolution=g('res',0.6),bitrate=60_000_000,**s.d['windows'][x])
     async def until(s,x):
         """x seconds of the world since it began to play (it stands still while the graphics driver does)."""
         end=time.monotonic()+x*3+120
@@ -115,8 +119,8 @@ class Run:
                 if proc.poll() is not None: break
                 await asyncio.sleep(.5)
             if proc.poll() is None: s.end(); proc.wait(20)
-            server.close(); s.video.close()
+            server.close(); [v.close() for v in s.video]
         res|={'frames':len(s.frames),'fps':round(len(s.frames)/max(s.frames[-1]-s.frames[0],1e-3),1) if s.frames else 0,'card most':s.most,'says':s.says[:12]}
-        json.dump(dict(t=s.frames,skip=len(s.came)-len(s.frames)),open(OUT/(s.name+'.times'),'w')); t=(OUT/(s.name+'.log')).read_text(errors='replace') if (OUT/(s.name+'.log')).exists() else ''
+        json.dump(dict(t=s.frames,skip=len(s.came)-len(s.frames)),open(OUT/(s.name+'.times'),'w')); [json.dump(dict(t=s.other[i],skip=s.before[i]),open(OUT/(s.name+'.'+x+'.times'),'w')) for i,x in enumerate(s.wins) if i]; t=(OUT/(s.name+'.log')).read_text(errors='replace') if (OUT/(s.name+'.log')).exists() else ''
         res['errors']=[x[:260] for x in re.findall(r'^.*(?:Error: |Failed to compile).*$',t,re.M) if 'rror test' not in x][:12]; print(json.dumps(res),flush=True)
 if __name__=='__main__': asyncio.run(Run(sys.argv[1],sys.argv[2]).main())

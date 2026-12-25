@@ -26,8 +26,9 @@ def step(P,dt,KV,EV,PH,KN,rise,life,core,Q):
             s=w*np.sin(KV[m,0]*(p[0]+0.55*p[10])+KV[m,1]*p[1]+KV[m,2]*p[2]+PH[m]); a+=EV[m,0]*s;b+=EV[m,1]*s;c+=EV[m,2]*s
         u=(Q[0]*v+0.025)*min(0.12+p[10]/Q[9],1.0)*1.41/np.sqrt(w2+1e-6)
         p[12]=p[4]+a*u; p[13]=p[6]+c*u; p[0]+=p[12]*dt; p[1]+=(p[5]+b*u)*dt; p[2]+=(p[13]+rise[k]*min(p[3]/0.5,1.0))*dt; p[10]+=-p[4]*dt
-        if p[2]>-0.03:
-            p[2]=-0.06-p[2]; p[6]=-abs(p[6])*0.5                                # the water turns round under the surface, and takes the fine ones down with it
+        roof=-0.03-0.18*((p[11]*57.31)%1.0)**2
+        if p[2]>roof:
+            p[2]=2*roof-p[2]; p[6]=-abs(p[6])*0.5                                # the water turns round under the surface, and takes the fine ones down with it
             if k>=2: p[7]+=0.25
             else: p[7]+=0.02
         if p[3]>2.0*life[k]*0.12*np.exp(2.6*(p[8]-k)) or p[7]>=1: p[3]=0.0
@@ -42,10 +43,12 @@ def splat(P,I,life,bright,side,Q,N,H_,AT,HULL,LETS):
         # sizes from fine shreds to rolls, many small ones and few big; and nothing is white at the blades: each comes up over a stretch of its own
         size=0.4*6.0**(h**1.8); wide=Q[3]*(0.008 if k==3 else (0.018+0.015*np.sqrt(p[3]))*size*(1.7 if h<0.08 else 1.0)); g=min(p[10]/(0.20 if h<0.08 else 0.22+0.55*h3),1.0); lump=min(p[10]/Q[8],1.0)
         am=Q[2]*(1+(p[9]-1)*lump)*np.exp(-p[3]/(life[k]*own))*(1-min(p[7],1.0))*bright[k]*g*g*(3-2*g)*(0.12 if k==3 else 1.024*size**1.7)
+        u=min(max((p[0]-FROM[0])/28.672*(WAVES-1),0.0),WAVES-1.001); a=int(u); t=min(max((AT-p[0])/LETS,0.0),1.0); t=t*t*(3-2*t); z=p[2]+HULL*(1-t)+t*(H_[a]*(1-u+a)+H_[a+1]*(u-a))*np.exp(LIFT*min(p[2],0.0))      # it hangs in water that goes with the hull at the stern, and with the waves some metres behind
+        # the picture ends in clear water: what drifts out of it thins away first
+        b=p[0]-FROM[0]; g=min(max(min(b,28.672-b)/1.6,0.0),1.0); am*=g*g*(3-2*g); g=min(max((z-FROM[1]+2.688-0.05)/(0.40+0.55*h2),0.0),1.0); am*=g*g*(3-2*g)
         l=min(max(int(np.floor(np.log2(wide/PIXEL)+h2)),0),LEVELS-1); s=int(np.floor(side*-p[1]/DEEP+SLICES*0.5-0.5+h)); s=min(max(s,0),SLICES-1)
         # the grain: a point of 7 mm, drawn out over the way it went in half a sixtieth of a second
         f=am*(1.0 if k==3 else Q[6]*(0.5+h2)*size**-1.2)*(1-0.22*s)/(3*0.25*PIXEL*PIXEL)
-        u=min(max((p[0]-FROM[0])/28.672*(WAVES-1),0.0),WAVES-1.001); a=int(u); t=min(max((AT-p[0])/LETS,0.0),1.0); t=t*t*(3-2*t); z=p[2]+HULL*(1-t)+t*(H_[a]*(1-u+a)+H_[a+1]*(u-a))*np.exp(LIFT*min(p[2],0.0))      # it hangs in water that goes with the hull at the stern, and with the waves some metres behind
         for m in range(3):
             x=(p[0]-FROM[0]-p[12]*m*0.0042)/PIXEL*2-0.5; y=(FROM[1]-z+p[13]*m*0.0042)/PIXEL*2-0.5; a=int(np.floor(x));b=int(np.floor(y)); fx=x-a;fy=y-b
             for j in range(4):

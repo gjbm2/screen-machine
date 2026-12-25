@@ -24,6 +24,7 @@ static constexpr int32 WashLevels = 5, WashSlices = 4, WashModes = 24;
 static constexpr int32 BodyWidth = SMWake::WashWidth / 2, BodyHeight = SMWake::WashHeight / 2;	// the parcels are gathered at half the picture's size; the grain is not
 static constexpr int32 ShadeWidth = BodyWidth / 4, ShadeRows = BodyHeight / 4 + 1;
 static constexpr float MapM = 25.6f;			// SMWakeSample.ush
+static constexpr float WashMiddle = -9.f + 0.5f * 28.672f;	// SMWakeSample.ush: of the wash's picture, along the trail from its origin
 static constexpr float LingersFor = 50.f;		// s after the boat has gone: its last waves and bubbles
 
 /** The eddies: wave vector (1/m), phase, and the way each one blows, across it. wash.py modes() made them (wip/boat); a longer list than a rule. */
@@ -346,8 +347,11 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 		{
 			if (M.OnFor == 0.f)
 			{
-				// its wash hangs in one upright plane, from here along its way; these numbers must be exact as 16 bit floats
-				M.TrailAt = FVector2f(FMath::RoundToFloat(M.At.X * 64.f), FMath::RoundToFloat(M.At.Y * 64.f)) / 64.f;
+				// its wash hangs in one upright plane, along its way from here. The jet is thrown 20 m back and the picture is 28.7 m long, so it is not
+				// hung on the boat: its middle stands before the windows' middle. They see 12 m to each side at the most, and never its ends
+				const float ToMiddle = FMath::Abs(M.Ahead.Y) > 0.5f ? -M.At.Y / M.Ahead.Y : WashMiddle;
+				const FVector2f Origin = (M.At + M.Ahead * (ToMiddle - WashMiddle)) * 64.f;
+				M.TrailAt = FVector2f(FMath::RoundToFloat(Origin.X), FMath::RoundToFloat(Origin.Y)) / 64.f;		// must be exact as 16 bit floats
 				M.TrailAhead = M.Ahead;
 				M.Side = M.Ahead.Y > 0.f ? 1.f : -1.f;		// the windows look along +X
 				M.bWash = true;
@@ -358,8 +362,9 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 		{
 			M.OnFor = 0.f;
 		}
-		// the map follows as far as the windows see, and then keeps the wake it has
-		M.Mid = FVector2f(FMath::RoundToFloat(M.At.X * 10.f) / 10.f, FMath::RoundToFloat(FMath::Clamp(M.At.Y, -11.f, 11.f) * 10.f) / 10.f);
+		// the map follows a little, and then no further than it must to hold the boat: what it lets go of is gone, and that may be in the other window
+		const float Out = FMath::Abs(M.At.Y), MidY = FMath::Max(FMath::Min(Out, 4.f), Out - 10.f) * FMath::Sign(M.At.Y);
+		M.Mid = FVector2f(FMath::RoundToFloat(M.At.X * 10.f) / 10.f, FMath::RoundToFloat(MidY * 10.f) / 10.f);
 	}
 	else
 	{

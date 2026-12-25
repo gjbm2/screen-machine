@@ -89,6 +89,20 @@ def test_a_push_is_not_forgotten():
     assert np.linalg.norm(a.base[k] - base) > 0.1 and wood(w.boat, a.pos[k][None]).sum() == 0
 
 
+def test_it_lies_where_it_stopped():
+    """The fault of 25 December: 3 cm/s one way for four minutes, and its engine started out of sight."""
+    w = World(None, 5, terrain=stand_in())
+    b = w.boat
+    moor(w, np.array([-8.0, w.terrain.surface_y, -6.2]))
+    b.v, b.until, b._solid = 0.05, 420.0, lambda *_: None
+    far = 0.0
+    while w.t < b.until - 1:
+        w.t += DT
+        b.live(w)
+        far = max(far, float(np.linalg.norm(b.pos - [-8.0, b.surface_y, -6.2])))
+    assert b.state == LYING and far < 0.8
+
+
 def test_no_boat_nothing_moves():
     w = World(None, 5, terrain=stand_in())
     assert w.boat.state == AWAY and not w.event("boat") and len(w.boat.threat()) == 0 and ROOM_M > 0

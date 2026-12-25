@@ -79,7 +79,7 @@ class Boat:
             if left < 0.1:
                 self.state, self.until = LYING, w.t + self.rng.uniform(*STAYS_S)
         elif self.state == LYING:                           # it lies to the breeze: all but still, its head wandering
-            self.v += (0.03 - self.v) * dt / 3
+            self.v += (0.03 * math.cos(0.1 * (self.until - w.t)) - self.v) * dt / 3        # to and fro by 30 cm: 3 cm/s one way took it out of sight in four minutes
             if w.t > self.until:
                 self.state = LEAVING
         else:

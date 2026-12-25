@@ -523,10 +523,11 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	const float3 Way = P.Going.xyz + Eddy;
 	P.At.xyz += (Way + float3(0, 0, Rise[Kind] * min(Age / 0.5, 1))) * Dt;
 	P.Kind.z -= P.Going.x * Dt;
-	if (P.At.z > -0.03)
+	const float Roof = -0.03 - 0.18 * Square(frac(P.Kind.w * 57.31));		// each turns at a depth of its own: all at one, they draw a bright line along the surface
+	if (P.At.z > Roof)
 	{
 		// the water turns round under the surface and takes the fine ones down again; the big ones break out
-		P.At.z = -0.06 - P.At.z;
+		P.At.z = 2 * Roof - P.At.z;
 		P.Going.z = -0.5 * abs(P.Going.z);
 		P.Going.w += Kind >= 2 ? 0.25 : 0.02;
 	}
@@ -547,6 +548,9 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	const float Lump = lerp(1, P.Kind.y, min(P.Kind.z / 0.8, 1));
 	float Amount = 0.00115 * Lump * exp(-Age / Lasting) * (1 - P.Going.w) * Bright[Kind] * Up * (Kind == 3 ? 0.12 : 1.024 * pow(Size1, 1.7));
 	const float Dice = frac(Own * 7919);
+	// the picture ends in clear water: whatever drifts out of it thins away first, each parcel at a depth of its own, so that no edge of the picture shows
+	const float Off = P.At.x - SM_WASH_FROM.x, Low = Stands - SM_WASH_FROM.y + SM_WASH_M.y;
+	Amount *= smoothstep(0, 1.6, min(Off, SM_WASH_M.x - Off)) * smoothstep(0.05, 0.45 + 0.55 * Dice, Low);
 	// one level and one slice each, chosen by its own number: it is one of thousands, and nobody sees it change from one to the next
 	const uint Level = uint(clamp(floor(log2(Wide / WASH_PIXEL) + Dice), 0, WASH_LEVELS - 1));
 	const int Slice = int(clamp(floor(-Side * P.At.y / WASH_DEEP + 0.5 * WASH_SLICES - 0.5 + Own), 0, WASH_SLICES - 1));
