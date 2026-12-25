@@ -5,7 +5,9 @@
 #
 # Published, exactly (publish --only, by the lead): Content/Aquarium/Penguins
 #   (one folder: the level Penguins.umap, the birds' and the set's meshes, maps and materials, the water's and the bubbles' materials made
-#   for this scene by aq_open_water / aq_bubbles; nothing of this scene lives anywhere else in the project).
+#   for this scene by aq_open_water / aq_bubbles). It also refers to shared parts outside that folder: Content/Aquarium/Bubbles
+#   (SM_Bubbles_Haze, SM_Bubbles_Q256), Mesh (SM_Sea, SM_Snow), Tex (T_SeaCaustic, T_SeaMove, T_SeaMoveBefore, T_SeaSlope), MPC_Aquarium and Reef;
+#   all were in the live slot on 25 Dec 20:50 (Bubbles published with it by the lead). Check: grep -rhaoE "/Game/[A-Za-z0-9_/]+" Content/Aquarium/Penguins | sort -u.
 #   Checked in Unreal by the engine stage (25 Dec, wip/penguins/engine.md): bring, materials, both TVs' levels and stills. The level's own poses
 #   ('hero', 'moment', 'strip') are for stills only; live, the plug-in moves the world's birds. The water block carries its own exposure (-0.25), so no `render`
 #   line is needed; the level keeps its tone curve, so `hdr` stays as the default (its headroom: engine.md). `lines` left to the default (half): not yet seen moving.
