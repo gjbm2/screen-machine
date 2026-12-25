@@ -48,12 +48,12 @@ FPS = 30
 
 # ------------------------------------------------------------------------------------------------------------ the shape (body lengths)
 
-# measured off the film at 5:04 (browsing, side-on), along the line from the snout to the tail's root: a small wedge of a head, then a ball behind and
-# below it with the tail set on the ball's upper back corner
-_S = np.array([0, .06, .13, .19, .27, .34, .39, .49, .60, .72, .85, .93, 1.0])
-_TOP = np.array([.06, .125, .172, .198, .228, .262, .33, .385, .395, .366, .295, .22, .09])
-_BOT = np.array([-.06, -.11, -.16, -.225, -.345, -.445, -.49, -.54, -.545, -.51, -.41, -.27, -.06])
-_WID = np.array([.055, .115, .155, .185, .222, .25, .272, .295, .30, .285, .215, .14, .05])      # half the width, from behind and face-on
+# measured off the film at 5:08 (browsing, side-on, on a grid of body lengths laid along the line from the snout to the tail's root): a blunt head that
+# slopes away under the eye, the hump standing up abruptly behind it, a ball of a belly, and the tail set on the ball's upper back corner
+_S = np.array([0, .03, .06, .13, .19, .27, .30, .34, .39, .49, .60, .72, .80, .85, .90, .95, 1.0])
+_TOP = np.array([.03, .055, .08, .115, .14, .165, .20, .27, .315, .355, .388, .375, .335, .295, .24, .17, .08])
+_BOT = np.array([-.06, -.115, -.17, -.295, -.40, -.485, -.51, -.535, -.555, -.575, -.58, -.55, -.50, -.42, -.27, -.15, -.10])
+_WID = np.array([.045, .085, .115, .16, .19, .22, .23, .25, .272, .295, .30, .29, .255, .22, .165, .10, .045])      # half the width, from behind and face-on
 _G = np.linspace(0, 1, 201)
 
 
@@ -79,13 +79,13 @@ FAN = np.radians(64)          # half the fan's angle, fully open: nearly as tall
 SPLAY = np.radians(28)        # the pieces' lean: the two fans hang like a tent, top edges together, lower edges spread to the sides
 FLARE = np.radians(18)        # and they open outward from the tail's own line
 TAIL_AT = np.array([1 / 6, 1 / 2, 5 / 6])
-PEC_AT = (.225, -.30, .37)    # a shoulder: out, up, along (s)
+PEC_AT = (.225, -.38, .38)    # a shoulder: out, up, along (s)
 PEC_LEN, PEC_WIDE = .29, .25
 PEC_REST = (np.radians(38), np.radians(-30))                 # swept back, drooping
 PELVIC_AT = (.11, -.50, .60)
 PELVIC_LEN, PELVIC_WIDE = .33, .28
 PELVIC_WAY = lambda sg: (sg * .40, -.55, .73)                 # out, down and back, like feet
-DORSAL_AT, DORSAL_HIGH, DORSAL_LONG = .40, .27, .50          # the top fin's front, its height, its foot's length
+DORSAL_AT, DORSAL_HIGH, DORSAL_LONG = .48, .27, .50          # the top fin's front, its height, its foot's length
 PER = len(STATIONS) + 1 + 2 + 2 * len(TAIL_AT) + 4           # body, top fin, belly fins, tail, side fins
 _B, _D, _PV, _T, _P = 0, 5, 6, 8, 14                         # where each group starts
 
@@ -269,7 +269,7 @@ class Ryukin:
         z = np.stack([np.interp(along, grid, zs[i]) for i in range(self.n)])
         g = angle(along)
         side0, axis0, up = np.array([1.0, 0, 0]), np.array([0, np.sin(TAIL_UP), np.cos(TAIL_UP)]), np.array([0, np.cos(TAIL_UP), -np.sin(TAIL_UP)])
-        root = np.array([0, .02, STALK - .5]) * self.L
+        root = np.array([0, 0.0, STALK - .5]) * self.L
         place = root + x[..., None] * side0 + z[..., None] * axis0
         t = np.sin(g)[..., None] * side0 + np.cos(g)[..., None] * axis0
         s = np.cos(g)[..., None] * side0 - np.sin(g)[..., None] * axis0
@@ -823,21 +823,21 @@ class Shape:
         pear = 1 - .24 * np.sin(u)[None] * np.clip((s - .2) / .25, 0, 1)[:, None]                  # a pear from behind: narrow at the hump, full at the belly
         P = np.stack([wid(s)[:, None] * np.cos(u)[None] * pear, mid[:, None] + half[:, None] * np.sin(u)[None], np.broadcast_to((s - .5)[:, None], (ns, nu))], -1).reshape(-1, 3) * L
         c = np.tile(np.array(C_BODY), (len(P), 1))
-        chin = ((P[:, 2] / L + .5) < .30) & (P[:, 1] / L < .02)
+        chin = ((P[:, 2] / L + .5) < .30) & (P[:, 1] / L < -.10)
         c[chin] = C_CHIN
         self.i_body = add(P, _grid(nu, ns, True), c)
         self.rear = np.flatnonzero(P[:, 2] > (STALK - .5) * L)
         # the eyes
         for sg in (-1, 1):
             v, uu = np.meshgrid(np.linspace(0, np.pi, 7), np.linspace(0, 2 * np.pi, 10, endpoint=False), indexing="ij")
-            E = np.stack([np.sin(v) * np.cos(uu), np.sin(v) * np.sin(uu), np.cos(v)], -1).reshape(-1, 3) * .042 + [sg * .152, .062, .180 - .5]
+            E = np.stack([np.sin(v) * np.cos(uu), np.sin(v) * np.sin(uu), np.cos(v)], -1).reshape(-1, 3) * .046 + [sg * .172, -.062, .205 - .5]
             add(E * L, _grid(10, 7, True), C_EYE)
         # the top fin: a strip of rays, leaning back
         xd = np.linspace(0, 1, 15)
         sd = DORSAL_AT + DORSAL_LONG * xd
-        hd = DORSAL_HIGH * np.clip(xd / .10, 0, 1) ** .5 * (1 - .75 * xd ** 2.2)              # a stiff front edge, tall, falling away aft in a curve
+        hd = DORSAL_HIGH * np.clip(xd / .06, 0, 1) ** .5 * (1 - .72 * xd ** 2.4)              # a stiff front edge, tall, falling away aft in a curve
         low = np.stack([0 * sd, top(sd) - .03, sd - .5], 1)
-        high = np.stack([0 * sd, top(sd) + hd, sd - .5 + .07 * (.3 + xd)], 1)
+        high = np.stack([0 * sd, top(sd) + hd, sd - .5 + .20 * (1 - .75 * xd)], 1)
         rows = np.linspace(0, 1, 6)[:, None, None]
         self.i_sail = add(((1 - rows) * low + rows * high).reshape(-1, 3) * L, _grid(len(sd), 6, False), C_FIN)
         self.sail_up, self.sail_at = np.repeat(rows[:, 0, 0], len(sd)), np.tile(xd, 6)
@@ -892,8 +892,8 @@ class Shape:
             P[self.i_pec[side]] = Q.reshape(-1, 3)
         m = float(pose["mouth"])
         ring = lambda wide, high, up, z: np.stack([wide * np.cos(self.ring), up + high * np.sin(self.ring), np.full(12, z)], 1)
-        P[self.i_mouth] = np.concatenate([ring(.074, .074, .004, -.5 + .035), ring(.040 + .022 * m, .026 + .036 * m, -.006, -.5 - .010 - .040 * m),
-                                          ring(.022 + .030 * m, .006 + .042 * m, -.006, -.5 - .006 - .036 * m), [[0, -.006, -.5 + .015]]]) * L
+        P[self.i_mouth] = np.concatenate([ring(.085, .075, -.035, -.5 + .035), ring(.040 + .022 * m, .026 + .036 * m, -.045, -.5 - .010 - .040 * m),
+                                          ring(.022 + .030 * m, .006 + .042 * m, -.045, -.5 - .006 - .036 * m), [[0, -.045, -.5 + .015]]]) * L
         return P
 
 

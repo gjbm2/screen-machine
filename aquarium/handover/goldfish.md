@@ -2,7 +2,8 @@
 
 > **CORRECTED BY THE OWNER, 24 Dec, 09:25: the screen IS the front glass of the tank.** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the front face of the tank." The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. No rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. **And it is seen by somebody standing in front of the screen, not from the room's centre (09:35):** `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, so both end walls show alike. The container shows from inside: both end walls, back corners, bed, the surface from below. (This note's layout sections were rewritten for it on 24 Dec, 10:20.)
 
-Run 1 of the aquarium day, 24 Dec 2026, 03:20 to 04:35. One builder, offline. Nothing here has moved yet and nothing has been in Unreal.
+Run 1 of the aquarium day, 24 Dec 2026, 03:20 to 04:35. One builder, offline. **Since then (Run 2, 24 Dec): it moves, it has its real shapes and it has its world.** What was built, how to run it and what is still
+wrong: `wip/goldfish/motion.md`, `shapes.md`, `world.md`. Nothing has been in Unreal.
 Pictures and films are in the workspace, not in git: `<workspace>/assets/goldfish/references/` and the owner's card `<workspace>/review/goldfish-1-film/`.
 
 ## The owner's brief, in their words
@@ -103,9 +104,8 @@ Photographs straight from behind are of a fantail, which has the same double tai
 
 ## The layout, grey
 
-`aquarium/tools/goldfish_sketch.py` draws both tanks as grey solids through both TVs and prints the shares. The windows are `aquarium/service/panes.py`'s; the
-eye's three numbers are `EYE` at the top of that file, once. Water is drawn by stretching each ray's depth by 1.36 inside the water
-(the same as squashing the water by 1/1.36 and leaving the eye alone). The layout's numbers are constants in that file for now.
+`aquarium/tools/goldfish_sketch.py` draws both tanks as grey solids through both TVs and prints the shares. The windows are `aquarium/service/panes.py`'s. Water is drawn by stretching each ray's depth by 1.36 inside the water
+(the same as squashing the water by 1/1.36 and leaving the eye alone). The layout's numbers and the eye are in `aquarium/scene/goldfish.json`, read by the sketch, the world, the meshes and the films alike.
 
 **The tank (both screens the same shell):** the front glass is the TV's picture, 1.65 x 0.93 m; 0.60 m front to back. The bed meets the glass along the bottom, 7 to 7.5 cm deep there.
 Both end walls show alike, each about 11 % of the picture's width; the surface from below is a band along the top.
@@ -115,7 +115,7 @@ Both end walls show alike, each about 11 % of the picture's width; the surface f
 The air stone's column in the right back corner. Open gravel along the whole front and at the right, for browsing.
 
 **Right TV (`north-screen`): the stone tank.** Gravel 7 to 21 cm. No castle. A group of big smooth stones two thirds along with two broad-leaved plants, a tall stand of ribbon grass at the right end,
-a clay pot on its side, low stones. No air stone.
+a clay pot on its side (19 cm across and 17 long: a ryukin with its fins must fit), low stones. No air stone.
 
 **Measured shares of each picture** (640 pixels across each window, 24 Dec, 09:50):
 
@@ -141,13 +141,9 @@ Pictures: `<workspace>/assets/goldfish/motion/rounds/layout.jpg`. (`references/l
 - Water depth squashed by 1/1.36 in one shared step, this frame and the last.
 - An air stone's column of bubbles: one tank only.
 
-**For each goldfish, beyond the record (position, attitude, stroke phase, strength): five numbers, no bones.**
-1. Mouth: how far open (0 to 1). The head is about 80 pixels and the mouth is the joke.
-2. and 3. Left and right side fin: where each is in its paddle. They scull separately and are plain face-on.
-4. Tail fan: how far open.
-5. Tail swing: how far the fan lags to one side of the body (it leads a turn and trails a push).
-Roll and pitch are already in the attitude, so the wobble and the nose-down hold are free. The body needs no bending at all.
-Long-tailed breeds later: simulated strips on the jellies' sheets (SHAPE), about eight strips of twelve points a fish.
+**For each goldfish, beyond the record (position, attitude, stroke phase, strength):** the exact fields are in `wip/goldfish/world.md`. The mouth; the side fins (the platform's rowing); the tail's
+swing, trail and opening; the belly fins' lean; and 23 numbers for the cloth of the tail fans and the top fin (the keeper, 24 Dec: on this fish the fins are half the animal). No bones: the body does not bend.
+Long-tailed breeds later: the same springy points, more of them, or simulated strips on the jellies' sheets (SHAPE).
 
 **Other instances.** Spat grains, if a spit is ever seen on film: a "grain" kind of about twenty instances, record only. Ribbon grass and leaves: bent in the shader from two numbers a plant, as the planted tank's. Gravel: real grains in the front 25 cm, a texture behind.
 
@@ -166,14 +162,6 @@ Long-tailed breeds later: simulated strips on the jellies' sheets (SHAPE), about
 | Looking out at the glass | A small pull towards the tank's own front glass, as a number of the kind | None |
 | How many fish | One for the first test; four to six a tank later (the note) | |
 
-## Next: Run 2
+## Next
 
-1. **The roughest ryukin, in one file** (`aquarium/tools/goldfish_rough.py`): a rigid egg with a hump, two side fins as paddles, a fan tail on a short stalk, a mouth.
-   It is moved by pushes from those fins, not by a path: a nose-down hold with the side fins sculling, a turn on the spot led by the tail, a push of one to two body lengths, a stop with a rock that dies away.
-   Habits with their own clocks choose what it does. Nothing is aimed at the viewer.
-2. Draw it in grey in `goldfish_sketch.py`'s tanks, from the side and face-on, at the film's seconds. Lay twelve frames beside `film_sheet.jpg`. If it reads as a submarine or a toy, change the model, not its numbers.
-3. Step the world without drawing to find twenty seconds that hold a browse, a turn, a push and a look out. Count what each TV sees over ten minutes.
-4. **A 20-second grey clip through both windows** (card 2), the left TV's ryukin in the castle tank and one fish in the stone tank, with its shadow on the gravel.
-5. Look in the 720p frames for a peck and a spit before animating either.
-6. Tell the reef's lead the five numbers a fish (above) for the plug-in round, as a patch on top of the round's, not an edit.
-7. Only after the clip has been liked: the mesh and skin from the photographs, the scene's file, the world module with its tests.
+Run 2 is done (motion, shapes, world). Next is the engine: the list is at the foot of `wip/goldfish/world.md`. A spit of grains is still not animated: none has been seen on film.

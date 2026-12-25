@@ -14,7 +14,8 @@ through the pane. Inside the water a ray runs on with its depth stretched by K: 
 leaving the eye alone (research_notes/Aquarium views/gaps-and-answers.md, section 2). Air is not squashed.
 
 Prints, for each window, the share of the picture that is gravel floor, open water, water surface, set, and end walls. The fish are life-size
-stand-ins and are left out of the shares. The layout's numbers are this file's constants until the tank shell and the scene's own file exist.
+stand-ins and are left out of the shares. The layout, the tank's depth and the eye are aquarium/scene/goldfish.json's; the shapes of what stands in a tank are
+aquarium/service/world/goldfish_set.py's, the same that the fish steer clear of.
 """
 from __future__ import annotations
 
@@ -25,14 +26,17 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from aquarium.service import views
+from aquarium.service.world import base
+from aquarium.service.world import goldfish_set as GS
 from aquarium.tools.common import renders
 
 K = 1.36                      # how much shallower water looks from the room (one constant for every tank view)
-EYE = {"eye_back": 1.5, "eye_drop": 0.065, "strength": 0.0}      # this view's eye, for both TVs alike: metres back from the glass, below its middle, and none
-                              # of the room's sideways lean. Written here ONCE until aquarium/scene/goldfish.json exists; goldfish_motion.py uses panes().
+SCENE = base.read("goldfish")
+EYE = {"eye_back": SCENE["eye_back"], "eye_drop": SCENE["eye_drop"], "strength": SCENE["eye_strength"]}      # this view's eye, for both TVs alike: metres back from the glass, below its middle, and none
+                              # of the room's sideways lean. Written once, in the scene's file; goldfish_motion.py uses panes().
 
 # The tank, life size, metres: the inside of the glass. Its front is the pane itself (panes() checks that), so only the depth is this view's choice.
-TANK = {"width": 1.65, "height": 0.928, "depth": 0.60}
+TANK = {"width": 1.65, "height": 0.928, "depth": SCENE["tanks"][0]["shell"]["depth"]}
 
 SCREENS = ("south-screen", "north-screen")        # the left TV, the right TV
 TITLES = {"south-screen": "LEFT TV: the castle tank", "north-screen": "RIGHT TV: the stone tank"}      # for the sketch's labels only
@@ -104,56 +108,37 @@ def _hit(s: dict, o: np.ndarray, d: np.ndarray) -> tuple[np.ndarray, np.ndarray]
 
 
 # ---------------------------------------------------------------- what stands in a tank
+# u from the tank's left end and q back from the front glass, here; x from its middle and z (negative) in the scene's file and in goldfish_set.py
 
-def stone(u, q, r, grey=.34, turn=0.0, lean=0.0, sunk=0.3):
-    """A smooth river stone, a part of it under the gravel."""
-    return ("on", u, q, [solid("ball", (0, r[1] * (1 - 2 * sunk), 0), r, grey, "set", turn, lean)])
+FLIP = np.diag([1.0, 1.0, -1.0])
 
 
-def grass(u, q, n, tall, seed, spread=0.05, grey=.46):
-    """A clump of ribbon grass: n limp blades, each leaning its own way."""
-    g = np.random.default_rng(seed)
+def standing(t: dict, W: float) -> list[dict]:
+    """The scene's things as this file's solids: every shape of goldfish_set.parts but the plants' clumps, which are drawn leaf by leaf."""
+    here = lambda p: np.array([p[0] + W / 2, p[1], -p[2]])      # noqa: E731
     out = []
-    for _ in range(n):
-        h = tall * g.uniform(.6, 1.0)
-        b = solid("ball", (0, h / 2, 0), (.008, h / 2, .003), grey * g.uniform(.85, 1.1), "set", lean=g.uniform(-14, 14))
-        out += group((g.normal(0, spread), -.01, g.normal(0, spread * .5)), g.uniform(-80, 80), 0, [b])
-    return ("on", u, q, out)
+    for p in GS.parts(t):
+        if p["what"] != GS.CLUMP:
+            grey = {"stone": .34, "pot": .50, "tower": .64, "crown": .68, "wall": .56, "merlon": .66}[p["name"]]
+            out.append({"shape": "ball" if p["form"] == "ellipsoid" else "box", "c": here(p["at"]), "r": np.asarray(p["half"], float), "R": FLIP @ np.asarray(p["turn"]) @ FLIP, "grey": grey, "kind": "set"})
+    for b in GS.grass(t):
+        d = np.array([np.sin(b["lean"]) * np.cos(b["yaw"]), np.cos(b["lean"]), np.sin(b["lean"]) * np.sin(b["yaw"])])
+        out.append(_leaf(here(b["at"] + d * b["tall"] / 2), d * [1, 1, -1], b["yaw"], (b["wide"] * .6, b["tall"] / 2, .003), .46 * b["shade"]))
+    for b in GS.leaves(t):
+        d = np.array([np.cos(b["steep"]) * np.cos(b["yaw"]), np.sin(b["steep"]), np.cos(b["steep"]) * np.sin(b["yaw"])])
+        out.append(_leaf(here(b["at"] + d * b["stalk"] / 2), d * [1, 1, -1], b["yaw"], (.004, b["stalk"] / 2, .004), .40))
+        out.append(_leaf(here(b["at"] + d * (b["stalk"] + b["blade"] / 2)), d * [1, 1, -1], b["yaw"], (b["blade"] * .27, b["blade"] / 2, .004), .50 * b["shade"]))
+    if "air" in t:
+        x, z = t["air"]
+        low = float(GS.bed(t, x, z))
+        out.append(solid("tube", (x + W / 2, (low + TANK["height"]) / 2, -z), (.016, (TANK["height"] - low) / 2, .016), .80))
+    return out
 
 
-def leaves(u, q, up, n, seed, size=.055, grey=.50):
-    """A broad-leaved plant (an anubias) tied to a stone: n stiff oval leaves fanning from a point up above the gravel."""
-    g = np.random.default_rng(seed)
-    out = []
-    for k in range(n):
-        s = size * g.uniform(.75, 1.15)
-        stem = g.uniform(.03, .07)
-        leaf = [solid("ball", (0, stem / 2, 0), (.004, stem / 2, .004), grey * .8), solid("ball", (0, stem + s * .9, 0), (s * .55, s, .004), grey * g.uniform(.9, 1.1))]
-        out += group((0, up, 0), 360 * k / n + g.uniform(-20, 20), g.uniform(25, 60), leaf)
-    return ("on", u, q, out)
-
-
-def castle(u, q, turn, lean, grey=.66, size=1.25):
-    """The ornament, 0.39 m wide and 0.34 high above the gravel, times `size`: two round towers, a wall between them, and an arch that a goldfish only just
-    fits through (0.14 m wide, 0.14 high above the gravel; a ryukin is 0.07 wide and 0.13 tall with its fins). Its foot is buried."""
-    p = [solid("tube", (-.135, .175, 0), (.055, .175, .055), grey), solid("tube", (.135, .125, 0), (.047, .125, .047), grey * .95),
-         solid("tube", (-.135, .365, 0), (.066, .018, .066), grey * 1.05), solid("tube", (.135, .265, 0), (.057, .016, .057), grey),
-         solid("box", (-.083, .09, 0), (.013, .09, .04), grey * .85), solid("box", (.083, .09, 0), (.013, .09, .04), grey * .85),
-         solid("box", (0, .215, 0), (.096, .035, .04), grey * .85),
-         solid("box", (-.06, .262, 0), (.016, .013, .04), grey), solid("box", (0, .262, 0), (.016, .013, .04), grey), solid("box", (.06, .262, 0), (.016, .013, .04), grey)]
-    p = [{**x, "c": x["c"] * size, "r": x["r"] * size} for x in p]
-    return ("on", u, q, group((0, -.04 * size, 0), turn, lean, p))
-
-
-def pot(u, q, turn, grey=.50):
-    """A clay pot on its side, a third sunk: the other tank's thing to swim into. The darker disc is its mouth."""
-    p = [solid("tube", (0, 0, 0), (.075, .085, .075), grey), solid("tube", (0, .081, 0), (.06, .006, .06), .12)]
-    return ("on", u, q, group((0, .045, 0), turn, 90, p))
-
-
-def bubbles(u, q):
-    """The air stone's column, from the gravel to the surface."""
-    return ("column", u, q, .016)
+def _leaf(c, up, yaw, r, grey):
+    side = np.cross(up, [np.cos(yaw), 0, -np.sin(yaw)]) if abs(up[1]) > .97 else np.cross(up, [0, 1.0, 0])
+    side /= np.linalg.norm(side)
+    return {"shape": "ball", "c": np.asarray(c, float), "r": np.asarray(r, float), "R": np.stack([side, up, np.cross(side, up)], 1), "grey": grey, "kind": "set"}
 
 
 def fish(u, q, up, turn, pitch=0.0, size=1.0):
@@ -164,40 +149,8 @@ def fish(u, q, up, turn, pitch=0.0, size=1.0):
     return ("on", u, q, group((0, up, 0), turn, pitch, p))
 
 
-# u and q are fractions of the tank's width (from its left end) and depth (from the front glass).
-LAYOUT = {
-    # The castle a third of the way along; open gravel in front
-    # and to the right, where the fish browse; the air stone in the near back corner.
-    "south-screen": {
-        "gravel": (0.075, 0.23),          # its depth at the front glass and at the back, metres
-        "mounds": [(0.22, 0.85, (.32, .06, .17)), (0.82, 0.92, (.24, .04, .12))],
-        "things": [
-            castle(0.33, 0.66, 24, 5),
-            grass(0.08, 0.86, 13, 0.74, 3, spread=.06), grass(0.52, 0.93, 8, 0.46, 4), grass(0.19, 0.94, 7, 0.60, 8),
-            stone(0.49, 0.48, (.085, .058, .06), turn=20), stone(0.15, 0.40, (.065, .045, .05), .30, turn=-30),
-            stone(0.67, 0.80, (.14, .10, .09), turn=10), stone(0.77, 0.72, (.065, .045, .055), .30),
-            stone(0.90, 0.87, (.11, .07, .07), .38, turn=40), stone(0.59, 0.30, (.035, .02, .03), .30),
-            leaves(0.67, 0.82, 0.13, 8, 5, size=.08),
-            bubbles(0.955, 0.90),
-        ],
-        "fish": [fish(0.76, 0.22, 0.075, 180, 20), fish(0.52, 0.45, 0.34, 15, 0)],
-    },
-    # No castle: a group of big smooth stones two thirds along with a broad-leaved
-    # plant on it, a tall stand of ribbon grass at the right end, a clay pot on its side, and the open gravel at the left and front.
-    "north-screen": {
-        "gravel": (0.07, 0.21),
-        "mounds": [(0.74, 0.75, (.34, .07, .19)), (0.12, 0.92, (.22, .04, .11))],
-        "things": [
-            stone(0.69, 0.66, (.18, .15, .12), .36, turn=-15), stone(0.83, 0.70, (.12, .085, .085), .32, turn=30),
-            stone(0.58, 0.52, (.07, .048, .055), .30, turn=10), stone(0.77, 0.46, (.045, .028, .038), .32), stone(0.52, 0.76, (.05, .035, .045), .34),
-            leaves(0.69, 0.68, 0.21, 9, 11, size=.085), leaves(0.54, 0.86, 0.04, 7, 17, size=.065),
-            grass(0.91, 0.88, 16, 0.80, 12, spread=.065), grass(0.07, 0.90, 9, 0.46, 13), grass(0.80, 0.94, 7, 0.62, 14),
-            pot(0.29, 0.70, 35),
-            stone(0.13, 0.46, (.075, .035, .055), .30, turn=15), stone(0.40, 0.88, (.055, .035, .045), .34),
-        ],
-        "fish": [fish(0.44, 0.22, 0.075, 0, -20), fish(0.24, 0.48, 0.30, 200, 0)],
-    },
-}
+LAYOUT = {t["screen"]: {"gravel": tuple(t["shell"]["substrate"]), "tank": t} for t in SCENE["tanks"]}
+FISH = {"south-screen": [fish(0.76, 0.22, 0.075, 180, 20), fish(0.52, 0.45, 0.34, 15, 0)], "north-screen": [fish(0.44, 0.22, 0.075, 0, -20), fish(0.24, 0.48, 0.30, 200, 0)]}      # u, q: shares of the width and the depth
 
 
 # ---------------------------------------------------------------- the windows
@@ -226,9 +179,11 @@ def build(screen: str, tank: dict) -> tuple[list[dict], list[dict], tuple[float,
         if item[0] == "column":
             return [solid("tube", (u, (ground + top) / 2, q), (item[3], (top - ground) / 2, item[3]), .80)]
         return [{**p, "c": p["c"] + (u, ground, q)} for p in item[3]]
-    things = [p for item in lay["things"] for p in place(item)]
-    things += [solid("ball", (u * w, front + (back - front) * q - r[1] * .45, q * d), r, .70, "floor") for u, q, r in lay["mounds"]]
-    return things, [p for item in lay["fish"] for p in place(item)], (front, back)
+    things = standing(lay["tank"], w)
+    for m in lay["tank"]["mounds"]:                                   # (the bank is a soft swelling; here a flat ball of about its shape)
+        q = -m["z"] / d
+        things.append(solid("ball", (m["x"] + w / 2, front + (back - front) * q - m["high"] * .3, -m["z"]), (m["wide"][0] * .8, m["high"] * 1.2, m["wide"][1] * .8), .70, "floor"))
+    return things, [p for item in FISH[screen] for p in place(item)], (front, back)
 
 
 def look(screen: str, pane: dict, tank: dict, width: int = 800, with_fish: bool = True, full: bool = False, crop=None):
