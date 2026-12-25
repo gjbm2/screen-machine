@@ -14,7 +14,8 @@ fits only as 4:2:0 (worked out; not tried). A quicker first look: `hdr.html` on 
 curve left out, and before FXAA:
 1. `SMView.cpp`, line 73: for an HDR view `SceneCaptureSource = SCS_FinalColorHDR` instead of `SCS_FinalColorLDR`. The engine then selects
    `HDR_LinearNoToneCurve` (`PostProcessTonemap.cpp`, `GetTonemapperOutputDeviceParameters`): scene-linear, not clamped, in a float texture.
-2. A scene view extension of ours, subscribed after `EPostProcessingPass::Tonemap`, draws one pass: our curve (as `grade.py`), Rec.709 to BT.2020, PQ;
+2. A scene view extension of ours, subscribed after `EPostProcessingPass::Tonemap`, draws one pass: the engine's SDR film curve, times a light gain that is 1 below the knee
+   (as `rows` in `grade.py`), Rec.709 to BT.2020, PQ;
    luma in alpha, since FXAA reads it there. FXAA then works on a signal like the eye's; on linear light with values of 50 it would leave
    bright edges jagged. The target stays `PF_A2B10G10R10` (line 46), now with PQ codes. (Read; that FXAA is good on PQ is assumed.)
 3. `SMConvert.cpp`, `SMRgbToNv12.usf`: BT.2020 matrix, `PF_R16` and `PF_R16G16` (P010), dither of half a 10 bit code.
@@ -26,12 +27,18 @@ Do not use the engine's own ST2084 output: with the film curve it applies its ow
 **Tone settings shared with SDR, one value for both:** exposure bias, bloom, all colour grading, local exposure and contrast, sharpening, blue
 correction, expand gamut, and the film curve's slope, toe, shoulder, black clip and white clip. **HDR's own, three numbers:** SDR white in nits (203), the peak (1000),
 and the knee (0.6 of white in display light): below the knee the HDR curve *is* the SDR curve; above it, where SDR squeezes, it opens. So a look tuned in SDR
-carries over. Two consequences for the tone and local-contrast trial: its pass must sit before the tonemapper and not clamp at 1; and a change of a `Film*`
+carries over. The colour is the SDR picture's own, only its light is raised:
+opened channel by channel, the white patches of the surface turned aqua (seen in the trial frames). Two consequences for the tone and local-contrast trial (`platform/look/`): its pass must sit before the tonemapper and not clamp at 1; and a change of a `Film*`
 value, blue correction or expand gamut must reach our pass. Live it reads them from the view's own post-process settings, so there is one copy; only `grade.py` has them written out.
+State of that trial (`platform/look/tone.md`, `local.md`, 25 Dec; proposed, not live): the film curve is unchanged, and its settings act before the curve, so both carry over. But its exposure of -0.75 also
+takes 0.75 stop off the highlights: by its own figures the open ocean's brightest point is then 1.2 to 1.4 times SDR white, against 2.9 in our clip (today's exposure). With it, HDR has little left to show unless the surface's own light is raised.
 
 Cost: the extra pass and 16 bit planes, about 0.2 to 0.4 ms at 1440 lines (assumed, from the size of the work: one full-screen pass); encoder textures 11 MB
 a frame instead of 5.5, three a view, so +17 MB a view (worked out). NVENC Main10 is a hardware mode of both cards; its speed next to Main is not measured.
-A view is either SDR or HDR: drawing both for two screens means two targets and two encodes, not two scene renders.
+The capture source belongs to the view family, and two windows may share one family and target today: while one window is HDR and the other SDR they need a family and a target each (read; its cost is not measured).
+
+What there is to win in the open ocean (measured, 840 frames): the scene's own light reaches 2.4 to 6.3 before the curve, frame by frame, in the sun patches of the surface; SDR puts
+all of 1 and up into its top quarter. Placed as above the clip peaks at 582 nits, with 0.2 to 5.6 % of a frame over SDR white. A trap met on the way: ffmpeg cuts EXR at 1.0 in any pixel format conversion; read it as `gbrapf32le`.
 
 ## Through stream_service: three ways
 | | 1. Real float compositor | 2. Packed 10:10:10:2 | 3. The aquarium's own HEVC straight to the page |

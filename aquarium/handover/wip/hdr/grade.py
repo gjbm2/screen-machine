@@ -5,7 +5,7 @@
 SDR is the engine's own filmic tonemapper, copied from the engine's shaders (TonemapCommon.ush FilmToneMap, with this project's settings: blue correction 0,
 expand gamut 0): the picture that goes to the screens today. HDR is the same tonemapper with the same toe and middle, and another end: where the SDR curve
 passes `knee` (in display light, 1 = SDR white) it leaves it smoothly and follows the scene's own light, then rolls off to `peak`. Below the knee the two are the
-same numbers. Display light 1.0 is put at `white` nits; the SDR code values are read as sRGB, as the stream is tagged.
+same numbers. What the HDR curve decides is the light only: the colour is the SDR picture's own, raised by the ratio of the two luminances. Display light 1.0 is put at `white` nits; the SDR code values are read as sRGB, as the stream is tagged.
 
 Writes <prefix>.sdr.yuv (8 bit BT.709 limited 4:2:0, chroma left), <prefix>.hdr.yuv (10 bit PQ BT.2020nc limited), <prefix>.json (numbers per frame).
 """
@@ -150,14 +150,17 @@ def rows(src, sdr, hdr, A, B, C, D, csdr, chdr, tsdr, tpq, y1, nits, peak):
             a0, a1, a2 = curve(csdr, q[0]), curve(csdr, q[1]), curve(csdr, q[2])
             l = y1[0] * a0 + y1[1] * a1 + y1[2] * a2
             a0, a1, a2 = l + (a0 - l) * .93, l + (a1 - l) * .93, l + (a2 - l) * .93
-            for i in range(3):
-                sdr[y, x, i] = look(tsdr, min(C[i, 0] * a0 + C[i, 1] * a1 + C[i, 2] * a2, 1.0))
+            s0 = min(max(C[0, 0] * a0 + C[0, 1] * a1 + C[0, 2] * a2, 0.0), 1.0)
+            s1 = min(max(C[1, 0] * a0 + C[1, 1] * a1 + C[1, 2] * a2, 0.0), 1.0)
+            s2 = min(max(C[2, 0] * a0 + C[2, 1] * a1 + C[2, 2] * a2, 0.0), 1.0)
+            sdr[y, x, 0], sdr[y, x, 1], sdr[y, x, 2] = look(tsdr, s0), look(tsdr, s1), look(tsdr, s2)
             a0, a1, a2 = curve(chdr, q[0]), curve(chdr, q[1]), curve(chdr, q[2])
             l = y1[0] * a0 + y1[1] * a1 + y1[2] * a2
             a0, a1, a2 = l + (a0 - l) * .93, l + (a1 - l) * .93, l + (a2 - l) * .93
-            r = min(max(C[0, 0] * a0 + C[0, 1] * a1 + C[0, 2] * a2, 0.0), peak)      # inside BT.709, as everything the scene is made of; then named in BT.2020
-            g = min(max(C[1, 0] * a0 + C[1, 1] * a1 + C[1, 2] * a2, 0.0), peak)
-            b = min(max(C[2, 0] * a0 + C[2, 1] * a1 + C[2, 2] * a2, 0.0), peak)
+            light = .2126 * (C[0, 0] * a0 + C[0, 1] * a1 + C[0, 2] * a2) + .7152 * (C[1, 0] * a0 + C[1, 1] * a1 + C[1, 2] * a2) + .0722 * (C[2, 0] * a0 + C[2, 1] * a1 + C[2, 2] * a2)
+            up = max(light / max(.2126 * s0 + .7152 * s1 + .0722 * s2, 1e-6), 1.0)    # HDR is the SDR colour with more light: channel by channel, white patches turned aqua
+            up = min(up, peak / max(s0, s1, s2, 1e-6))
+            r, g, b = s0 * up, s1 * up, s2 * up                                         # inside BT.709, as everything the scene is made of; then named in BT.2020
             big = 0.0
             for i in range(3):
                 v = D[i, 0] * r + D[i, 1] * g + D[i, 2] * b
@@ -196,18 +199,18 @@ def yuv(rgb, Y, C, kr, kb, bits, seed):
 
 
 def frames(folder, first, last, size):
-    """EXR by ffmpeg's own reader, as G B R planes of floats."""
+    """EXR by ffmpeg's own reader, as G B R planes of floats. In the file's own format, with alpha: any conversion by ffmpeg goes through 16 bit whole numbers and cuts at 1.0."""
     w, h = size
     names = sorted(Path(folder).glob("*.exr"))
     start = int(names[0].stem)
     digits = len(names[0].stem)
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-threads", "2", "-start_number", str(start + first), "-i", f"{folder}/%0{digits}d.exr", "-frames:v", str(last - first),
-                          "-f", "rawvideo", "-pix_fmt", "gbrpf32le", "-"], stdout=subprocess.PIPE)
+                          "-f", "rawvideo", "-pix_fmt", "gbrapf32le", "-"], stdout=subprocess.PIPE)
     for _ in range(last - first):
-        raw = p.stdout.read(w * h * 12)
-        if len(raw) < w * h * 12:
+        raw = p.stdout.read(w * h * 16)
+        if len(raw) < w * h * 16:
             break
-        yield np.frombuffer(raw, np.float32).reshape(3, h, w)
+        yield np.frombuffer(raw, np.float32).reshape(4, h, w)[:3]
     p.stdout.close()
     p.wait()
 
