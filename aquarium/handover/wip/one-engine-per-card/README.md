@@ -18,8 +18,16 @@ card, as before. No plug-in change, so no build.
 - **Everything on both cards stopped within about 2 s, the renderer's CUDA too.** So it is the driver, not one engine's encoder.
 - The card is chosen rightly: each log says `Chosen D3D12 Adapter Id` 0 and 1, and NVENC is opened on Unreal's own device (`SMEncoder.cpp`, `Open`). No CUDA in it.
 - The drawing had finished: "the GPU did not finish a frame" comes after 10 s, before the 12 s rule, and neither log has it.
-- **The cause is not known.** Suspected, none proved: both cards nearly full; two engines beside the renderer's own encoders and decoders; the fault of 24 Dec
-  again (`RESUME.md`, "The graphics driver can freeze": the same words in the log, both cards, with ONE engine). The monitors were off this time; whether that matters is not known.
+- **The cause is not proved.** Two things were new at once: a P4000 nearly full (7690 MiB; `private_engine.py` ends its engine at 7700), and two
+  D3D12-to-NVENC engines encoding on both cards at the same time (`private_engine.py` never runs beside a live picture).
+- Not the cause: a full 4060. It has had 171 minutes above 7500 MB since 22 Dec with no trouble (`gpu_watch.jsonl`).
+- Another, older fault: the three resets of the 4060 (24 Dec 11:29 and 16:40, 25 Dec 01:48) each came 4 to 8 minutes after the monitors were woken, the card idle.
+- Windows ended in a bugcheck at about 20:07 (0x3B, `dxgkrnl.sys`), after nine hours frozen.
+
+## The guard (in the service since the evening of 25 Dec; does nothing with one `--adapter`)
+The second engine starts only with 4800 MiB free on its card (`NEED_MB` + `KEEP_MB` in `engine.py`), read every second. With less than 1000 free it is stopped and
+the first card draws its screen, until everybody has left or the scene changes. The build session on the P4000 (3398 MiB used, 4794 free, 25 Dec 20:20) is enough to refuse it.
+It takes away the first suspect only. If two encoders are the cause, it does not help.
 
 A next try changes one thing at a time, and only when the owner says so: the build session off the P4000 first, memory read on both cards before the second engine
 starts, and `driver_stall.py` healthy before and after.

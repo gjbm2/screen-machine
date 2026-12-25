@@ -5,11 +5,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import shutil
 import time
 import uuid
 
-import asyncio
 import numpy as np
 
 import smconfig
@@ -27,11 +28,33 @@ MAP_REPLY_S = 5.0           # the engine says yes or no to "map" at once; the ma
 LINK_LOST = "the link was lost"     # link.py's answer for a request whose link went first: here, the engine left before its yes arrived
 OUT_AFTER = 2               # failures in a row, and another engine draws this one's screens
 SLOW_S = 90.0               # nor do they wait longer than this for a start, while another engine has a picture
+# MiB on the card of a second engine. On 25 Dec one ran on the P4000 beside the build session, with 500 left: the graphics driver froze on both
+# cards and the PC had to be reset. One engine takes 2700 to 3700
+NEED_MB, KEEP_MB = 3800, 1000
+CARDS_S = 1.0               # between two readings: a level that loads takes a gigabyte a second
+
+
+async def free_memory() -> dict[int, int]:
+    """Graphics card -> MiB free; nothing when the driver does not say so at once."""
+    p = None
+    try:
+        p = await asyncio.create_subprocess_exec(shutil.which("nvidia-smi") or "/usr/lib/wsl/lib/nvidia-smi", "--query-gpu=index,memory.used,memory.total",
+                                                 "--format=csv,noheader,nounits", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+                                                 stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(p.communicate(), 3.0)
+        return {int(i): int(total) - int(used) for i, used, total in (line.split(",") for line in out.decode().splitlines() if line.strip())}
+    except (OSError, ValueError, asyncio.TimeoutError):
+        return {}
+    finally:
+        if p and p.returncode is None:
+            p.kill()
 
 
 class Engine:
     def __init__(self, house, adapter: int | None = None, first: bool = True):
         self.house, self.adapter = house, adapter
+        self.second = not first                                 # it runs beside another one, and only where there is room (NEED_MB)
+        self.crowded = ""                                       # why it may not, until everybody has left or the scene changes
         self.name = "" if first else f"_{adapter}"              # of its log files: the first one's are named as they always were
         self.link = Link(self, house.door)
         self.proc = EngineProcess(self._command, smconfig.state("logs", f"aquarium_engine{self.name}.log"), on_quit=self._quit,
@@ -276,9 +299,30 @@ class Engine:
 
     # -- the service's rounds
 
+    def look_at_card(self) -> None:
+        """Another reading of the cards has come: a second engine leaves its card before that is full."""
+        free = self.house.free.get(self.adapter)
+        if self.second and self.proc.alive and not self.crowded and free is not None and free < KEEP_MB:
+            self._crowd(f"only {free} MiB are left on card {self.adapter}")
+            self.sup.stop()
+            self.house.follow()
+
+    def _crowd(self, why: str) -> None:
+        self.crowded = why
+        log.warning("no second engine on card %s: %s", self.adapter, why)
+
+    def _no_room(self) -> bool:
+        if not self.second or self.proc.alive:
+            return bool(self.crowded)
+        free = self.house.free.get(self.adapter)
+        if free is not None and free < NEED_MB + KEEP_MB and not self.crowded:
+            self._crowd(f"{free} MiB are free on it, and it needs {NEED_MB + KEEP_MB}")
+        return free is None or bool(self.crowded)
+
     def out(self, others: list[Engine]) -> bool:
-        """Its screens are better drawn by another one: it keeps failing, or its start takes very long while another has a picture."""
-        return self.sup.failures >= OUT_AFTER or (self.sup.state == STARTING and self.sup.clock() - self.sup.since > SLOW_S
+        """Its screens are better drawn by another one: there is no room on its card, it keeps failing, or its start takes very long while
+        another has a picture."""
+        return self._no_room() or self.sup.failures >= OUT_AFTER or (self.sup.state == STARTING and self.sup.clock() - self.sup.since > SLOW_S
                                                   and any(e.sup.state == LIVE for e in others))
 
     def state(self, world, msg: bytes) -> None:
@@ -303,7 +347,7 @@ class Engine:
         """Another scene is chosen: this engine is told nothing more of the old one."""
         self.leaving, self.set_up = self.proc.alive, False
         self.swap, self.sent_epoch = None, None
-        self.problems, self.day_run, self.said = {}, None, None
+        self.problems, self.day_run, self.said, self.crowded = {}, None, None, ""
 
     def follow(self) -> None:
         if (self.set_up and (self.open != self.house.screens(self) or self._to_open()) and not self.syncing.locked()
@@ -324,5 +368,5 @@ class Engine:
                 self.stats = reply
 
     def status(self) -> dict:
-        return {**self.sup.status(), "adapter": self.adapter, "screens": sorted(self.house.screens(self)), "run": self.link.run or None,
+        return {**self.sup.status(), "adapter": self.adapter, "screens": sorted(self.house.screens(self)), "crowded": self.crowded or None, "run": self.link.run or None,
                 "pid": self.proc.pid, "stats": self.stats or None, "problems": self.problems or None, "log": str(self.proc.log_file)}

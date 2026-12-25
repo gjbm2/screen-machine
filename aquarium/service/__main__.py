@@ -13,7 +13,8 @@
 
 One Unreal, or one on each graphics card (--adapter given more than once). There is one world, worked out once, and each engine
 gets all of it; a screen is drawn on its own card. An engine that keeps failing, or takes very long to start, leaves its
-screens to another one until the scene changes or everybody has left (_drawer).
+screens to another one until the scene changes or everybody has left (_drawer). So does a second engine with too little room on
+its card (engine.py, NEED_MB): a full card froze the whole PC once.
 
 One asyncio loop does everything here; the world runs in its own process (world/runner.py). Started by scripts/ctl, which
 gives the port; the flags are in the deployment's services/sm-aquarium.env. Logs go to stderr.
@@ -33,10 +34,10 @@ from aiohttp import WSMsgType, web
 
 import smconfig
 
-from . import config, views
+from . import config, engine as engines, views
 from .breeze import Breeze
 from .daylight import RAMP_S, Day
-from .engine import Engine
+from .engine import CARDS_S, Engine
 from .hub import Hub, View
 from .link import Door
 from .supervisor import CHANGING, FAILED, IDLE, LIVE, OFF, STARTING
@@ -81,6 +82,7 @@ class Service:
         on = {e.adapter: e for e in self.engines}
         self.home = {s: on[card] for s, card in config.cards().items() if card in on}      # the engine on each screen's own card
         self.drawn: dict[str, Engine] = {}                      # who draws it now (_share)
+        self.free: dict[int, int] = {}                          # MiB free on each card, as last read (_look_at_cards); only with a second engine
         self.world: WorldRunner | None = None
         self.world_of: str | None = None                        # the scene it is the world of
         self.worlds = 0                                         # made so far: each one's roster has the next number
@@ -155,6 +157,7 @@ class Service:
             for e in self.engines:
                 if not e.sup.wanted:
                     e.sup.forgive()
+                    e.crowded = ""
         for s in self.hub.watched():
             engine, before = self._drawer(s), self.drawn.get(s)
             if engine is before:
@@ -172,6 +175,14 @@ class Service:
             n = sum(len(self.hub.of(self.hub.view(s))) for s in self.screens(e))
             if n != e.sup.viewers:
                 e.sup.set_viewers(n)
+
+    async def _look_at_cards(self) -> None:
+        """While a second engine may run: is there room on its card."""
+        while True:
+            self.free = await engines.free_memory()
+            for e in self.engines:
+                e.look_at_card()
+            await asyncio.sleep(CARDS_S)
 
     def _ask_key(self, view: View) -> None:
         engine = self.drawn.get(view.screen, self.engines[0])
@@ -330,6 +341,7 @@ class Service:
     async def run(self, stop: asyncio.Event) -> None:
         next_stats, last = 0.0, time.monotonic()
         next_ahead = last + 5.0
+        cards = asyncio.create_task(self._look_at_cards()) if len(self.engines) > 1 else None
         while not stop.is_set():
             if (held := time.monotonic() - last - TICK_S) > HELD_S:
                 log.warning("the loop was held for %.1f s: no picture went out meanwhile", held)
@@ -352,6 +364,8 @@ class Service:
                 await asyncio.wait_for(stop.wait(), TICK_S)
         if self.builder and self.builder.returncode is None:
             self.builder.terminate()
+        if cards:
+            cards.cancel()
         for e in self.engines:
             e.sup.close()
         self._world_wanted(False)
@@ -560,6 +574,8 @@ async def main(opts) -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     svc = Service(opts)
+    if len(svc.engines) > 1:
+        svc.free = await engines.free_memory()          # before the first viewer: which card draws its screen hangs on it
     await svc.door.start(opts.link_host, opts.link_port)
     runner = web.AppRunner(make_app(svc), access_log=None, shutdown_timeout=1.0)
     await runner.setup()

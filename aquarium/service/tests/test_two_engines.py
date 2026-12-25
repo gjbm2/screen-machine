@@ -97,6 +97,13 @@ def run(monkeypatch, scenario, *flags):
     monkeypatch.setattr(E, "SETTLE_S", 0.05)
     monkeypatch.setattr(S, "RETRY_S", (0.05,))
     monkeypatch.setattr(config, "cards", lambda: {A: 0, B: 1})
+    monkeypatch.setattr(E, "CARDS_S", 0.02)
+    monkeypatch.setattr(M, "CARDS_S", 0.02)
+    free = {0: 400, 1: 7000}                    # the first card is as full as it is in the house: it is never asked
+
+    async def reading():
+        return dict(free)
+    monkeypatch.setattr(E, "free_memory", reading)
 
     async def go():
         World.made = []
@@ -105,6 +112,8 @@ def run(monkeypatch, scenario, *flags):
         svc.door.stranger_at = -1e9
         await svc.door.start("127.0.0.1", 0)
         house, stop = House(svc), asyncio.Event()
+        house.free = free
+        svc.free = dict(free)                   # as main() reads it before the first viewer
 
         async def world():                      # sixty steps a second, of no animals
             t0 = time.monotonic()
@@ -283,3 +292,62 @@ def test_each_engine_is_started_on_its_card_with_a_log_of_its_own(monkeypatch, t
     assert svc.engines[0].link.run != svc.engines[1].link.run
     with pytest.raises(SystemExit):
         config.parse(["--port", "1", "--link-port", "1", "--adapter", "0", "--adapter", "0"])
+
+
+@pytest.mark.parametrize("left", [E.NEED_MB + E.KEEP_MB - 1, None])
+def test_a_second_engine_never_starts_on_a_card_without_room(monkeypatch, left):
+    """25 Dec 2026: it did, with 500 MiB left in the end, and the PC froze."""
+    async def go(h, svc):
+        h.free.pop(1)
+        if left is not None:
+            h.free[1] = left
+        svc.free = dict(h.free)
+        a, b = h.join(A), h.join(B)
+        await until(lambda: a.frames and b.frames)
+        assert svc.drawn[B] is svc.engines[0] and not h.fakes[svc.engines[1]] and svc.engines[1].sup.starts == 0
+        if left is not None:
+            h.free[1] = 7000                        # there is room later: the picture that is on is not broken for it
+            await asyncio.sleep(0.3)
+            assert svc.drawn[B] is svc.engines[0] and "needs" in svc.status()["engines"][1]["crowded"]
+            h.leave(A, a), h.leave(B, b)
+            await until(lambda: not svc.engines[1].crowded)
+            b = h.join(B)
+            await until(lambda: svc.drawn[B] is svc.engines[1] and b.frames)
+    run(monkeypatch, go)
+
+
+def test_a_second_engine_leaves_its_card_before_that_is_full(monkeypatch):
+    async def go(h, svc):
+        a, b = h.join(A), h.join(B)
+        await until(lambda: a.frames and b.frames and svc.drawn[B] is svc.engines[1])
+        live = a.live
+        h.free[1] = E.KEEP_MB - 1
+        await until(lambda: svc.engines[1].sup.state == S.OFF and not svc.engines[1].proc.alive)
+        h.free[1] = 7000                            # its own memory is free again, and that is no reason to come back
+        drain(a, b)
+        await until(lambda: got(a) and got(b))
+        assert svc.drawn[B] is svc.engines[0] and len(h.fakes[svc.engines[1]]) == 1 and svc.engines[0].sup.state == S.LIVE and live["state"] == "live"
+    run(monkeypatch, go)
+
+
+def test_an_idle_second_engine_leaves_a_full_card_too(monkeypatch):
+    async def go(h, svc):
+        a, b = h.join(A), h.join(B)
+        await until(lambda: a.frames and b.frames)
+        h.leave(B, b)
+        await until(lambda: svc.engines[1].sup.state == S.IDLE)
+        h.free[1] = 300
+        await until(lambda: not svc.engines[1].proc.alive)
+        assert svc.engines[0].sup.state == S.LIVE
+    run(monkeypatch, go)
+
+
+def test_a_driver_that_does_not_answer_is_no_room_and_never_held_for(monkeypatch, tmp_path):
+    slow = tmp_path / "nvidia-smi"
+    slow.write_text("#!/bin/sh\nexec sleep 30\n")
+    slow.chmod(0o755)
+    monkeypatch.setattr(E.shutil, "which", lambda name: str(slow))
+    t0 = time.monotonic()
+    assert asyncio.run(E.free_memory()) == {} and time.monotonic() - t0 < 6
+    slow.write_text("#!/bin/sh\necho '0, 7600, 8188'; echo '1, 85, 8192'\n")
+    assert asyncio.run(E.free_memory()) == {0: 588, 1: 8107}
