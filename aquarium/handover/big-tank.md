@@ -3,7 +3,18 @@
 Owner, 23 Dec 2026: "an ocean tank in a large aquarium which has manta rays, sharks, turtles etc. large charismatic megafauna, in a maintained tank in a zoo/aquarium".
 Session: "AQUARIUM_NEW_SCENE ocean megafauna tank". Research: `research_notes/Aquarium views/` (`open-water.md`, `kelp-and-school.md` part 2, `hall-tunnel-and-bait-ball.md`).
 
+## State, 25 Dec 20:30 (overrides older lines where they differ)
 
+World code since the last note, all committed; the service runs the tree's world code, so each goes live at the next big tank start:
+ledges under a banked manta (7ecc0b006), schools close up round a big animal (efd5cf09f, trevally `rejoin` live), turtle clear of the glass in
+the corners (45cefe6e3), mantas turn smoothly (ed16a4a39: worst turning acceleration 5981 -> 183 deg/s2; a loop is told to the others whole),
+ties of rank by cast order, not address (41db5d9e0). The sharks' turning, measured 25 Dec on seeds 81-83 for 3 min: at most 12-56 deg/s2.
+**Cost:** test_its_cost[big-tank] 3.75 ms at the middle on a quiet PC (25 Dec 20:15). The red runs that day (6-16 ms) were the PC's load: A/B of
+four commits showed no change between them.
+**Held back:** the manta smoothing helper's third patch (each wall scored by itself, `_weigh`): it made a turtle never finish an event.
+**Known, not fixed:** the schools' test fails on HEAD (a trevally or fusilier alone ~10-14%, limit 10); a manta can meet another's limp tail
+(the look-ahead does not count it as body); the blacktip's published `steering` can say the opposite of what it does (bigtank_shark_swim.py ~212);
+the turtle can take two minutes to get down to rest (the look-ahead's sand margin).
 
 **LIVE since 24 Dec 20:26** (af86a56ff, slot Live_b), checked on both Lab screens: the deeper, murkier tank with moving rays, fusiliers, sharks that find
 their own way, trevally on their own bodies. Clip on the review page (`bigtank-live-2`).
