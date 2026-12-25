@@ -68,6 +68,18 @@ class Manta:
         head, _ = self._to(cx + a * np.cos(s), self.level, cz + b * np.sin(s))
         return head, np.clip(.5 * (self.level - self.pos[1]), -.3, .3)       # it takes a new level in a few seconds
 
+    def _over(self):
+        """How high it keeps over the rock under it and under the next few seconds of its way: a manta glides over a ledge with its wings
+        clear of it, banked as it may be in a turn (25 Dec: on its laps it went through the side ledges, its lower wing 42 cm into one)."""
+        r = getattr(self.ahead, "rocks", None)
+        if r is None or not len(r):
+            return -np.inf
+        reach = .5 * self.span + .4                                  # a wing, and a little water
+        d = np.linspace(0, 3.5 * self.speed + 1.0, 6)                # where it will be in the next few seconds
+        x, z = self.pos[0] + d * np.sin(self.yaw), self.pos[2] - d * np.cos(self.yaw)
+        under = ((r[:, None, 0] - reach < x) & (x < r[:, None, 1] + reach) & (r[:, None, 4] - reach < z) & (z < r[:, None, 5] + reach)).any(1)
+        return r[under, 3].max() + .72 * .5 * self.span + .35 if under.any() else -np.inf     # banked 45 degrees, the lower wing tip a hand over the top
+
     def think(self):
         """(heading, climb, roll towards the glass, glide, loop)"""
         if self.plan and self.t >= self.plan[0][0] and self.do == "lap":
@@ -183,6 +195,8 @@ class Manta:
         self.since += dt
         head, climb, roll, glide, loop = self.think()
         want = 0.0 if loop else np.clip(1.1 * wrap(head - self.yaw), -.42, .42)
+        if not loop:                                                 # whatever it is doing, it keeps its wings over the rock below (_over)
+            climb = max(climb, np.clip(.5 * (self._over() - self.pos[1]), -.3, .3))
         if self.ahead is not None and not loop:
             want, climb = self.ahead.steer(self, want, climb)
         self.steering = (float(want), float(climb))
