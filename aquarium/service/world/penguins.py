@@ -523,6 +523,7 @@ class World(base.World):
     def down(self, i):
         w, s = self.will, self.row["swim"]
         w.dive[i], w.pace[i], w.glide[i], w.land[i] = True, self.life.draw(s["pace"]), False, False
+        w.run[i] = self.life.draw(s["rise_m"])
         w.aim[i] = self.life.yaw(i)
         self.level(i)
 

@@ -68,7 +68,7 @@ def ten():
     fins, combs = np.zeros_like(body), np.zeros_like(body)
     fins[:nA * AN.PER] = ~body[:nA * AN.PER]
     combs[nA * AN.PER:] = np.tile(np.arange(D.CB.PER) < D.CB.NS, nC)
-    log = {"y": [], "speed": [], "comb": [], "stretch": 0.0, "jump": 0.0, "ms": []}
+    log = {"y": [], "speed": [], "comb": [], "stretch": 0.0, "jump": 0.0, "ms": [], "under": []}
     was = None
     for n in range(36000):
         t0 = time.thread_time()
@@ -103,6 +103,8 @@ def ten():
         low["lanternfish to angler"] = min(low["lanternfish to angler"], near(X[:nA], F, ball, np.full(len(F), .005)).min())
         low["string to angler"] = min(low["string to angler"], near(X[:nA], w.S.P, ball, np.zeros(len(w.S.P))).min())
         log["y"].append(X[:nA, 1].copy())
+        U = w.swim.R[:nA, 1, :]                                                       # the world's up in each anglerfish's own axes
+        log["under"].append((np.abs(np.arctan2(U[:, 0], U[:, 1])) > np.radians(100)) & (np.hypot(U[:, 0], U[:, 1]) > .5))
         water = w.water.velocity(X, w.t)
         log["speed"].append(np.linalg.norm(w.swim.xi[:, :3] - water, axis=1))
         for c in range(w.S.n):
@@ -133,6 +135,13 @@ def test_the_anglerfish_keep_their_depth_and_their_pace(ten):
     assert abs(y[-600:].mean() - y[:600].mean()) < .45                            # it neither sinks away nor rises away
     v = np.median(log["speed"][:, :nA], 0) / w.cast.length[w.s_ang]
     assert (.02 < v).all() and (v < .20).all(), v                                 # lengths a second: the film's fish slides at about a tenth
+
+
+def test_the_anglerfish_keep_their_backs_up(ten):
+    """Rolled past 100 degrees and not head down (belly up, the rod under it, seen across): before run 5's righting, 3 to 6 % of the time for each fish."""
+    under = np.array(ten[2]["under"]).mean(0)
+    print("\nbelly up, share of the time:", np.round(under, 3))
+    assert under.max() < .015
 
 
 def test_the_soft_ones(ten):
@@ -214,3 +223,22 @@ def test_it_can_be_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(kept, "_BEGAN", time.time() + 9)
     w = kept.world_at(D.World, 6.0, 4, every=2.0)                                 # kept.py itself tries a kept one beside the one it was made from
     assert w.t == pytest.approx(6.0) and list(tmp_path.glob("*/*.pkl"))
+
+
+# ---------------------------------------------------------------------------------------------------------------- the lamps (Run 5)
+
+def test_the_lamps_go_down_now_and_then():
+    """Now and then, for a minute or so; the same spell wherever it is asked; "always on" never; the service is told only of a change."""
+    from aquarium.service.world import deep_sea_lamps as L
+    day = L.spells(0, 86400)
+    long = [b - a for a, b in day]
+    assert 8 <= len(day) <= 40 and min(long) >= L._N["for_s"][0] and max(long) <= L._N["for_s"][1]
+    a, b = day[0]
+    assert L.level((a + b) / 2) == pytest.approx(L._N["least"]) and L.level(a - 30) == 1.0 and L.level((a + b) / 2, follows="always on") == 1.0
+    t = [a - 10.0]
+    lamps = L.Lamps(now=lambda: t[0])
+    assert lamps.step(0) == {} and lamps.step(0, at_once=True) == {L.PATH: 1.0}
+    t[0] = (a + b) / 2
+    assert lamps.step(0) == {L.PATH: L._N["least"]} and lamps.step(0) == {}
+    lamps.follow("always on")
+    assert lamps.step(0) == {L.PATH: 1.0}

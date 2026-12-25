@@ -3,8 +3,15 @@
 Run 1 of the aquarium day, 24 Dec 2026, 03:25 to 04:30. One builder, offline. No Unreal, no models, no world, no motion yet.
 What existed then: the film and its frames, photographs, a grey layout through both real windows, and card 1 for the owner.
 
-**Where it stands (24 Dec, 22:00).** Motion, shapes and world are done offline; nothing has been in Unreal. Read `wip/deep-sea/world.md` first, then `shapes.md`, `motion.md` and `keeper.md`. The numbers live in `aquarium/scene/deep-sea.json`; where this
-note gives others (lamps, water, counts, the shares under "The layout"), the file is right. The plan at the end, "Next: Run 2", has been carried out.
+**Where it stands (25 Dec, run 5, after the engine stage).** Motion, shapes, world and the mends are done offline. The engine stage brought the meshes and maps into
+`/Game/Aquarium/DeepSea/`, made the materials and the level, and drew the left TV in Unreal three times (`wip/deep-sea/engine.md`, rounds 1 to 3). The water's
+middle is now the film's in scene light; the anglerfish was still pale grey in the last still, and the cause of that was found and corrected in files
+(the water's colour loss counted the room's air, the lamps were 4.5 times too strong), but those corrections are not yet seen in the engine: the build
+session stopped answering at 11:35 while our next still waited. Not yet in the same league as the live scenes; no card, no chooser still.
+Read `wip/deep-sea/engine.md` first, then `together.md`, `mend.md`, `world.md`, `shapes.md`, `motion.md` and `keeper.md`.
+The numbers live in `aquarium/scene/deep-sea.json`; where this note gives others (lamps, water, counts, the shares under "The layout"), the file is right.
+The record for the scene switch is `wip/deep-sea/deep-sea.yaml` (not yet in `aquarium/exhibits/`). "Next: in the engine" at the end is the plan.
+Run 5's mend changed one behaviour: past a quarter turn of roll the anglerfish rights itself before it turns (it had hung belly up 3 to 6 % of the time).
 
 ## The brief, as `docs/AQUARIUM_VIEWS.md` records it
 
@@ -185,12 +192,21 @@ Open licences only (iNaturalist CC BY and CC BY-NC, Wikimedia Commons CC BY, CC 
 - Wikimedia's search refused requests tonight ("too busy", then 429). Its categories answered. iNaturalist was quicker and had the fresher animals.
 - Not found with an open licence: a photograph from inside a sphere through its port, or a lamp's glow in mid-water. The films cover both.
 
-## Next: Run 2
+## Next: in the engine
 
-1. **The roughest model of the one thing that matters, in one file** (`aquarium/tools/deep_sea_arrive.py`): a dark body of 45 cm, a rod, a white dot and one fan, as a rigid thing that slides about 2 cm a second and turns 8 to 15 degrees a second at any attitude, in this tool's lamps and haze. Stills first. Lay nine of its moments beside the film's twelve.
-2. **Ask of it: is it a smudge, then a dot, then colour?** If the kind is wrong, change the model (where the dark is, where the key reaches, how the haze sits), not its numbers.
-3. Find the stretch to film by stepping the body's drift without drawing, until it passes from 5 m to under 1 m. Do not steer it at a window.
-4. Specks: three sizes, one current, the near ones large and soft.
-5. **A 20-second grey clip through both windows.** Card 2, beside the film.
-6. Then, and only if the clip is liked: the scene file of habits and stock, the world, and the count of what each TV sees.
-7. Alongside, from minute 20: tell the lead what the plug-in must carry (the table above); the lamp sums as a shader checked offline; the level module dry-run against a stand-in `unreal`.
+Done (25 Dec, engine stage, `wip/deep-sea/engine.md`): bring, materials, the level, an empty still and a hero still of the left TV, five queue jobs. The
+light was mended in files: `LIGHT` times the shared post's exposure (`light()`), the fog's phase matched to the film tool's (`scatter_scale`),
+`VOLUME` 4.5 on the fog's in-scatter, the albedo by name, the port's lip dark metal, and every shader's water path counted beyond the pane only
+(`DSW.beyond`). The anglerfish's skin is v2 (its normal map, shut mouth and gills dark, a darker wet rod and fans, a moving dither on the fans only).
+
+Next, one job at a time, with `PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"` and the stage's own script for an armed still
+(copy it from `engine.md` "How to run"):
+
+1. **The hero again with every material rebuilt** (job 25-114300-deep-sea was waiting for this when the session stuck; if it is still there, wait for it):
+   materials, level('south-screen', 'hero'), still, EXR armed. Judge: the anglerfish's skin near the film's (58, 45, 49) and brown, not grey; the
+   lanternfish not white cut-outs; the comb jellies not flat rings; the blue glow outside the lip in the outer top corner (bloom?).
+2. **The right TV without animals** (`level('north-screen')`): the water as even as the left's, the rim.
+3. **The motion clip** of the left TV from the tape (`deep_sea_engine.py tape 1 160 14` is already written):
+   `scene_still --module aq_deep_sea --name deep_sea_e_motion_s --steps level,still --size 1280x720 --call "level=film('south-screen')" --call "still=clip({out}, {w}, {h}, frames=120, cost=True)" --cost --rest "level('south-screen')"`.
+   Look at consecutive frames for tears, pops and ghosts; the GPU time per window from its cost.csv.
+4. Then the chooser still, the card's clip and the record into `aquarium/exhibits/` with the picker's entry and its setting `lamps`.

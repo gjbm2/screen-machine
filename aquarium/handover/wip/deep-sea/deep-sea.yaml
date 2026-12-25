@@ -1,0 +1,32 @@
+# A porthole of a deep-sea sphere onto black water lit only by its own lamps: comb jellies, siphonophores, lanternfish, now and then an anglerfish
+# (aquarium/handover/deep-sea.md). First version, 25 Dec (run 5, stage "together"); brought into the project and drawn in Unreal by the engine stage
+# (wip/deep-sea/engine.md), not yet judged ready: NOT in aquarium/exhibits/. Its world reads the repo's own scene file (aquarium/scene/deep-sea.json),
+# so it has no files of its own in the slot.
+map: /Game/Aquarium/DeepSea/DeepSea
+label: the deep sea
+world: aquarium.service.world.deep_sea:World
+cast: aquarium.service.world.deep_sea:Cast
+events: aquarium.service.world.deep_sea:EVENTS
+# No day: the lamps are the scene's own light. They go down for a minute or so now and then (lamps_down in the scene file); the service sends their
+# level as mpc:DeepSea.Lamps, which the lamps' light function and every material of the scene read. Its setting `lamps`: "now and then" or "always on".
+light: aquarium.service.world.deep_sea_lamps:Lamps
+scale: 1.0
+# The room's eye, as the scene file has it (eye_back, eye_drop): kelp and the deep sea keep it (owner, 24 Dec, 09:35, for the other views).
+eye_back: 2.5
+eye_drop: 0.065
+#
+# What the view needs published (tools/publish.py), beside the shared platform:
+#   world     aquarium/service/world/deep_sea.py, deep_sea_angler.py, deep_sea_comb.py, deep_sea_strands.py, deep_sea_lamps.py
+#             aquarium/scene/deep-sea.json
+#   engine    aquarium/unreal/Python/aq_deep_sea.py
+#             aquarium/unreal/Shaders/deep_sea_water.hlsl, deep_sea_angler_move.hlsl, deep_sea_angler_skin.hlsl, deep_sea_comb_move.hlsl,
+#             deep_sea_comb_light.hlsl, deep_sea_strand_move.hlsl, deep_sea_strand_light.hlsl, deep_sea_fish_water.hlsl, deep_sea_speck_move.hlsl
+#             (and the platform's fins_move.hlsl, fish_skin.hlsl, which aq_scene_fish reads)
+#   assets    <workspace>/assets/deep-sea/: deep-sea.json (the spec), view.json (scene_still writes it), SM_DeepSea_Angler, _Comb, _Nanomia, _Rope,
+#             _Lanternfish (+ _L1, _L2), _Rail, _Tray, _RimLeft, _RimRight .glb; T_DeepSea_Angler_, _Rail_, _Tray_, _Rim_ C/N/S .png;
+#             T_DeepSea_Lanternfish_BC, _N, _ORM .png
+#             (tape.json, tape.bin and moment*.json there are the engine stage's tools' own, for stills and clips: not published)
+#   project   /Game/Aquarium/DeepSea/: the meshes and maps above, MPC_DeepSea, T_DeepSeaPoints, M_DeepSea_Angler, _Comb, _Nanomia, _Rope, _Rail, _Tray,
+#             _Rim, _Speck, M_DeepSea_DeepSeaFish and its instance MI_DeepSea_DeepSeaFish_Lanternfish, L_DeepSea_Lamp; the level DeepSea
+#             (all made by aq_deep_sea's bring and materials in the build session on 25 Dec; the anglerfish's skin is v2 with its normal map)
+#   picker    the renderer's exhibit choice and a preset (docs/AQUARIUM_NEW_SCENE.md), with the setting `lamps`

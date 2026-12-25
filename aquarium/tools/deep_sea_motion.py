@@ -569,10 +569,12 @@ class Reflex:
         lift = -np.sign(self.rise) * np.clip((np.abs(self.rise) - self.SINK) / .015, 0, 1) * (1 - np.clip(b.effort / .5, 0, 1))      # resting: against rising or sinking (nothing inside the band)
         fwd_all = -self.back
         nod = np.clip(-1.6 * (self.tilt - self.pitch) + 5.0 * self.nodding, -.7, .7)    # the side fins stand behind its middle: up together is nose down
-        level = np.clip(1.5 * self.up[:, 0], -.6, .6)                                   # its right side is riding high: the left fin pushes up, the right one down
+        ux, uy = self.up[:, 0], self.up[:, 1]                                           # past a quarter turn of roll (as much as it is not head down) the righting
+        under = np.clip((np.abs(np.arctan2(ux, uy)) - 1.0) / .6, 0, 1) * np.clip(np.hypot(ux, uy) / .5, 0, 1)      # comes first (run 5; the world's _act)
+        level = np.clip(1.5 * ux, -.6, .6) * (1 - under) + 1.2 * np.clip(ux / .15, -1, 1) * under      # its right side is riding high: the left fin pushes up, the right one down
         for side, sign in ((0, 1.0), (1, -1.0)):                                        # turning right: the left fin drives forward (or up), the right one backs (or down)
             fwd = fwd_all + sign * np.clip(2.0 * by_tail, -.5, .5) + lift * -self.up[:, 2] + self.fidget[:, side, 0]
-            up = lift * self.up[:, 1] + sign * (np.clip(9.0 * by_fins, -1.2, 1.2) + level) + nod + self.fidget[:, side, 1]
+            up = lift * self.up[:, 1] + sign * (np.clip(9.0 * by_fins, -1.2, 1.2) * (1 - under) + level) + nod + self.fidget[:, side, 1]
             b.pect_push[0][:, side], b.pect_push[1][:, side] = fwd, up
         b.shape(dt)
 

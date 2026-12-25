@@ -88,7 +88,22 @@ def section(s):
     """At `s`: (half height, half width, middle's height above the axis) in metres, and the two squarenesses."""
     s = np.asarray(s, float)
     tall, wide, mid, up, low = (np.interp(np.clip(s, 0, END), _s, _table[k]) for k in range(5))
-    return tall * LEN / 2, wide * LEN / 2, mid * LEN + M.SAG(tall), up, low
+    return tall * LEN / 2, wide * LEN / 2, mid * LEN + M.SAG(tall) - HOOK.drop * hook(s) ** HOOK.bend, up, low
+
+
+# the bill's hook (keeper, 24 Dec: "the bill lacks its hooked, ridged look close to"; the dry close-up, Simon, CC BY 2.0): over its last few millimetres
+# the upper half curves down past the lower, whose tip ends a little behind it (the gape runs off the bottom edge there); a low ridge along the top
+HOOK = SimpleNamespace(over=.022, drop=.0042, bend=1.6, ends=(.002, .014), least=.35, gape=.85, ridge=.00045)
+
+
+def hook(s):
+    """1 at the bill's tip, 0 from `HOOK.over` back."""
+    return ss(HOOK.over, 0.0, s)
+
+
+def lower(s):
+    """How deep the lower half is, of its depth without the hook: it ends a few millimetres behind the upper's tip."""
+    return HOOK.least + (1 - HOOK.least) * ss(*HOOK.ends, s)
 
 
 def ring(s, a):
@@ -98,6 +113,7 @@ def ring(s, a):
     n = 2 / np.where(d > 0, up, low)
     x = w * np.sign(c) * np.abs(c) ** n
     y = h * np.sign(d) * np.abs(d) ** n
+    y = np.where(d < 0, y * lower(s), y)                                                                   # the lower half ends behind the hook
     side, over = np.abs(x) / np.maximum(w, 1e-6), y / np.maximum(h, 1e-6)
     grow = .0035 * np.exp(-((s - .415) / .045) ** 2) * np.exp(-((over - .12) / .5) ** 2) * ss(.5, .9, side)                  # the shoulder
     grow = grow + .0080 * np.exp(-((s - .868) / .040) ** 2) * np.exp(-((over + .55) / .38) ** 2) * np.exp(-((side - .60) / .34) ** 2)      # the thigh
@@ -106,7 +122,8 @@ def ring(s, a):
     lore = np.exp(-((s - .128) / .014) ** 2) * np.exp(-((over - .10) / .35) ** 2) * ss(.4, .9, side)                         # and the flat before it
     cheek = np.exp(-((s - .200) / .030) ** 2) * np.exp(-((over + .35) / .40) ** 2) * ss(.3, .8, side)
     nare = np.exp(-((s - .066) / .020) ** 2) * np.exp(-((over - .25) / .3) ** 2) * ss(.4, .9, side)                          # the bill's side is dished
-    grow = grow + .0016 * brow - .0018 * lore + .0016 * cheek - .0009 * nare
+    ridge = np.exp(-(np.abs(x) / np.maximum(w, 1e-6) / .22) ** 2) * ss(.6, .95, over) * ss(.004, .016, s) * ss(.095, .070, s)     # the culmen
+    grow = grow + .0016 * brow - .0018 * lore + .0016 * cheek - .0009 * nare + HOOK.ridge * ridge
     gape = np.exp(-((y - gape_height(s)) / .0008) ** 2) * (s < .140) * (s > .004) * ss(.2, .6, side)
     grow = grow - .0007 * gape
     r = np.hypot(x / np.maximum(w, 1e-6), y / np.maximum(h, 1e-6))
@@ -118,7 +135,7 @@ def ring(s, a):
 def gape_height(s):
     """Where the two halves of the bill meet: height above the ring's middle, metres."""
     h = section(s)[0]
-    return -.16 * h - .004 * ss(.085, .140, s)
+    return -(.16 + HOOK.gape * hook(s)) * h - .004 * ss(.085, .140, s)
 
 
 # -- where the body's skin lies on its map: the head has more of it than its size

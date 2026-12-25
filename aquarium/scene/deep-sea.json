@@ -14,22 +14,23 @@
  "glass": {"thick": 0.22, "index": 1.49, "corner": 0.18, "lip": 0.16, "sea_face": -0.17},
  "glass_from": "layout: 22 cm of acrylic, which looks 15 cm deep; corners of 18 cm. sea_face: where the water begins, the wall the animals meet",
  "light": {
-  "absorb": [0.22, 0.115, 0.030], "scatter": 0.10, "haze": 0.75, "far": 30.0, "gain": 1.5,
+  "absorb": [0.17, 0.095, 0.030], "scatter_tint": [0.8, 1.0, 1.4], "scatter": 0.10, "haze": 0.75, "far": 30.0, "gain": 1.5,
   "lamps": [
    {"name": "key left", "at": [-3.0, 1.10, -0.25], "aim": [-1.95, -0.10, -1.9], "half_deg": 36, "power": 2.8},
    {"name": "key right", "at": [3.1, 1.05, -0.25], "aim": [2.05, -0.08, -2.1], "half_deg": 36, "power": 2.6},
    {"name": "fill", "at": [0.0, -1.05, -0.30], "aim": [0.0, -0.20, -5.0], "half_deg": 42, "power": 1.2},
-   {"name": "mast", "at": [0.0, 4.2, -9.0], "aim": [0.0, -1.2, -3.6], "half_deg": 34, "power": 19.0}]},
- "light_from": "film (keeper, 24 Dec): near black with a trace of blue. Set 24 Dec, 20:00, so that the middle of each picture comes to the seadevil film's own water, screen colour (21, 30, 47), and its fish at 1 m to the film's (58, 45, 49) on the body and brighter on the skull. The mast lamp was then taken down by a third and the keys up by a sixth: the glow behind the fish was a mid blue against which it did not stand out. The two keys hang over each port's outer half and are wide: aimed further out, as they were, they left the inner half of each window dark to a metre from the glass, and a fish there was a black hole. layout and note, section 2: light scattered once; the mast lamp makes the glow that dark bodies cross",
+   {"name": "mast", "at": [0.0, 4.2, -9.0], "aim": [0.0, -1.2, -3.6], "half_deg": 34, "power": 5.0}]},
+ "light_from": "Run 5, mend, round 1: the water was grey near the glass and blue only far off (the film is an even navy). Water scatters blue more than red, so the light it sends toward the eye is bluer even close in: scatter_tint (0.8, 1, 1.4) on the in-scatter only, and absorb (0.22, 0.115, 0.03) -> (0.17, 0.095, 0.03) so that the far water is not bluer still. Water alone at 192 px: middle (19, 26, 38) and (17, 25, 36), inner top corner (20, 32, 51) and (17, 27, 44), against the film's (21, 30, 47) (scratch deep-sea-5/glow2.py). Mast 19 -> 5 (run 5, mend, 25 Dec): its far light scattered back made a glow in each window's inner top corner, (29, 48, 72) left and (24, 40, 60) right at 192 px, against the film's water (21, 30, 47) all over; at 5 the corner is (21, 32, 46) and (18, 27, 39), the middle (21, 27, 33) unchanged (deep-sea-5/glow.py). film (keeper, 24 Dec): near black with a trace of blue. Set 24 Dec, 20:00, so that the middle of each picture comes to the seadevil film's own water, screen colour (21, 30, 47), and its fish at 1 m to the film's (58, 45, 49) on the body and brighter on the skull. The mast lamp was then taken down by a third and the keys up by a sixth: the glow behind the fish was a mid blue against which it did not stand out. The two keys hang over each port's outer half and are wide: aimed further out, as they were, they left the inner half of each window dark to a metre from the glass, and a fish there was a black hole. layout and note, section 2: light scattered once; the mast lamp makes the glow that dark bodies cross",
+ "lamps_down": {"block_s": 1800, "chance": 0.7, "for_s": [45.0, 90.0], "down_s": 2.0, "up_s": 2.0, "least": 0.04},
+ "lamps_down_from": "the owner's choice in aquarium/handover/deep-sea.md: the lamps going down now and then, as the lamps' own clock (Run 5, aquarium/service/world/deep_sea_lamps.py). guess: in seven of every ten half hours, once, for 45 to 90 s; the lamps go out and come back in 2 s (lamps that are switched, not a fade); a twenty-fifth of their light is left, so that the window is never a dead black picture. The note's research (section 7): pilots put the lamps out to see what glows",
  "set": [
   {"what": "guard rail", "form": "capsule", "from": [-4.40, -0.46, -0.55], "to": [-2.15, -0.46, -0.55], "radius": 0.030},
   {"what": "guard rail, its end", "form": "capsule", "from": [-2.15, -0.46, -0.55], "to": [-2.15, -0.46, -0.16], "radius": 0.030},
   {"what": "guard rail, its strut", "form": "capsule", "from": [-3.05, -0.46, -0.55], "to": [-3.05, -0.80, -0.16], "radius": 0.022},
   {"what": "instrument pod", "form": "capsule", "from": [-2.72, -0.37, -0.50], "to": [-2.72, -0.37, -0.74], "radius": 0.055},
   {"what": "sample tray", "form": "block", "at": [3.05, -0.66, -0.62], "half": [0.55, 0.09, 0.40]},
-  {"what": "float's post", "form": "capsule", "from": [2.62, -0.57, -0.86], "to": [2.62, -0.42, -0.86], "radius": 0.018},
-  {"what": "float", "form": "ellipsoid", "at": [2.62, -0.35, -0.86], "half": [0.085, 0.085, 0.085]}],
- "set_from": "layout. The float hangs 16 cm lower and all of the gear is darker since 24 Dec, 23:50 (the keeper: dim and low, the dark water is what one looks at). The mast's cable is gone (24 Dec, this stage): it ran from the float up across the middle of the right TV's picture and crossed the fish as a dark bar in every film of the motion stage",
+  {"what": "pressure housing", "form": "capsule", "from": [2.60, -0.523, -0.86], "to": [2.84, -0.523, -0.86], "radius": 0.046}],
+ "set_from": "layout. Run 5: the yellow float on its post is gone (still what the eye went to after the anglerfish), a low black pressure housing lies on the tray in its place. Before that the float hung 16 cm lower and all of the gear is darker since 24 Dec, 23:50 (the keeper: dim and low, the dark water is what one looks at). The mast's cable is gone (24 Dec, this stage): it ran from the float up across the middle of the right TV's picture and crossed the fish as a dark bar in every film of the motion stage",
 
  "water": {"surface": 50.0, "bed": -50.0, "drift": [0.011, 0.0, 0.0],
   "eddies": {"count": 14, "speed": [0.0010, 0.0024], "size": [1.4, 6.0], "period": [150, 420]}},
@@ -98,10 +99,10 @@
      [0.86, 0.055, 0.055, 0.012, 0], [0.93, 0.095, 0.095, 0.006, 0], [1.0, 0.115, 0.115, 0.004, 0]],
     "swing": [0.012, -0.055, 0.145], "wave": 0.95, "pivot": 0.36, "drag": 0.016, "upright": 0.0008,
     "soft": {"area": 0.035, "speed": 2.2}, "wings": {"at": 0.40, "area": 0.006},
-    "side": {"at": 0.29, "up": -0.045, "long": 0.17, "area": 0.012, "drag": 2.2, "swing": 0.6, "back": 0.2, "droop": 0.4, "apart": 0.5},
+    "side": {"at": 0.22, "up": -0.051, "long": 0.135, "area": 0.006, "drag": 2.2, "swing": 0.6, "back": 0.2, "droop": 0.4, "apart": 0.5},
     "does": {"pace": 1.1, "cruise": 2.2, "fastest": 8.0, "stride": 0.6, "turn": 3.5, "snap": 9.0, "settle": 3.0, "bend_most": 1.6, "nimble": 12.0,
      "flick_amp": 0.7, "flick_hz": 6.0, "curl": 2.5, "ease": 0.45, "amp_most": 1.3, "row_hz": 3.5, "steep": 1.1}},
-   "body_from": "outline: photographs of Myctophum (a blunt head, a deep shoulder, a thin stalk, a forked tail). The rates began as the mbuna's of aquarium/service/tests/fins_kinds.py, eased: a slow fish of cold water"}],
+   "body_from": "side: the fin as the mesh draws it (scene_fish check, Run 5), so that what pushes is what is seen. outline: photographs of Myctophum (a blunt head, a deep shoulder, a thin stalk, a forked tail). The rates began as the mbuna's of aquarium/service/tests/fins_kinds.py, eased: a slow fish of cold water"}],
 
  "marks": [
   {"label": "football-fish 45 cm at 0.7 m", "at": [-2.55, 0.05, -0.70], "half": [0.225, 0.16, 0.13]},

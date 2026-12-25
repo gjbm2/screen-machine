@@ -37,11 +37,20 @@ class Will(NamedTuple):
     hard: np.ndarray            # bool: turning round
     dodge: np.ndarray           # radians of climb to pass over or under another
     turn: np.ndarray            # what it asked last: eased
+    run: np.ndarray             # metres along over which it means to glide up to breathe, this dive
+    left: np.ndarray            # coming up: metres of that still to go
 
 
 def will(n) -> Will:
     z, no = lambda v=0.0: np.full(n, float(v)), lambda: np.zeros(n, bool)      # noqa: E731
-    return Will(np.zeros(n, np.int64), z(), z(.3), z(.6), no(), no(), no(), no(), z(1), z(25), z(1.5), z(), z(1), no(), z(), z())
+    return Will(np.zeros(n, np.int64), z(), z(.3), z(.6), no(), no(), no(), no(), z(1), z(25), z(1.5), z(), z(1), no(), z(), z(), z(3.5), z())
+
+
+@fast
+def rising(top, y, left):
+    """Coming up, the slope of the path it wants: for a point just under the surface `left` metres ahead, so that it glides up at a few degrees
+    and levels out under the top, as the film's bird does after its dive (0:44.9), not straight up at its own buoyancy."""
+    return _clip(math.atan2(max(top - .08 - y, 0.0), max(left, .5)), .04, .42)
 
 
 class Ways(NamedTuple):
@@ -81,7 +90,7 @@ def think(dt, part, of, who, X, xi, fwd, u, m, q, S):
         reach = _clip(q.look_s * sp, q.near_m, q.far_m) if under else _clip(q.look_s * sp, .7, 1.1)
         y, rad, slope = X[j, 1], .20, 0.0
         if under:                                                                   # along the slope it is on
-            slope = _clip((q.top - m.deep[i] - y) / 1.6, -.45, .45) if m.mode[i] == UNDER else .3
+            slope = _clip((q.top - m.deep[i] - y) / 1.6, -.45, .45) if m.mode[i] == UNDER else rising(q.top, y, m.left[i])
             y = min(y, q.top - .21)
         elif m.land[i]:
             y, rad = q.top + .12, .16
@@ -153,7 +162,8 @@ def steer(dt, who, X, f, m, q, S):
         elif mode == LEAP:
             f.speed[i], f.climb[i] = 0.0, -.6
         elif mode == UP:
-            f.speed[i], f.climb[i] = .6 * min(m.pace[i], 1.0), .38
+            m.left[i] = max(m.left[i] - f.u[i] * dt, 0.0)
+            f.speed[i], f.climb[i] = m.pace[i], rising(q.top, X[j, 1], m.left[i])
         else:
             x, z, on = X[j, 0], X[j, 2], .5 * max(f.u[i], .4)
             bed = max(SO.floor(x, z, 0, S), SO.floor(x + on * f.fwd[i, 0], z + on * f.fwd[i, 2], 0, S), SO.floor(x + 2 * on * f.fwd[i, 0], z + 2 * on * f.fwd[i, 2], 0, S))
@@ -179,7 +189,7 @@ def modes(dt, who, X, xi, clear, m, q, S, now):
         elif mode == UNDER:
             m.breath[i] -= dt / m.hold[i]
             if m.breath[i] <= 0 or not m.dive[i]:
-                m.mode[i] = UP
+                m.mode[i], m.left[i] = UP, m.run[i]
         elif mode == UP:
             m.breath[i] = max(m.breath[i] - dt / m.hold[i], 0.0)
             if y > q.top - .14:

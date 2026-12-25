@@ -155,7 +155,7 @@ No open photograph of London's porthole itself was found: for its rim and rock t
 - **Its own eye and scale** in the scene switch: life size; `eye_back: 1.5`, `eye_drop: 0.065`, `eye_strength: 0` in its record.
 - **The count of what each TV sees** (the big tank's tool, made common).
 - **Light on the floor** from the reef's patterns, with shorter waves. Soft shadows of low birds on the floor.
-- **The dome's bend** in Unreal is this view's own risk (research note, section 7). The rim and rock as a still layer are this view's own.
+- **The dome's bend** in Unreal is this view's own risk (research note, section 7). Not in Unreal's first version (flat glass): the shared water and bubbles have no lens for a scene, and live the camera is the plug-in's (`wip/penguins/together.md`, "Not in this version"). The rim and rock wall are this view's own meshes, unlit (`penguins_room.hlsl`).
 
 ## The owner's choices, and which I took
 
@@ -168,7 +168,34 @@ No open photograph of London's porthole itself was found: for its rim and rock t
 | Evening | The pool's clock shifted, so its afternoon falls in the owner's evening | An honest, nearly empty night. One number in the scene's file |
 | How many birds | 28, so that the windows are rarely empty | Fewer. One number |
 
-## Next
+## Where it stands (Run 5, 25 Dec, after the engine stage)
 
-The world stage of Run 2 is `aquarium/handover/wip/penguins/world.md`: the pool with its birds living in it (`aquarium/service/world/penguins.py` and `penguins_body.py`,
-`penguins_steer.py`, `penguins_set.py`), how to run, count and film it, what is still wrong. The motion stage before it: `motion.md` beside that.
+The stages' notes: `aquarium/handover/wip/penguins/` (`motion.md`, `world.md`, `shapes.md`, `mend.md`, `together.md`, and **`engine.md`: the first pictures from Unreal**).
+The scene's record for the switch is `aquarium/handover/wip/penguins/penguins.yaml` (not yet in `aquarium/exhibits/`: the keeper and the reef's lead put it there).
+
+In Unreal (`engine.md`): the meshes, maps, materials and both TVs' levels are made in `/Game/Aquarium/Penguins/`, and stills of both TVs have been judged in rounds
+beside the film, the owner's picture of London's window and the live scenes. It reads as a round window in warm brown rock with a pale aqua rim, onto a turquoise
+pool over a pale floor with its moving net of light; the world's own birds, drawn where the world has them, read as Humboldts close to the glass, and the one soft
+skin holds over a whole stroke (no tear at a shoulder or hip). The chooser's still: `<workspace>/review/penguins-v1/chooser.jpg`.
+
+**Not in Unreal's first version: the dome's bend.** Unreal draws flat glass (11 degrees up and down where the dome's bend gives 30/26), because the shared water's
+surface, specks and shafts and the shared bubbles have no place for a scene to bend their points, and the plug-in brings its own camera.
+
+**Worst in the still** (`engine.md`, "Still wrong"): the wall reads as a flat painted panel; the rim a little like a metal ring; HDR headroom 1.72x, short of 2.5;
+the birds' backs mid-grey, not near-black. The pool's own daylight map is made by `penguins_spec` but not yet brought into Unreal (the reef's blue stands in).
+
+**Not yet seen: the birds moving in the engine.** Posed stills cannot show ghosts, the engine's in-between or motion blur; that needs the plug-in (live or `private_engine`).
+
+## Next: in the engine
+
+`engine.md`'s "Next" has the order. Briefly: the keeper puts `penguins.yaml` into `aquarium/exhibits/` and the lead publishes only `Content/Aquarium/Penguins`;
+then the first look at the birds moving through the plug-in (ghosts, the in-between, `lines`); then the worst of the still: `engine.md`, "Still wrong".
+
+To make it again from nothing, each a single job of the Unreal queue, with `Q="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs add penguins --minutes 5 --who Penguins"`
+and `T="scene_still --module aq_penguins --shaders penguins_*.hlsl"`, after `aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_spec` (it also makes the pool's daylight map):
+
+1. `$Q "$T --name penguins_bring --steps bring"`
+2. `$Q "$T --name penguins_materials --steps materials"` (the water's volume may say DID NOT COMPILE on its very first creation: run `--call "materials=materials(['water'])"` again)
+3. A still of a moment of the world: `aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_engine moment --at 476 --seed 2`, then
+   `$Q "$T --name penguins_moment_north --size 1280x720 --steps level,still --call \"level=level('north-screen', 'moment')\" --rest \"level('north-screen', 'none')\""`
+   (`'none'` for no birds, `'hero'` for the posed hero; `--call "still=still({out}, {w}, {h}, exr=True)"` for a scene-linear EXR to measure the headroom).

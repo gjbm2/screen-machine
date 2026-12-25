@@ -39,6 +39,7 @@ GLASS_M, GLASS_N, CORNER_M, LIP = (float(_N["glass"][k]) for k in ("thick", "ind
 # --- the water: per metre red, green, blue; per metre; how much more it gives back than clear ocean; metres; exposure (a white card 3 m out sits at 0.30 x this)
 ABSORB = np.array(_N["light"]["absorb"], float)
 SCATTER, HAZE, FAR, GAIN = (float(_N["light"][k]) for k in ("scatter", "haze", "far", "gain"))
+SCATTER_TINT = np.array(_N["light"].get("scatter_tint", (1.0, 1.0, 1.0)), float)      # how much more of each colour the water sends toward the eye (small grains: blue most)
 
 # --- the lamps: (name, place, aimed at, degrees from the axis to half brightness, power). One key above the outer corner of each window, out of sight,
 # crossing the sight line about 2 m out; one wide fill low between them; one mast lamp far out between and above them, shining back and down. Neither
@@ -91,7 +92,7 @@ def lamplight(p, toward_eye=None):
         e = power * (np.exp(-0.693 * (off / half) ** 2) / np.maximum(r * r, 0.02))[..., None] * np.exp(-(ABSORB + SCATTER) * r[..., None])
         arrive += e
         if toward_eye is not None:
-            sent += e * phase((u * toward_eye).sum(-1))[..., None] * SCATTER
+            sent += e * phase((u * toward_eye).sum(-1))[..., None] * SCATTER * SCATTER_TINT
     return arrive, sent
 
 

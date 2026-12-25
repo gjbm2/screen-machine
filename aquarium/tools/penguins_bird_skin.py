@@ -297,8 +297,16 @@ def body(kind="a"):
     x = x.reshape(S.shape)
     big = lambda size, seed: zoom(cloud(np.random.default_rng(seed), (n // 2, W // 2), size), 2, order=1)[:n, :W]
     pad = lambda a: np.pad(a, ((0, n - a.shape[0]), (0, W - a.shape[1])), "edge") if a.shape != (n, W) else a
-    n1, n2, n3 = pad(big(14, 5)), pad(big(40, 6)), pad(big(6, 7))
-    bare = ss(-.0003, .0004, _take(inside(BARE), uu, vv) + n1 * .0006 + n3 * .0003)
+    own = {"a": 0, "b": 10, "c": 20, "young": 30}[kind]                       # every bird's face is its own (keeper, 24 Dec: "it differs from bird to bird")
+    n1, n2, n3 = pad(big(14, 5 + own)), pad(big(40, 6 + own)), pad(big(6, 7 + own))
+    # the bare skin runs out softly (keeper, 24 Dec, and the dry close-up): its edge wanders by a few millimetres, and beyond it pink shows in flecks
+    # between the short black feathers for as far again, most under the eye and toward the gape
+    inn = _take(inside(BARE), uu, vv)
+    wander, fleck = pad(big(26, 8 + own)), pad(big(3, 9 + own))
+    core = ss(-.0012, .0010, inn + .0016 * wander + .0004 * n3)
+    below = ss(.0, -.6, y / hh[:, None])                                       # under the middle of the head: more of it
+    fringe = ss(-(.0035 + .0025 * below), -.0006, inn + .0018 * wander) * ss(.05, .9, fleck + .35 * n1) * (.55 + .3 * below)
+    bare = np.maximum(core, fringe)
     base = np.interp(np.abs(A), [0, .5, 1.1, 1.7, 2.3, np.pi], [.092, .090, .094, .101, .100, .102])          # where the horn ends, round the bill
     horn = ss(.0011, -.0011, S - base + n1 * .0006)
     grain = gaussian_filter(np.random.default_rng(8).normal(0, 1, (n, W)).astype(np.float32), (60, 1.6), mode=("nearest", "wrap"))
@@ -320,7 +328,9 @@ def body(kind="a"):
     # skin: pink going grey, finely pimpled, freckled black toward the feathers
     k = SKIN * (1 + .14 * n2 + .20 * n3)[..., None]
     k = k * (1 - .30 * np.clip(n1 - .4, 0, 1))[..., None]
-    freckle = ss(1.3, 2.0, n1 + .8 * n3) * .75
+    # freckles: fine, few, thickest toward the feathers (the dry close-up: single dark dots in smooth pink, not blotches; Run 5's mend)
+    edge = ss(.0045, .0005, inn + .0016 * wander)
+    freckle = ss(1.5, 2.1, fleck) * (.25 + .75 * edge) * .8
     lore = np.exp(-((S - .131) / .0095) ** 2 - ((y - .30 * hh[:, None]) / .0042) ** 2) * ss(-.2, .8, n2 + .7)
     k = k + (DARK * 1.5 - k) * np.clip(np.maximum(freckle, lore), 0, 1)[..., None]
     fold = np.exp(-((gape + .0012 * np.sin((S - .10) * 90)) / .0006) ** 2) * (S >= base) * ss(.152, .140, S)

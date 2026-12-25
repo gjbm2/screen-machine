@@ -2,7 +2,7 @@
 
     from aquarium.tools import deep_sea_gear as G
     g = G.piece("rail")        # left window: a titanium guard rail with an instrument housing clamped to it, its cable strapped along the rail
-    g = G.piece("tray")        # right window: the corner of the sample tray: frame, drilled plate, push cores in their block, a lidded box, a float on a post
+    g = G.piece("tray")        # right window: the corner of the sample tray: frame, drilled plate, push cores in their block, a lidded box, a black pressure housing lying on the plate
     g = G.piece("rim_left")    # the pane's thick edge as it looks through acrylic, its polished lip and the seat behind it; rim_right the same
 
 A piece is a dict of arrays: P, F, N, uv (points of a 2048 map), stuff (what each point is made of), clear faces; `maps(name, size)` draws its maps.
@@ -238,28 +238,19 @@ def tray():
     for p in ((x0, z1 + .10), (x0 + .12, z1), (x0, -.45), (3.12, z1)):
         b.pipe(np.array([(p[0], top - .010, p[1]), (p[0], top - .14, p[1])]), .013, ALU, 20)
         weld(b, (p[0], top - .0175, p[1]), _v(0, -1, 0), .0133, .005)
-    # the float on its post: a yellow trawl float, two half shells with a seam and lugs
-    x, z = 2.62, -.86
-    b.turned((x, top - .006, z), (x, 0, z), [(0, .034), (.008, .034), (.010, .0245), (.030, .0245), (.032, .018), (.130, .018), (.132, 0)], TITANIUM, 32)
-    for t in np.arange(4) * np.pi / 2 + .5:
-        b.bolt((x + .029 * np.cos(t), top + .0022, z + .029 * np.sin(t)), (0, 1, 0), .0036, .004)
-    c, R = _v(x, -.35, z), .085
-    t = np.linspace(0, np.pi, 49)
-    o = np.stack([R * (1 - np.cos(t)), R * np.sin(t)], 1)
-    seam = np.abs(o[:, 0] - R) < .0045
-    o[seam, 1] += .0045
-    ring = np.linspace(0, 2 * np.pi, 97)
-    G = np.stack([np.stack([c[0] + rr * np.cos(ring), np.full(97, c[1] - R + h), c[2] + rr * np.sin(ring)], -1) for h, rr in o], 1)
-    b.grid(G, YELLOW, turn=True)
-    for s in (-1, 1):                                                                             # the lugs, and a lashing through the upper one
-        t = np.linspace(-.35, np.pi + .35, 25)
-        b.pipe(np.stack([c[0] + .017 * np.cos(t), c[1] + s * (R - .003) + s * .021 * np.sin(t), np.full(25, c[2])], 1), .0058, YELLOW, 14, tag=.2)
-    k = np.array([(x, c[1] + R + .010, z - .012), (x + .004, c[1] + R + .009, z + .012), (x + .030, c[1] + R - .010, z + .034), (x + .060, c[1] + R * .30, z + .050), (x + .050, c[1] - R * .55, z + .052),
-                  (x + .022, c[1] - R - .040, z + .022), (x + .010, c[1] - R - .085, z + .021), (x - .012, c[1] - R - .092, z + .020), (x - .021, c[1] - R - .110, z)])
-    b.pipe(_spline(k, 60), .0032, WHITE, 10, tag=.8)
-    for dy in (-.118, -.126, -.134):
-        t = np.linspace(0, 2 * np.pi, 41)
-        b.pipe(np.stack([x + .0212 * np.cos(t), c[1] - R + dy + .001 * np.sin(t * 2), z + .0212 * np.sin(t)], 1), .0032, WHITE, 10, tag=.8)
+    # a pressure housing lying on the plate at the tray's inner edge: black anodised, its two end caps, a bracket at each end and its cable back to the hull.
+    # (Run 5: a yellow trawl float on a post stood here; dimmed twice, it was still what the eye went to after the anglerfish: gone. Low and dark, as the keeper asked)
+    x0h, x1h, y, z = 2.58, 2.86, top + .047, -.86
+    b.turned((x0h, y, z), (x1h, y, z), [(0, 0), (0, .036), (.004, .041), (.026, .041), (.028, .044), (.034, .044), (.036, .040), (.244, .040), (.246, .044), (.252, .044),
+                                       (.254, .041), (.276, .041), (.280, .036), (.280, 0)], BLACK, 32)
+    for xb in (x0h + .055, x1h - .055):                                                           # its brackets: a strap over it, bolted to the plate
+        t = np.linspace(-.05, np.pi + .05, 25)
+        b.pipe(np.stack([np.full(25, xb), y + .043 * np.sin(t), z + .043 * np.cos(t)], 1), .0045, TITANIUM, 12, tag=.2)
+        for sz in (-1, 1):
+            b.bolt((xb, top + .0022, z + sz * .046), (0, 1, 0), .0036, .004)
+    k = np.array([(x0h - .001, y + .004, z), (x0h - .030, y + .006, z + .004), (x0h - .055, top + .010, z + .060), (x0h - .065, top + .008, z + .200), (x0h - .070, top + .006, -.30),
+                  (x0h - .072, top + .004, -.12)])
+    b.pipe(_spline(k, 40), .0065, BLACK, 12)
     # the push cores: clear tubes in a drilled block, a cap and a T handle on each
     bx, bz = 3.02, -.80
     b.block((bx, top + .032, bz), (.150, .032, .055), WHITE, .004)
@@ -271,7 +262,7 @@ def tray():
         b.turned(p + up * (.112 + lift), p + up * 2, [(0, .0305), (0, .0345), (.030, .0345), (.034, .030), (.036, .012), (.058, .012), (.058, 0)], WHITE if i != 2 else BLACK, 40)
         g = p + up * (.112 + lift + .064)
         side = A._d(_v(1, 0, (-.35, .2, .55, -.1)[i]))
-        b.turned(g - side * .046, g + side * .046, [(0, 0), (0, .0095), (.092, .0095), (.092, 0)], BLACK if i != 2 else YELLOW, 22, tag=.4)
+        b.turned(g - side * .046, g + side * .046, [(0, 0), (0, .0095), (.092, .0095), (.092, 0)], BLACK, 22, tag=.4)
         t = np.linspace(0, 2 * np.pi, 33)
         for h in (.10,):                                                                          # numbers are painted on as bands: one to four
             for j in range(i + 1):
@@ -394,8 +385,8 @@ def paint(P, N, stuff, tag):
             z = P[on, 2]
             q = rgb(.0030, .0052, .0060) * (1 + .5 * n(.12, 51, (1, 1, .12))[on])[:, None]
             c[on], b[on], r[on] = mix(q, rgb(.010, .022, .026), step(-.02, -.12, z)), 0, .14
-        elif s == LIP:
-            c[on], b[on], r[on] = rgb(.30, .42, .45) * (1 + .12 * d)[:, None], 0, .16
+        elif s == LIP:                                                                            # dark polished metal: the lamps' light is caught as a thin
+            c[on], b[on], r[on] = rgb(.030, .038, .042) * (1 + .12 * d)[:, None], 0, .16             # highlight, not a pale paint lit a metre away (engine, round 1)
         elif s == SEAT:
             c[on], r[on] = rgb(.0022, .0024, .0026), .7
     soft = silt * np.isin(np.rint(stuff), (TITANIUM, STEEL, BLACK, YELLOW, WHITE, ALU, ZINC)) * (.30 + .3 * fine)

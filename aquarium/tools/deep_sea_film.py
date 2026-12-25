@@ -12,7 +12,7 @@
     $G env SCENE_FILM_SS=1 $M strand SEED START NAME   # the strings and the comb jellies, closer, every 2 s
 
 The anglerfish is the shapes stage's mesh (deep_sea_angler.py) posed by the numbers of the record alone, through deep_sea_angler.pose() of the world: so
-this is also the proof that the record says enough. The others are plain stand-ins of the right size. Light, haze, rim and gear: the motion stage's Drawer.
+this is also the proof that the record says enough. The others are their own meshes (deep_sea_meshes.py, deep_sea_lanternfish.py), placed by the same sums as their shaders (Run 5; they were plain stand-ins). Light, haze, rim and gear: the motion stage's Drawer.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from aquarium.service.world import deep_sea as D
 from aquarium.service.world import deep_sea_angler as AN
 from aquarium.service.world import flow
 from aquarium.tools import deep_sea_angler as A
+from aquarium.tools import deep_sea_meshes as MS
 from aquarium.tools import deep_sea_motion as M
 from aquarium.tools import deep_sea_sketch as SK
 from aquarium.tools import kept
@@ -109,21 +110,6 @@ class Specks(M.Specks):
 
 # ------------------------------------------------------------------------------------------------------------------ plain shapes
 
-def tube(P, radius, n=6):
-    """A round tube through points; radius one for each point. (points, faces, how squarely each point looks away: its own normal)"""
-    t = np.gradient(P, axis=0)
-    t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
-    a = np.cross(t, np.where(np.abs(t[:, 1:2]) < .9, [[0, 1.0, 0]], [[1.0, 0, 0]]))
-    a /= np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-9)
-    b = np.cross(t, a)
-    ang = np.arange(n) * 2 * np.pi / n
-    G = P[:, None] + np.asarray(radius)[:, None, None] * (np.cos(ang)[None, :, None] * a[:, None] + np.sin(ang)[None, :, None] * b[:, None])
-    k = len(P)
-    i, j = (g.ravel() for g in np.meshgrid(np.arange(k - 1), np.arange(n), indexing="ij"))
-    p, q, r, s = i * n + j, i * n + (j + 1) % n, (i + 1) * n + j, (i + 1) * n + (j + 1) % n
-    return G.reshape(-1, 3), np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, r], 1)])
-
-
 def skin_colours(mesh):
     """The colour of each point of the anglerfish, off its own maps (deep_sea_angler_skin.py)."""
     from aquarium.tools import deep_sea_angler_skin as K
@@ -132,43 +118,6 @@ def skin_colours(mesh):
     at = np.clip((mesh["uv"] * size / A.SIZE).astype(int), 0, size - 1)
     c = np.stack([m[np.clip(at[:, 1] + i, 0, size - 1), np.clip(at[:, 0] + j, 0, size - 1)] for i in (-2, 0, 2) for j in (-2, 0, 2)]).mean(0).astype(float)
     return c * (1 - .7 * mesh["shade"] * (mesh["kind"] == 0))[:, None]
-
-
-def egg(nu=48, nv=17):
-    u, v = np.meshgrid(np.linspace(0, 2 * np.pi, nu, endpoint=False), np.linspace(-.5, .5, nv), indexing="ij")
-    i, j = (g.ravel() for g in np.meshgrid(np.arange(nu), np.arange(nv - 1), indexing="ij"))
-    a, b, c, d = i * nv + j, ((i + 1) % nu) * nv + j, ((i + 1) % nu) * nv + j + 1, i * nv + j + 1
-    return u, v, np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
-
-
-EGG = egg()
-SMALL_EGG = egg(10, 7)
-
-
-def comb(L, shape, lobes):
-    """A lobed egg: its two lobes stand open at the mouth (v -.5) as far as `lobes` says."""
-    u, v, faces = EGG
-    r = np.sqrt(np.clip(1 - (2 * v) ** 2, 0, 1)) * (1 - .25 * np.clip(-v, 0, 1))
-    lobe = np.clip(-v - .05, 0, .5) / .45
-    x = np.cos(u) * r * shape["wide"] / 2 * (1 + .55 * lobes * lobe) + np.sign(np.cos(u)) * np.abs(np.cos(u)) ** 2 * lobe * .16 * lobes
-    y = np.sin(u) * r * shape["thick"] / 2 * (1 - .25 * lobes * lobe)
-    z = v - .10 * lobes * lobe * np.abs(np.cos(u)) ** 2
-    return np.stack([x, y, z], -1).reshape(-1, 3) * L, faces
-
-
-def small_fish(L, outline, swing, amp, phase, bend):
-    """A lanternfish: its outline lofted, on the wave its record tells."""
-    o = np.asarray(outline)
-    s, n = o[:, 0], 10
-    ang = np.arange(n) * 2 * np.pi / n
-    side = amp * (swing[0] + swing[1] * s + swing[2] * s * s) * np.sin(2 * np.pi * (phase - .95 * s)) + .25 * bend * np.clip(s - .3, 0, 1) ** 2
-    x = side[:, None] + o[:, 3:4] / 2 * np.cos(ang)
-    y = np.where(np.sin(ang) > 0, o[:, 1:2], o[:, 2:3]) * np.sin(ang) * .9
-    P = np.stack([x, y, np.broadcast_to((s - .4)[:, None], x.shape)], -1).reshape(-1, 3) * L
-    k = len(s)
-    i, j = (g.ravel() for g in np.meshgrid(np.arange(k - 1), np.arange(n), indexing="ij"))
-    p, q, r, t = i * n + j, i * n + (j + 1) % n, (i + 1) * n + j, (i + 1) * n + (j + 1) % n
-    return P, np.concatenate([np.stack([p, q, t], 1), np.stack([p, t, r], 1)])
 
 
 # ------------------------------------------------------------------------------------------------------------------ the picture
@@ -221,6 +170,21 @@ class Drawer(M.Drawer):
         self.solid = clear[f].mean(1) < .5
         self.L = self.cast.length
         water = flow.Flow(self.cast.scene["water"], seed)
+        # Run 5: the others are their real meshes (deep_sea_meshes.py, deep_sea_lanternfish.py), placed by the sums their shaders do
+        self.comb_mesh = MS.comb_mesh(self.row["comb"]["shape"])
+        self.n_shell = int((self.comb_mesh["part"] == 0).sum())
+        self.comb_faces = self.comb_mesh["F"][(self.comb_mesh["part"][self.comb_mesh["F"]] == 0).all(1)]
+        self.strand_mesh = {k: MS.strand_mesh(k) for k in ("nanomia", "rope")}
+        from aquarium.tools import deep_sea_lanternfish as LN
+        from aquarium.tools import scene_fish as SF
+        self.lantern = SF.build(LN.kind)
+        lv = self.lantern.level[1]
+        from aquarium.tools.assets_gltf import srgb_to_linear
+        base = srgb_to_linear(self.lantern.maps["base"][..., :3].astype(np.float64) / 255)
+        hb, wb = base.shape[:2]
+        uv = lv["uv0"]
+        self.lantern_colour = base[np.clip((uv[:, 1] * hb).astype(int), 0, hb - 1), np.clip((uv[:, 0] * wb).astype(int), 0, wb - 1)]
+        self.lantern_faces = np.ascontiguousarray(lv["faces"].astype(np.int64))
         self.specks = {s: Specks(self.panes[s], seed + n) for n, s in enumerate(SCREENS)}
         for s in self.specks.values():
             s.water = water
@@ -275,127 +239,67 @@ class Drawer(M.Drawer):
         return P, self.mesh["F"], C, self.solid
 
     def shapes(self, f, eye):
-        """Everybody at frame f but the anglerfish: [(points, faces, light, which faces are not seen through)]"""
+        """Everybody at frame f but the anglerfish: [(points, faces, light, which faces are not seen through)]. Clear skins go to self.shells, lines of light to self.lines."""
         T, out = self.tape, []
         self.shells, self.lines = [], []
-        c = T["comb"]
+        c, cm = T["comb"], self.comb_mesh
         who = np.arange(self.L.size)[self.cast.slots("comb")]
+        rows, gut = cm["part"] == 1, cm["part"] == 2
+        v = cm["uv1"][rows][::2, 1]
         for i in range(c.X.shape[1]):
-            P, faces = comb(self.L[who[i]], self.row["comb"]["shape"], c.pamp[f, i])
-            P = np.ascontiguousarray(P @ c.R[f, i].T + c.X[f, i])
-            N = F.normals(P, faces)
-            u, v, _ = EGG
-            self.shells.append((P, faces, self.shell(P, N, eye, 1.0)))
-            nu, nv = EGG[0].shape
-            v = np.linspace(-.40, .44, 60)
-            G = P.reshape(nu, nv, 3)
+            L_ = self.L[who[i]]
+            Q = np.ascontiguousarray((MS.comb_place(cm, c.pamp[f, i]) * L_) @ c.R[f, i].T + c.X[f, i])
+            P = np.ascontiguousarray(Q[:self.n_shell])
+            N = F.normals(P, self.comb_faces)
+            self.shells.append((P, self.comb_faces, self.shell(P, N, eye, 1.0)))
             run = 2 * np.pi * (5 * v + c.phase[f, i])                                  # the beating combs split the lamps' light: colours run down each row
             band = np.stack([.5 + .5 * np.cos(run - a) for a in (0, 2.1, 4.2)], 1) ** 2
-            rows = []
-            for r_ in range(8):
-                q = G[int(round((r_ + .5) * nu / 8)) % nu]
-                rows.append(np.stack([np.interp(v, np.linspace(-.5, .5, nv), q[:, e]) for e in range(3)], 1))
-            x = np.concatenate(rows)
-            L_ = self.L[who[i]]
-            shine = .03 + .48 * np.tile(band, (8, 1)) * c.amp[f, i]
+            x = Q[rows].reshape(-1, 2, 3).mean(1)
+            shine = .03 + .48 * band * c.amp[f, i]
             self.lines.append(self.light(x, .0022 * L_ / .12, np.full(len(x), .0022 * L_ / .12 * L_ * .84 / 60), shine, eye))
-            g = np.random.default_rng([i, 8]).normal(size=(90, 3)) * (.030, .022, .16)          # its gut and the canals off it, pale threads down its middle
-            x = (g * L_) @ c.R[f, i].T + c.X[f, i]
+            x = Q[gut][::4]                                                             # its gut and the canals off it, pale dots down its middle
             self.lines.append(self.light(x, .003 * L_ / .12, np.full(len(x), 1.1e-5 * (L_ / .12) ** 2), np.tile([.034, .031, .030], (len(x), 1)), eye))
         n = T["lanternfish"]
-        who, body = np.arange(self.L.size)[self.cast.slots("lanternfish")], self.row["lanternfish"]["body"]
+        who = np.arange(self.L.size)[self.cast.slots("lanternfish")]
         for i in range(n.X.shape[1]):
-            P, faces = small_fish(self.L[who[i]], body["outline"], body["swing"], 1.3 * n.amp[f, i], n.phase[f, i], n.bend[f, i])
+            P = self.lantern.posed(self.L[who[i]], n.phase[f, i], n.amp[f, i], n.bend[f, i], n.pect[f, i], n.pamp[f, i], n.k[f, i], n.x[f, i], level=1)
             P = np.ascontiguousarray(P @ n.R[f, i].T + n.X[f, i])
-            N = F.normals(P, faces)
-            up = np.tile(np.sin(np.arange(10) * 2 * np.pi / 10), len(P) // 10)
-            skin = np.where(up[:, None] > .4, np.array([.035, .04, .05]), np.array([.13, .15, .17]) * (1 + .5 * (np.abs(up[:, None]) < .35)))              # a black back over a silvery side
-            out.append((P, faces, M.lit(P, N, np.zeros(len(P)), np.zeros(len(P), bool), np.zeros(len(P)), self.k, skin), np.ones(len(faces), bool)))
-        for n_, (P, w, kind) in enumerate(self.strings(f)):
-            bells = self.row[("nanomia", "rope")[kind]]["strand"]["bells"]
-            out += self.frilled(P, w, kind, bells, n_, eye)
-            self.threads(P[bells:], w[bells:], kind, eye)
+            N = F.normals(P, self.lantern_faces)
+            out.append((P, self.lantern_faces, M.lit(P, N, np.zeros(len(P)), np.zeros(len(P), bool), np.zeros(len(P)), self.k, self.lantern_colour), np.ones(len(self.lantern_faces), bool)))
+        for P, w, kind, R, scale in self.strings(f):
+            out += self.string(P, w, kind, R, scale, eye)
         return out
 
-    def frilled(self, P, w, kind, bells, n, eye):
-        """A string as photographs show one: clear bells in two rows at its head, then a stem thick with small leaves, pale and here and there orange."""
-        T = np.gradient(P, axis=0)
-        T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
-        A_ = np.empty_like(P)                                                        # a side that is carried along the stem, so that its leaves do not spin
-        a = np.array([.3, .1, .95])
-        for i in range(len(P)):
-            a = a - T[i] * (a @ T[i])
-            a = a / max(np.linalg.norm(a), 1e-6)
-            A_[i] = a
-        B = np.cross(T, A_)
-        out = []
-        u, v, faces = SMALL_EGG
-        r = np.sqrt(np.clip(1 - 4 * v.ravel() ** 2, 0, 1))
-        shape = np.stack([np.cos(u).ravel() * r, np.sin(u).ravel() * r, v.ravel()], 1)
-        size = np.array([.009, .009, .020]) if kind == 0 else np.array([.017, .017, .042])
-        many = []
-        for j in range(bells):
-            i, squirt = j, 1 - .10 * w[j] / 100
-            side = A_[i] * (1 if j % 2 else -1)
-            up = -T[i] * .6 + side * .8                                              # each bell stands off the stem, its mouth back and out
-            up = up / np.linalg.norm(up)
-            x = np.cross(up, B[i])
-            grow = min(.45 + .14 * j, 1.0)                                           # the young ones at the top are small
-            many.append(P[i] + side * size[0] * .75 * grow + (shape * size * [squirt, squirt, 1] * grow) @ np.stack([x, B[i], up]))
-        G = np.concatenate(many)
-        Fc = np.concatenate([faces + j * len(shape) for j in range(bells)])
-        N = F.normals(np.ascontiguousarray(G), Fc)
-        self.shells.append((np.ascontiguousarray(G), Fc, self.shell(G, N, eye, 1.6)))
-        G, Fc = tube(P[1:], np.full(len(P) - 1, .0011 if kind == 0 else .0030))
-        N = F.normals(np.ascontiguousarray(G), Fc)
-        pale = np.array([.75, .62, .55]) if kind == 0 else np.array([.70, .68, .66])
-        out.append((G, Fc, M.lit(G, N, np.zeros(len(G)), np.ones(len(G), bool), np.zeros(len(G)), self.k, np.tile(pale, (len(G), 1))), np.zeros(len(Fc), bool)))
-        rng = np.random.default_rng([n, 5])
-        m = 24 * (len(P) - bells) if kind else 9 * (len(P) - bells)
-        at = np.sort(rng.uniform(bells - .5, len(P) - 1.01, m))
-        i = at.astype(int)
-        root = P[i] + (P[i + 1] - P[i]) * (at - i)[:, None]
-        ang = rng.uniform(0, 2 * np.pi, m)
-        away = np.cos(ang)[:, None] * A_[i] + np.sin(ang)[:, None] * B[i]
-        out_ = away * .85 + T[i] * rng.uniform(.0, .9, (m, 1))
-        across = np.cross(T[i], away)
-        long = (rng.uniform(.003, .009, m) if kind == 0 else rng.uniform(.010, .028, m))[:, None] * (.6 + .4 * w[i] / 100)[:, None]
-        V = np.stack([root, root + out_ * long * .55 + across * long * .22, root + out_ * long, root + out_ * long * .55 - across * long * .22], 1).reshape(-1, 3)
-        q = 4 * np.arange(m)[:, None]
-        Fc = np.concatenate([q + [0, 1, 2], q + [0, 2, 3]])
-        orange = rng.uniform(0, 1, m) < (.35 if kind == 0 else .12)
-        C = np.where(orange[:, None], [.85, .34, .16], [1.25, 1.18, 1.08]) * rng.uniform(.3, 1.0, (m, 1))
-        out.append((V, Fc, M.lit(V, np.repeat(np.cross(out_, across), 4, 0), np.zeros(len(V)), np.ones(len(V), bool), np.zeros(len(V)), self.k, np.repeat(C, 4, 0)), np.zeros(len(Fc), bool)))
+    def string(self, P, w, kind, R, scale, eye):
+        """A string from its mesh, placed from its points as its shader places it: clear bells, a pale stem thick with small leaves, fine threads with beads."""
+        m = self.strand_mesh[("nanomia", "rope")[kind]]
+        Q = MS.strand_place(m, P, w, R, scale)
+        part, Fm, out = m["part"], m["F"], []
+        for p, colour in ((0, m["colour"]), (2, m["colour"] * MS.COLOUR_MOST)):
+            faces = np.ascontiguousarray(Fm[(part[Fm] == p).all(1)])
+            G = np.ascontiguousarray(Q)
+            N = F.normals(G, faces)
+            out.append((G, faces, M.lit(G, N, np.zeros(len(G)), np.ones(len(G), bool), np.zeros(len(G)), self.k, colour), np.zeros(len(faces), bool)))
+        faces = np.ascontiguousarray(Fm[(part[Fm] == 1).all(1)])
+        G = np.ascontiguousarray(Q)
+        N = F.normals(G, faces)
+        self.shells.append((G, faces, self.shell(G, N, eye, 1.6)))
+        th = np.flatnonzero(part == 3)[::2]
+        long = m["uv0"][th, 1]
+        self.lines.append(self.light(Q[th], .0007, .0007 * long / 26, m["colour"][th] * 1.6, eye))
         return out
-
-    def threads(self, P, w, kind, eye):
-        """The fishing threads: fine lines that leave the stem to any side and hang, with bright beads on them, as long as the string has let them out."""
-        rng = np.random.default_rng([3, kind])
-        many = 20 if kind == 0 else 2 * len(P)
-        at = np.sort(rng.uniform(0, len(P) - 1.01, many))
-        i = at.astype(int)
-        root = P[i] + (P[i + 1] - P[i]) * (at - i)[:, None]
-        long = (.03 + .11 * rng.uniform(0, 1, many) ** 2) * (.15 + .85 * w[i] / 100) if kind == 0 else .02 + .13 * rng.uniform(0, 1, many) ** 3
-        side = rng.normal(0, 1, (many, 3)) * (1, .3, 1)
-        side /= np.linalg.norm(side, axis=1, keepdims=True)
-        s, m = np.linspace(.03, 1, 26), 26
-        wave = rng.uniform(0, 6.28, many)[:, None] + 5 * s
-        x = root[:, None] + long[:, None, None] * ((.55 * (1 - np.exp(-3 * s)))[None, :, None] * side[:, None] + np.stack([.05 * np.sin(wave), -np.broadcast_to(s ** 1.3, wave.shape) * .9, .05 * np.cos(wave)], -1))
-        bead = np.where(rng.uniform(0, 1, (many, m)) < .18, 1.6, .28)
-        colour = bead[..., None] * (np.array([.8, .50, .36]) if kind == 0 else np.array([.75, .66, .56]))
-        area = np.repeat(.0007 * long / m, m)
-        self.lines.append(self.light(x.reshape(-1, 3), .0007, area, colour.reshape(-1, 3), eye))
 
     def strings(self, f):
-        """[(points in the world, their fourth number, 0 a small one or 1 a rope)], from the shape message and the records alone."""
+        """[(points in the world, their fourth number, 0 a small one or 1 a rope, the instance's axes, its scale)], from the shape message and the records alone."""
         T, out = self.tape, []
-        metres = lambda q: np.stack([q[:, 1], q[:, 2], -q[:, 0]], 1).astype(float) / 100                     # noqa: E731
         for i in range(self.row["nanomia"]["count"]):
             q = T.rows[2][f][40 * i:40 * (i + 1)]
-            out.append((metres(q) + T["nanomia"].X[f, i], q[:, 3], 0))
+            P, w = MS.strand_points(q, T["nanomia"].X[f, i])
+            out.append((P, w, 0, T["nanomia"].R[f, i], float(self.cast.scale[self.cast.slots("nanomia")][i])))
         for i in range(self.row["rope"]["count"]):
             q = T.rows[i][f][:self.row["rope"]["strand"]["points"]]
-            out.append((metres(q) + T["rope"].X[f, i], q[:, 3], 1))
+            P, w = MS.strand_points(q, T["rope"].X[f, i])
+            out.append((P, w, 1, T["rope"].R[f, i], float(self.cast.scale[self.cast.slots("rope")][i])))
         return out
 
     def seen(self, screen, X, grow=.35):
@@ -414,7 +318,22 @@ class Drawer(M.Drawer):
         return hit @ right / width, hit @ up / height
 
     def shot(self, f, screens=SCREENS, part=None, size=None):
-        """The picture of frame f on each screen."""
+        """The picture of frame f on each screen, with the lamps as bright as their clock has them then (deep_sea_lamps.py, on the world's seconds;
+        DEEP_SEA_LAMPS=0.04 holds them there for a still)."""
+        import os
+        from aquarium.service.world import deep_sea_lamps as DL
+        lvl = float(os.environ.get("DEEP_SEA_LAMPS") or DL.level(float(self.tape.t[f])))
+        if lvl >= .999:
+            return self._shot(f, screens, part, size)
+        was_lamps, was_lay = SK.LAMPS, self.lay
+        SK.LAMPS = tuple((n, at, aim, half, power * lvl) for n, at, aim, half, power in was_lamps)
+        self.lay = {k: (v * lvl if k.endswith("__back") or k.endswith("__veil") else v) for k, v in was_lay.items()}
+        try:
+            return self._shot(f, screens, part, size)
+        finally:
+            SK.LAMPS, self.lay = was_lamps, was_lay
+
+    def _shot(self, f, screens=SCREENS, part=None, size=None):
         self.drift(float(self.tape.t[f]))
         a, pose = self.tape["angler"], self.pose(f)
         fish = {}

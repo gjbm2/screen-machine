@@ -371,11 +371,15 @@ def _act(dt, N, X, R, xi, flow, Z, C):
             S[ITCH2 + j] += (S[ITCH + j] - S[ITCH2 + j]) * min(dt / .45, 1.0)
             S[FID + j] += (S[ITCH2 + j] - S[FID + j]) * min(dt / .45, 1.0)
         nod = _clip(-1.6 * (S[TILT] - S[PITCH]) + 5.0 * S[NOD], -.7, .7)
-        level = _clip(1.5 * ux, -.6, .6)
+        # its back: how far it has rolled about its own length, as an angle, which counts as much as it is not head down (head down, a roll about its length
+        # is a turn about the vertical, the side fins' to make). Past a quarter turn the righting comes first, as in any fish: the side fins stop rowing
+        # the turn and push it back over as hard as they can (run 5: rowing a turn, it rolled belly up 3 to 5 % of the time, the rod hanging under it)
+        under = _clip((abs(math.atan2(ux, uy)) - 1.0) / .6, 0.0, 1.0) * _clip(math.hypot(ux, uy) / .5, 0.0, 1.0)
+        level = _clip(1.5 * ux, -.6, .6) * (1.0 - under) + 1.2 * _clip(ux / .15, -1.0, 1.0) * under
         for s in range(2):
             sign = 1.0 if s == 0 else -1.0
             S[PF + s] = -S[BACK] + sign * _clip(2.0 * by_tail, -.5, .5) + S[FID + 2 * s]
-            S[PU + s] = sign * (_clip(9.0 * by_fins, -1.2, 1.2) + level) + nod + S[FID + 2 * s + 1]
+            S[PU + s] = sign * (_clip(9.0 * by_fins, -1.2, 1.2) * (1.0 - under) + level) + nod + S[FID + 2 * s + 1]
 
 
 @fast

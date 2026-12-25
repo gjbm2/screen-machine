@@ -48,6 +48,9 @@ UPPER = np.array([(0, .092), (.030, .090), (.057, .079), (.079, .052), (.092, .0
 LOWER = np.array([(0, .084), (.031, .076), (.058, .049), (.077, .006), (.088, -.044), (.093, -.084)])                    # the lower lip: x, and along its plane toward the front
 EYE, EYE_R = np.array([.0735, .047, -.036]), .0070
 ROD_AT, ROD_L, ROD_REST = np.array([0, .093, -.046]), .165, np.radians(-66)       # the film's rod: from just behind the lip, back along the groove
+# its radius along it (s 0 root .. 1 tip): thin, then a dark knob as wide as the pearl on which the pearl sits (the film, 0:17.2: a teardrop that tapers into
+# the rod over about two of the pearl's widths). Run 5: before, it ended at .006 and the knob was missing
+ROD_R = ([0, .06, .30, .74, .84, .91, .96, .985, 1], [.0075, .0050, .0030, .0024, .0030, .0058, .0084, .0088, .0072])
 LURE = .0095
 
 TAIL = dict(rays=9, long=.158, root=.0305, z=.224, thick=.0032, na=16, stalk=.0064)     # stalk: half its thickness where the body runs out into it: thicker than the end of the body, which so ends inside it and shows no edge
@@ -608,7 +611,8 @@ def make():
         add(np.zeros((len(u), 3)), f, part, 4, name, u, s, off=off, N=np.zeros((len(u), 3)))
     n = 10
     s = np.linspace(0, 1, 15)
-    r = np.interp(s, [0, .06, .30, .80, .93, 1], [.0075, .0050, .0030, .0024, .0034, .0060])
+    s = np.unique(np.concatenate([np.linspace(0, 1, 15), np.linspace(.80, 1, 11)]))                  # finer where it swells into the knob
+    r = np.interp(s, *ROD_R)
     P, f, u, s_ = tube(np.stack([0 * s, s * ROD_L, 0 * s], 1), r, n, False)
     add(P, f, 6, 5, "rod", u, s_, off=0)
     P, f = globe(np.zeros(3), 1.0, 18, 12)
@@ -757,7 +761,7 @@ def posed(fish, pose, i=0, jaw=0.0):
     s = fish["s"][on]
     bow = -.16 * s ** 1.6
     # its ring at s: rebuilt from u, so that nothing is lost by posing a pose
-    r = np.interp(s, [0, .06, .30, .80, .93, 1], [.0075, .0050, .0030, .0024, .0034, .0060])
+    r = np.interp(s, *ROD_R)
     ang = 2 * np.pi * fish["u"][on]
     d = along(np.full(len(s), th))
     up = np.cross(d, X)

@@ -1,6 +1,7 @@
 """The penguins' window and pool as meshes and maps: the rock wall that the TV is the face of, the worn rim, the pool's floor, its rocks, grille and inlet, the leaf.
 
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_window export      # meshes and maps into <workspace>/assets/penguins/
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_window export-rim  # only the rim's three maps
     (pictures: aquarium/tools/penguins_look.py window)
 
 Where everything stands is the scene's file (aquarium/scene/penguins.json) and its pool (aquarium/service/world/penguins_set.py), not repeated here. What it looks like is from the owner's picture of London's window (dark red-brown sculpted rock,
@@ -217,28 +218,30 @@ def rim():
     grit, sand = fbm(h, w, 700, 60, 3, .6, 103, False, 0), fbm(h, w, 256, 24, 3, .5, 104, False, .4)
     pit = ss(.71, .80, sand) * ss(.42, .66, mid) + .8 * ss(.76, .83, fbm(h, w, 420, 36, 2, .5, 105, False, 0))
     chip = ss(.66, .72, fbm(h, w, 60, 6, 4, .5, 106, False, .8) + .10 * low - .16 * ss(.01, .07, q)) * ss(.20, .02, q)
-    c = rgb(.56, .555, .515) * (.55 + .85 * big)[..., None] * (.88 + .24 * grit)[..., None]
+    # smooth painted render, as the owner's picture of London's window shows it (engine.md, run 6): the weathering here was at twice to three times this and read as
+    # corroded metal in the engine
+    c = rgb(.56, .555, .515) * (.80 + .40 * big)[..., None] * (.93 + .14 * grit)[..., None]
     drip = fbm(h, w, 340, 2, 3, .5, 107, False, .3)                            # stains run round and down: along the bore
-    c = _blend(c, rgb(.26, .27, .235), .55 * ss(.52, .74, drip) * ss(.45, .65, mid))
-    c = _blend(c, rgb(.62, .63, .60), .5 * ss(.60, .78, mid))
-    c = _blend(c, rgb(.19, .22, .15), .55 * ss(.52, .72, big + .30 * low - .12) * low * ss(.02, .10, q))         # algae where water lies
+    c = _blend(c, rgb(.26, .27, .235), .22 * ss(.52, .74, drip) * ss(.45, .65, mid))
+    c = _blend(c, rgb(.62, .63, .60), .3 * ss(.60, .78, mid))
+    c = _blend(c, rgb(.19, .22, .15), .30 * ss(.52, .72, big + .30 * low - .12) * low * ss(.02, .10, q))         # algae where water lies
     tide = np.exp(-((q - (.180 + .015 * np.sin(5 * a) * .5 + .02 * (big - .5))) / .006) ** 2) * ss(.35, .6, mid)
-    c = _blend(c, rgb(.30, .27, .19), .5 * tide)
+    c = _blend(c, rgb(.30, .27, .19), .25 * tide)
     # the ochre arc: an old coat of paint or rust on the outer edge, from about twenty past to twenty to, broken along its inner side
     arc = ss(.02, .34, top + .10 * (fbm(h, w, 12, 1, 3, .5, 108, False, 0) - .5))
     inner = .066 + .018 * (big - .5) + .020 * (mid - .5) - .014 * (1 - arc)
     paint = arc * ss(.003, -.003, q - inner) * ss(.80, .66, sand + .20 * ss(-.03, 0, q - inner))
-    ochre = rgb(.40, .165, .026) * (.62 + .8 * mid)[..., None]
-    ochre = _blend(ochre, rgb(.13, .055, .020), .8 * ss(.50, .70, big) + .5 * ss(.022, .006, q))
+    ochre = rgb(.40, .165, .026) * (.80 + .40 * mid)[..., None]
+    ochre = _blend(ochre, rgb(.13, .055, .020), .35 * ss(.50, .70, big) + .5 * ss(.022, .006, q))
     c = _blend(c, ochre, .95 * paint)
     c = _blend(c, rgb(.055, .034, .025), .85 * ss(.012, .004, q + .008 * (mid - .5)) + .85 * ss(LIP + .016, LIP - .010, q + .016 * (mid - .5) + .010 * (big - .5)) * (1 - arc))                          # its outer edge is lost in the rock
-    c = c * (1 - .50 * np.clip(pit, 0, 1))[..., None]
-    c = _blend(c, rgb(.33, .31, .27), .8 * chip)
+    c = c * (1 - .22 * np.clip(pit, 0, 1))[..., None]
+    c = _blend(c, rgb(.33, .31, .27), .5 * chip)
     seal = ss(long - .0215, long - .0190, q) * ss(long - .0060, long - .0080, q)
     c = _blend(c, rgb(.10, .11, .105), .9 * seal)
     edge = ss(long - .0085, long - .0070, q)                                   # the acrylic's edge holds the pool's light
     c = _blend(c, rgb(.80, .97, .96), edge)
-    relief = .0016 * (big - .5) + .0010 * (mid - .5) + .00035 * (grit - .5) - .0011 * np.clip(pit, 0, 1) - .0024 * chip + .00035 * paint
+    relief = .0016 * (big - .5) + .0010 * (mid - .5) + .00020 * (grit - .5) - .0005 * np.clip(pit, 0, 1) - .0012 * chip + .00035 * paint
     wet = np.clip(.62 - .15 * low + .2 * (mid - .5) - .4 * edge - .2 * seal, .1, .95)
     return {"colour": np.clip(c, .002, 1), "normal": tilt(relief, 2 * np.pi * K.RING / 2 / w, long / h), "wet": wet.astype(np.float32), "edge": np.broadcast_to(edge, (h, w)).astype(np.float32)}
 
@@ -536,7 +539,21 @@ def export():
         Image.fromarray(a).save(out / f"{names[base]}_{kind.upper() or 'C'}.png")
 
 
+def export_rim():
+    """Only the rim's three maps (T_Penguins_Rim_C, _N, _M), as maps() writes them: for a change to the rim alone, then penguins_spec and bring(['T_Penguins_Rim'])."""
+    from aquarium.tools import scene_glb as G
+    q = rim()
+    out = G.folder("penguins")
+    more = q.get("edge", np.zeros_like(q["wet"]))
+    Image.fromarray(srgb(q["colour"])).save(out / "T_Penguins_Rim_C.png")
+    Image.fromarray((q["normal"] * 255 + .5).astype(np.uint8)).save(out / "T_Penguins_Rim_N.png")
+    Image.fromarray((np.stack([q["wet"], np.full_like(q["wet"], .5), 0 * more], -1) * 255 + .5).astype(np.uint8)).save(out / "T_Penguins_Rim_M.png")
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["export-rim"]:
+        export_rim()
+        raise SystemExit(0)
     if sys.argv[1:] != ["export"]:
         raise SystemExit(__doc__)
     export()

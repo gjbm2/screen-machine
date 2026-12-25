@@ -42,7 +42,7 @@ class Cast(base.Cast):
     def members(self, row):
         if "strand" in row:                                           # their meshes are drawn from points in metres: the scale is how thick they are
             L = np.random.default_rng([self.world_seed, 3, row["id"]]).uniform(*row["length_range"], row["count"])
-            return {"length": L, "scale": L / np.mean(row["length_range"])}
+            return {"length": L, "scale": L / np.mean(row["length_range"]), "variant": np.arange(row["count"])}     # variant: which of its kind it is, so its row of points (SHAPES)
         return {}
 
 
