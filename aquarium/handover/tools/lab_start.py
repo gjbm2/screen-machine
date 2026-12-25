@@ -1,4 +1,4 @@
-"""Start one scene on both Lab screens, write what happens and keep stills, then back to art:  python3 aquarium/handover/tools/lab_start.py OUTDIR aquarium-reef 90"""
+"""Start one scene on both Lab screens, write what happens and keep stills, then back to art. Auto is off: else the renderer lays effects over the picture after 20 s (a mesh of triangles, 25 Dec) and takes part of the card.  python3 aquarium/handover/tools/lab_start.py OUTDIR aquarium-reef 90"""
 import json,time,sys,urllib.request as u,threading
 O=sys.argv[1]; SC=sys.argv[2]; T=float(sys.argv[3]); R='http://127.0.0.1:8700/api/v1'
 def j(url,data=None,m='GET',t=6):
@@ -11,7 +11,7 @@ def put(s,d):
 def both(v):
     try: j(f'{R}/room/targets',{"values":{f"screens.{s}":v for s in S},"source":"web"},'PUT',20)
     except Exception as e: print(at(),'PUT',e, getattr(e,'read',lambda:b'')()[:200])
-threading.Thread(target=both,args=({"live":{"scene":SC}},)).start()
+threading.Thread(target=both,args=({"live":{"scene":SC,"auto":False}},)).start()
 last={}; good=0; shots=0; nextshot=0
 while time.monotonic()-t0<T:
     try:
