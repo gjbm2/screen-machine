@@ -198,7 +198,7 @@ class World:
         self.windows = sorted((v["ll"][0] + v["lr"][0]) / 2 for v in views)
         self.tick, self.t, self.night = 0, 0.0, float(night)
         self.animals, self.kind, self.place, self.next, self.asked, self.history = [], [], [], {}, {}, []
-        self.teleported, self.shove, self.met = np.ones(self.cast.n, bool), {}, {}
+        self.teleported, self.shove, self.met, self.lift = np.ones(self.cast.n, bool), {}, {}, {}
         self._close, self._shapes = {}, {}         # the pairs now too near, and each animal's skin in its own axes (_apart)
         for slot, s, k in self.cast.rows():                       # each begins on its round, where it is furthest from those before it
             tries = [MAKE[s["make"]](s, k, q, self.tank, int(self.cast.seed[slot])) for q in self.rng.uniform(0, 2 * np.pi, 16)]
@@ -414,8 +414,8 @@ class World:
         return flat + (up if a.A[1, 1] > 0 else down) * abs(a.A[1, 1]), flat + (down if a.A[1, 1] > 0 else up) * abs(a.A[1, 1])
 
     def _move(self) -> None:
-        floor, surface = self.tank["floor"] + .06, self.tank["surface"] - .06
-        for a in self.animals:
+        floor, surface = self.tank["floor"] + .18, self.tank["surface"] - .18      # (it feels them coming, 12 cm before the least water it keeps)
+        for i, a in enumerate(self.animals):
             if getattr(a, "sees_others", False):
                 a.step(DT, self.animals)
             else:
@@ -425,7 +425,9 @@ class World:
                 flat = side * abs(a.A[1, 0]) + along * abs(a.A[1, 2])
                 low = a.pos[1] - flat - (down if a.A[1, 1] > 0 else up) * abs(a.A[1, 1])
                 high = a.pos[1] + flat + (up if a.A[1, 1] > 0 else down) * abs(a.A[1, 1])
-                a.pos[1] += np.clip(floor - low, 0, .6 * DT) - np.clip(high - surface, 0, .6 * DT)
+                want = np.clip((floor - low) * 2.5, 0, .6) - np.clip((high - surface) * 2.5, 0, .6)
+                self.lift[i] = self.lift.get(i, 0.0) + (want - self.lift.get(i, 0.0)) * DT / .3      # metres a second, up: it gathers and fades, nothing is moved at once
+                a.pos[1] += self.lift[i] * DT
         for water in self.waters:
             water.step(DT)
 

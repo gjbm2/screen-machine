@@ -5,6 +5,8 @@ body would answer, beside where every other animal and wall will be. Nothing her
 
 An animal has:  pos, yaw, pitch, bank, w (rad/s), speed, rank, room (x0, x1, z_back),
                 half (its half sizes in metres: sideways, up, along), hardest (rad/s), steepest (rad), lag (seconds its body takes to answer a turn)
+and may have:   leans (radians it banks for each rad/s of its turn), tilt (radians it is rolling besides), steering (the turn and climb it is making),
+passage() (all of where it is going, when it is at something that nothing can turn it from)
 Everybody gives way, the one of lower rank the more.
 
     python -m aquarium.tools.bigtank_ahead       meetings of two, from every side: how near they come, with it and without
@@ -24,6 +26,7 @@ CLIMBS = np.array([-1.0, -.5, 0.0, .5, 1.0])                                    
 WATER, UNSURE = .45, .07                        # metres of water between two bodies it is content with, and how much more for each second ahead
 YIELD, LESS = 9.0, .45                          # how much a meeting matters beside its own wish; the share of that for one of lower rank
 GLASS, SIDES, SAND = .10, .25, .12              # metres it keeps from the glass, the other walls, and the sand and the surface
+LEANS_IN = 1.0                                  # seconds in which one that banks into its turns does so (a big roll: some 55 degrees a second)
 ROCK = .30                                      # and from a rock
 
 
@@ -55,6 +58,21 @@ def _track(pos, yaw, pitch, w, speed, turn, climb, lag, keeps, out):
 
 
 @njit(cache=True)
+def _banked(half, pitch, bank, w, turn, climb, lag, keeps, leans, tilt, out):
+    """Its half sizes (as _sizes) at each place on that track. One that banks into its turns (`leans`: radians of bank for each rad/s) reaches far
+    lower and higher there than it does now: a manta's wing tip some 90 cm. `tilt`: what it is rolling besides."""
+    if leans == 0.0:
+        out[:, 0], out[:, 1], out[:, 2] = _sizes(half, pitch, bank)
+        return
+    ease, soft, over = 1 - np.exp(-STEP / lag), 1 - np.exp(-STEP / 1.2), 1 - np.exp(-STEP / LEANS_IN)
+    for k in range(TRACK):
+        w += ((turn if k * STEP < keeps else 0.0) - w) * ease
+        pitch += ((climb if k * STEP < KEEPS else 0.0) - pitch) * soft
+        bank += min(max(min(max(leans * w + (tilt if k * STEP < KEEPS else 0.0), -1.25), 1.25) - bank, -1.2), 1.2) * over
+        out[k, 0], out[k, 1], out[k, 2] = _sizes(half, pitch, bank)
+
+
+@njit(cache=True)
 def _reach(size, yaw, nx, ny, nz):
     """How far a body of these half sizes reaches from its middle along the direction n."""
     c, s = np.cos(yaw), np.sin(yaw)
@@ -79,9 +97,9 @@ def _into(x, y, z, yaw, size, rocks):
 
 
 @njit(cache=True)
-def _weigh(pos, yaw, pitch, w, speed, lag, size, hardest, steepest, turn, climb, last_t, last_c, tracks, sizes, share, room, sand, air, rocks):
+def _weigh(pos, yaw, pitch, w, speed, lag, half, bank, leans, tilt, hardest, steepest, turn, climb, last_t, last_c, tracks, sizes, share, room, sand, air, rocks):
     """(turn, climb, how near it comes): the best of what it could do. The wish itself is weighed first, and wins when nothing is in its way."""
-    n, mine = len(tracks), np.empty((TRACK, 4))
+    n, mine, broad = len(tracks), np.empty((TRACK, 4)), np.empty((TRACK, 3))
     best, take_t, take_c, nearest, plain = 1e18, turn, climb, 99.0, 99.0
     for i in range(-1, len(SHARES) * len(CLIMBS)):
         t = turn if i < 0 else SHARES[i // len(CLIMBS)] * hardest
@@ -92,6 +110,7 @@ def _weigh(pos, yaw, pitch, w, speed, lag, size, hardest, steepest, turn, climb,
         for keeps in LASTS:
             total = cost
             _track(pos, yaw, pitch, w, speed, t, c, lag, keeps, mine)
+            _banked(half, pitch, bank, w, t, c, lag, keeps, leans, tilt, broad)
             near = 99.0
             for j in range(n):
                 worst = 0.0
@@ -101,7 +120,7 @@ def _weigh(pos, yaw, pitch, w, speed, lag, size, hardest, steepest, turn, climb,
                     if far > 7.0:
                         continue
                     nx, ny, nz = dx / far, dy / far, dz / far
-                    gap = far - _reach(size, mine[k, 3], nx, ny, nz) - _reach(sizes[j], tracks[j, k, 3], nx, ny, nz)
+                    gap = far - _reach(broad[k], mine[k, 3], nx, ny, nz) - _reach(sizes[j, k], tracks[j, k, 3], nx, ny, nz)
                     near = min(near, gap)
                     want = WATER + UNSURE * k * STEP
                     if gap < want:
@@ -110,7 +129,7 @@ def _weigh(pos, yaw, pitch, w, speed, lag, size, hardest, steepest, turn, climb,
             wall = 0.0
             for k in range(TRACK):
                 fade = np.exp(-k * STEP / 3.0)
-                y, a = mine[k, 1], mine[k, 3]
+                y, a, size = mine[k, 1], mine[k, 3], broad[k]
                 over = 2.0 * max(mine[k, 2] + _reach(size, a, 0.0, 0.0, 1.0) + GLASS, 0.0)
                 across, deep = _reach(size, a, 1.0, 0.0, 0.0) + SIDES, _reach(size, a, 0.0, 0.0, 1.0) + SIDES
                 over += max(mine[k, 0] + across - room[1], 0.0) + max(room[0] - mine[k, 0] + across, 0.0) + max(room[2] - mine[k, 2] + deep, 0.0)
@@ -148,22 +167,33 @@ class Ahead:
         """How near it now expects to come to anybody, metres between their outlines (99: nobody is coming)."""
         return self.kept[id(a)][5]
 
+    @staticmethod
+    def track(o):
+        """Where another will be, and half its size there, at each STEP: its own word for it if it has one (`passage`), else as it is steering now."""
+        told = o.passage() if hasattr(o, "passage") else None
+        if told is not None:
+            return told
+        turn, climb = map(float, getattr(o, "steering", (o.w, o.pitch)))
+        out, wide, half = np.empty((TRACK, 4)), np.empty((TRACK, 3)), tuple(map(float, o.half))
+        _track(tuple(map(float, o.pos)), float(o.yaw), float(o.pitch), float(o.w), float(o.speed), turn, climb, float(o.lag), KEEPS, out)
+        _banked(half, float(o.pitch), float(o.bank), float(o.w), turn, climb, float(o.lag), KEEPS, float(getattr(o, "leans", 0.0)), float(getattr(o, "tilt", 0.0)), wide)
+        return out, wide
+
     def _look(self, a, turn, climb, kept):
         mine = np.array(_sizes(tuple(map(float, a.half)), a.pitch, a.bank))
         reach, tracks, sizes, share = float(a.speed) * SEEN + mine.max(), [], [], []
         for o in self.animals:
             if o is a or np.linalg.norm(o.pos - a.pos) > reach + o.speed * SEEN + max(o.half) + 1.0:
                 continue
-            ot, oc = getattr(o, "steering", (o.w, o.pitch))
-            out = np.empty((TRACK, 4))
-            _track(tuple(map(float, o.pos)), float(o.yaw), float(o.pitch), float(o.w), float(o.speed), float(ot), float(oc), float(o.lag), KEEPS, out)
+            out, wide = self.track(o)
             tracks.append(out)
-            sizes.append(_sizes(tuple(map(float, o.half)), o.pitch, o.bank))
+            sizes.append(wide)
             share.append(1.0 if (o.rank, id(o)) > (a.rank, id(a)) else LESS)
         r, (x, _, z) = self.rocks, a.pos
         r = r[(r[:, 0] - x < reach) & (x - r[:, 1] < reach) & (r[:, 4] - z < reach) & (z - r[:, 5] < reach)]
         tracks = np.array(tracks) if tracks else np.empty((0, TRACK, 4))
-        t, c, near, plain = _weigh(tuple(map(float, a.pos)), float(a.yaw), float(a.pitch), float(a.w), float(a.speed), float(a.lag), mine, float(a.hardest),
-                                   float(a.steepest), turn, climb, turn + kept[1], climb + kept[2], tracks, np.array(sizes, float).reshape(-1, 3),
+        t, c, near, plain = _weigh(tuple(map(float, a.pos)), float(a.yaw), float(a.pitch), float(a.w), float(a.speed), float(a.lag), tuple(map(float, a.half)),
+                                   float(a.bank), float(getattr(a, "leans", 0.0)), float(getattr(a, "tilt", 0.0)), float(a.hardest),
+                                   float(a.steepest), turn, climb, turn + kept[1], climb + kept[2], tracks, np.array(sizes, float).reshape(-1, TRACK, 3),
                                    np.array(share, float), np.array(a.room, float), self.sand, self.air, r)
         kept[1], kept[2], kept[5], kept[6] = t - turn, c - climb, near, plain

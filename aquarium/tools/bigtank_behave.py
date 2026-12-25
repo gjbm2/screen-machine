@@ -12,9 +12,12 @@ import numpy as np
 
 from aquarium.tools import bigtank_manta as M
 from aquarium.tools import bigtank_tail
+from aquarium.tools.bigtank_ahead import STEP, TRACK, WATER, _reach, _sizes
 
 RING = (0.0, -6.3, 8.0, 3.4)                  # the laps: middle x and z, half axes
 CLIMB_R = 0.95                                # metres: the radius of the loop up the glass
+SOFT = .15                                    # seconds in which a push that turns it builds up. Everything it does to turn, nose or roll is a push on how
+                                              # fast it is turning (step): nothing sets an angle or a rate (owner, 24 Dec: all movement by acceleration)
 
 
 def turn(yaw, pitch, bank):
@@ -45,6 +48,8 @@ class Manta:
         self.sense, self.level, self.base, self.speed = sense, level, speed, speed
         self.pitch = self.bank = self.w = self.roll = self.q = self.phase = self.held = self.hold = 0.0
         self.plan, self.do, self.arg, self.stage, self.t, self.since = list(plan), "lap", None, 0, 0.0, 0.0
+        self.looked = False                                                         # whether it has looked at the water its loop takes
+        self.torque = np.zeros(3)                                                     # rad/s2: what is turning w, q and roll just now
         self.effort = 1.0
         # no two beat alike (owner, 24 Dec): each has its own tempo, which drifts, strokes of uneven strength, and glides when it feels like it
         self.rng = np.random.default_rng([int(abs(pos[0]) * 1e5), int(abs(pos[2]) * 1e5), int(span * 1e4)])
@@ -80,16 +85,52 @@ class Manta:
         under = ((r[:, None, 0] - reach < x) & (x < r[:, None, 1] + reach) & (r[:, None, 4] - reach < z) & (z < r[:, None, 5] + reach)).any(1)
         return r[under, 3].max() + .72 * .5 * self.span + .35 if under.any() else -np.inf     # banked 45 degrees, the lower wing tip a hand over the top
 
+    def passage(self):
+        """The water its loop takes, once it has made up its mind to it, for the others: nothing can turn it from there on, so it can tell them all of
+        it. (where it will be and its heading, and its half sizes there, at each STEP: as bigtank_ahead._track and _banked); None: not about a loop."""
+        if self.do != "climb" or not (self.stage == 2 or self.stage == 1 and self.looked):
+            return None
+        t, full = np.arange(1, 4 * TRACK + 1) * STEP / 4, self.speed / CLIMB_R
+        begin, p0, q0 = 0.0, self.pitch, self.q
+        if self.stage == 1:                                          # seconds until it goes round, and how it sinks till then
+            begin = max(-(.80 * self.span / 3 + CLIMB_R + .66) - self.pos[2], 0.0) / max(self.speed * np.cos(self.yaw + np.pi), .2)
+            p0, q0 = np.clip((-.72 - self.pos[1]) / max(self.speed * begin, .1), -.3, .3), 0.0
+        on = np.maximum(t - begin, 0.0)
+        pitch = p0 + full * on - (full - q0) * .45 * (1 - np.exp(-on / .45))
+        over = np.clip(np.cumsum(pitch > np.radians(168)) * STEP / 4 / 3.0, 0.0, 1.0) * np.pi      # and it rolls upright again, in three seconds
+        pitch = np.minimum(pitch, np.pi)
+        place = self.pos + np.cumsum(np.stack([np.sin(self.yaw) * np.cos(pitch), np.sin(pitch), -np.cos(self.yaw) * np.cos(pitch)], 1), 0) * self.speed * STEP / 4
+        half = tuple(map(float, self.half))
+        return np.column_stack([place, np.full(len(t), self.yaw)])[3::4], np.array([_sizes(half, float(a), float(b)) for a, b in zip(pitch[3::4], over[3::4])])
+
+    def _in_its_way(self):
+        """What it sees before it goes up the glass: whether the water that its loop takes will be free. The others hear of it now (`passage`) and keep
+        clear of it; so it is free where, going as they do, each of them will be out of it, or has the time to swim out of it. Who will not: None, all
+        of it is free."""
+        mine, broad = self.passage()
+        for o in self.ahead.animals if self.ahead is not None else ():
+            if o is self or np.linalg.norm(o.pos - self.pos) > STEP * TRACK * (self.speed + o.speed) + self.span + max(o.half):
+                continue
+            its, wide = self.ahead.track(o)
+            for k in range(int(6.0 / STEP)):                         # (after that it can steer again)
+                n = mine[k, :3] - its[k, :3]
+                far = max(np.linalg.norm(n), 1e-6)
+                n = n / far
+                aside = .5 * o.speed * o.hardest * max((k + 1) * STEP - o.lag, 0.0) ** 2       # how far it can have turned out of the way by then
+                if far - _reach(broad[k], mine[k, 3], *n) - _reach(wide[k], its[k, 3], *n) + aside < WATER:
+                    return o
+        return None
+
     def think(self):
         """(heading, climb, roll towards the glass, glide, loop)"""
         if self.plan and self.t >= self.plan[0][0] and self.do == "lap":
             _, self.do, self.arg = self.plan.pop(0)
-            self.stage, self.since = 0, 0.0
+            self.stage, self.since, self.looked = 0, 0.0, False
         x, y, z = self.pos
         if self.do == "sweep":                                       # arg: +1 to the right, -1 to the left
             s = self.arg
             near = np.clip((abs(self.bank) - .35) / .7, 0, 1)        # it comes right in only as it rolls over
-            goal = -(.95 + (1 - near) * .75) * self.span / 3
+            goal = -(1.02 + (1 - near) * .75) * self.span / 3
             to = np.pi / 2 + np.arctan(.42 * (goal - z))
             close = z > -2.4 and self.since > 1
             if self.stage == 0 and s * x > 3.6:
@@ -108,14 +149,21 @@ class Manta:
                 return head, up, 0.0, False, False
             if self.stage == 1:
                 head, up = self._to(self.arg, -.72, .5)
-                if z > -(.80 * self.span / 3 + CLIMB_R + .5):                # it takes half a metre to begin the loop
+                if not self.looked and z > -(.80 * self.span / 3 + CLIMB_R + .66 + 1.5):      # it can still turn away from here
+                    self.looked = True
+                    o = self._in_its_way()
+                    if o is not None:                                # it still wants to: it comes round for it again, further along the glass
+                        self.arg = float(o.pos[0] - np.copysign(.5 * self.span + max(o.half) + 2 * WATER, o.pos[0]))
+                        self._later()
+                if z > -(.80 * self.span / 3 + CLIMB_R + .66):               # it takes that much way to begin the loop
                     self.stage = 2
                 return head, up, 0.0, False, False
             if self.stage == 2:
                 if self.pitch > np.radians(168):                     # nearly over: the same attitude, told from the other side
                     self.yaw, self.pitch, self.bank = self.yaw + np.pi, np.pi - self.pitch, wrap(self.bank + np.pi)
+                    self.q, self.torque[1] = -self.q, -self.torque[1]    # and its turning, which goes on as it was
                     self.stage, self.since = 3, 0.0
-                return self.yaw, 0.0, 0.0, False, True
+                return self.yaw, 0.0, 0.0, False, self.stage == 2
             if self.since > 5:
                 self.do = "lap"
             return self.yaw, 0.0, 0.0, self.since < 2.5, False
@@ -143,11 +191,22 @@ class Manta:
     dodge = 0.0                                     # radians its heading is turned aside while it laps, to keep clear of another
     idle, rank = "lap", 4.0
     hardest, steepest, lag, ahead = .42, .32, .8, None      # what it can do about something in its way (bigtank_ahead.py; the world gives it `ahead`)
+    leans, tilt = 1.75, 0.0                         # radians it banks for each rad/s of its turn (step), and what it is asking to roll besides
     shift, back, ring = 0.0, 0.0, 1.0               # where its laps lie just now: metres along the glass and away from it, and their size
+
+    def _later(self):
+        """No room for its climb just now: it goes on round, and wants it as much as before."""
+        self.do = "lap"
+        self.plan.insert(0, (self.t + 6.0, "climb", self.arg))
 
     def break_off(self) -> bool:
         """Its way is blocked: it gives up what it was about to do, if it still can."""
-        if self.do in ("climb", "bank") and self.stage <= 1:
+        if self.do == "climb" and self.stage <= 1:
+            if self.looked:                                          # too near the glass to turn away: up is its only way, and the others know it
+                return False
+            self._later()
+            return True
+        if self.do == "bank" and self.stage <= 1:
             self.do = "lap"
             return True
         if self.do == "sweep" and self.stage == 0:
@@ -200,16 +259,14 @@ class Manta:
         if self.ahead is not None and not loop:
             want, climb = self.ahead.steer(self, want, climb)
         self.steering = (float(want), float(climb))
-        self.w += (want - self.w) * dt / .8
-        self.q += ((self.speed / CLIMB_R if loop else 0.0) - self.q) * dt / .45
-        if loop:
-            self.pitch += self.q * dt
-        else:
-            self.pitch += (climb - self.pitch) * dt / 1.3
-        lean = 0.0 if loop else np.clip(1.75 * self.w + roll, -1.25, 1.25)      # into the turn, and over towards the glass; never past 72 degrees
-        self.roll += (2.6 * (lean - self.bank) - 2.7 * self.roll) * dt
-        self.bank += self.roll * dt
-        self.yaw += self.w * dt
+        self.tilt = float(roll)
+        lean = 0.0 if loop else np.clip(self.leans * self.w + roll, -1.25, 1.25)      # into the turn, and over towards the glass; never past 72 degrees
+        ask = ((want - self.w) / self.lag,                           # (as the look-ahead reckons it will answer: bigtank_ahead._track)
+               (self.speed / CLIMB_R - self.q) / .30 if loop else (climb - self.pitch) / .25 - 2 * self.q / .50,
+               2.6 * np.clip(lean - self.bank, -1.2, 1.2) - 2.7 * self.roll)     # (upright again after the climb: at most some 65 degrees a second)
+        self.torque += (np.array(ask) - self.torque) * dt / SOFT
+        self.w, self.q, self.roll = np.array([self.w, self.q, self.roll]) + self.torque * dt
+        self.yaw, self.pitch, self.bank = self.yaw + self.w * dt, self.pitch + self.q * dt, self.bank + self.roll * dt
         top = .80 < self.phase % 1 < .90                             # it lets a stroke run out into a glide: the wings come to rest near the top
         self.hold = 1.0 if glide and (top or self.hold) else 0.0
         self.held, self.dheld = ease(self.held, self.dheld, self.hold, .40, dt)
@@ -230,7 +287,7 @@ class Manta:
         self.pos -= A[:, 2] * self.speed * dt
         # the wings never touch the glass: how far this attitude reaches towards it
         reach = .5 * self.span * abs(A[2, 0]) + self.bl * (max(.51 * A[2, 1], -.33 * A[2, 1]) * (1 - .7 * self.held) + .60 * abs(A[2, 2]))
-        self.off += (np.clip((self.pos[2] + reach + .16) * 2.5, 0, .5) - self.off) * dt / .5      # (it sees the glass coming: this is the last of it)
+        self.off += (np.clip((self.pos[2] + reach + .20) * 2.5, 0, .5) - self.off) * dt / .5      # (it sees the glass coming: this is the last of it)
         self.pos[2] -= self.off * dt
         self.A = A @ turn(0, np.radians(3) * down * (1 - self.held), 0)
         self.heave = -.030 * M._swing(self.phase - .10)[0] * (1 - self.held) * self.bl
