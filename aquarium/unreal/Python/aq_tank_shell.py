@@ -46,6 +46,11 @@ LUMEN = {"r.LumenScene.GlobalSDF.ClipmapExtent": 500, "r.LumenScene.SurfaceCache
 # it from bringing old frames back (r.TSR.Resurrection) and make it give up a pixel that changed sooner (mode 0). Laid beside a clip without them (24 Dec, 22:25) they
 # made no difference one can see; what cured the sparkle is in the shaders (Steady, and slope()'s B). Harmless, and nobody needs them.
 WATER_MOVES = {"r.TSR.Resurrection": 0, "r.TSR.ShadingRejection.Mode": 0}
+# The light from all round inside a tank (docs/AQUARIUM_PLATFORM.md, "Light and tone"; aquarium/handover/platform/look/light.md): weak, from above only.
+# Without it a rock's shade side has only Lumen's bounce. Cichlid, 25 Dec: at 0.25 the shaded rock (5th percentile) 0.0006 -> 0.0009 linear, lit tops +0.13 stops,
+# 11.15 -> 10.92 stops in all; at 0.6 the shade 0.0014 but the heap looks evenly lit. A record may give its own as "fill_light".
+# The same as the look's platform patch (look-real-platform.patch) puts here, without its aq_level.below (not in aq_level yet, 25 Dec 06:00).
+FILL_LIGHT = 0.25
 
 les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
 
@@ -276,6 +281,18 @@ def shell(rec, screen, st=None, standins=False):
     return made
 
 
+def fill(rec, st):
+    """The light from all round, once for the level (not once a TV): the reef's blue daylight map, nothing from below. Called again in the same
+    level it sets the one it made before (a view's own call, and aq_scene's once the look's platform patch is in, make one light, not two)."""
+    had = [a for a in st.acts.get_all_level_actors() if isinstance(a, unreal.SkyLight) and a.get_actor_label() == "tank fill"]
+    sc = (had[0] if had else st.actor(unreal.SkyLight, "tank fill", (0, 0, 200))).get_component_by_class(unreal.SkyLightComponent)
+    setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(ROOT + "/Tex/T_Sky"),
+         intensity=float(rec.get("fill_light", FILL_LIGHT)), volumetric_scattering_intensity=0.0, real_time_capture=False,
+         lower_hemisphere_is_black=True, lower_hemisphere_color=unreal.LinearColor(0.0, 0.0, 0.0, 1.0))
+    sc.recapture_sky()
+    return sc
+
+
 # ---------------------------------------------------------------- the shell's own level, and a picture of it
 
 def bring(only=()):
@@ -312,6 +329,7 @@ def level(screen="south-screen", which="tank-shell"):
     st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
     for sc in rec["screens"]:
         shell(rec, sc, st, standins=True)
+    fill(rec, st)
     aq_level.post(st)
     aq_level.camera(st, cam)
     if not les().save_current_level():
@@ -335,8 +353,10 @@ def leave():
     log("tank shell: left; open now:", is_open())
 
 
-def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="laptop", cvars=None, frames=1):
-    """One picture (or a clip of `frames` at 60 a second: the water and the light move) of the shell's level through the camera in it (as aq_bigtank.still); returns at once, done.txt says when."""
+def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="laptop", cvars=None, frames=1, cost=False, exr=False):
+    """One picture (or a clip of `frames` at 60 a second: the water and the light move) of the shell's level through the camera in it (as aq_bigtank.still); returns at once, done.txt says when.
+    cost: the engine's own CSV profile of those frames (scene_still --cost fetches it). exr: a scene-linear EXR with no tone curve in place of the PNG, for the HDR figure
+    (docs/AQUARIUM_PLATFORM.md, "Light and tone"; as aquarium/tools/look_tone_hook.py makes it)."""
     if not is_open().startswith(LEVEL + "."):
         enter()
         les().load_level(LEVEL)
@@ -363,12 +383,19 @@ def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="lapto
          output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,
          output_frame_rate=unreal.FrameRate(60, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=frames)
     cfg.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
-    cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)
+    if exr:
+        setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_EXR), compression=unreal.EXRCompressionFormat.ZIP, multilayer=False)
+        cfg.find_or_add_setting_by_class(unreal.MoviePipelineColorSetting).set_editor_property("disable_tone_curve", True)
+    else:
+        cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting), spatial_sample_count=1, temporal_sample_count=1,
          override_anti_aliasing=False, engine_warm_up_count=warmup, render_warm_up_count=warmup, use_camera_cut_for_warm_up=False)
     cv = cfg.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
     for k, v in {**QUALITY[quality], "r.ScreenPercentage": percent, **LUMEN, **WATER_MOVES, **(cvars or {})}.items():
         cv.add_or_update_console_variable(k, float(v))
+    if cost:
+        cv.add_or_update_console_variable("r.GPUCsvStatsEnabled", 1.0)
+        setp(cv, start_console_commands=["csvprofile start"], end_console_commands=["csvprofile stop"])
 
     def finished(executor, success):
         with open(os.path.join(out_dir, "done.txt"), "w") as f:
