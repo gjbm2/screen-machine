@@ -22,7 +22,8 @@ import numpy as np
 from numba import njit
 
 _srgb = lambda *c: np.where(np.array(c) / 255 <= .04045, np.array(c) / 255 / 12.92, ((np.array(c) / 255 + .055) / 1.055) ** 2.4)
-CREAM, OCHRE, OLIVE, DARK, PLUM = _srgb(238, 223, 184), _srgb(180, 144, 86), _srgb(126, 116, 66), _srgb(72, 54, 36), _srgb(128, 74, 98)
+CREAM, OCHRE, OLIVE, DARK, PLUM = _srgb(204, 182, 136), _srgb(158, 118, 68), _srgb(112, 106, 56), _srgb(52, 38, 25), _srgb(138, 72, 98)
+BROWN, TURF, CHALK = _srgb(122, 92, 58), _srgb(78, 88, 44), _srgb(240, 230, 204)          # old low stone; the short green algae on it; the bare points of the crests
 
 
 @njit(cache=True)
@@ -72,7 +73,9 @@ def _solid(P, centre, radii, seed, sockets, plain):
     small = 1 - np.abs(N.fbm(qa / .020, 2, seed + 6)) * 2.6
     knob = .55 - _nearest(qa / .034, seed + 30)                            # and knobs the size of a thumb's end
     grit = 1 - np.abs(N.fbm(qa / .0085, 2, seed + 8)) * 2.6                # and a crust, sharp at every size down to the grid's own
-    rise = .024 * lobe + .012 * rib + .0065 * small + .011 * knob + .0026 * grit + .0018 * N.fbm(q / .0055, 2, seed + 2)
+    worn = N.smoothstep(-.25, .35, N.fbm(q / .06, 2, seed + 12))           # the crust is thick in places and worn in others
+    fine = 1 - np.abs(N.fbm(q / .0052, 2, seed + 2)) * 2.6                 # its own finest edges, a few millimetres
+    rise = .024 * lobe + .012 * rib + .0060 * small + .007 * knob + (.0024 + .0030 * worn) * grit + (.0012 + .0020 * worn) * fine
     near = np.full(len(P), 9.0)                                            # how far from an anemone's foot, disc radii
     d = plain + .009 - rise                                                # drawn in a little, so that what stands out still keeps near the layout's own ellipsoid
     for at, disc, Q in sockets:                                            # a shoulder of the same stone under the column, up to the disc's edge
@@ -80,18 +83,18 @@ def _solid(P, centre, radii, seed, sockets, plain):
         foot = (np.linalg.norm((rel - np.array([0, -.75 * disc, 0])) / [1.0, .62, 1.0], axis=-1) - 1.62 * disc) * .75
         d = -_smax(-d, -(foot + .006 - 1.15 * rise), .010)
         near = np.minimum(near, np.linalg.norm(rel, axis=-1) / disc)
-    for size, share, deep in ((.060, .25, .55), (.028, .27, .6), (.013, .27, .6)):          # hollows, big to small, ragged, never round
+    for size, share, deep in ((.060, .25, .55), (.028, .27, .6), (.013, .29, .6), (.0068, .33, .6)):          # hollows, big to small, ragged, never round
         far = _nearest((q + .55 * size * N.fbm3(q / (size * .8), 2, seed + 21)) / (size * np.array([1.0, 1.25, 1.0])), seed + 3 + int(size * 1e4))
         far = far + .42 * N.fbm(q / (size * .42), 2, seed + 9 + int(size * 1e4))
         patch = N.fbm(q / (size * 3.0), 2, seed + 7 + int(size * 1e4))     # not everywhere: in some places crowded, in others none
         ball = (share + .30 * patch - .05 - far) * size                    # positive inside the hollow
-        ball = ball - .7 * np.maximum(-plain - .4 * deep * size, 0) - .5 * size * N.smoothstep(1.55, 1.10, near)      # narrowing as it goes in; none under a foot
-        d = _smax(d, ball, size * .05)
+        ball = ball - .7 * np.maximum(-plain - .4 * deep * size, 0) - .5 * size * N.smoothstep(1.24, 1.02, near)      # narrowing as it goes in; none under a foot
+        d = _smax(d, ball, size * .03)
     for at, disc, Q in sockets:                                            # nothing of the rock above the disc's underside
         from aquarium.service.world import home_reef_crown as HC
         rel = (P - np.asarray(at, float)) @ Q
         rad, phi = np.hypot(rel[..., 0], rel[..., 2]) / disc, np.arctan2(rel[..., 2], rel[..., 0])
-        cut = rel[..., 1] - (HC._level(np.minimum(rad, 1.0), phi, disc)[..., 1] - (.15 - .06 * np.clip(rad, 0, 1)) * disc - .30 * disc * np.clip(rad - 1.05, 0, None) + .5 * np.clip(rise - .01, -.03, 0))
+        cut = rel[..., 1] - (HC._level(np.minimum(rad, 1.0), phi, disc)[..., 1] - (.15 - .06 * np.clip(rad, 0, 1)) * disc - .30 * disc * np.clip(rad - 1.05, 0, None) + (.5 + 1.0 * N.smoothstep(.92, 1.15, rad)) * np.clip(rise - .012, -.04, 0))      # as rough as the rest as soon as it is out from under the crown
         d = _smax(d, np.where(rad < 1.75, cut, -1.0), .004)
     return d
 
@@ -173,17 +176,27 @@ def _build(centre, radii, seed, sockets, step):
     up = np.array([0.0, 1.0, 0.0])
     sky = .5 * n + up * .87
     open_ = np.clip(.22 + .30 * room(.006, n) + .28 * room(.018, n) + .30 * np.minimum(room(.030, sky), 1), 0, 1)
-    c = CREAM * (1 + .16 * N.fbm(pts / .0045, 2, seed + 50) + .10 * N.fbm(pts / .05, 2, seed + 51))[:, None]
+    # The film's rock is cream only where the light falls on it and it is young, high up; lower down it is ochre and brown, with an olive and
+    # green film, and speckled everywhere: no two neighbouring centimetres alike.
+    age = np.clip(.42 - .62 * (pts[:, 1] - centre[1]) / radii[1] + .75 * N.fbm(pts / .085, 3, seed + 55) - .20 * n[:, 1], 0, 1)
+    speck, blot = N.fbm(pts / .0042, 2, seed + 50), N.fbm(pts / .013, 2, seed + 56)
+    c = CREAM + (OCHRE - CREAM) * N.smoothstep(.15, .60, age + .30 * blot)[:, None]
+    c = c + (BROWN - c) * (.85 * N.smoothstep(.50, .95, age + .35 * blot))[:, None]
+    crest = N.smoothstep(.78, .98, open_) * N.smoothstep(.1, .5, speck + .35)
+    c = c + (CHALK - c) * (.34 * crest * (1 - .7 * age))[:, None]
+    c = c * (1 + .55 * speck + .22 * blot)[:, None]
     film = N.smoothstep(.0, .5, N.fbm(pts / .070, 3, seed + 52) + .12 * n[:, 1] - .02)            # the film of old low rock: ochre, olive in its thickest
-    c = c + (OCHRE - c) * (.70 * film)[:, None]
-    c = c + (OLIVE - c) * (.45 * N.smoothstep(.55, 1.0, film) * N.smoothstep(-.1, .4, N.fbm(pts / .035, 2, seed + 53)))[:, None]
+    c = c + (OCHRE - c) * (.45 * film)[:, None]
+    green = N.smoothstep(-.05, .35, N.fbm(pts / .035, 3, seed + 53) + .25 * blot + .25 * (age - .5))
+    c = c + (OLIVE - c) * (.62 * green)[:, None]
+    c = c + (TURF - c) * (.60 * N.smoothstep(.30, .60, N.fbm(pts / .026, 3, seed + 57) + .30 * age + .15 * n[:, 1]))[:, None]
     crust = N.smoothstep(.22, .34, N.fbm(pts / .045, 3, seed + 54) - .25 * n[:, 1])               # a little plum crust on the shaded sides
-    c = c + (PLUM - c) * (.42 * crust)[:, None]
+    c = c + (PLUM - c) * (.55 * crust * (1 + .5 * speck))[:, None]
     shut = np.clip((.72 - open_) / .5, 0, 1)
-    c = c + (DARK - c) * (.80 * shut)[:, None]
+    c = c + (DARK - c) * (.88 * shut)[:, None]
     for at, disc, Q in sockets:                                            # the crown's own shade
         far = np.linalg.norm(pts - np.asarray(at, float), axis=1) / disc
-        c = c * (1 - .55 * N.smoothstep(1.7, .9, far))[:, None]
+        c = c + (DARK - c) * (.62 * N.smoothstep(1.45, .95, far))[:, None]
     return {"points": pts, "faces": faces.astype(np.int64), "colours": np.clip(c, 0, 1), "open": open_, "normals": n}
 
 

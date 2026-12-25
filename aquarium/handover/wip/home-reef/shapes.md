@@ -1,6 +1,6 @@
 # home-reef, Run 2, stage "shapes": the anemone, the clownfish and the anemone's rock as shapes and skins
 
-24 Dec. Four builders, one after the other, each alone (the third from 09:35, the fourth from 09:37, after the owner's corrections). Not committed (the keeper commits).
+24 Dec. Five builders, one after the other, each alone. The keeper commits.
 
 ## Where the first builder stopped (found 09:15 by the second)
 
@@ -112,57 +112,99 @@ Changed for round 6: the lumps and hollows run right up to the crown; the cut un
 `round6-*.jpg`, at the full quality of that drawing. The crown sits on craggy stone, the foot no longer shows, the fish holds up from every side. The first drawing of this round still had stone coming up
 through the disc (7 mm at most: one term of the cut had the wrong sign); put right and drawn again under the same number: the stone is now 4 mm or more under the hero's disc everywhere.
 
+### Round 7 (24 Dec, 20:55; the fifth builder: the four animals that had no mesh, and the keeper's points of 19:35)
+
+`round7-tang.jpg`, `-mandarin.jpg`, `-shrimp.jpg`, `-seahorse.jpg`: each beside four photographs of the same sides. `round7-cast.jpg`: the whole cast at the TV's own pixels, 5 cm and 55 cm behind the glass.
+All four read as their animals at the first look. Worst: tang, (1) the body a lens where the real one is a tall disc, (2) boxy fins, (3) the knife too small. Mandarin, (1) too slim, (2) blobs where the
+real one has bands of one width that turn together and close into rings, (3) a face without its lines. Seahorse, (1) smooth where the real one has thorns at every crossing of ring and ridge, (2) a big light eye,
+(3) lines too strong. Shrimp, (1) legs too thick and straight, (2) the snout's spike too long, (3) a pale body.
+Changed: the tang's outline and fins traced again point by point; the mandarin's drawing made as the contour lines of a smooth land (a new rule, not new numbers), its body deeper; thorns, crown and eye of the
+seahorse; the shrimp's legs thin with a high knee, its tail fan's white corners.
+
+### Round 8 (21:05; `round8-*.jpg`)
+The mandarin's bands, rings and dotted gill are now the photographs' kind of drawing; the seahorse and the shrimp hold up from every side. Worst: (1) the tang's forehead is a straight slope and its snout a
+long cone, where the real one rises steeply right in front of the eye; (2) the mandarin's head runs to a point, its eyes too low; (3) the spots on the mandarin's fins stand in rows.
+Changed: the tang's forehead and eye, its side fin a tenth longer; a blunt head with the eyes on top, a darker rust and olive; fewer, uneven spots.
+
+### Round 9 and 10 (22:16 and 22:57; `round9-tang.jpg`, `round10-mandarin.jpg`, `round8-rock.jpg`, `round9-right.jpg`)
+The tang's profile and the mandarin's head are now the photographs'. The rock (keeper's points 1 and 2) reads as live rock: pale crust above, browner and greener low down, a little plum, sharp holes and grit between
+them right up to the crowns. The right tank stands as a whole: fans, weed, five seahorses of three colours, the mandarin on the sand. Worst there: (1) the orange seahorse holds on to nothing: the scene file's
+perch is a weed stem that nobody had made; (2) the fans' polyps make candy-cane stripes; (3) the stones are lit very white in this drawing. Changed: a tougher blade through every perch in the weed; polyps smaller and half as pale.
+
+The hero sheet in grey (`../world/r7-sheet.jpg`) showed that the uneven crown (keeper's point 3) had buried the fish. The crown's plan was changed for that: world.md, last section. All the crowns, feet and stones follow it.
+
 ## How to run it
 
-From the repo root (each waits its turn at the processor; about two to eight minutes once it has it):
+From the repo root (each waits its turn at the processor; once it has it: an animal's sheet 15 to 30 s, a whole tank 1 to 3 minutes, the hero sheet 40 s, the export 5 to 10 minutes):
 
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes round 7 anemone fish rock tv hero      # a round of looking; `full` = the film's own frame size;
-                                                                                                                 # SCENE_FILM_SS=1 in front: a third of the cost
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes export                                # every mesh, map and list below
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes contact 6                             # <workspace>/review/home-reef-shapes/shapes.jpg from a round's sheets
+    SCENE_FILM_SS=1 aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes round 12 hero tv rock tang mandarin shrimp seahorse cast left right
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes export        # every mesh, map and list below
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes contact       # <workspace>/review/home-reef-shapes/shapes.jpg from the newest sheet of each kind
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_fish                 # what each fish's outline and side fin measure, beside the scene file's numbers
 
-**Export again whenever `tanks[0].anemones` or its rocks change in the scene file, or a number in `home_reef_crown.py`:** the rocks are cut to the anemones' feet, and finger n of the mesh is finger n
-of the world only while both have the same `crown_seed`, `fingers`, `disc` and `tilt`.
+| File | What |
+|---|---|
+| `home_reef_anemone.py`, `home_reef_rock.py` | the crowns and feet; the stones, cut to the feet |
+| `home_reef_fish.py` (and `home_reef_clownfish.py`, the clownfish's recipe) | the three fish: outlines and paint only. Mesh, maps, movement and material are the platform's (`scene_fish.py`) |
+| `home_reef_shrimp.py`, `home_reef_seahorse.py` | `.posed(metres, ...the record's fields)` is the exact rule for the engine's shader |
+| `home_reef_garden.py` | fans, weed, coral heads, each grown from its own row of the scene file |
+| `home_reef_shapes.py` | the sheets, the export, the keeper's picture |
 
-## What there is, in `<workspace>/assets/home-reef/`
+**Export again whenever an anemone, stone, perch or plant changes in the scene file, or a number in `home_reef_crown.py`:** the stones are cut to the anemones' feet, a twig or blade goes through every perch, and
+finger n of the mesh is finger n of the world only while both have the same `crown_seed`, `fingers`, `disc` and `tilt`. **A process that has begun keeps the recipe it began with:** do not edit a recipe while a sheet waits.
 
-Sizes as they stand (x, y, z in metres). The full list, with every vertex channel in words, is `home-reef-shapes.json`.
+## What there is, in `<workspace>/assets/home-reef/` (exported 24 Dec, 23:54)
 
-| Mesh | Size, m | Triangles | What it is |
+37 meshes, 10 maps; `home-reef.json` is the platform's list for the importer (`scene_glb.write_spec`), `home-reef-shapes.json` has every vertex channel, hinge and size in words.
+
+| Mesh | Size as it stands, m (x, y, z) | Triangles | What it is |
 |---|---|---|---|
-| `SM_HomeReef_AnemoneA`, `B` | 0.19 x 0.17 x 0.13; 0.13 x 0.14 x 0.10 | 147,260; 72,060 | the whole animal at rest: 310 and 150 fingers of 241 points each, then column, disc and mouth |
-| `SM_HomeReef_AnemoneFoot`, `_v1` | 0.12 x 0.10 x 0.09; 0.09 x 0.08 x 0.08 | 1,560 each | its column, disc and mouth alone, for an engine that draws the fingers as strands. Named as the scene file names it; the second look is `_v1` |
-| `SM_HomeReef_Clown` | one length long (0.32 across the side fins, 0.53 tall with fins) | 41,416 | the clownfish, scaled by an instance to its length |
-| `SM_HomeReef_RockA` .. `I` | 0.23 to 0.69 across | 54,000 to 304,000, 1.37 million in all | all nine rocks of the anemone tank, in the tank's own frame (they do not move). A holds the hero, B the second anemone |
+| `SM_HomeReef_AnemoneA`, `B` | .20 x .18 x .14; .12 x .15 x .10 | 147,260; 72,060 | the whole animal at rest: 310 and 150 fingers of 241 points, column, disc, mouth |
+| `SM_HomeReef_AnemoneFoot`, `_v1` | .12 x .10 x .09; .09 x .08 x .08 | 1,560 each | column, disc and mouth alone, for an engine that draws the fingers as strands (the scene file names these) |
+| `SM_HomeReef_Clown`, `Tang`, `Mandarin` | one length long; .53, .74, .61 tall with fins | 41,416; 41,416; 49,164 (and two lighter levels in the tool) | scaled by an instance to its length |
+| `SM_HomeReef_Shrimp` | one length long; feelers 2.6 across | 54,452 | the ground is .30 below its origin |
+| `SM_HomeReef_Seahorse`, `_v1`, `_v2` | one length: .65 high as it holds on | 229,136 each | one soft skin; yellow, olive brown, orange red |
+| `SM_HomeReef_FanA` .. `D` | .39 x .59 to .15 x .37 | 22,000 to 90,560 | sea fans, a twig through every perch on them |
+| `SM_HomeReef_WeedA` .. `C` | .17 to .30 high | 21,000 each | ribbon weed; a tougher blade through each perch in it |
+| `SM_HomeReef_Torch`, `Hammer`, `Polyps`, `Stagshorn` | .10 to .21 across | 42,664; 42,664; 80,464; 78,260 | the anemone tank's coral heads |
+| `SM_HomeReef_RockA` .. `I`, `RubbleA` .. `F` | .23 to .69; .29 to .71 | 1.79 million; 0.88 million | the stones of the left and the right tank |
 
-Maps: `T_HomeReef_Anemone_BC` (both anemones and both feet), `T_HomeReef_Clown_BC`, `_N`, `_ORM` (2,312 texels a length: an 8 cm fish at the glass is 185 pixels long).
-`home-reef-anemone-fingers.json`: for each finger its root, side vector, length, thickness, swelling, strip of the map and nine rest points.
+Stones, fans, weed and heads stand in their tank's own frame and are placed as they are. Maps: `T_HomeReef_Anemone_BC`; `_BC`, `_N`, `_ORM` for each of the three fish.
 
 What the motion needs of the vertices:
-- **Anemone.** UV1.x the finger (-1: never moves), UV1.y how far along it (0 root .. 1 tip); colour r the distance from its middle line over 12 mm, g how far round, b its swelling over 1.25, a the part.
-  A vertex is laid on the smooth line through the world's nine points: `home_reef_anemone.Crown.points()` is the exact rule.
-- **Clownfish.** UV1.x the place along the spine, UV1.y the part (0 body, 1 eye, 2 back fin, 3 anal, 4 tail, 5 side fin, 6 belly fin); UV2 a side fin's ray and how far out; UV3 its side and face; colour as
-  the reef's fish. The side fins' hinges (root, axis, where they point at rest) are in the list. `home_reef_clownfish.Fish.posed()` is the exact rule.
-- **Rocks.** Vertex colour: its colour, written as sRGB bytes (the engine reads vertex colours as linear, so the material must undo it); alpha: how open the point lies to the light, to multiply the soft light by.
-  UV0 and UV1 are metres, for a tiled fine rock map laid on by place.
-- **Where a shrimp stands:** the finished stone leaves the scene file's ellipsoids by 2 to 3 cm in most places, 5 at the most, and by up to 7.5 cm at the hero's shoulder (built up to
-  meet its disc). `stations` in the list gives the true point and the way the stone faces for each of the scene file's five.
+- **Anemone.** UV1.x the finger (-1: never moves), UV1.y how far along it; colour r the distance from its middle line over 12 mm, g how far round, b its swelling over 1.25, a the part. `home_reef_anemone.Crown.points()`.
+- **Fish.** `scene_fish.py`'s channels (handover/platform/fish-drawing.md): UV1 x along the spine, y the part; UV2 x out along a side fin, y its side. Hinges in `home-reef.json`, `numbers.fish`. Moved by `fins_move.hlsl`.
+- **Shrimp.** UV1 x along its limb, 0 the hip .. 1 the tip, y the part (0 shell, 1 eye, 2 walking leg, 3 long feeler, 4 short feeler, 5 cleaning arm, 6 swimming leg, 7 tail fan, 8 mouth leg); UV2 x its side, y which of its
+  kind. Feelers hinge at (.026, .066, -.35) lengths; the feet stay on the ground .30 under the origin while the body rocks. `home_reef_shrimp.Shrimp.posed()`.
+- **Seahorse.** UV1 x its place along the middle line, lips 0 to tail tip 1.12, y the part (0 skin, 1 eye, 2 back fin, 3 side fin, 4 anal fin); UV2 across and out from that line; UV3 along it. Nothing hinges: the whole skin follows
+  one bending line made from the record's curl, bow, head and snap. `home_reef_seahorse.Line` and `Horse.posed()`.
+- **Fans, weed, heads.** UV1 x how far it goes with the water (0 its foot), y its own number for being out of step. The sway itself is the engine's to do; the world holds perches still, so keep it under a centimetre at a perch.
+- **Stones.** Vertex colour: its colour as sRGB bytes; alpha: how open the point lies to the light. UV0, UV1 metres, for a tiled fine rock map.
+- **Where a shrimp stands:** `stations` in the list gives the true point of the finished stone and the way it faces, for each of the scene file's.
 
 ## Still wrong
 
-1. **The fingers have no light in them.** The film's glow at the edges and go nearly black between the shafts; ours are drawn matt, with no shadow. That drawing cannot show either: it is the skin's job in the engine
-   (light through the flesh, real shadow), and the first thing to check there.
-2. **The crown is more even than the film's.** Its fingers cross each other less, and the film's stand in tufts with gaps and long arches over the hollow. Seen from the front the short ones on the edge are a little too many alike.
-3. **The rock close to is still soft between its holes.** The grid is 2.5 mm: under 10 cm from the glass it needs the fine tiled rock map in the material (grit, white coralline specks, a little plum crust).
-   From life size it reads as live rock. The rock is all one colour family: the film's lower stone is browner.
-4. **The fish's eye and lips are painted,** not modelled as wet: a highlight in the engine is needed. Its fins do not let light through yet.
-5. A strip of stone about 2 cm wide right under each crown's front edge is smooth where the rest is craggy (the cut that keeps the stone under the disc).
-6. `SM_HomeReef_AnemoneFoot.glb` says `ok: false` in the list: 2 % of its faces lie more than a right angle from their smoothed normals, in the folds of the collar, which stand in the stone. Nothing to see.
-7. Not built here: tang, cleaner shrimp, seahorses, mandarin, and the right tank's set. The first test needs none of them.
+1. **No light in the flesh.** These drawings are matt with no shadow. The film's fingers glow at the edges and go nearly black between; fins let light through; eyes are wet. That is the skin's job in the engine, and the first thing to look at there.
+2. **The stones are soft closer than about 10 cm** (their grid is 2.5 to 4.5 mm): they need the tiled fine rock map.
+3. **The mandarin is a little brighter and cleaner than a real one,** its body a plain tube toward the tail.
+4. **The tang's side fins are plain fans;** a real one's are thinner and ragged at the edge.
+5. **A seahorse seen from straight in front is not a photograph's:** its trunk is a little narrow, its skin has none of the small ragged threads some have.
+6. `ok: false` stands beside most stones and one foot in the list: 3 to 4 % of their faces lie across their smoothed normals, inside holes. Nothing to see in any drawing.
+7. 2.7 million triangles of stone want Nanite.
 
 ## What the next stage does first
 
-1. Import A's foot, the clownfish, rocks A to I and the maps; give the fingers their skin (light through flesh, warm from behind; dark roots) and look at the crown with real shadow beside the film's 55:22 frame.
-2. Lay a tiled fine rock map on the stones by UV0 / UV1, multiply the soft light by the vertex alpha.
-3. The scene file's mesh names must become full paths (`/Game/Aquarium/HomeReef/...`, keeper.md 11:15).
-4. 1.37 million triangles of rock want Nanite, or a coarser `step` for the back ones (`home_reef_shapes.rocks` and `other_rocks`).
+1. Import by `home-reef.json`; the fish by the platform's fish material; the anemone's fingers as strands from the SHAPE message on `AnemoneFoot`; shrimp and seahorse with a small vertex shader each from `posed()`.
+2. Look at the crown with light through it beside the film's 55:22 frame before anything else.
+3. A tiled fine rock map by UV0/UV1; the soft light times the vertex alpha.
+
+## The fifth builder (25 Dec, 02:27)
+
+No new round: the hero's and every other thing's rounds are used up, and the export (24 Dec, 23:54) stands. The keeper's contact picture was out of date (16:24) and is made again from the newest sheet of each kind:
+`<workspace>/review/home-reef-shapes/shapes.jpg` (2560 x 11565), with `aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes contact`. Looked at whole and in three parts.
+
+What is still wrong, seen there and on `round10-hero.jpg` beside the film:
+1. **The fingers are thicker, straighter and stand more upright and packed** than the film's, which are thinner, pinker and curl and lie across each other; ours are a darker red-brown.
+2. **The smooth patch of stone where each crown sits** (keeper's point 2) still shows in the rock's close crops as a grey disc; under the crown it is hidden, from the front at the TV's size it is not seen.
+3. **The clownfish carry a dark outline** in the drawing at the film's framing; the rock there is whiter than the film's.
+The tang, mandarin, shrimp and seahorse each hold up beside their photographs at the first look (round 7 to 10's points stand as written above).

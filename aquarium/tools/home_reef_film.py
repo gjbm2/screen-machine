@@ -10,51 +10,30 @@ and move; not the look (their real shapes and skins are the shapes stage's).
 --view: both (the two TVs side by side), left, right, close (the film's framing of the anemone, 30 cm across), horses (the right tank's middle, 70 cm).
 --seed=1, --night=0. SCENE_FILM_SS=1 in front draws at single size: a third of the cost.
 
-The world is kept every 10 s of its time in ~/.cache/sm-aquarium-film/home_reef/, keyed by the world's code and the scene file, so a picture of second
-200 steps the world once. Drawn with aquarium/tools/scene_film.py through the panes and the eye of aquarium/scene/home-reef.json.
+The world is kept every 10 s of its time (aquarium/tools/kept.py), so a picture of second 200 steps the world once. Drawn with aquarium/tools/scene_film.py through the panes and the eye of aquarium/scene/home-reef.json.
 """
 from __future__ import annotations
 
-import hashlib
-import pickle
 import sys
-from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from aquarium.service.world import home_reef as H
-from aquarium.service.world import swim as W
+from aquarium.service.world import home_reef_core as C_
+from aquarium.service.world import fins as FN
+from aquarium.service.world import tank_shell as TS
 from aquarium.tools import home_reef_sketch as SK
+from aquarium.tools import kept
 from aquarium.tools import scene_film as F
 
-CACHE = Path.home() / ".cache" / "sm-aquarium-film" / "home_reef"
 _unit = H._unit
 
 
 # ---------------------------------------------------------------------------------------------------------------- the world at a second
 
-def _stamp(seed, night):
-    h = hashlib.sha1(b"".join(Path(p).read_bytes() for p in (H.__file__, H.__file__.replace("home_reef.py", "home_reef_core.py"), H.SCENE, W.__file__)))
-    return f"{h.hexdigest()[:10]}-{seed}-{night:g}"
-
-
-def world_at(t, seed=1, night=0.0, keep=10.0):
-    CACHE.mkdir(parents=True, exist_ok=True)
-    st = _stamp(seed, night)
-    n = int(round(t * 60))
-    w = None
-    for k in range(int(t // keep), 0, -1):
-        f = CACHE / f"{st}-{k * keep:07.1f}.pkl"
-        if f.exists():
-            w = pickle.loads(f.read_bytes())
-            break
-    w = w or H.World(None, seed, night=night)
-    while w.tick < n:
-        w.step()
-        if w.tick % int(keep * 60) == 0:
-            (CACHE / f"{st}-{w.tick / 60:07.1f}.pkl").write_bytes(pickle.dumps(w))
-    return w
+def world_at(t, seed=1, night=0.0):
+    return kept.world_at(H.World, t, seed=seed, night=night)
 
 
 # ---------------------------------------------------------------------------------------------------------------- grey shapes
@@ -128,7 +107,7 @@ class Set:
     """One tank's still parts, and its seaweed, which leans with the water."""
 
     def __init__(self, w, k):
-        o, t = w.origin[k], w.tanks[k]
+        o, t = w.origin[k], w.scene["tanks"][k]
         parts = []
         rng = np.random.default_rng(k + 5)
         self.blades = []
@@ -145,8 +124,8 @@ class Set:
             else:
                 P, Fc = _ellipsoid(o + q["at"], np.array(q["r"]), rough=.16 if q["kind"] == "rock" else .08, seed=n)
                 parts.append((P, Fc, (g,) * 3))
-        s0, s1 = t["substrate"]
-        wide, _, deep = t["inside"]
+        shell = w.tanks[k].shell
+        (s0, s1), wide, deep = shell.substrate, shell.width, shell.depth
         x, z = np.meshgrid(np.linspace(-wide / 2, wide / 2, 9), np.linspace(0, -deep, 7), indexing="ij")
         parts.append((np.stack([x, s0 + (s1 - s0) * (-z / deep), z], -1).reshape(-1, 3) + o, _grid(9, 7)[:, ::-1], (GREYS["sand"],) * 3))
         front = np.array([[-wide / 2, 0, -.001], [wide / 2, 0, -.001], [-wide / 2, s0, -.001], [wide / 2, s0, -.001]]) + o      # the bed's cut face at the glass
@@ -170,10 +149,10 @@ class Set:
         if self.weed:
             lines, r = [], []
             for c, rad, foot, tall, ph in self.blades:
-                u = np.array(H._free(*c, w.tp, self.k, *w._flow_args[:12]))
+                u = np.array(C_._free(*c, w.t, self.k, w.HW))
                 for (fx, fz), h, p in zip(foot, tall, ph):
                     s = np.linspace(0, 1, 6)
-                    bend = np.array([u[0], u[2]]) * 1.1 + .05 * np.sin(np.array([.9, .7]) * w.tp + p)
+                    bend = np.array([u[0], u[2]]) * 1.1 + .05 * np.sin(np.array([.9, .7]) * w.t + p)
                     root = c + [fx * rad[0] * .45, -rad[1], fz * rad[2] * .6]
                     lean = np.array([fx * rad[0] * .6, fz * rad[2] * .5])
                     lines.append(np.stack([root[0] + lean[0] * s + bend[0] * s ** 2 * rad[1], root[1] + 2 * rad[1] * h * s, root[2] + lean[1] * s + bend[1] * s ** 2 * rad[1]], 1))
@@ -185,10 +164,13 @@ class Set:
 def fish_rest(b, kind):
     """A rower at rest, in lengths: (across, up, along) points, faces, greys, from its outline in the scene file."""
     parts = []
-    tall, depth, wide = (lambda z, q=q: np.interp(z, b["s"], b[q]) for q in ("tall", "depth", "wide"))
-    s = np.linspace(0, .80, 21)
+    out = np.array(b["outline"], float)
+    top, low, wide, soft = (lambda z, q=q: np.interp(z, out[:, 0], out[:, q]) for q in (1, 2, 3, 4))
+    root = b.get("tail_from", .80)
+    s = np.linspace(0, root, 21)
     u = np.linspace(0, 2 * np.pi, 10, endpoint=False)
-    P = np.stack([wide(s)[:, None] / 2 * np.cos(u)[None], tall(s)[:, None] / 2 * np.sin(u)[None], np.broadcast_to(s[:, None], (21, 10))], -1).reshape(-1, 3)
+    high = np.where(np.sin(u)[None] > 0, top(s)[:, None], low(s)[:, None])
+    P = np.stack([wide(s)[:, None] / 2 * np.cos(u)[None], high * np.sin(u)[None], np.broadcast_to(s[:, None], (21, 10))], -1).reshape(-1, 3)
     z = P[:, 2]
     if kind == "clown":
         c = np.where(((z > .165) & (z < .245)) | ((z > .43) & (z < .535)) | ((z > .715) & (z < .79)), .85, .07)
@@ -199,19 +181,19 @@ def fish_rest(b, kind):
     parts.append((P, _grid(21, 10, True), np.repeat(c[:, None], 3, 1)))
     fin = {"clown": .28, "tang": .42, "mandarin": .30}[kind]
 
-    def sheet(along, low, high):
-        Q = np.stack([np.zeros((len(along), 3)), low[:, None] + (high - low)[:, None] * np.linspace(0, 1, 3)[None], np.broadcast_to(along[:, None], (len(along), 3))], -1)
+    def sheet(along, lo, hi):
+        Q = np.stack([np.zeros((len(along), 3)), lo[:, None] + (hi - lo)[:, None] * np.linspace(0, 1, 3)[None], np.broadcast_to(along[:, None], (len(along), 3))], -1)
         parts.append((Q.reshape(-1, 3), _grid(len(along), 3), (fin,) * 3))
-    z = np.linspace(.79, 1.0, 6)
-    h = np.interp(z, [.79, .84, .90, .95, 1.0], np.array([.5, .8, 1.0, 1.0, .85]) * max(b["depth"][-3:]) / 2)
+    z = np.linspace(root - .01, 1.0, 6)
+    h = np.interp(z, [root, root + .05, .90, .95, 1.0], np.array([.4, .8, 1.0, 1.0, .85]) * max((top(q) + low(q) + soft(q)) for q in (.9, .93, .96)) / 2)
     sheet(z, -h, h)
-    z = np.linspace(.26, .78, 11)
-    more = np.maximum(depth(z) - tall(z), 0) * np.interp(z, [.26, .34, .74, .78], [.2, 1, 1, .2])
-    sheet(z, tall(z) / 2 - .01, tall(z) / 2 + .6 * more)
-    z = np.linspace(.50, .78, 7)
-    sheet(z, -tall(z) / 2 - .6 * np.maximum(depth(z) - tall(z), 0) * np.interp(z, [.5, .56, .74, .78], [.1, 1, 1, .2]), -tall(z) / 2 + .01)
+    z = np.linspace(.22, root - .03, 12)
+    more = soft(z) * np.interp(z, [.22, .30, root - .08, root - .03], [.2, 1, 1, .2])
+    sheet(z, top(z) - .01, top(z) + .6 * more)
+    z = np.linspace(.48, root - .03, 7)
+    sheet(z, -low(z) - .6 * soft(z) * np.interp(z, [.48, .54, root - .08, root - .03], [.1, 1, 1, .2]), -low(z) + .01)
     z = np.linspace(.30, .44, 4)
-    sheet(z, -tall(z) / 2 - np.interp(z, [.30, .36, .44], [.0, .075, .05]), -tall(z) / 2 + .01)
+    sheet(z, -low(z) - np.interp(z, [.30, .36, .44], [.0, .075, .05]), -low(z) + .01)
     return _join(parts)
 
 
@@ -219,28 +201,43 @@ _FAN = np.linspace(-.62, .62, 5)
 
 
 class Rower:
+    """A fish of fins.py's: its line is the body's own, its side fins stand where fins.blade says (the shader's law too)."""
+
     def __init__(self, w, b):
-        self.b, self.kind = b, w.kind_of[b]
-        body = w.cast.by_name[self.kind]["body"]
-        self.rest, Fc, C = fish_rest(body, self.kind)
+        self.b, self.kind = b, w.life.name[b]
+        self.body = w.cast.by_name[self.kind]["body"]
+        self.rest, Fc, C = fish_rest(self.body, self.kind)
         n = len(self.rest)
         fan = np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]])
         self.skin = F.Plain(np.zeros((n + 12, 3)), np.concatenate([Fc, fan + n, fan + n + 6]), np.concatenate([C, np.full((12, 3), .55)]))
-        self.spine, self.j = next((sp, b - at.start) for sp, at in w.spines if at.start <= b < at.stop)
+        self.law = [float(self.body["side"].get(k, v)) for k, v in FN.BLADE.items()]
 
     def points(self, w):
-        b, L = self.b, w.L[self.b]
-        spine = next(sp for sp, at in w.spines if at.start <= b < at.stop)
-        s = self.rest[:, 2]
-        x, y, z, a, e = (np.interp(s, W.Spine.GRID, q[self.j]) for q in spine.line())
-        across = np.stack([np.cos(a), np.zeros_like(a), -np.sin(a)], 1)
-        up = np.stack([-np.sin(a) * np.sin(e), np.cos(e), -np.cos(a) * np.sin(e)], 1)
-        out = [(np.stack([x, y, z], 1) + self.rest[:, :1] * across + self.rest[:, 1:2] * up) * L]
-        for side in (0, 1):
-            root, d, chord = w.fin[b, side]
-            rays = np.cos(_FAN)[:, None] * d + np.sin(_FAN)[:, None] * chord
-            out.append(np.concatenate([root[None], root + rays * (w.fin_len[b] * L * (1 - .3 * (_FAN / .62) ** 2))[:, None]]))
-        return np.concatenate(out) @ w.R[b].T + w.X[b]
+        B, b, side = w.b, self.b, self.body["side"]
+        L, g = B.L[b], B.groups[B.kind[b]]
+        line = [q[b - g.first] for q in g.spine.line()]
+        grid = np.linspace(0, 1, len(line[0]))
+
+        def at(s):
+            x, y, z, a, e = (np.interp(s, grid, q) for q in line)
+            across = np.stack([np.cos(a), np.zeros_like(a), -np.sin(a)], -1)
+            up = np.stack([-np.sin(a) * np.sin(e), np.cos(e), -np.cos(a) * np.sin(e)], -1)
+            return np.stack([x, y, z], -1), across, up
+        mid, across, up = at(self.rest[:, 2])
+        out = [(mid + self.rest[:, :1] * across + self.rest[:, 1:2] * up) * L]
+        mid, across, up = at(np.array(side["at"]))
+        tail = np.cross(across, up)
+        wide = np.interp(side["at"], [q[0] for q in self.body["outline"]], [q[3] for q in self.body["outline"]])
+        N = B.now
+        for q in (0, 1):
+            a, d, f = FN.blade(N.pect[b], q, N.cmd[b, 2 * q], N.cmd[b, 2 * q + 1], N.work[b], N.brake[b], *self.law)
+            v = FN.blade_axes(q, a, d, f)
+            along, face = (v[i] * across + v[i + 1] * up + v[i + 2] * tail for i in (0, 3))
+            chord = np.cross(face, along)
+            root = (mid + (-1 if q == 0 else 1) * wide / 2 * across + side["up"] * up) * L
+            rays = np.cos(_FAN)[:, None] * along + np.sin(_FAN)[:, None] * chord
+            out.append(np.concatenate([root[None], root + rays * (side["long"] * L * (1 - .3 * (_FAN / .62) ** 2))[:, None]]))
+        return np.concatenate(out) @ B.R[b].T + B.X[b]
 
 
 class Horse:
@@ -253,13 +250,12 @@ class Horse:
         self.skin = F.Plain(np.zeros((len(C), 3)), Fc, np.repeat(C[:, None], 3, 1))
 
     def points(self, w):
-        h, b = self.h, w.F + self.h
-        m, L = w.minds[b], w.Lh[h]
-        bow, turn = .30 * m.bow, .8 * m.head
+        h, L = self.h, w.Lh[self.h]
+        bow, turn = .30 * w.bow[h], .8 * w.head[h]
         # the trunk's line in the body (up, back): crown of the neck, chest forward, tail base, and the tail's curl round its hold
         line = [(.41, .00), (.385, .035), (.33, .045), (.27, .02), (.20, -.02), (.12, -.03), (.04, -.015), (-.04, .01), (-.12, .01), (-.18, -.015), (-.22, -.03)]
         rad = [.030, .032, .036, .052, .070, .074, .062, .040, .028, .021, .017]
-        c = m.curl
+        c = w.curl[h]
         turns = np.linspace(0, 1, 9)[1:]
         r0 = .035
         for q in turns:                                                  # round the branch when it holds; hanging down with a loose hook when it swims
@@ -273,27 +269,27 @@ class Horse:
         body = tubes(P[None], np.interp(s, np.arange(len(rad)), rad)[None], 8, side=np.array([1.0, 0, 0]))
         a = np.linspace(0, 1, 6)                                         # the head and its snout, bowed on the neck
         neck = np.array([0, .395, .005])
-        ang = -.42 - bow + .5 * m.snap
+        ang = -.42 - bow + .5 * w.snap[h]
         d = np.array([np.sin(turn) * np.cos(ang), np.sin(ang), -np.cos(turn) * np.cos(ang)])
-        head = tubes((neck + a[:, None] * d * (.20 + .02 * m.snap))[None], np.interp(a, [0, .3, .5, 1], [.034, .040, .016, .013])[None], 6)
+        head = tubes((neck + a[:, None] * d * (.20 + .02 * w.snap[h]))[None], np.interp(a, [0, .3, .5, 1], [.034, .040, .016, .013])[None], 6)
         z = np.linspace(.08, .28, 6)                                     # the back fin
         back = np.interp(z, line[::-1, 0][-11:], line[::-1, 1][-11:]) + np.interp(z, line[::-1, 0][-11:], np.array(rad[:11])[::-1])
         wave = .012 * w.effort[h, 0] * np.sin(2 * np.pi * (w.phase_h[h, 0] - z / .06))
         fin = np.stack([np.stack([0 * z, z, back - .005], 1), np.stack([wave, z, back + .045 * np.sin(np.pi * (z - .06) / .24)], 1)], 1).reshape(-1, 3)
-        return np.concatenate([body, head, fin]) * L @ w.R[b].T + w.X[b]
+        return np.concatenate([body, head, fin]) * L @ w.hswim.R[h].T + w.hswim.X[h]
 
 
 class Shrimp:
-    def __init__(self, w, m):
-        self.m = m
+    def __init__(self, j):
+        self.j = j
         Fc = np.concatenate([tube_faces(1, 7, 6), tube_faces(6, 3, 4) + 42, tube_faces(4, 6, 3) + 42 + 72])
         C = np.concatenate([np.full(42, .55), np.full(72, .5), np.full(72, .9)])
         self.skin = F.Plain(np.zeros((len(C), 3)), Fc, np.repeat(C[:, None], 3, 1))
 
     def points(self, w):
-        m, j = self.m, self.m.j
+        j = self.j
         L = w.sh_L[j]
-        A = w._shrimp_axes(j, m)
+        A = w.shrimp_axes(j)
         c = w.sh_pos[j] + w.sh_normal[j] * .3 * L
         z = np.linspace(-.38, .5, 7)
         body = tubes(np.stack([0 * z, .06 - .22 * np.clip(z, 0, 1) ** 1.5, z], 1)[None], np.interp(z, [-.38, -.2, .1, .4, .5], [.03, .075, .07, .035, .05])[None], 6)
@@ -305,7 +301,7 @@ class Shrimp:
                 legs.append([(side * .04, .02, x), (side * .20, .04, x + .02), (side * .24, -.30, x + step)])
         feel = []
         for f, side in enumerate((-1, 1)):
-            a = .55 + .45 * m.feel[f]                                    # swept back .. forward and out
+            a = .55 + .45 * w.feel[j, f]                                    # swept back .. forward and out
             for up in (.35, .12):
                 q = np.linspace(0, 1, 6)[:, None]
                 d = _unit(np.array([side * (1.15 - .75 * a), up, .9 - 2.0 * a]))
@@ -338,18 +334,16 @@ class Shapes:
         self.fingers = [Fingers(w, k) if (w.nem_k == k).any() else None for k in range(len(w.tanks))]
         self.fish = [Rower(w, b) for b in range(w.F)]
         self.horses = [Horse(w, h) for h in range(w.H)]
+        self.shrimps = [Shrimp(j) for j in range(w.n_shrimp)]
 
     def things(self, w, k):
         eye = np.eye(3)
         out = self.sets[k].things(w)
         if self.fingers[k]:
             out.append((self.fingers[k].skin, self.fingers[k].points(w), eye))
-        out += [(q.skin, q.points(w), eye) for q in self.fish if w.tank_of_body[q.b] == k]
-        out += [(q.skin, q.points(w), eye) for q in self.horses if w.tank_of_body[w.F + q.h] == k]
-        for m in w.minds:
-            if isinstance(m, H.ShrimpMind) and w.sh_tank[m.j] == k:
-                s = Shrimp(w, m)
-                out.append((s.skin, s.points(w), eye))
+        out += [(q.skin, q.points(w), eye) for q in self.fish if w.room[q.b] == k]
+        out += [(q.skin, q.points(w), eye) for q in self.horses if w.room[w.ho0 + q.h] == k]
+        out += [(q.skin, q.points(w), eye) for q in self.shrimps if w.sh_tank[q.j] == k]
         return out
 
 
@@ -366,8 +360,8 @@ class Camera:
         if view in ("left", "right"):
             i = 0 if view == "left" else 1
             self.pane = list(H.windows(w.scene).values())[i]
-            self.k = next(k for k, t in enumerate(w.tanks) if t["screen"] == i)
-            self.squash = np.array([1, 1, 1 / w.scene["physics"]["squash"]])
+            self.k = next(k for k, t in enumerate(w.scene["tanks"]) if t["screen"] == i)
+            self.squash = np.array([1, 1, 1 / TS.K])
             tank = dict([SK.ANEMONE, SK.SEAHORSE][self.k], solids=[])
             img, _ = SK.look(tank, SK.panes()[SK.TVS[i]], size[0])
             if img.shape[0] != size[1]:
@@ -379,7 +373,7 @@ class Camera:
                 self.k = int(w.nem_k[np.argmax(w.nem_size)])
                 c, wide, off = w.nem_c[np.argmax(w.nem_size)] + [.005, .050, 0], .30, np.array([0, .09, .80])
             else:
-                self.k = next(k for k, t in enumerate(w.tanks) if t.get("perches"))
+                self.k = next(k for k, t in enumerate(w.scene["tanks"]) if t.get("perches"))
                 c, wide, off = w.origin[self.k] + [-.22, .40, -.25], .70, np.array([0, .03, 1.2])
             h = wide * size[1] / size[0]
             self.pane = {"eye": c + off, "ll": c + [-wide / 2, -h / 2, 0], "lr": c + [wide / 2, -h / 2, 0], "ul": c + [-wide / 2, h / 2, 0]}
@@ -435,7 +429,7 @@ def strip(path, start, step, count, view="close", cols=4, size=(640, 360), seed=
             w.step()
         x, y = gap + (i % cols) * (W_ + gap), gap + (i // cols) * (size[1] + foot + gap)
         img.paste(Image.fromarray(shot(cams, w, shapes)), (x, y))
-        do = " ".join(f"{m.s['name'][:2]}{m.k}:{m.do}" for m in w.minds)
+        do = " ".join(f"{a['kind'][:2]}{a['slot']}:{a['do']}" for a in w.animals())
         dr.text((x + 3, y + size[1] + 2), f"{t:.2f} s  {do}"[:int(W_ / 6.4)], fill=(225, 225, 225), font=_font(12))
     img.save(path, quality=90)
     print("wrote", path, flush=True)
@@ -480,18 +474,18 @@ def find(seconds, seed=1, night=0.0, quiet=False):
     w = world_at(10, seed, night)
     a = int(np.argmax(w.nem_size))
     lo, hi = w.nem_strands[a]
-    clowns = [b for b in range(w.F) if w.kind_of[b] == "clown"]
+    clowns = range(w.cast.slots("clown").start, w.cast.slots("clown").stop)
     rows = []
     while w.t < seconds:
         w.step()
         if w.tick % 6 == 0:
             row = [w.t, w.gust_level(int(w.nem_k[a]))]
             for b in clowns:
-                d = w.X[b] - w.nem_c[a]
+                d = w.lX[b] - w.nem_c[a]
                 # finger points in front of this fish as the room sees it, within its outline: how covered it is
-                q = w.nx[lo:hi].reshape(-1, 3) - w.X[b]
+                q = w.nx[lo:hi].reshape(-1, 3) - w.lX[b]
                 cover = int(((np.abs(q[:, 0]) < .03) & (np.abs(q[:, 1]) < .015) & (q[:, 2] > 0)).sum())
-                row += [float(np.hypot(d[0], d[2])), float(d[1]), float(np.linalg.norm(w.V[b])), cover]
+                row += [float(np.hypot(d[0], d[2])), float(d[1]), float(np.linalg.norm(w.lV[b])), cover]
             rows.append(row)
     R = np.array(rows)
     t, g = R[:, 0], R[:, 1]

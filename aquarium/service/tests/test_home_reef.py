@@ -1,236 +1,184 @@
-"""The home reef's world: nothing goes through glass, sand, set or another animal over ten simulated minutes; every event can be asked;
-a step fits its budget; the records come back off the wire as they went on; the reflexes do not chatter.
+"""The home reef's world (aquarium/service/world/home_reef.py): the checks every scene must pass, taken from test_scenes.py, and what is this scene's own:
+nothing goes through the glass, the sand, the set or another animal over ten simulated minutes; every event is taken up; no reflex chatters, nothing snaps.
 
-    aquarium/tools/builder_cpu.sh python -m pytest -q -p no:cacheprovider aquarium/service/tests/test_home_reef.py
+    aquarium/tools/builder_cpu.sh python -m pytest -q -s -p no:cacheprovider aquarium/service/tests/test_home_reef.py
 
-It is about four minutes of one busy core. The numbers it found are printed with `-s` and stand in aquarium/handover/wip/home-reef/world.md.
+AQ_MINUTES: how long the long run is, in the tanks' own minutes (ten: about four minutes of a processor). What it found stands in
+aquarium/handover/wip/home-reef/world.md.
 """
 from __future__ import annotations
 
-import json
-import time
+import os
 
 import numpy as np
 import pytest
 
 from aquarium.service import protocol as P
+from aquarium.service import shapes
+from aquarium.service.tests import test_scenes as T
+from aquarium.service.tests.test_scenes import (test_events_and_night, test_every_mesh_is_a_full_path, test_its_cost, test_nothing_hangs_on_who_looks,      # noqa: F401
+                                                test_one_seed_is_one_world, test_the_message, test_who_is_there, test_a_setting_it_does_not_know)
+from aquarium.service.world import fins as FN
 from aquarium.service.world import home_reef as H
+from aquarium.service.world import solids as SO
 
-MINUTES = 10.0
-# How deep a body's outline (its balls, already 3.5 mm inside its drawn skin) may be found inside a thing, in metres. A touch slows
-# the body, not the shape it makes: a beating tail can still go a few millimetres in before the body has eased away.
-DEEP_GLASS = .006
-DEEP_SAND = .008
-DEEP_SET = .010
-DEEP_ANIMAL = .010
-STEP_MS = 4.0
-JOLT, SNAPS = 25.0, .001                       # metres a second squared from one step to the next; and the share of steps that may go over it
-CHATTER = .20                                 # docs/AQUARIUM_DAY.md: over 10-20 % of steps reversing is chatter
-
-
-def depths(w):
-    """How far each animal is inside the glass, the sand, the set and each other, now: four numbers (metres; 0 or less is clear) and who."""
-    A = w.animals()
-    glass = sand = sets = other = -1.0
-    who = ["", "", "", ""]
-    hard = np.arange(w.sh_solid if w.n_shrimp else len(w.sol_c))          # the set and the anemones' columns; the shrimps are animals
-    for a in A:
-        k, c, r = a["tank"], a["balls"], a["radii"]
-        lo, hi = w.box_lo[k], w.box_hi[k]
-        g = max(float((lo[0] - (c[:, 0] - r)).max()), float(((c[:, 0] + r) - hi[0]).max()), float((lo[2] - (c[:, 2] - r)).max()),
-                float(((c[:, 2] + r) - hi[2]).max()), float(((c[:, 1] + r) - (hi[1] + .008)).max()))
-        if g > glass:
-            glass, who[0] = g, f"{a['kind']}{a['slot']}"
-        bed = w.origin[k, 1] + w.bed[k, 0] + w.bed[k, 1] * np.clip(-(c[:, 2] - w.origin[k, 2]) / w.bed[k, 2], 0, 1)
-        s = float((bed - (c[:, 1] - r)).max())
-        if a["kind"] != "shrimp" and s > sand:
-            sand, who[1] = s, f"{a['kind']}{a['slot']}"
-        if a["kind"] != "shrimp":                                         # a shrimp stands on the rock: its feet are in contact by design
-            ix = hard[w.sol_tank[hard] == k]
-            d = c[:, None, :] - w.sol_c[ix][None]
-            q = np.linalg.norm(d / (w.sol_r[ix][None] + r[:, None, None]), axis=2)
-            far = np.linalg.norm(d, axis=2)
-            deep = np.where(q < 1, far * (1 / np.maximum(q, 1e-6) - 1), -1.0)   # along the line from the solid's middle
-            m = np.unravel_index(int(np.argmax(deep)), deep.shape)
-            if deep[m] > sets:
-                sets, who[2] = float(deep[m]), f"{a['kind']}{a['slot']} in solid {int(ix[m[1]])} (kind {int(w.sol_kind[ix[m[1]]])})"
-    for n, a in enumerate(A):
-        for b in A[n + 1:]:
-            if a["tank"] != b["tank"]:
-                continue
-            d = np.linalg.norm(a["balls"][:, None] - b["balls"][None], axis=2) - a["radii"][:, None] - b["radii"][None]
-            if -float(d.min()) > other:
-                other, who[3] = -float(d.min()), f"{a['kind']}{a['slot']} and {b['kind']}{b['slot']}"
-    return np.array([glass, sand, sets, other]), who
+MINUTES = float(os.environ.get("AQ_MINUTES", 10))
+# how far a body's skin may be found inside a thing, metres: a touch gives by millimetres, and the thin tip of a tail, which would fold, by a little more
+BODY, TAIL, OUT = .010, .025, .008
+JOLT, SNAPS = 25.0, .001                        # metres a second squared from one step to the next; and the share of steps that may go over it
+CHATTER = .25                                   # a side fin that beats 6.5 times a second, as the mandarin's does, honestly turns back in .215 of the steps; one that shakes reads .5 to 1 (test_fins.py)
 
 
 @pytest.fixture(scope="module")
-def run():
-    """Ten minutes of the world, looked at six times a second; its step times; its controls over twenty steady seconds."""
-    w = H.World(None, 1)
-    worst, who, when = np.full(4, -1.0), [""] * 4, [0.0] * 4
-    over = np.zeros(4)
-    cost, wall, looks = [], [], 0
-    names = ("hz", "amp", "bend", "lean", "flare", "row", "tilt")
-    keep = {n: [] for n in names}
-    keep["turn"] = []
-    last, going, jolt, spin, worst_jolt = w.X.copy(), np.zeros_like(w.X), [], [], (0.0, "")
+def scene():
+    s = T.Scene("aquarium.service.world.home_reef", ms=T.STEP_MS)
+    s.name = "home-reef"
+    s.first = s.make()
+    return s
+
+
+def upright(w):
+    """The seahorses' pieces in the world: (middle, half thickness, whose)."""
+    p = w.hp
+    solid = np.flatnonzero(w.touch_h.half > 0)
+    own = p.owner[solid]
+    return w.hswim.X[own] + np.einsum("eij,ej->ei", w.hswim.R[own], p.r[solid]), w.touch_h.half[solid], own + w.ho0
+
+
+@pytest.fixture(scope="module")
+def lived():
+    """Ten minutes of both tanks, looked at ten times a second."""
+    w = H.World(None, 1, T.VIEWS)
+    b, S = w.b, w.S
+    own = b.p.owner
+    soft = np.flatnonzero(b.half > 0)                                      # the body's stations: not its fins
+    tip = soft - b.first_piece[own[soft]] == FN.NS - 1
+    worst = {k: (-1.0, "") for k in ("body", "tail", "out", "pair", "horse", "shrimp")}
+
+    def put(key, deep, who):
+        m = int(np.argmax(deep))
+        if deep[m] > worst[key][0]:
+            worst[key] = (float(deep[m]), f"{who(m)} at {w.t:.1f} s")
+    name = lambda i: f"{w.life.name[i]}{i}"                                # noqa: E731
+    log, last, going, jolt = [], w.lX.copy(), np.zeros_like(w.lX), []
     finite = True
-    for n in range(int(MINUTES * 3600)):
-        t0, c0 = time.perf_counter(), time.thread_time()
+    for k in range(int(MINUTES * 3600)):
         w.step()
-        cost.append(time.thread_time() - c0), wall.append(time.perf_counter() - t0)      # the step's own processor time: these cores are shared
-        v = (w.X - last) * 60
-        a, last, going = np.linalg.norm(v - going, axis=1) * 60, w.X.copy(), v
-        if n > 60:
-            b = int(np.argmax(a))
-            jolt.append(a), spin.append(np.degrees(np.einsum("bij,bi->bj", w.R, w.xi[:, 3:6])))
-            if a[b] > worst_jolt[0]:                                      # who, what it was doing, its speed ahead, across and up, its turning
-                worst_jolt = (float(a[b]), f"{w.kind_of[b]}{b} {w.minds[b].do} at {w.t:.2f} s, v {np.round(v[b] @ w.R[b], 2)}, turning {np.round(spin[-1][b])}")
-        if 1200 <= n < 2400:
-            for name in names:
-                keep[name].append(np.array(getattr(w, name), float).reshape(w.F, -1).copy())
-            keep["turn"].append(w.xi[:w.F, 3:6].copy())
-        if n % 10 == 0:
-            d, by = depths(w)
-            looks += 1
-            over += d > np.array([DEEP_GLASS, DEEP_SAND, DEEP_SET, DEEP_ANIMAL])
-            for j in range(4):
-                if d[j] > worst[j]:
-                    worst[j], who[j], when[j] = d[j], by[j], w.t
-            finite = finite and bool(np.isfinite(w.X).all() and np.isfinite(w.xi).all() and np.isfinite(w.nx).all() and np.isfinite(w.sh_pos).all())
-    chatter = {}
-    for name, v in keep.items():
-        v = np.array(v)
-        d = np.diff(v, axis=0)
-        moving = (np.abs(d[1:]) > 1e-9) & (np.abs(d[:-1]) > 1e-9)
-        back = (d[1:] * d[:-1] < 0) & moving
-        chatter[name] = float(back.sum() / max(moving.sum(), 1))
-    jolt, spin = np.array(jolt), np.abs(np.array(spin))
-    of = {k: [b for b in range(len(w.X)) if w.kind_of[b] == k] for k in dict.fromkeys(w.kind_of)}
-    snap = {k: float((jolt[:, ix] > JOLT).mean()) for k, ix in of.items()}
-    print("\njolts, m/s2: median, 99 %, 99.9 %, worst; turning about its own right / up / tail axis, degrees a second, 99.9 %")
-    for k, ix in of.items():
-        print(" ", k, np.round(np.percentile(jolt[:, ix], [50, 99, 99.9, 100]), 1), np.round(np.percentile(spin[:, ix], 99.9, axis=(0, 1))))
-    print("  the worst:", worst_jolt)
-    cost, wall = np.array(cost[600:]) * 1000, np.array(wall[600:]) * 1000
-    out = {"w": w, "worst": worst, "who": who, "when": when, "share_over": over / looks, "cost": cost, "chatter": chatter, "finite": finite, "snap": snap}
-    print("\nhome reef, ten minutes:", json.dumps({
-        "deepest in glass / sand / set / another animal, mm": [round(float(x) * 1000, 1) for x in worst], "who": who, "when s": [round(x, 1) for x in when],
-        "share of looks over the bound": [round(float(x), 4) for x in over / looks],
-        "step ms mean / median / p99 / worst": [round(float(x), 2) for x in (cost.mean(), np.median(cost), np.percentile(cost, 99), cost.max())],
-        "of the clock, on a shared core: mean / median": [round(float(x), 2) for x in (wall.mean(), np.median(wall))],
-        "reversing share of steps": {k: round(v, 3) for k, v in chatter.items()}, "counts": w.counts}, indent=1))
-    return out
+        v = (w.lX - last) * 60
+        jolt.append(np.linalg.norm(v - going, axis=1) * 60)
+        last, going = w.lX.copy(), v
+        if 1200 <= k < 2400:
+            log.append(b.controls())
+        if k % 6:
+            continue
+        at = b.X[own] + np.einsum("eij,ej->ei", b.R[own], b.p.r)
+        q, room = np.ascontiguousarray(at[soft]), w.room[own[soft]]
+        gap, _, kind, which = SO.nearest_many(q, room, w.still)
+        into = b.half[soft] - gap
+        about = lambda ix: (lambda m: f"{name(own[soft][ix][m])} in {SO.KINDS[kind[ix][m]]} {which[ix][m]}")      # noqa: E731,B023
+        put("body", into[~tip], about(~tip)), put("tail", into[tip], about(tip))
+        box = np.array([w.tanks[r].box for r in room])
+        put("out", np.maximum(box[:, ::2] - q, q - box[:, 1::2]).max(1), lambda m: name(own[soft][m]))      # noqa: B023
+        hx, hr, ho = upright(w)
+        put("horse", hr - SO.nearest_many(np.ascontiguousarray(hx), w.room[ho], w.still)[0], lambda m: name(ho[m]))      # noqa: B023
+        # everybody's thick parts against everybody else's
+        n = w.n_shrimp
+        c = np.concatenate([q[~tip], hx, w.lX[w.sh0:w.sh0 + n]])
+        r = np.concatenate([b.half[soft][~tip], hr, .13 * w.sh_L])
+        o = np.concatenate([own[soft][~tip], ho, w.sh0 + np.arange(n)])
+        d = r[:, None] + r - np.linalg.norm(c[:, None] - c[None], axis=2) - 9 * ((o[:, None] == o) | (w.room[o][:, None] != w.room[o]))
+        m = int(np.argmax(d))
+        put("pair", d.ravel(), lambda m: f"{name(o[m // len(o)])} and {name(o[m % len(o)])}")      # noqa: B023
+        put("shrimp", np.abs(SO.nearest_many(np.ascontiguousarray(w.sh_pos), w.sh_tank, w.still)[0]), lambda m: f"shrimp {m} off its ground")
+        finite = finite and all(np.isfinite(a).all() for a in (w.lX, w.nx, b.xi, w.hswim.xi))
+    chatter = FN.chatter(np.array(log))
+    jolt = np.array(jolt[60:])
+    print(f"\n{MINUTES:g} minutes. Deepest, mm: " + "; ".join(f"{k} {1000 * v:.1f} ({who})" for k, (v, who) in worst.items()))
+    print("the steps that turn back, by control (worst fish):", np.round(chatter.max(0) if chatter.ndim > 1 else chatter, 3))
+    for k, s in enumerate(w.life.names):
+        ix = w.life.who[k]
+        print(f"  {s}: jolts, m/s2: middle {np.median(jolt[:, ix]):.1f}, 99.9 in 100 under {np.percentile(jolt[:, ix], 99.9):.1f}, worst {jolt[:, ix].max():.1f}")
+    print("touches an animal a minute", w.touched(), "\ncounts", dict(w.counts), "\ntime spent", w.life.spent())
+    return {"w": w, "worst": worst, "chatter": chatter, "jolt": jolt, "finite": finite}
 
 
-def test_cast_and_roster():
-    cast = H.Cast(1)
-    rows = cast.roster()
-    assert len(rows) == cast.n and list(rows["slot"]) == list(range(cast.n))
-    listed = cast.control_list()
-    assert [s["id"] for s in listed] == sorted(s["id"] for s in listed)
-    for s in listed:
-        assert s["mesh"] and s["capacity"] >= cast.by_name[s["name"]]["count"] and 0 <= s["extra"] <= P.MAX_EXTRA
-    assert {n for key in H.RECORDS for n in key.split(", ")} == {s["name"] for s in cast.species}            # what every field of every kind's record means is written down
+def test_nothing_goes_through_anything(lived):
+    w = lived["worst"]
+    assert lived["finite"]
+    assert w["body"][0] < BODY and w["tail"][0] < TAIL and w["out"][0] < OUT, w
+    assert w["pair"][0] < BODY, w["pair"]
+    assert w["horse"][0] < BODY, w["horse"]
+    assert w["shrimp"][0] < .012, w["shrimp"]                              # where two stones meet it steps from one to the other
 
 
-def test_stays_whole(run):
-    assert run["finite"]
+def test_no_reflex_shakes(lived):
+    assert lived["chatter"].max() < CHATTER, np.round(lived["chatter"], 3)
 
 
-def test_nothing_through_the_glass(run):
-    assert run["worst"][0] < DEEP_GLASS, (run["worst"][0], run["who"][0], run["when"][0])
+def test_nothing_snaps(lived):
+    share = (lived["jolt"] > JOLT).mean(0)
+    assert share.max() < SNAPS, share
 
 
-def test_nothing_through_the_sand(run):
-    assert run["worst"][1] < DEEP_SAND, (run["worst"][1], run["who"][1], run["when"][1])
+def test_they_live(lived):
+    """Each kind did its everyday things, and the clownfish kept to their anemone."""
+    w = lived["w"]
+    for what in ("pump_gust", "clown goes out", "clown sees off", "tang peck", "mandarin peck", "shrimp walks", "seahorse lets go", "seahorse holds on", "seahorse snaps"):
+        assert w.counts.get(what, 0) > 0, (what, dict(w.counts))
+    for i in range(3):
+        assert np.linalg.norm(w.lX[i] - w.mid[0]) < .45
 
 
-def test_nothing_through_the_set(run):
-    assert run["worst"][2] < DEEP_SET, (run["worst"][2], run["who"][2], run["when"][2])
-
-
-def test_nothing_through_another_animal(run):
-    assert run["worst"][3] < DEEP_ANIMAL, (run["worst"][3], run["who"][3], run["when"][3])
-
-
-def test_a_step_fits(run):
-    assert run["cost"].mean() < STEP_MS, run["cost"].mean()
-
-
-def test_reflexes_do_not_chatter(run):
-    for name, share in run["chatter"].items():
-        if name != "turn":                                                # the body's own turning rates carry the waddle's harmonics: reported, not bound
-            assert share < CHATTER, (name, share)
-
-
-def test_they_live(run):
-    """Each kind did its everyday things in ten minutes, and the clownfish kept to their anemone."""
-    c = run["w"].counts
-    for what in ("pump_gust", "clown_out", "tang_peck", "shrimp_walk", "seahorse_move", "mandarin_hop"):
-        assert c.get(what, 0) > 0, (what, c)
-    w = run["w"]
-    for a in w.animals():
-        if a["kind"] == "clown":
-            assert np.linalg.norm(a["pos"] - w.nem_c[int(np.argmax(w.nem_size))]) < .45
-
-
-def test_every_event_can_be_asked():
-    w = H.World(None, 2)
-    for _ in range(300):
-        w.step()
+def test_every_event_is_taken_up():
+    """Asked once, each is done within a minute and a half (a quarrel or a greeting needs somebody near enough)."""
+    w = H.World(None, 2, T.VIEWS)
+    does = {"clown_out": "clown goes out", "clown_see_off": "clown sees off", "tang_clean": "tang is cleaned", "mandarin_rise": "mandarin rises", "shrimp_walk": "shrimp walks",
+            "shrimp_move": "shrimp changes ledge", "seahorse_snap": "seahorse snaps", "seahorse_move": "seahorse lets go", "pump_gust": "pump_gust"}
     for name in H.EVENTS:
-        for n in range(60 * 90):                                          # an animal busy with something else is asked again, for a minute and a half
+        for _ in range(60 * 60):                                          # one busy with it already is asked again
             if w.event(name):
                 break
             w.step()
         else:
-            raise AssertionError(f"{name} was never taken")
-        assert w.counts.get("asked_" + name) == 1
-        for _ in range(120):
+            raise AssertionError(f"{name} was never heard")
+        kind, _, what = name.partition("_")
+        had = w.counts[does.get(name, "")]
+        for _ in range(60 * 90):
             w.step()
+            if w.counts[does[name]] > had if name in does else what in [w.life.on[i] for i in w.life.who[w.life.names.index(kind)]]:
+                break
+        else:
+            raise AssertionError(f"{name} was never done")
     with pytest.raises(ValueError):
         w.event("no_such_thing")
-    assert np.isfinite(w.X).all()
 
 
-def test_the_record_round_trip():
-    w = H.World(None, 3)
+def test_the_records_say_what_is_there():
+    w = H.World(None, 3, T.VIEWS)
     for _ in range(90):
         w.step()
-    rec = w.records()
-    m = w.message(7, 1.5, epoch=4)
-    h = P.unpack_header(m[:P.HEADER_BYTES])
-    assert (h.seq, h.time, h.epoch) == (7, 1.5, 4)
-    _, groups = P.unpack_state(h, m[P.HEADER_BYTES:])
-    cast = w.cast
-    assert [g[0] for g in groups] == [s["id"] for s in cast.species]
+    h, _, groups, rows = T.parts(w.message(7, 1.5, epoch=4))
+    assert h.seq == 7 and [g[0] for g in groups] == [s["id"] for s in w.cast.species]
     at = {a["slot"]: a for a in w.animals()}
-    for (sid, first, got), s in zip(groups, cast.species):
-        assert first == cast.first[sid] and len(got) == s["count"] and got.dtype == P.rec_with(s["extra"])
-        assert got.tobytes() == rec[sid].tobytes()
-        assert np.allclose(np.linalg.norm(got["q"] / 32767.0, axis=1), 1, atol=2e-3)
+    for (sid, first, got), s in zip(groups, w.cast.species):
+        assert len(got) == s["count"] and got.dtype == P.rec_with(s["extra"])
         for j in range(len(got)):
-            a = at.get(first + j)
-            if a is not None:                                             # an animal: its record is where the animal is
-                assert np.allclose(got["p"][j], P.unreal_pos(a["pos"]), atol=.2)
-    assert all(g[2]["flags"][0] & P.TELEPORT for g in groups)             # the first message of a world places everything
-    m2 = w.message(8, 1.6, epoch=4)
-    _, again = P.unpack_state(P.unpack_header(m2[:P.HEADER_BYTES]), m2[P.HEADER_BYTES:])
-    assert not any((g[2]["flags"] & P.TELEPORT).any() for g in again)
+            if first + j in at:
+                assert np.allclose(got["p"][j], P.unreal_pos(at[first + j]["pos"]), atol=.01)
+    assert {n for key in H.RECORDS for n in key.split(", ")} - {"the SHAPE message"} == {s["name"] for s in w.cast.species}      # what every field means is written down
+    # the fingers: nine rows, a column a finger, to a tenth of a millimetre
+    assert len(rows) == 9
+    for j, row in enumerate(rows):
+        a = np.asarray(row[-1])
+        assert np.allclose(a[:, 1], 100 * w.nx[:, j, 0], atol=.01) and np.allclose(a[:, 2], 100 * w.nx[:, j, 1], atol=.01), j
 
 
-def test_night_and_report():
-    w = H.World(None, 4, night=1.0)
-    for _ in range(600):
+def test_the_night():
+    w = H.World(None, 4, T.VIEWS, night=1.0)
+    for _ in range(900):
         w.step()
-    r = w.report()
-    assert r["night"] == 1.0 and r["active"] == w.cast.n and "mpc" in r and w.status() == r
-    assert float(w.nem_open.max()) < .9                                   # the anemones draw in at night
+    assert float(w.nem_open.max()) < .75                                  # the anemones draw in
+    assert w.life.asleep[:w.F].all() and w.counts["clown goes out"] == 0
     w.set_night(0.0)
-    assert w.night == 0.0
-
-
-def test_nothing_snaps(run):
-    assert max(run["snap"].values()) < SNAPS, run["snap"]
+    w.step()
+    assert not w.life.asleep.any()

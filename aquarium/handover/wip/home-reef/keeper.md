@@ -39,3 +39,5 @@ To correct, the first one first:
 
 ## 24 Dec, 19:35: the step is over its limit
 `test_scenes.py::test_its_cost[home-reef]` read 6.8 ms against 6 on a calmer PC (load 6 to 10). Bring it under 6 with the move onto the shared parts.
+
+- 24 Dec, 23:06. From 23:02:07 to 23:02:50 (penguins: to 23:03:52) the shared files in aquarium/scene, service and tools were, by mistake, those of 22:08. They are put back, and I found no edit of yours missing. **Any test, film or reading whose python started in those seconds ran on old code: run it again.** Look also that your last edit before 23:02 is still in its file.

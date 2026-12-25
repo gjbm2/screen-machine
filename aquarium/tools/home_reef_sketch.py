@@ -24,6 +24,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from aquarium.service import panes as PN
+from aquarium.service.world import tank_shell as TS
 from aquarium.tools.common import renders
 
 TVS = ("south-screen", "north-screen")          # the left TV, the right TV
@@ -32,7 +33,7 @@ TRIM = 0.0                      # nor any strip along it
 FOG = 0.9                       # per metre of water: little, a tank is clear
 SCENE = Path(__file__).resolve().parents[1] / "scene" / "home-reef.json"
 _SCENE = json.loads(SCENE.read_text())
-SQUASH = _SCENE["physics"]["squash"]            # water behind flat glass looks this much shallower
+SQUASH = TS.K                                   # water behind flat glass looks this much shallower
 
 
 # Each tank as this tool and home_reef_motion draw it: "size": its inside, wide, high (to the water's surface), deep; "water": the surface below that
@@ -56,7 +57,7 @@ def tanks(path=SCENE) -> list[dict]:
             solids.append(("e", "anemone", (a["at"][0], a["at"][1] + .035 * k, a["at"][2]), (.125 * k, .085 * k, .12 * k)))
         for m in scene.get("scale_marks", {}).get(str(n), []):
             solids.append(("e", "animal", tuple(m[:3]), tuple(m[3:])))
-        out.append(dict(name=t["name"], size=tuple(t["inside"]), x=0.0, foot=0.0, water=0.0, sand=tuple(t["substrate"]), solids=solids,
+        out.append(dict(name=t["name"], size=(TS.Shell.width, TS.Shell.height, t["shell"]["depth"]), x=0.0, foot=0.0, water=0.0, sand=tuple(t["shell"]["substrate"]), solids=solids,
                         screen=t["screen"], hero=[tuple(a["at"]) for a in t.get("anemones", [])]))
     return out
 
