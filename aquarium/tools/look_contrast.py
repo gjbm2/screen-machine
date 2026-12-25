@@ -14,8 +14,8 @@ The figures, all over the crop:
   p50, p99                 the same at the 50th and 99th
   middle_srgb              median sRGB of the band 42-58% down the picture ("middle water" in the study's table)
   blue_over_green          linear blue over green of the median colour of the whole crop
-  warm_share               red kept: share of the crop whose linear red is a tenth of its green or more, the brightest 5% left out (white caustics and
-                           clipped highlights are not red kept). Six real tanks 0.03 to 0.84, the study's two engine frames 0.00.
+  warm_share               red kept: share of the crop whose linear red is a tenth of its green or more, of the pixels between 0.01 linear and the
+                           95th percentile (near-black has no colour worth a ratio; white caustics and clipped highlights are not red kept)
   red_over_green_p90       the 90th percentile of linear red over green on the same pixels (real 0.03 to 0.37, the old engine 0.017)
 
 --check: whether each picture meets the platform's target (range_1_99 >= 3.5, local_rms >= 0.45, p1 < 0.06). Exit code 1 if any fails.
@@ -64,7 +64,7 @@ def measure_array(a: np.ndarray) -> dict:
     mid = np.median(a[int(h * .42):int(h * .58)].reshape(-1, 3), 0)
     med = np.median(a.reshape(-1, 3), 0)
     lm = linear(med)
-    keep = L < p95
+    keep = (L < p95) & (L >= .01)
     rg = (linear(a[..., 0]) / np.maximum(linear(a[..., 1]), 1e-4))[keep] if keep.any() else np.zeros(1)
     return {"size": [w, h], "range_1_99": stops(p99, p1), "range_5_95": stops(p95, p5), "local_rms": local, "radius_px": radius,
             "p1": float(p1), "p50": float(p50), "p99": float(p99), "middle_srgb": [int(v) for v in mid],
