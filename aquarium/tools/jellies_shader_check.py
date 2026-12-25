@@ -145,6 +145,7 @@ extern "C" long draw(int what, int nt, const int *tri, const float *V, const Loo
 				for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; u[c] = ((sx[a] - X) * (sy[b] - Y) - (sx[b] - X) * (sy[a] - Y)) / A * iz[c]; s += u[c]; }
 				for (int i = pass < 2 ? 10 : 0; i < (pass < 2 ? 12 : 17); i++) v[i] = (float)((u[0] * q[0][i] + u[1] * q[1][i] + u[2] * q[2][i]) / s);
 				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; } }
+			if (v[0] < 0) continue;                                              // the engine's camera draws from the glass on
 			Asked = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
 			if (what == 0) { o = jellies_light(P, e->Eye, N, float4(v[6], v[7], v[8], v[9]), float3(v[14], v[15], v[16]), a, b, front, e->Tint, 1, 1, k->Gel, k->Fold, k->Arm, k->Rim, k->Power, k->Depth);
 				if (b.x < 1.5f) { back[0]++; back[1] += dot(N, e->Eye - P) * front < 0; } }

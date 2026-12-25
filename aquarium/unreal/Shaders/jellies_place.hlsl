@@ -53,6 +53,10 @@ if (half_ > 0.0) {
 	gain = gain * wide / seen;
 	n = look * (1.0 / max(far_, 0.0001));
 }
+// What presses against the glass lies flat on it. The camera draws from the glass on: a skin that reached through was cut off there, and the sheet
+// behind it, which takes light away, left a black hole in the bell. Everything is moved by the same rising curve, so no sheet passes another.
+float deep = home.x + at.x;
+at.x = at.x + 0.5 * (sqrt(deep * deep + 0.36) - deep);
 Nrm = n;
 Mid = home;
 // The lamp: above the window and to its left, and the light dies away with the water in front of the animal.
