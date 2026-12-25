@@ -65,3 +65,17 @@ pipe undoes that, exactly on paper. Without 10 bit: 8 bit, limited range, 219 st
 and smooth areas. The driver dithers only to 6 bit and sway not at all; whether Chrome can dither video is not known.
 
 **Still open before it stays on:** the 10-bit tries, and somebody looking at it (`tv_trial.py --show`).
+
+## True 10 bit works (25 Dec, 05:08, `tv_trial.py`, both tries once)
+
+| try | clips shown a second (ocean-hdr, ocean-sdr, 4K art-hdr) | on the cable to north, from the driver's own log of the mode set |
+|---|---|---|
+| `10bit` | 60, 60, 60, none dropped | YCbCr 4:2:0, 10 bit, 371250 kHz, colour matrix off |
+| `10bit-colour` | 60, 60, 60, none dropped | YCbCr 4:2:0, 10 bit, 371250 kHz, colour matrix on |
+
+South stayed RGB, 8 bit, SDR. Afterwards: "clean, the same as before the HDR kiosk", also in the check 25 s later. The stop step, the fresh mode set and the matrix are
+thereby proven to run. **Not known: how it looks.** Nobody has seen it, and only an eye can say whether the colours are right with the matrix.
+
+Next: the owner compares by eye, `sudo python3 ~/kiosk-hdr/trial/tv_trial.py --show 10bit-colour` (3.5 minutes, comes back by itself).
+From 04:21 (or a little before) to 05:02 north was told HDR while the old kiosk showed SDR art: the lead's first tries went back without clearing it.
+
