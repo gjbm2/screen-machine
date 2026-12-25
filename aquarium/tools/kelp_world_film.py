@@ -1,5 +1,5 @@
 """The kelp forest's world as a plain grey film through both real TVs: its animals (aquarium/service/world/kelp.py, bodies that move only by
-what they do to the water) among the motion stage's plants and rock (aquarium/tools/kelp_motion.py), in the same water. For judging how the
+what they do to the water, aquarium/service/world/fins.py) among the motion stage's plants and rock (aquarium/tools/kelp_motion.py), in the same water. For judging how the
 animals live and move, beside the film. Not the look.
 
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_world_film moments  --minutes 6                 # find when things happen, nothing drawn
@@ -14,8 +14,7 @@ A long film in pieces of one turn at the processor each: `--skip 0 --seconds 5`,
 same steps are taken undrawn, so the pieces join (`ffmpeg -f concat`).
 `--seed`, `--width` (pixels a TV), `--seconds`, `--fps`, `--n`, `--every`, `--screen`, `--crop l,t,r,b`.
 
-The animals' grey skins are made here from the same outlines the bodies are cut from (kelp_body.outline): a body of oval slices along its
-middle line as it bends, a flat tail fin, and the two side fins as plates where the rowing has them just now.
+The animals' grey skins are made here from the same outlines the bodies are cut from (`Skins`).
 """
 from __future__ import annotations
 
@@ -27,7 +26,7 @@ import numpy as np
 
 from aquarium.service import panes as room
 from aquarium.service.world import kelp as KW
-from aquarium.service.world import kelp_body as KB
+from aquarium.service.world import fins as FN
 from aquarium.tools import kelp_motion as KM
 from aquarium.tools import scene_film as F
 from aquarium.tools.common import renders, workspace
@@ -38,20 +37,21 @@ PLANT_WARM = 15.0             # seconds the drawn plants are given to take up th
 
 
 class Skins:
-    """Every animal of a world as one grey mesh."""
+    """Every animal of a world as one grey mesh: oval slices along its middle line as it bends, a flat tail fin, and its two side fins as plates where its body has
+    them just now. The outlines are the rows' own (`body.outline`), the ones the bodies are cut from."""
 
     def __init__(self, world):
-        self.w, b = world, world.bodies
-        n, g = world.n, len(KB.Coarse.GRID)
-        S = KB.Coarse.GRID
-        self.hh, self.hw = np.zeros((n, g)), np.zeros((n, g))
+        self.w, b = world, world.b
+        n, S = world.cast.n, FN.Coarse.GRID
+        g = len(S)
+        self.hh, self.hw, self.up0 = np.zeros((n, g)), np.zeros((n, g)), np.zeros((n, g))
         cols = np.zeros((n, 3))
-        for k, r in enumerate(world.rows):
-            depth, width, tall = (np.interp(S, KB.STATIONS, a) for a in KB.outline(r["body"]))
-            high = np.where(S > KB.END, depth, tall + .5 * (depth - tall))
-            wide = np.where(S > KB.END, .012, width)
-            who = world.who[k]
-            self.hh[who], self.hw[who] = .5 * high[None] * world.L[who, None], .5 * wide[None] * world.L[who, None]
+        for k, r in enumerate(world.cast.species):
+            out = np.asarray(r["body"]["outline"], float)
+            top, low, wide, soft = (np.interp(S, out[:, 0], out[:, q]) for q in (1, 2, 3, 4))
+            who, L = world.life.who[k], None
+            L = world.L[who, None]
+            self.hh[who], self.up0[who], self.hw[who] = .5 * (top + low + soft) * L, .5 * (top - low) * L, .5 * np.maximum(wide, .012) * L
             cols[who] = GREY.get(r["name"], .03)
         self.ang = np.linspace(0, 2 * np.pi, RING, endpoint=False)
         per = g * RING + 8
@@ -63,36 +63,30 @@ class Skins:
         self.faces = (one[None] + (np.arange(n) * per)[:, None, None]).reshape(-1, 3)
         self.P = np.zeros((n * per, 3))
         self.skin = F.Plain(self.P, self.faces, np.repeat(cols, per, 0))
-        # each side fin: its piece, its length and its width (a plate: along the piece's `t`, across along its `b`)
-        self.fin_piece = (np.arange(n)[:, None] * KB.PER + KB.NS + np.where(b.rows[:, None], 2, 0) + np.arange(2)[None])
-        long, wide_ = np.zeros(n), np.zeros(n)
-        for k, r in enumerate(world.rows):
-            who, rw = world.who[k], r.get("row")
-            if rw:
-                long[who], wide_[who] = rw["long"] * world.L[who], rw["area"] / rw["long"] * world.L[who]
-            else:
-                wing = r["body"].get("wing", .006)
-                long[who], wide_[who] = np.sqrt(2 * wing) * world.L[who], np.sqrt(wing / 2) * world.L[who] * 1.6
-        self.fin_long, self.fin_wide = long, wide_
+        self.fin_piece, self.long, self.wide, self.root = np.zeros((n, 2), int), np.zeros(n), np.zeros(n), np.zeros(n)
+        for g_, r in zip(b.groups, world.cast.species):
+            swims = "range" in r                                                    # its fins do not row: the fixed pair is the one to show
+            sd, wing = r["body"]["side"], r["body"]["wings"]["area"]
+            long = np.sqrt(2 * wing) if swims else sd["long"]
+            at = np.arange(g_.first, g_.first + g_.m)
+            self.fin_piece[at] = (g_.start + np.arange(g_.m) * g_.per + (FN.WINGS if swims else FN.SIDE))[:, None] + np.arange(2)
+            self.long[at], self.wide[at], self.root[at] = long * g_.L, (wing if swims else sd["area"]) / long * g_.L * (1.6 if swims else 1.0), .5 if swims else .6
 
     def points(self):
-        b = self.w.bodies
+        b = self.w.b
         line = b.lines()                                                           # (n, g, 3)
         right, up = b.R[:, :, 0], b.R[:, :, 1]
         ring = (line[:, :, None, :] + (np.cos(self.ang)[None, None, :, None] * self.hw[:, :, None, None]) * right[:, None, None, :]
-                + (np.sin(self.ang)[None, None, :, None] * self.hh[:, :, None, None]) * up[:, None, None, :])
+                + (np.sin(self.ang)[None, None, :, None] * self.hh[:, :, None, None] + self.up0[:, :, None, None]) * up[:, None, None, :])
         P = self.P.reshape(self.n, self.per, 3)
         P[:, :self.g * RING] = ring.reshape(self.n, -1, 3)
         p = b.p
         for side in range(2):
             e = self.fin_piece[:, side]
             mid = b.X + np.einsum("bij,bj->bi", b.R, p.r[e])
-            t, c = np.einsum("bij,bj->bi", b.R, p.t[e]), np.einsum("bij,bj->bi", b.R, p.b[e])
-            rows = b.rows[:, None]
-            # a rowing plate runs out along its arm from the root (the piece is 0.6 of the way out); a fixed fin is drawn about its middle, spanwise along `b`
-            root = np.where(rows, mid - .6 * self.fin_long[:, None] * t, mid - .5 * self.fin_long[:, None] * c)
-            tip = np.where(rows, root + self.fin_long[:, None] * t, mid + .5 * self.fin_long[:, None] * c)
-            across = np.where(rows, c, t) * (.5 * self.fin_wide)[:, None]
+            along, across = np.einsum("bij,bj->bi", b.R, p.b[e]), np.einsum("bij,bj->bi", b.R, p.t[e]) * (.5 * self.wide)[:, None]
+            root = mid - (self.root * self.long)[:, None] * along
+            tip = root + self.long[:, None] * along
             q = self.g * RING + 4 * side
             P[:, q], P[:, q + 1], P[:, q + 2], P[:, q + 3] = root - .3 * across, tip - across, tip + across, root + .3 * across
         return self.P
@@ -113,10 +107,10 @@ class Both:
                 with np.load(path) as k:
                     f.x[:], f.v[:], f.nrm[:], f.att[:], self.forest.specks[:] = k["x"], k["v"], k["nrm"], k["att"], k["specks"]
                     f.shed[:] = k["shed"]
-                self.forest.t = self.world.t + self.world.sea0 - PLANT_WARM
+                self.forest.t = self.world.t - PLANT_WARM
                 self.forest.advance(PLANT_WARM)
             else:
-                self.forest.t = self.world.t + self.world.sea0 - 70.0
+                self.forest.t = self.world.t - 70.0
                 self.forest.advance(70.0)
                 path.parent.mkdir(parents=True, exist_ok=True)                     # so that the next picture of these plants starts from a leaning forest
                 part = path.with_name(f"{path.stem}.{os.getpid()}.part.npz")
@@ -125,7 +119,7 @@ class Both:
         else:
             self.rock = Rock()
         if not quiet:
-            print(f"the world at {self.world.t:.1f} s, {self.world.n} animals{', the plants on its clock' if kelp else ''}, in {time.time() - began:.0f} s", flush=True)
+            print(f"the world at {self.world.t:.1f} s, {self.world.cast.n} animals{', the plants on its clock' if kelp else ''}, in {time.time() - began:.0f} s", flush=True)
 
     def run_to(self, t):
         w = self.world
@@ -136,14 +130,14 @@ class Both:
         w = self.world
         self.run_to(w.t + seconds)
         if self.forest is not None:
-            self.forest.advance(w.t + w.sea0 - self.forest.t, 1 / 30)
+            self.forest.advance(w.t - self.forest.t, 1 / 30)
 
     def things(self):
         back = self.forest.things() if self.forest is not None else [(self.rock.skin, self.rock.P, np.eye(3))]
         return back + [(self.skins.skin, self.skins.points(), np.eye(3))]
 
     def shot(self, pane, size, edge=None):
-        t = self.world.t + self.world.sea0
+        t = self.world.t
         g = F.picture(self.things(), pane, t, KM.background, KM.WATER, size).astype(np.float32).mean(2)
         edge = KM.rim(size, pane) if edge is None else edge
         g[edge[1]] = 235
@@ -217,8 +211,8 @@ def moments(seed, minutes, at=0.0):
         w.step()
         if n % 30:
             continue
-        b = w.bodies
-        moving = np.linalg.norm(b.xi[:, :3] - b.vel, axis=1) / w.L
+        b = w.b
+        moving = np.linalg.norm(b.vel, axis=1) / w.L
         line = [f"{w.t:6.1f}"]
         for s in KM.SCREENS:
             inside = seen(b.X, .5 * w.L, ps[s], far)
@@ -234,8 +228,7 @@ def columns(seed=1):
     the numbers to put in the scene's `set` leans."""
     both = Both(seed, 0.0, kelp=True)
     f, w = both.forest.f, both.world
-    b = w.bodies
-    b.waters(w.t + w.sea0)
+    moved = w.stems.moved
     cols = w.geo["cols"]
     print("plant   x, behind    at heights 0.25 0.5 0.75 0.95 of the plant: drawn x - rule x (m) | drawn z - rule z | the lean the rule would need at the top")
     for c, (px, pd, foot, tall) in enumerate(f.plants):
@@ -248,7 +241,7 @@ def columns(seed=1):
             if not near.any():
                 out.append((np.nan, np.nan))
                 continue
-            ax, az = KB._axis(c, y, cols, b.sway, w.geo["table"])
+            ax, _, az = KW.axis(w.geo, np.full((len(cols), 1), y), moved)[c, 0]
             out.append((x[near, 0].mean() - ax, x[near, 2].mean() - az))
             need.append((x[near, 0].mean() - (ax - cols[c, 5] * min(1.0, 1.6 * frac) ** 1.5)) / min(1.0, 1.6 * frac) ** 1.5)
         print(f"{c:3d}  {px:+6.2f} {pd:5.1f}   " + " ".join(f"{o[0]:+.2f}" for o in out) + "  |  " + " ".join(f"{o[1]:+.2f}" for o in out)

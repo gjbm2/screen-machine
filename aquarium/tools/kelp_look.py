@@ -4,6 +4,7 @@ moving plant under them kelp_motion.py (nothing of it is changed here; `compare`
 
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look still --screen south-screen --out LEFT.jpg      # one TV, whole
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look still --screen north-screen --crop .55,.1,1,.9 --native --out NEAR.jpg
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look still --screen south-screen --at 95 --out CAST.jpg    # the whole scene: its animals too, at the world's second 95
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look compare --out COMPARE.jpg      # the film's twelve frames above ours
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look beside --out BESIDE.jpg         # the film's frame above ours, and both close
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look study --out STUDY.jpg           # each kind of blade flat, lit from the front and from behind
@@ -43,7 +44,7 @@ SUN_DIR = np.array([0.16, 0.80, -0.58]) / np.linalg.norm([0.16, 0.80, -0.58])   
 # sun, sky from above, the water behind, the water on the house's side (linear red green blue)
 LIGHTS = np.array([[2.0, 1.85, 1.45], [0.62, 0.80, 0.74], [0.34, 0.62, 0.64], [0.16, 0.24, 0.24]])
 TAU = S.ABSORB * 0.80 + 0.22                    # what one sheet of kelp takes from light that goes on through the forest
-VEIL = np.array([0.028, 0.32, 0.49])           # the water's own light, straight ahead
+VEIL = np.array([0.036, 0.40, 0.60])           # the water's own light, straight ahead
 LOSS = np.array([0.22, 0.100, 0.085])          # of a thing's light, a metre of water
 SHADE = 1.4                                    # metres before the glass where the water adds no light of its own: it stands in the shade of the house and of the near plants
 EXPOSE = 1.7
@@ -326,7 +327,7 @@ def water(size, pane, t):
     back = np.linalg.norm(d, axis=-1)
     d /= back[..., None]
     lift = np.clip(d[..., 1] / 0.30 + 0.25, 0, 1.6)
-    veil = VEIL * (0.42 + 1.30 * lift[..., None]) + np.array([0.10, 0.10, 0.07]) * (lift[..., None] ** 2) * 0.6
+    veil = VEIL * (0.42 + 1.30 * lift[..., None]) + np.array([0.20, 0.17, 0.12]) * (lift[..., None] ** 2) * 0.6
     with np.errstate(divide="ignore", invalid="ignore"):
         ts = np.where(d[..., 1] > 1e-6, (K.SURFACE - o[..., 1]) / np.maximum(d[..., 1], 1e-6), 1e9)
     seen = np.clip(1.5 - ts / 10.0, 0, 1)
@@ -373,8 +374,9 @@ def with_far(maps):
     return _FAR[id(maps)]
 
 
-def picture(mesh, maps, field, pane, size, t=0.0, lights=LIGHTS, relief=1.0, net=True, plain=None, rim=False, sun=None):
-    """One picture, h x w x 3 bytes. plain: a colour for where nothing is (a study on a dark or light ground), in place of the water."""
+def picture(mesh, maps, field, pane, size, t=0.0, lights=LIGHTS, relief=1.0, net=True, plain=None, rim=False, sun=None, behind=None, raw=False):
+    """One picture, h x w x 3 bytes. plain: a colour for where nothing is (a study on a dark or light ground), in place of the water. behind: a picture
+    already drawn that shows where this mesh is not (the far forest, `raw`: its light before the tone, at the drawing's own size)."""
     C, lo, h = field
     maps, rk = with_far(maps), S.rock()
     w, hh = size[0] * SS, size[1] * SS
@@ -388,6 +390,7 @@ def picture(mesh, maps, field, pane, size, t=0.0, lights=LIGHTS, relief=1.0, net
     cover(scr, k, mesh["F"], mesh["kind"], mesh["uv"], maps["alpha"], zb, ids, bary)
     if plain is None:
         back, veil = water((w, hh), pane, t)
+        back = back if behind is None else behind
     else:
         back = veil = np.broadcast_to(np.asarray(plain, float), (hh, w, 3)).copy()
     Tu, Tv = tangents(mesh)
@@ -398,6 +401,8 @@ def picture(mesh, maps, field, pane, size, t=0.0, lights=LIGHTS, relief=1.0, net
           eye, glass_z, SUN_DIR if sun is None else np.asarray(sun, float) / np.linalg.norm(sun), np.ascontiguousarray(lights, np.float64), TAU, S.ABSORB, np.ascontiguousarray(veil), LOSS if plain is None else np.zeros(3),
           np.ascontiguousarray(back), float(t), S.MAP_WIDE, float(relief), net, SHADE,
           rk["albedo"], rk["height"], S.ROCK_PX / S.ROCK_TILE)
+    if raw:
+        return out
     lin = out.reshape(size[1], SS, size[0], SS, 3).mean((1, 3))
     pic = tone(lin)
     if rim:
@@ -477,11 +482,73 @@ def the_forest(a):
     return scene, plants
 
 
-def view(scene, pane, size, plants=None, far=99.0, cells=5.0e6, rim=False, rock=True, maps=None, t=None):
+_FISH = {}
+
+
+def animals(world, eye):
+    """The world's animals as they are at this moment, in their own skins (kelp_fish.py, kelp_seal.py), each point with its colour from the map: for a picture of the
+    whole scene. One nearer than 3 m is drawn from its full mesh. No fin lets light through here."""
+    from aquarium.tools import kelp_fish as KF
+    from aquarium.tools import kelp_seal
+    from aquarium.tools.assets_gltf import srgb_to_linear
+    out = P.Mesh()
+    for s in world.cast.species:
+        name = s["name"]
+        if name not in _FISH:
+            fish = kelp_seal.build(1024) if name == "seal" else KF.build(name, 1024 if name == "shark" else 512)          # (a colour a point: no more map than that)
+            base, cols = fish.maps["base"], []
+            for m in fish.level:
+                h, w = base.shape[:2]
+                i = np.clip((m["uv0"][:, 1] % 1.0) * h, 0, h - 1).astype(int), np.clip((m["uv0"][:, 0] % 1.0) * w, 0, w - 1).astype(int)
+                cols.append(srgb_to_linear(base[i][:, :3].astype(float) / 255))
+            fish.maps = {}
+            _FISH[name] = fish, cols
+        fish, cols = _FISH[name]
+        who = world.cast.slots(name)
+        who = np.arange(world.cast.n)[who]
+        st = world.b.state(who)
+        for j, i in enumerate(who):
+            if world.b.X[i, 2] > -.02 or world.b.X[i, 2] < -14:
+                continue
+            lv = 0 if -world.b.X[i, 2] < 3.0 else 1
+            Q = fish.posed(world.L[i], *(st[k][j] for k in ("phase", "amp", "bend", "pect", "pamp")), k=st["k"][j], x=st["x"][j], level=lv)
+            out.add(Q @ world.b.R[i].T + world.b.X[i], fish.level[lv]["faces"], cols[lv])
+    return out.done()
+
+
+def view(scene, pane, size, plants=None, far=99.0, cells=5.0e6, rim=False, rock=True, maps=None, t=None, world=None):
     maps = maps or S.maps()
-    mesh = P.build(scene, pane["eye"], plants, rock, far)
+    t = scene.t if t is None else t
+    mesh, behind = P.build(scene, pane["eye"], plants, rock, far), None
+    if plants is None and far > 90:
+        behind = far_forest(maps, pane, size, t)
+        mesh = joined(mesh, rafts(0, 9.0))
+    if world is not None:
+        mesh = joined(mesh, animals(world, pane["eye"]))
     field = light_field(mesh, cells)
-    return picture(mesh, maps, field, pane, size, scene.t if t is None else t, rim=rim)
+    return picture(mesh, maps, field, pane, size, t, rim=rim, behind=behind)
+
+
+def joined(a, b):
+    n = len(a["P"])
+    return {k: np.ascontiguousarray(np.concatenate([a[k], b[k] + (n if k == "F" else 0)])) for k in a}
+
+
+def rafts(near, far):
+    """The canopy along the surface, so many metres behind the glass: its shade falls on the floor."""
+    from aquarium.tools import kelp_far as FF
+    m = P.Mesh()
+    FF.into(m, plants=False, rafts=(near, far))
+    return m.done()
+
+
+def far_forest(maps, pane, size, t):
+    """The pale wall behind (kelp_far.py), in light of its own, as the ground the near forest is drawn on."""
+    from aquarium.tools import kelp_far as FF
+    m = P.Mesh()
+    FF.into(m, rafts=(9.0, 99.0))
+    m = m.done()
+    return picture(m, maps, light_field(m, 4.0e6, .12), pane, size, t, raw=True)
 
 
 def study(a):
@@ -633,17 +700,18 @@ def sides(a):
 
 def contact(a):
     """The keeper's contact picture, 2560 px wide, from the pictures the other commands made (--from: the folder that holds beside.jpg,
-    right.jpg, parts.jpg, sides.jpg and study.jpg): each thing beside its photograph."""
+    right.jpg, parts.jpg, sides.jpg, study.jpg and kelp_fish.py's cards.jpg): each thing beside its photograph."""
     from pathlib import Path
     from PIL import Image
     src = Path(a.source)
     get = lambda name, w, words: label(fit(Image.open(src / name).convert("RGB"), w=w), words, 22)
     top = stack([get("beside.jpg", 980, "1. The left TV under the film's frame"),
-                 stack([get("right.jpg", 1572, "2. The right TV: the frond 1.2 m behind the glass, plants at 3 m and beyond"),
+                 stack([get("right.jpg", 1572, "2. The right TV with its animals: the frond 1.2 m behind the glass, plants at 3 m, the far forest"),
                         get("parts.jpg", 1572, "3. Floats, the growing end, the holdfast, beside photographs")], gap=16)], across=True)
+    cast = get("cards.jpg", 2560, "The eight animals: the photograph (the seal: the film), ours from the same side, ours from ahead and below")
     low = stack([get("sides.jpg", 1540, "4. Life size: close to the glass, 3 m away, the far end"),
                  get("study.jpg", 1012, "5. The blades flat, under photographs")], across=True)
-    out = stack([top, low], gap=20)
+    out = stack([top, cast, low], gap=20)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     out.save(a.out, quality=90)
     print(a.out, out.size)
@@ -672,6 +740,8 @@ def main():
     ap.add_argument("--far", type=float, default=99.0, help="leave out plants further behind the glass than this")
     ap.add_argument("--cells", type=float, default=5.0e6, help="cells in the grid that carries the light")
     ap.add_argument("--scale", type=float, default=1.0, help="study and parts: of life size")
+    ap.add_argument("--at", type=float, default=0.0, help="still: the world's own second (kelp_world_film.py's): the animals are drawn too, in their skins")
+    ap.add_argument("--seed", type=int, default=1, help="with --at: the world's seed")
     ap.add_argument("--n", type=int, default=12)
     ap.add_argument("--every", type=float, default=1 / 3)
     ap.add_argument("--film-at", type=float, default=1.3)
@@ -698,7 +768,12 @@ def main():
             pane = part(pane, box)
             w = int((box[2] - box[0]) * 3840) if a.native else a.width
             size = (w, int(round(w * pane["height"] / pane["width"])))
-        pic = view(scene, pane, size, plants, a.far, a.cells, rim=not a.crop)
+        world = None
+        if a.at:
+            from aquarium.tools import kelp_world_film as WF
+            both = WF.Both(a.seed, a.at)
+            scene, world = both.forest, both.world
+        pic = view(scene, pane, size, plants, a.far, a.cells, rim=not a.crop, world=world)
         Image.fromarray(pic).save(a.out, quality=92)
         return print(a.out, size, f"{time.time() - began:.0f} s")
     from aquarium.tools import kelp_motion as M

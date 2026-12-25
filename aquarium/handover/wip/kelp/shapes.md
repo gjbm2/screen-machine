@@ -4,12 +4,15 @@
 
 ## What exists
 
-The view's first test is one plant at 3 m and one frond at 1.2 m with the sun behind (docs/AQUARIUM_VIEWS.md, section 3), so this stage is the kelp and its rock. No animal was made.
+First (24 Dec, morning): the kelp and its rock, for the view's first test. Then (evening and night of 24 Dec): the eight animals and the far forest, below under "The animals" and "The far forest".
 
 | File | What |
 |---|---|
 | `aquarium/tools/kelp_plant.py` | the shapes: the blade in four kinds, the float, the stipe, the growing end (a crook with twenty-one small blades), the holdfast, three boulders, the ledge, weed tufts, urchins. `build()` lays them on the motion model's own nodes; `export` writes the meshes |
 | `aquarium/tools/kelp_plant_skin.py` | the maps: the blade's outline, colour, thickness to light and wrinkles; the rock's colour and relief |
+| `aquarium/tools/kelp_fish.py` | seven fish: an outline traced on a photograph and its paint, a recipe each, for the platform's `scene_fish.py` |
+| `aquarium/tools/kelp_seal.py` | the harbour seal, one soft skin |
+| `aquarium/tools/kelp_far.py` | the far forest: whole cheap plants, and rafts of fronds along the surface |
 | `aquarium/tools/kelp_look.py` | stills through the real TVs (`aquarium/service/panes.py`, the eye in `aquarium/scene/kelp.json`) with light passing through the blades |
 
 This stage changed nothing in `kelp_motion.py`, `kelp_sketch.py` or `kelp.json` (the world stage, working at the same time, has edits of its own there).
@@ -24,6 +27,14 @@ All through the wrapper, from the repo root. `SCENE_FILM_SS=1` in front draws at
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look study --scale 0.5 --out STUDY.jpg    # the blades flat, beside photographs
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look parts --scale 0.5 --out PARTS.jpg    # floats, growing end, holdfast
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look sides --scale 0.5 --out SIDES.jpg    # life size: at the glass, 3 m, the far end
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look still --screen south-screen --at 485 --out CAST.jpg      # with its animals, at the world's second 485 (4 min)
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_fish look OUT.jpg perch shark        # a kind beside its photograph, and from four other sides
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_seal look OUT.jpg                    # the seal beside the film
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_fish sides OUT.jpg                   # life size: at the glass, 2 m, 6 m
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_fish outlines                        # the drawn outlines and side fins into kelp.json, so that what pushes is what is seen
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_fish write                           # the animals' meshes, maps and kelp-animals.json
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_far export                           # the far forest's meshes and kelp-far.json (where each stands)
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_fish cards CARDS.jpg                 # the animals' part of the contact picture
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look contact --from FOLDER --out SHAPES.jpg
 
 Cost: 20 to 110 s of processor each at single size. A change to the skin file makes the maps again (about a minute).
@@ -87,6 +98,89 @@ five kinds side by side, 2560 x 2048. `T_KelpRock_C`, `T_KelpRock_N`: 2048 squar
 | Holdfast, boulders, ledge, urchin | do not move | |
 | Weed tuft | does not move, or leans from its foot | its height, y |
 
+## The animals
+
+Each fish is one recipe in the platform's words (`scene_fish.py`: mesh in three levels, colour, normal and roughness maps, the material's numbers), its outline traced on one side-on photograph
+laid on a grid of body lengths (`GRID` in `kelp_fish.py` says which; credits in the references' `rows.json`). It moves by `fins_move.hlsl` with the numbers of its own row in `kelp.json`.
+The shark's side fins are wings, not oars: they are part of its body to the shader. The seal is a skin of its own: one field of rounds (`FORM`) with its flippers grown out of it, no seam, bent as a
+whole by the same shader's spine; eyes, whiskers, nails and creases included.
+
+Written by `kelp_fish.py write` into `<workspace>/assets/kelp/` (25 Dec, 02:21), each with its colour, normal and roughness maps; `kelp-animals.json` there holds them in `scene_glb.write_spec`'s words. Size at the length named, metres (across, up, along); triangles at L0, L1, L2.
+
+| Animal | Mesh | Length | Size | Triangles | Maps | Material |
+|---|---|---|---|---|---|---|
+| blacksmith | `SM_Kelp_Blacksmith` (`_L1`, `_L2`) | 0.16 m | 0.047 x 0.062 x 0.16 | 31,112 / 7,704 / 1,640 | 1024 px | FishClear |
+| striped surfperch | `SM_Kelp_Surfperch` (`_L1`, `_L2`) | 0.17 m | 0.051 x 0.085 x 0.165 | 31,112 / 7,704 / 1,640 | 1024 px | FishClear |
+| senorita | `SM_Kelp_Senorita` (`_L1`, `_L2`) | 0.15 m | 0.039 x 0.041 x 0.15 | 27,232 / 6,896 / 1,496 | 1024 px | FishClear |
+| blue rockfish | `SM_Kelp_BlueRockfish` (`_L1`, `_L2`) | 0.35 m | 0.128 x 0.149 x 0.349 | 31,112 / 7,704 / 1,640 | 2048 px | Fish |
+| garibaldi | `SM_Kelp_Garibaldi` (`_L1`, `_L2`) | 0.28 m | 0.085 x 0.125 x 0.274 | 31,112 / 7,704 / 1,640 | 2048 px | FishClear |
+| gopher rockfish | `SM_Kelp_GopherRockfish` (`_L1`, `_L2`) | 0.30 m | 0.116 x 0.14 x 0.3 | 36,436 / 8,976 / 1,928 | 2048 px | Fish |
+| leopard shark | `SM_Kelp_LeopardShark` (`_L1`, `_L2`) | 1.30 m | 0.462 x 0.328 x 1.295 | 24,560 / 6,084 / 1,452 | 4096 px | Fish |
+| harbour seal | `SM_Kelp_HarbourSeal` (`_L1`, `_L2`) | 1.60 m | 0.449 x 0.395 x 1.609 | 215,520 / 55,828 / 14,296 | 4096 px | Fish |
+
+The seal's L0 is heavy (215,520 triangles: whiskers, nails and creases are in the mesh). Whether L1 is enough from 2 m on has not been looked at: the engine's builder should look at it before using L0 farther out.
+
+**What the motion needs of each**: one body length long, nose -Z, back +Y, the origin where it turns about (`pivot`). UV0 the maps; UV1 (how far along the body, which part);
+UV2 (how far along a side fin, which side; 0 is the body). `kelp-animals.json` holds `scene_glb.write_spec`'s own words for all eight (meshes, maps, material numbers).
+
+**Rounds** (`fish-round<n>-<kind>.jpg`, `seal-round<n>.jpg` in `<workspace>/assets/kelp/shapes/`):
+
+*Round 1.* Outlines right at once. Worst: blacksmith too pale and blue, its spots coarse; the perch's glints in blotches; senorita an orange toy with scales like tiles; the blue rockfish blue with round
+clouds; garibaldi dull; the gopher's patches polygons; the shark tan with its side fins hanging straight down; the seal's head narrow like an otter's, its hind flippers thorns.
+Changed: every paint again from the photograph; the relief of the scales softened (`RELIEF`); side fins 1.1 to 1.35 times larger, as the photographs and the pushing plate have them;
+the shark traced again on a photograph with its saddles and spots placed one by one; the seal's skull broader, flippers as webbed fans.
+
+*Round 2.* Blacksmith, rockfish, senorita, garibaldi and gopher stand beside their photographs as the same animal. Still worst: the perch striped violet with a pale back; the shark's side fins still down and
+too light; the seal's flippers too dark and striped, claws in the wrong place.
+
+*Round 3.* Shark and seal right: the seal beside the film's own seal is the same animal, from the side, the face and above. The perch still had pale dashes down its scales.
+
+*Round 4* (perch only). One small round light on a scale over dark copper brown, as the photograph. Then made a little weaker and kept off the face.
+
+*In the scene* (`cast-left.jpg`, `cast-right.jpg`): the animals in their skins at one moment of the world, in the clothed forest, lit by its light. The seal goes by in the open water of the left TV, a rockfish
+hangs at the near column's edge, blacksmith show black against the light as in the film; in the right TV perch, garibaldi and the gopher rockfish are over the rock. It reads as one place. This showed the gopher hanging a
+hand's breadth over its boulder: the world's boulders were balls, the drawn ones flatter. The world now has the drawn ones' size (`set.boulder_form`).
+
+## The far forest
+
+Written by `kelp_far.py export` into `<workspace>/assets/kelp/` (25 Dec, 01:5x), with `kelp-far.json` (where each of the 244 plants and 86 rafts stands, and its vertex data in words). Metres, x y z; L0 nearer than 16 m, L1 beyond.
+
+| Mesh | Size, x y z | Triangles |
+|---|---|---|
+| `SM_KelpFar_Bed_A_L0.glb` | 1.06 x 6.412 x 1.243 | 2736 |
+| `SM_KelpFar_Bed_A_L1.glb` | 1.219 x 6.429 x 1.661 | 1196 |
+| `SM_KelpFar_Ledge_A_L0.glb` | 1.028 x 2.966 x 1.182 | 1440 |
+| `SM_KelpFar_Ledge_A_L1.glb` | 1.082 x 3.019 x 1.453 | 776 |
+| `SM_KelpFar_Bed_B_L0.glb` | 1.168 x 6.49 x 1.119 | 3272 |
+| `SM_KelpFar_Bed_B_L1.glb` | 1.322 x 6.504 x 1.255 | 1450 |
+| `SM_KelpFar_Ledge_B_L0.glb` | 1.198 x 3.024 x 1.224 | 1696 |
+| `SM_KelpFar_Ledge_B_L1.glb` | 1.141 x 3.011 x 1.329 | 886 |
+| `SM_KelpFar_Bed_C_L0.glb` | 1.427 x 6.489 x 1.551 | 3560 |
+| `SM_KelpFar_Bed_C_L1.glb` | 1.424 x 6.501 x 1.618 | 1644 |
+| `SM_KelpFar_Ledge_C_L0.glb` | 1.422 x 3.024 x 1.467 | 1856 |
+| `SM_KelpFar_Ledge_C_L1.glb` | 1.385 x 3.087 x 1.579 | 978 |
+| `SM_KelpFar_Bed_D_L0.glb` | 1.19 x 6.481 x 1.17 | 2776 |
+| `SM_KelpFar_Bed_D_L1.glb` | 1.312 x 6.449 x 1.389 | 1322 |
+| `SM_KelpFar_Ledge_D_L0.glb` | 1.055 x 2.986 x 1.034 | 1456 |
+| `SM_KelpFar_Ledge_D_L1.glb` | 1.309 x 3.095 x 1.197 | 776 |
+| `SM_KelpFar_Bed_E_L0.glb` | 1.161 x 6.461 x 1.844 | 3344 |
+| `SM_KelpFar_Bed_E_L1.glb` | 1.172 x 6.469 x 2.025 | 1402 |
+| `SM_KelpFar_Ledge_E_L0.glb` | 1.199 x 3.0 x 1.821 | 1696 |
+| `SM_KelpFar_Ledge_E_L1.glb` | 1.216 x 3.001 x 1.794 | 892 |
+| `SM_KelpRaft_A.glb` | 3.882 x 0.583 x 2.327 | 2540 |
+| `SM_KelpRaft_B.glb` | 4.226 x 0.587 x 1.979 | 2700 |
+| `SM_KelpRaft_C.glb` | 4.664 x 0.585 x 3.052 | 2644 |
+
+What the motion needs: UV1 x is the share of the plant's height (its sway is `set.column.sway` of kelp.json at that height), UV1 y 1 on a blade, 0 on a stem; the rafts lie along the surface (y 0 is the surface) and drift with it. Nothing else moves.
+
+The keeper's remark of 13:45 was a pale wall of plants speckled with light. 244 whole plants (five kinds, two heights, two levels of detail) stand from 7.5 to 30 m back, in companies with lanes between, only where a TV
+can see them; 86 rafts of fronds lie along the surface and shade the floor. Their places are in `kelp-far.json`, their numbers in `kelp.json` `set.far`. They sway by the plants' own rule (UV1 x: the share of the height).
+
+*Round 1* (`far-round1_*.jpg`). The right TV very good: dappled floor, blue shade between the plants, the pale wall. The left TV's near column far too dark; far leaves too yellow; the water dull.
+*Round 2.* Rafts kept off the left of the picture, slimmer and darker far blades, brighter water. The near column still nearly black.
+*Round 3.* Measured what stood in its sun: the plant 2 m behind it, not the rafts. That plant moved a metre further back (20 sheets of kelp in the sun's way became 6): dark heart, amber edges, light through the holes,
+as the film's.
+
 ## Found at 09:35
 
 - Built: `aquarium/tools/kelp_plant.py` (blade in five kinds, float, stipe, growing tip, holdfast, boulder, ledge; `build()` lays them on the motion
@@ -144,10 +238,12 @@ a third of a second apart, under the film's: the shapes stay whole, nothing pops
   How long a blade is and how many hang on a frond is the motion model's (`kelp_motion.py`); the shapes only widen them.
 - **Blades go through each other and through the stems.** In a still it hardly shows; the next look at it moving should watch for it.
 - **The welts are a little too even** on a blade that faces you with light through it. In the film the crinkle comes in patches and the light sparkles on it.
-- **The far forest:** the film's is a wall of pale plants speckled with light; ours is separate plants in plain haze. That is the light's work in the engine, and more far plants.
 - The holdfast lit from the front is paler and more sparse at its foot than photograph 16. In the scene it stands in shade 3 m away.
 - The surface, shafts, moving light and specks are not drawn here at all.
-- No animals. The world stage names meshes for them (`aquarium/scene/kelp.json`, `mesh`: blacksmith and the others); **none of those exist.**
+- **The left TV is darker than the film,** and has fewer holes of bright water in its left half: the second near plant fills them. The engine's light decides it; if it stays too dark, give that plant (`set.tall`, the last) fewer fronds before anything else.
+- **The blacksmith far off are black shapes.** So they are in the film; close to the glass the paint shows spots and slate.
+- The fish were judged from still pictures lit by a lamp and by this drawing, not yet moving in their skins.
+- The far plants are not in the world's solids: at 7.5 m and beyond an animal goes through their leaves, as a seal does through real kelp.
 
 ## What the next stage should do first
 
@@ -155,7 +251,30 @@ a third of a second apart, under the film's: the shapes stay whole, nothing pops
    json's text. That one rule makes the gold and the brown; a plain foliage colour will not.
 2. Mirror half the blades and tint each (0.82 to 1.2), as `kelp_plant.build` does: `kind`, `shape`, `mirror`, `tint`, `dense` there are the shares that these pictures used.
 3. First still: one plant at 3 m and the frond at 1.2 m, sun up and behind (`kelp_look.SUN_DIR`), beside `shapes.jpg`.
-4. The animals' meshes: garibaldi, blacksmith, rockfish and the leopard shark are ordinary spine fish and can start from the reef's generator (`aquarium/tools/assets_fish*.py`).
+4. The animals: `kelp-animals.json` (`spec`) goes into `scene_glb.write_spec` with the plants' rows; the material is the platform's `Fish` / `FishClear`.
+5. The far forest: `kelp-far.json`, instances of ten meshes (two levels) and three rafts, with the blade's own rule for light.
 
 Faults in the common tools: `builder_cpu.sh` gives no order to those waiting (one job of this stage waited 2 h 50 min among some forty). `scene_glb.check` compares normals with
 faces only, so a mesh that is inside out passes; a check of the volume's sign finds it.
+
+## Finished, 25 Dec (after the VS Code reload of 01:15)
+
+The builder of the night had looked at every animal and the far forest, but had not yet written the animals' meshes, the far forest's meshes or the contact picture. Done now:
+- `kelp_far.py export`: 20 far plant meshes and 3 rafts, and `kelp-far.json` (244 plants, 86 rafts). Table above.
+- `kelp_fish.py write`: the eight animals' meshes in three levels with their maps, and `kelp-animals.json`. Table above. (It takes more than 5 minutes of processor: give it a whole turn.)
+- `kelp_fish.py cards` (`<workspace>/assets/kelp/shapes/final-cards.jpg`) and `kelp_look.py contact` into `<workspace>/review/kelp-shapes/shapes.jpg` (2560 x 4360). It is built from
+  `final-beside`, `final-parts`, `final-sides` and `final-study` (the plant's kept pictures of round 6), `cast-right.jpg` for the right TV with its animals, and the new cards.
+
+**Looked at** (the cards, whole and in crops): the garibaldi, the gopher rockfish, the blue rockfish, the perch and the leopard shark stand beside their photographs as the same animal from the side,
+and hold up from ahead and below. Worst, as a viewer would see them:
+1. **The clear fins** (blacksmith, senorita, garibaldi, perch) draw as pale netting in this lamp light: the rays are white lines on a light film. In the photographs they are barely there. That is the clear
+   material's look (`FishClear`) and the lamp of `scene_fish.picture`; judge it again in the engine before changing the maps.
+2. **The seal is whiter** than the film's, which is blue-grey in blue water. The film's seal is lit by the water; ours by a white lamp. In the scene (`cast-left.jpg`) it reads right; check in the engine.
+3. **The blacksmith is slate-blue** where the photograph's is a greener grey, with its spots only on the tail half. Small, at its size in the TV.
+
+## What is still wrong, plainly (all of it, for the next stage)
+
+The plant's list above ("What is still wrong, plainly") stands. And:
+- The seal's L0 is 215,520 triangles.
+- The far plants are not in the world's solids (an animal beyond 7.5 m passes through their leaves).
+- No animal has been looked at moving in its skin; the world's film is grey bodies.

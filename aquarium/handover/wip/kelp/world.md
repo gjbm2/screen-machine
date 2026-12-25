@@ -8,12 +8,10 @@ owner's viewpoint correction (which does not touch this view: kelp keeps the roo
 | File | What |
 |---|---|
 | `aquarium/scene/kelp.json` | every number a viewer sees the effect of, each with its source in a key ending `_from` |
-| `aquarium/service/world/kelp.py` | `World`, `Cast`, `EVENTS`: each animal's own clocks (`_urges`), its look round (`_wants`), the wire record |
-| `aquarium/service/world/kelp_body.py` | the bodies on `swim.py`: spine, tail, rowing side fins, the springs of what they must not enter, the water |
-| `aquarium/service/tests/test_kelp.py` | eleven tests: nothing passes through anything in ten minutes, events, step time, record, surge, chatter, the swell |
-| `aquarium/tools/kelp_encounters.py` | what each TV sees, counted |
-| `aquarium/tools/kelp_swim_check.py` | one of each kind alone on the bench: pace, turn, rise, fright, chatter |
-| `aquarium/tools/kelp_world_film.py` | the world drawn in grey: strips, the film's twelve frames above ours, films |
+| `aquarium/service/world/kelp.py` | `World`, `Cast`, `EVENTS`, on the platform (evening of 24 Dec; see "On the platform" below) |
+| `aquarium/service/tests/test_kelp.py` | eight tests of what is this scene's own; what every scene must do is `test_scenes.py`'s |
+| `aquarium/tools/kelp_world_film.py` | the world drawn in grey: moments, strips, the film's twelve frames above ours, films |
+| `aquarium/tools/encounters.py kelp` | the platform's counter: what each TV sees. `SEEN` in `kelp.py` adds the boulders that hide |
 
 101 animals: 60 blacksmith, 16 surfperch, 8 senorita, 10 blue rockfish, 3 garibaldi, 2 gopher rockfish, a leopard shark, a harbour seal.
 
@@ -22,19 +20,39 @@ owner's viewpoint correction (which does not touch this view: kelp keeps the roo
 From the repo root; one job, one turn, ten minutes at most (docs/AQUARIUM_DAY.md). `SCENE_FILM_SS=1` in front for judging.
 
     aquarium/tools/builder_cpu.sh python -m pytest -q -s aquarium/service/tests/test_kelp.py                      # 5 min, nearly all of it the ten simulated minutes
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_encounters 20 1                                   # minutes of the world, seed; an hour goes in three seeds
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_swim_check rockfish shark                         # the bench
+    aquarium/tools/builder_cpu.sh python -m pytest -q -s aquarium/service/tests/test_scenes.py -k kelp
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.encounters kelp 20 --seed=1 --md                       # an hour goes in three seeds
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_world_film moments --minutes 5                    # who is in each TV, every half second, nothing drawn
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_world_film strip --no-kelp --at 174 --out S.jpg   # both TVs, 12 moments, the plants as poles
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_world_film compare --at 182 --out C.jpg           # the film's twelve frames above ours
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_world_film film --at T --skip 0 --seconds 5 --out A.mp4    # a long film in pieces: --skip 5, 10, 15; they join
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_look still --screen south-screen --at T --out CAST.jpg     # the animals in their skins in the clothed forest
 
 A moment of the world belongs to its code and its numbers: after any change, the same second shows something else.
 
+## On the platform (evening of 24 Dec)
+
+The scene's own bodies, look round, water and counter (`kelp_body.py`, `kelp_swim_check.py`, `kelp_encounters.py`) are deleted. In their place: `base.World` (clock, message, events,
+settings), `fins.Bodies` (every body, one `swim.Pieces`), `life.Life` (urges and look round), `solids` (rock, stems, touch), `flow.Flow` (swell, tide, eddies). What stayed this
+scene's own, and why: places beside plants that go with the swell; the drifting shoal; habits with a return (a dart and back, a glide of a few beats, a journey between far places,
+the seal's breath, a rest that takes hold of the rock); and `_swimmers()`, because the shark and the seal have no fins that row and `life.py`'s look round may ask any heading.
+
+Found and settled in the move:
+1. **One step a tick, not two.** `fins.md` asks for 120 a second. Measured both ways over 25 s of the whole cast: no kind's controls turn back on themselves more at 60 (worst fish
+   0.23 of the steps, a stroke's own share; at 120, 0.28), and no body shakes more (under 0.75 degrees for the smallest, 0.04 for the shark and the seal). It costs half.
+2. **The rock's stiffness.** At 45 rad/s the shark's nose went 5 cm into the ledge; at 80 nothing presses in further than 2.2 cm, and the bodies do not bounce. The glass begins 3 cm behind the
+   picture, so no snout reaches it.
+3. **The gopher rockfish lies on its rock.** The common rest closes the fins of a fish that has not touched the rock yet, and the swell then carried it off, folded. `Lie` closes them
+   only while the touch says it has hold, and swims back when it is washed off.
+4. **The near column's sun.** The plant behind it (4 m back) stood between it and the sun, and it went black. That plant now stands 1 m further back: the sheets in the sun's way fell from 20 to 6.
+5. The side fins that push are the ones that are drawn (`kelp_fish.py outlines` writes both from the drawn fish).
+
 ## The wire record
 
-`kelp.py`'s own header says what each field means. In short: `p`, `q` where the body's frame is (the beat's swing is in it); `phase`, `amp` the tail's beat and its strength
-(0 is a glide); `bend` the spine's steady bend, 1 = 1.3 rad to the right; `pect`, `pamp` the side fins' stroke and effort; `k` the left and right fin's push forward and both
-fins' push up. No "extra". The SURGE block's phase stands still while the time runs (the keeper's note of 11:15; a test holds it to the animals' own water).
+`kelp.py`'s own header says what each field means. In short: `p`, `q` where the body's frame is, `pivot` of its length behind the snout (the beat's swing is in it); `phase`, `amp` the
+tail's beat and its strength (0 is a glide); `bend` the spine's steady bend, -1..1 of the kind's `bend_most`, + to the right; `pect`, `pamp` the side fins' stroke and effort; `k` the left and
+right fin's push forward and half of both fins' push up; `x[0]` half of (left fin up less right fin up), `x[1]` the brake. The shark's and the seal's side fins do not row: theirs are 0.
+The SURGE block carries the first swell train and the tide; its phase stands still while the time runs (a test holds it to the animals' own water).
 
 ## What was found at 09:38
 
@@ -138,3 +156,57 @@ columns see further. Twenty minutes hold only a few passes of the big two: worke
 hour on the left and 10 on the right, the seal 5 and 4. The note's wish was 3 to 6 for the shark, and "a seal now and then".
 Why the weights alone could not do that: from the left-hand places the only open way over the ledge ran past the house. The far crossings now lie 30 m back, above the ledge's top.
 
+
+## Finished, 25 Dec (after the VS Code reload of 01:15)
+
+The builder of the evening had stopped in the middle of its last checks. Its working folder is `/tmp/claude-1000/s/881950641706/scratchpad/kelp-3/`.
+
+**The ten-minute test.** At 23:59 one test failed: a garibaldi pressed 8 cm into a boulder. That was not in the running world. The world settles 240 ticks (4 s, `settle` in kelp.json) inside its build;
+`base.World._forget()` then clears the counts but not the touch's `deepest`, so a fish that was dealt touching its boulder and pushed off while settling still shows as pressed in. A trace from 3.8 s to 4.3 s
+found no press over 2 cm. The builder had already changed the test at 00:47 to count presses from the first second on; I ran it again: **8 passed** (282 s). After the first second the deepest press is 2.2 cm (a
+rockfish), no middle line comes within 1.7 cm of the glass, nobody spent more than 0.05 % of the time on its side, and a step of the 101 animals takes 2.8 ms or less in a quarter of steps, 3.4 ms in the middle one, 6.1 ms at the 95th in 100 (the machine was busy; the 4 ms tick holds in the middle).
+
+**The film** (`<workspace>/review/kelp-world/world.mp4`): both TVs side by side, 960 x 540 each, 15 frames a second, 20 s from the world's second 21, drawn in grey at full cost in two pieces
+(`kelp_world_film film --at 21 --skip 0 --seconds 20 --fps 15 --budget 8`, then `--skip 13 --seconds 7`, joined). A second of it costs about 30 s of processor; the world's first 21 s cost 10 s to run.
+Why 21 s and not 472 (the moment the evening's builder judged by): the code and numbers changed at 23:48, so 472 is now a quiet moment. `moments3.txt` (every half second for 14 minutes, on today's code) has the seal
+crossing the left TV and coming into the right from 21 s, and the shark going from the right TV into the left from 776 s; 21 s needs almost no warm-up.
+
+**Looking at it** (the rounds of this stage were used up at round 6; this is the look at the kept film, frames one second apart and crops of eight frames a fifth of a second apart):
+- It lives. Left TV: a gopher rockfish holds on its boulder while a second rockfish turns beside it; small fish cross the lane behind the near column. Right TV: a garibaldi holds by its boulder at the near
+  plant, perch hang among the far stems, rockfish come and go. The plants sway as one body. In the crops nothing snaps, slides or shivers: holds are held, turns are smooth. The two pieces join without a jump (the mean change from frame to frame is 1.9 to 2.0 grey levels on both sides of the seam at 13 s).
+- Worst, beside the film: 1. **Nothing large is seen close.** The seal is in the left TV's picture by the count from the first second, but 7 m back and behind the near column (the count does not know that a plant hides); it shows only in the last second, a pale long shape 6.6 m back between the right TV's far plants.
+  2. **The nearest fish are small.** The film's rockfish is a sixth of the width and glides across with its tail still; the largest here (the gopher) is about a fourteenth. That moment is in the world (round 5) but not in these 20 s.
+  3. **Grey on grey.** Fish and a sixth of a million leaves are one grey; the small fish read only by moving. Only the look (colour, light through the blades) can part them.
+
+**The count on the final code** (`encounters kelp 20 --seed=1 --md`, 25 Dec; kept as `<workspace>/assets/kelp/world/final-count-20min.txt`). South is the left TV, north the right.
+
+| | left | right |
+|---|---|---|
+| an animal in the picture | 100 % | 100 % |
+| one close to the glass | 75 % | 94 % |
+| two kinds together | 44 % | 83 % |
+| longest with only the shoal, or nothing | 0 s | 0 s |
+| a rockfish in the picture | 90 % | 100 % |
+| a garibaldi in the picture | 34 % | 99 % |
+| the gopher rockfish in the picture | 21 % | 88 % |
+| close visits of a rockfish, per 10 min | 24 | 19 |
+| a garibaldi sees another off, seen, an hour | 9 | 33 |
+| the shark: visits an hour, seconds each (middle) | 15, 20 s | 18, 6 s |
+| the seal: visits an hour, seconds each (middle) | 6, 21 s | 6, 13 s |
+
+Against the table above ("after", 24 Dec 18:27): the close share is a little lower on the left (82 to 75 %), higher on the right (86 to 94 %); the shark now comes into each TV 15 to 18 times an hour (6 and 18 before); the seal 6 an hour in each. The two counts are not quite alike: that one saw 32 m, this one (the platform's counter as it stands) 20.7 m.
+The note's wish was the shark 3 to 6 passes an hour and "a seal now and then": the shark is now too often by the count, but the count does not know that plants hide, and most of its visits are 6 to 10 m back.
+No numbers were turned after this count: the stage's rounds were used up.
+
+## What is still wrong, plainly
+
+- The encounter count's "in the picture" does not know that plants hide: the left TV's numbers for the seal and the shark are higher than what a viewer sees. A hidden-by-plants test (rays against the columns' bundles) is the next count to add.
+- The seal and the shark pass mostly 6 to 10 m back. Their far crossings lie 30 m back over the ledge (round 6), and the near ones are rare: a viewer may wait a quarter of an hour for a close pass.
+- The film's own moment (a big rockfish gliding across close, its tail still) happens, but not often enough to be in any 20 s you pick.
+- The blacksmith darting at specks (0.8 a fish-minute) and the senorita (2.2) were left as they are; in grey they read as flicker. Judge again in colour.
+
+## What the next stage should do first
+
+1. Draw the world in its skins (the put-together stage): `kelp_look still --at T` already puts the animals in their meshes in the clothed forest. The grey film cannot judge the small fish.
+2. Count with plants hiding before tuning the seal and the shark again.
+3. Keep `settle` and the dealing as they are; if a test reads `felt.deepest`, clear it after the build (base.World does not).
