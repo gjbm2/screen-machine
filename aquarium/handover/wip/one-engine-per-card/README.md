@@ -18,7 +18,7 @@ The Dell UP2715K (`DISPLAY\DEL40B6`, on the RTX 4060) falls off the card some ti
 - Our 12 s encoder rule and the renderer's 10 s rule ended the programs that were waiting.
 - **Not proved by experiment.** Why the driver holds both cards for this is not known. It is an inference from the times above.
 - The blue screen of 20:06 came from the rescue (the 4060 was removed and re-added by `pnputil` at 20:01), not from the freeze.
-- So: do not let the monitors sleep while the cards are in use. The memory guard below is not a fix for this.
+- **Never touch the owner's monitor sleep settings (owner, 25 Dec: no).** The answer has to work with monitors that sleep. The memory guard below is not a fix for this.
 
 ## The freeze of 25 Dec, 11:02: what the logs say
 | Time | |
