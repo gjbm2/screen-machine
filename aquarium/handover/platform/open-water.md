@@ -69,7 +69,7 @@ Colours are linear; Light is counted as on the reef: a white card facing the sun
 | `haze` | `level`: the water's own light straight ahead; `up`: how fast it grows with height (e to the `up` times the sine of the height: 1.5 is 4.5 times straight up); `side`: more towards the sun's side; `glow`, `glow_tight`: a bright place round the sun, and how small |
 | `down` | [r, g, b] daylight lost for each metre of depth |
 | `sun` | `up`: degrees above level, **under water** (never under 41); `to`: degrees from straight ahead to the right; `colour`; `strength` |
-| `above` | `horizon`, `zenith`: the sky through the surface; `sun`: the disc |
+| `above` | `horizon`, `zenith`: the sky through the surface; `sun`: the disc; `window` (default 1): times what is seen through the surface only (`zenith` also lights what swims) |
 | `floor` | the floor's colour in sunlight, if the surface mirrors one. Left out in deep water |
 | `surface_look` | `steep`: how much steeper its waves look than they are; `soft`: the least spread of a glint; `mirror`: its mirror against the water behind |
 | `caustics` | `much` 0..1; `fade_m`: depth by which two thirds of the lines are gone |

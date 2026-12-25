@@ -17,10 +17,11 @@ WHITE, FLAT = TEX + "/T_White", TEX + "/T_Flat"
 LOOK = {
     # SURFACE_M, the height of the calm surface, is the scene's surface_y (build)
     "SIGMA": (0.300, 0.150, 0.130), "SIGMA_FOG": 0.130,       # loss per metre, red green blue; the fog carries the smallest
-    "VEIL_TOP": (0.026, 0.200, 0.42), "VEIL_MID": (0.013, 0.052, 0.185), "VEIL_LOW": (0.007, 0.028, 0.110),
+    # the water's own light, 0.6 of 24 Dec's: the depth from the water, not the exposure, so the sand's sun patches keep HDR's headroom (look/hdr-reef.md, 25 Dec)
+    "VEIL_TOP": (0.0156, 0.120, 0.252), "VEIL_MID": (0.0078, 0.0312, 0.111), "VEIL_LOW": (0.0042, 0.0168, 0.066),
     "SHAFT_ALBEDO": (0.08, 0.60, 0.95),
     "LF_GAIN": 4.0,
-    "SKY": 1.7, "REEF_LIGHT": 0.9,
+    "SKY": 1.02, "REEF_LIGHT": 0.9,                                   # SKY 1.7 until 25 Dec: 0.6 of it, with the veil (look/hdr-reef.md)
     # the surface: how much lighter its mirror is than the water behind, how much steeper its waves look than they are, and the least spread of tilts within a glint;
     # the caustics' share of the sun on the reef; how bright a line has to be to make a beam, and the beam's strength
     "MIRROR": 1.25, "STEEP": 1.9, "GLINT_SOFT": 0.07, "CAUSTIC": 1.0, "RAY_FROM": 1.0, "RAY_GAIN": 1.6,

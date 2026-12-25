@@ -12,6 +12,17 @@ COMMON = {
     "r.TSR.History.ScreenPercentage": 100, "r.MotionBlurQuality": 0, "r.DepthOfFieldQuality": 0,
     "r.Lumen.Reflections.Allow": 0,                    # water on wet flesh hardly reflects, and the surface makes its own mirror
 }
+# The tone every level's shared post volume starts with (aq_level.post); a scene's own grade goes over it (aquarium/handover/platform/look/tone.md).
+# Post-process values, not console variables: they live in the level, so they never leak to the next scene and need no PUT_BACK. HDR (wip/hdr/PLAN.md)
+# takes its picture after them and before the film curve, so they carry into it. Not here, on purpose: the film curve (the engine's own; a change must
+# reach the lead's grade.py), local exposure (off by default: no pass runs), film grain (0: the plug-in dithers before NV12; banding not measured).
+TONE = {
+    "bloom_threshold": 1.0,             # only light over 1 blooms (lamp shards in the surface, glints); at -1 every pixel did, a veil over the darks
+}
+# Exposure bias that puts the middle water near 0.12 linear on the shared sun and sky (open ocean and big tank measured, 25 Dec); a scene with its own light sets its own
+# (the reef: aq_level.REEF_EXPOSURE 0). It also lowers HDR's highlights, so a sunlit scene at it gets its bright parts back from light over white, not exposure
+# (open water's above.window, the big tank's surface): sun patches about 2.5-3x SDR white (aquarium/handover/platform/look/README.md, "HDR headroom")
+EXPOSURE = -0.75
 QUALITY = {
     "laptop": {"sg.ShadowQuality": 2, "sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 1, **COMMON,
                "r.VolumetricFog.GridPixelSize": 12, "r.VolumetricFog.GridSizeZ": 96},

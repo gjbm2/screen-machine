@@ -414,7 +414,9 @@ class Scene:
 
     def shells(self, st):
         """The inside of each TV's tank: a tank's dress() begins with this."""
-        return {tv: aq_tank_shell.shell(self.tank, tv, st) for tv in self.tank["screens"]}
+        made = {tv: aq_tank_shell.shell(self.tank, tv, st) for tv in self.tank["screens"]}
+        aq_tank_shell.fill(self.tank, st)
+        return made
 
     def _posed(self, animals):
         """[(mesh, rows)] of the poses named, joined by +; "moment": the scene's own world at one second."""

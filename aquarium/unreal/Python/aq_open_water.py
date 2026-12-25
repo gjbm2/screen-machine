@@ -18,6 +18,7 @@ import os
 
 import unreal
 import aq_level
+import aq_quality
 import aq_scene
 import aq_sea
 from aq_lib import MPC, PROJECT, ROOT, eal, log, setp
@@ -33,12 +34,15 @@ DEFAULTS = {
     "haze": {"level": [0.01, 0.08, 0.12], "up": [1.5, 1.5, 1.2], "side": 0.3, "glow": [0.0, 0.0, 0.0], "glow_tight": 6.0},
     "down": [0.25, 0.06, 0.06],
     "sun": {"up": 60.0, "to": 0.0, "colour": [1.0, 0.97, 0.93], "strength": 2.3},
-    "above": {"horizon": [0.23, 0.32, 0.37], "zenith": [2.0, 2.75, 3.2], "sun": 1.7},
+    "above": {"horizon": [0.23, 0.32, 0.37], "zenith": [2.0, 2.75, 3.2], "sun": 1.7, "window": 1.0},      # window: times what is seen through the surface only
     "surface_look": {"steep": 1.9, "soft": 0.07, "mirror": 1.25},
     "caustics": {"much": 1.0, "fade_m": 25.0},
     "shafts": {"colour": [0.08, 0.60, 0.95], "from": 1.0, "gain": 1.6, "fine_m": 0.09, "strength": 3.4, "forward": 0.55},
     "specks": {"box": [4.0, 4.0, 5.0], "at": [2.05, 0.0, 0.6], "size_mm": [0.22, 0.67], "few": 3.0, "sink_mm_s": 10.0, "stray_mm_s": 10.0, "colour": [0.76, 0.85, 0.9]},
-    "ambient": 0.65, "far": 45.0, "exposure": 0.0, "bloom": 0.25, "sea": {},
+    "ambient": 0.30, "far": 45.0, "exposure": aq_quality.EXPOSURE, "bloom": 0.25, "sea": {},
+    # the sky light's lower half instead of the map's own: black in open sea, the bed's colour at a few percent over sand (aq_level.FILL_BELOW);
+    # and the sun's light back off the bed (Lumen) (aquarium/handover/platform/look/light.md)
+    "below": [0.0, 0.0, 0.0], "bounce": 0.5,
 }
 FINE = "r.VolumetricFog.LightFunction.DirectionalLightSupersampleScale"      # the sheet on which the engine draws the shafts' pattern: at 4 a dot of it is a third of a metre wide
 SEA = {"wind": "sm.Sea.Wind", "direction": "sm.Sea.Direction", "fetch": "sm.Sea.Fetch", "chop": "sm.Sea.Chop", "gust": "sm.Sea.Gust", "swell": "sm.Sea.Swell", "wander": "sm.Sea.Wander"}
@@ -94,7 +98,7 @@ def numbers(water):
         "SURFACE": float(w["surface"]), "BED": float(w["bed"]), "LOSS": w["loss"], "FOG": float(min(w["loss"])), "NEUTRAL": float(w["neutral"]),
         "HAZE": hz["level"], "UP": hz["up"], "SIDE": float(hz["side"]), "GLOW": hz["glow"], "GLOW_TIGHT": float(hz["glow_tight"]),
         "DOWN": w["down"], "DOWN_GREY": float(min(w["down"])), "FAR": float(w["far"]),
-        "HORIZON": w["above"]["horizon"], "ZENITH": w["above"]["zenith"], "SUN": float(w["above"]["sun"]),
+        "HORIZON": w["above"]["horizon"], "ZENITH": w["above"]["zenith"], "SUN": float(w["above"]["sun"]), "WINDOW": float(w["above"]["window"]),
         "STEEP": float(look["steep"]), "SOFT": float(look["soft"]), "MIRROR": float(look["mirror"]),
         "AMBIENT": float(w["ambient"]), "SUNLIGHT": [w["sun"]["strength"] * c for c in linear(w["sun"]["colour"])],
         "FLOOR": w.get("floor") or [0.0, 0.0, 0.0],
@@ -265,7 +269,8 @@ class Water:
         lc = st.actor(unreal.DirectionalLight, "sun", (0, 0, 1000), turn).get_component_by_class(unreal.DirectionalLightComponent)
         setp(lc, intensity=aq_level.SUN_LUX * w["sun"]["strength"] * 4.0, mobility=unreal.ComponentMobility.MOVABLE, light_source_angle=1.2,          # its light function is carried at a quarter
              light_function_material=eal.load_asset(S.path(S.called("L_%s_Sun" % S.name))), light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7,
-             atmosphere_sun_light=False, volumetric_scattering_intensity=w["shafts"]["strength"] / THIN, cast_volumetric_shadow=True)
+             atmosphere_sun_light=False, volumetric_scattering_intensity=w["shafts"]["strength"] / THIN, cast_volumetric_shadow=True,
+             indirect_lighting_intensity=float(w["bounce"]))
         lc.set_light_color(unreal.LinearColor(*w["sun"]["colour"], 1), False)
         sky = S.path(self.daylight_map)
         if not eal.does_asset_exist(sky):
@@ -273,7 +278,8 @@ class Water:
             sky = ROOT + "/Tex/T_Sky"
         sc = st.actor(unreal.SkyLight, "ambient", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
         setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(sky), intensity=w["ambient"],
-             volumetric_scattering_intensity=0.0, real_time_capture=False, lower_hemisphere_is_black=False)
+             volumetric_scattering_intensity=0.0, real_time_capture=False)
+        aq_level.below(sc, w["below"])
         sc.recapture_sky()
         aq_level.post(st)
         pp = next(a for a in st.acts.get_all_level_actors() if isinstance(a, unreal.PostProcessVolume))

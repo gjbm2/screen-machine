@@ -46,7 +46,9 @@ float share = 1 - 0.5 * (rs * rs + rp * rp);
 float3 us = ow.to_sun();
 float3 sun_air = normalize(float3(us.xy * 1.333, sqrt(max(1 - 1.777 * dot(us.xy, us.xy), 0.04))));
 float mu = saturate(dot(tr, sun_air));
-float3 over = ow.above(tr, p) * Sky.rgb * Sky.w;
+// above.window: the sky seen through the window only, not the light it sends down (ZENITH lights the fish too). The open ocean's 2.5 keeps its sun patches
+// at about 2.5-3x SDR white for HDR at the shared exposure -0.75 (aquarium/handover/platform/look/hdr-open-ocean.md, 25 Dec)
+float3 over = ow.above(tr, p) * Sky.rgb * Sky.w * @OW_WINDOW@;
 float3 disc = SunColor.rgb * @OW_SUN@ * Sun.w * (0.8 * mu * mu * mu + 3.0 * pow(mu, 24.0) + 18.0 * pow(mu, 400.0));
 float3 col = lerp(mirror, over + disc, inside * share);
 // foam on the crests that fold over: light comes through it from everywhere, and it is no mirror
