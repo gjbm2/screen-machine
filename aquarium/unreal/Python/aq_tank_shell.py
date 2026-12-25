@@ -268,6 +268,24 @@ def bounds_scale(front, lo, hi):
     return 1.0 + 0.30 * max(hi - front, 0.0) / max(0.5 * (hi - lo), 0.5)
 
 
+def reach(rec, screen, loc):
+    """A lamp's (max draw distance, its fade), cm, from the record's own cameras: drawn whole for every camera that looks into the lamp's tank, and never for
+    one that looks into another (25 Dec, wip/terrarium/engine.md "Cost": the terrarium's other tank's lamps cost 4.9 ms a window on the P4000 and lit nothing
+    it shows; their radius reaches across). A camera belongs to the tank whose middle (squash y) is nearest it; the cap is halfway between the farthest own
+    camera and the nearest other one, fading over the outer quarter of that gap. (0, 0), no cap, with one tank or a gap under 40 cm. The eyes are fixed
+    (eye_strength 0 in every tank view); one that moves needs its farthest place here."""
+    mid = {s: e["squash"][2] for s, e in rec["screens"].items()}
+    if len(mid) < 2:
+        return 0.0, 0.0
+    home = lambda c: min(mid, key=lambda s: abs(c["loc"][1] - mid[s]))           # noqa: E731
+    far = lambda c: sum((a - b) ** 2 for a, b in zip(c["loc"], loc)) ** 0.5     # noqa: E731
+    own = [far(c) for c in rec["cameras"].values() if home(c) == screen]
+    other = [far(c) for c in rec["cameras"].values() if home(c) != screen]
+    if not own or not other or min(other) - max(own) < 40.0:
+        return 0.0, 0.0
+    return (max(own) + min(other)) / 2, (min(other) - max(own)) / 4
+
+
 def shell(rec, screen, st=None, standins=False):
     """One enclosure of the record into the open level, behind that TV's glass (a screen that stands in for a TV gets that TV's). The caller has its
     own level open; nothing is saved here. standins: the grey blocks too, for a picture of the shell alone. Gives back what it made:
@@ -309,6 +327,8 @@ def shell(rec, screen, st=None, standins=False):
              source_width=float(l["width"]), source_height=float(l["height"]), barn_door_angle=88.0, barn_door_length=1.0,
              attenuation_radius=float(l["radius"]), cast_shadows=bool(l["shadows"]), light_function_material=fn, indirect_lighting_intensity=1.0,
              light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7, volumetric_scattering_intensity=0.0)
+        draw, fade = reach(rec, screen, l["loc"])
+        setp(c, max_draw_distance=float(draw), max_distance_fade_range=float(fade))
         c.set_light_color(unreal.LinearColor(*l["colour"], 1), False)
         made["lights"].append(c)
     log("tank shell:", rec["name"], screen, "built:", len(solids), "cubes,", "a bed in heaps," if "bed" in made else "a flat bed,", len(e["mirrors"]), "mirrors, a line, two sheets,", len(e["lights"]), "lights")

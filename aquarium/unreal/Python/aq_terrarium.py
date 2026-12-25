@@ -256,7 +256,8 @@ def still_exr(out_dir, width=1280, height=720, warmup=60, percent=60, quality="l
 def cost_probe(out_dir, width=1280, height=720, probe="", **kw):
     """For timing only: changes the open level in memory (never saved), then aq_scene's still with **kw (frames=120, cost=True). probe, comma separated:
     rigid (the set's shadows cached whatever its material), far (the other TV's lamps off), noshade (no lamp casts shadows),
-    nolf (no lamp's light function), still_animals (the animals cast no shadows), dark=WORD (the animals whose mesh has WORD in its name cast none)."""
+    nolf (no lamp's light function), still_animals (the animals cast no shadows), dark=WORD (the animals whose mesh has WORD in its name cast none),
+    uncap (the lamps' max draw distance off: aq_tank_shell.reach)."""
     acts = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
     tags = probe.split(",")
     sets = {(n.lower() + " " + tv.split("-")[0]) for tv, names in SET.items() for n in names}
@@ -275,6 +276,8 @@ def cost_probe(out_dir, width=1280, height=720, probe="", **kw):
                 c.set_editor_property("cast_shadows", False)
             if "nolf" in tags:
                 c.set_editor_property("light_function_material", None)
+            if "uncap" in tags:
+                c.set_editor_property("max_draw_distance", 0.0)
     log("terrarium: cost probe", probe, "(in memory only)")
     return S.still(out_dir, width, height, **kw)
 

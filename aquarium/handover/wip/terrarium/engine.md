@@ -142,6 +142,29 @@ Where it went (`cost_probe` in aq_terrarium.py: changes the open level in memory
   (`r.Shadow.Virtual.SMRT.RayCountLocal`, `SamplesPerRayLocal`) is aq_quality's, not a scene's to set. Goldfish pays the same kinds.
 - The rest is the floor every tank view pays: TSR 3.0, Unaccounted 2.9, Lumen 2.8, Nanite 3.1, post 0.7, the sea's 0.8, the editor's Slate 0.4 (not live).
 
+**The lamps' reach, done 21:40 to 21:50 (the lead's ask):** `aq_tank_shell.reach()` gives every shell lamp a max draw distance from the record: halfway
+between the farthest camera of its own tank and the nearest camera of the other (a camera belongs to the tank whose middle it is nearest), fading over the outer
+quarter of that gap; none with one tank or a gap under 40 cm. Caps 271 to 402 cm, fades 15 to 85 (goldfish's and planted's side strips have the smallest gap,
+254 vs 313). Same setup, controls on the old code just before: terrarium south 42.3 -> **37.6** (cap off in memory in the same job 42.4), north 44.8 -> **40.2**
+(44.7); goldfish south 33.6 -> 32.4, north 32.4 -> 31.1. Stills with the cap on and off match to run-to-run noise (0.002 to 0.005 % of pixels over 8 levels,
+as two unchanged goldfish runs). The lead checks the shared Lumen cache live with both windows open before it stays.
+
+**The soft shadows' rays, measured only (21:52 to 22:15, the lead sets the value; nothing changed in aq_quality or the env):** today's (laptop, sg.ShadowQuality 2,
+the engine's `[ShadowQuality@2]`) is `r.Shadow.Virtual.SMRT.RayCountLocal` 4, `SamplesPerRayLocal` 4. Same setup with the cap on, `still(..., cvars=...)`, 4x4 first and
+last as the control (they agree to 0.03 ms):
+
+| RayCount x Samples | terrarium S | terrarium N | goldfish S | goldfish N |
+|---|---|---|---|---|
+| 4 x 4 (today) | 37.6 | 40.2 | 32.4 | 31.1 |
+| 4 x 2 | 34.9 | 37.2 | 31.0 | 29.7 |
+| 2 x 4 | 34.6 | 36.7 | 30.4 | 29.2 |
+| 2 x 2 | 32.8 | 34.9 | 29.7 | 28.5 |
+| 1 x 2 | 31.3 | 33.4 | 28.8 | 27.7 |
+
+Crops of the softest edges, each setting under the other: `<renders>/unreal/smrt_crops/*.png`; stills `<renders>/unreal/<scene>_smrt_<tv>_<R>x<S>_<n>/0119.png`.
+By eye 4x2, 2x4 and 2x2 look like 4x4; 1x2 makes shadows harder and darker (goldfish's gravel most). These are still clips that converge over 120
+frames: how much noise a moving shadow shows at fewer rays is not in them.
+
 **Live, expected, not measured** (no publish or restart here): goldfish 33.6 ms ran about 45 fps and the terrarium 62.4 ran 23, so 42.6 / 44.7 should be about
 33 to 35 fps. Not 60: past this the cost is the shell's lamps (above) and the platform's floor (about 17 ms), which goldfish also pays and which also keeps it at 45.
 
