@@ -597,10 +597,10 @@ class World(base.World):
 # ---------------------------------------------------------------------------------------------------------------- for the counter (tools/encounters.py)
 
 def hidden(world, eye, X) -> np.ndarray:
-    """Which places have a boulder between them and the eye. The plants hide nobody here: they are half open."""
-    from aquarium.tools.encounters import behind
-    b = world.geo["balls"][:world.geo["boulders"]]
-    return behind(eye, X, b[:, :3], np.stack([b[:, 3], b[:, 3] * b[:, 4], b[:, 3]], 1))
+    """Which places a viewer cannot see: the ledge or a boulder in the way, or the plants' blades over all but kelp.json `seen.blades.least` of the
+    animal (a sight line through each column, by how much of it the drawn blades cover: aquarium/tools/kelp_seen.py)."""
+    from aquarium.tools import kelp_seen
+    return kelp_seen.hidden(world, eye, X)
 
 
 SEEN = {"hidden": hidden}

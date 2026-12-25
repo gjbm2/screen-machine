@@ -14,8 +14,8 @@
     "seen": 0.08,
     "surface_seen": 14.0,
     "sight_from": "motion: metres at which a dark thing has 2 % of its contrast left (the layout first drew 12, too pale: the film shows plants well past 10 m; the look's own loss a metre, 0.22 0.10 0.085, comes to 29 m on average). Every picture, count and film of this view reads this one number; contrast below which it counts as open water; metres within which the surface counts as seen",
-    "swell": [[0.085, 7.2, 53.0, 14.0, 0.0], [0.045, 5.1, 34.0, -28.0, 1.9]],
-    "swell_from": "motion: two trains (half travel of the water at the surface m, period s, length m, heading degrees from the viewer's right toward the back, phase). 7.2 s is the sea's swell (note); the film's tank heaves every 5.7 s. At 0.12 the near column travelled 11 % of the picture against the film's 7 %; 0.085 since its blades were settled (the world stage)",
+    "swell": [[0.085, 7.19424, 53.0, 14.0, 0.0], [0.045, 5.10204, 34.0, -28.0, 1.9]],
+    "swell_from": "motion: two trains (half travel of the water at the surface m, period s, length m, heading degrees from the viewer's right toward the back, phase). 7.2 s is the sea's swell (note); the film's tank heaves every 5.7 s. At 0.12 the near column travelled 11 % of the picture against the film's 7 %; 0.085 since its blades were settled (the world stage). Periods 7.19424 and 5.10204 (25 Dec, were 7.2 and 5.1): a whole number of them in the plug-in's 3000 s clock (flow.whole), so that the plants' shader, which draws the trains itself, never jumps",
     "tide": [0.012, -0.003],
     "tide_from": "motion: m/s at the surface, to the right and toward the back; it gives the plants their lean and tells the blacksmith which way to face",
     "eddies": {
@@ -23,7 +23,34 @@
       "speed": 0.028,
       "seed": 5
     },
-    "eddies_from": "motion: slow eddies 0.4 to 1.8 m across, each this fast"
+    "eddies_from": "motion: slow eddies 0.4 to 1.8 m across, each this fast",
+    "loss": [0.38, 0.15, 0.18],
+    "loss_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage. open-water.md: sight to 2 % is 3.9 / its least, 26 m; the counts' `sight` (32) comes from the drawing tool's own loss (kelp_look.LOSS) and stays theirs",
+    "neutral": 0.0,
+    "neutral_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "haze": {"level": [0.034, 0.115, 0.088], "up": [3.3, 2.8, 2.3], "side": 0.2, "glow": [0.32, 0.5, 0.19], "glow_tight": 6.0},
+    "haze_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "down": [0.24, 0.1, 0.15],
+    "down_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "sun": {"up": 58.0, "to": 18.0, "colour": [1.0, 0.95, 0.82], "strength": 2.3},
+    "sun_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "above": {"horizon": [0.35, 0.5, 0.4], "zenith": [2.2, 2.8, 2.3], "sun": 1.9},
+    "above_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "surface_look": {"steep": 1.6, "soft": 0.07, "mirror": 1.1},
+    "caustics": {"much": 0.9, "fade_m": 12.0},
+    "caustics_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "shafts": {"colour": [0.42, 0.75, 0.42], "from": 1.1, "gain": 1.8, "fine_m": 0.08, "strength": 0.6, "forward": 0.6},
+    "shafts_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "floor": [0.1, 0.1, 0.07],
+    "floor_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "ambient": 0.6,
+    "ambient_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "far": 30.0,
+    "far_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage; 30 m here (it gave 18): the fog's reach, and the far forest stands to 30 m, so one beyond it would get no haze",
+    "bloom": 0.3,
+    "bloom_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage",
+    "sea": {"wind": 5.0, "fetch": 4.0},
+    "sea_from": "open-water.json's kelp block (the water builder, 24 Dec: drawn by Unreal and laid beside photographs 22 and 11 of the kelp sheet), copied 25 Dec for the engine stage"
   },
   "set": {
     "ledge": {
@@ -47,9 +74,10 @@
       "stem": 0.1,
       "holdfast": [0.24, 0.11],
       "late_s": 0.3,
+      "trail_s": 1.0,
       "sway": [[0.0, 0.0], [0.09, 0.33], [0.18, 0.6], [0.26, 0.8], [0.35, 0.9], [0.5, 1.0], [1.0, 1.05]]
     },
-    "column_from": "motion (its trace of the near plant, round 4): the stem bundle moves as one body with the water, a third of a second late, by this share of the water's travel at each share of the plant's height (0.10, 0.18, 0.24, 0.26 m at 0.6, 1.2, 1.7, 2.3 m over the bed, then level). stem: the radius no animal enters, m; holdfast: its radius for a tall and a young plant (the motion model's rock)"
+    "column_from": "motion (its trace of the near plant, round 4): the stem bundle moves as one body with the water, a third of a second late, by this share of the water's travel at each share of the plant's height (0.10, 0.18, 0.24, 0.26 m at 0.6, 1.2, 1.7, 2.3 m over the bed, then level). stem: the radius no animal enters, m; holdfast: its radius for a tall and a young plant (the motion model's rock). trail_s: seconds a metre that a point of a blade follows its stem later still, the further out it is (the engine's plain rule, Shaders/kelp_plant_move.hlsl; the film: the blades stream behind the stem and go slack at the turn; a guess until the engine shows it moving)"
   },
   "range": {
     "x": [-30.0, 30.0],
@@ -72,9 +100,20 @@
     "sight": 20.7,
     "moving_bl": 0.5,
     "meet": 0.6,
-    "crowd": ["blacksmith"]
+    "crowd": ["blacksmith"],
+    "blades": {
+      "at": [0.125, 0.375, 0.625, 0.875, 1.125, 1.375, 1.625, 1.875, 2.25],
+      "near": [1.0, 1.0, 0.97, 0.93, 0.83, 0.5, 0.24, 0.11, 0.0],
+      "tall": [0.81, 0.78, 0.71, 0.65, 0.52, 0.4, 0.26, 0.16, 0.0],
+      "young": [0.79, 0.6, 0.51, 0.44, 0.34, 0.29, 0.22, 0.18, 0.0],
+      "frond": [0.81, 0.74, 0.66, 0.59, 0.47, 0.26, 0.13, 0.06, 0.0],
+      "far": [0.64, 0.52, 0.26, 0.07, 0.0, 0.0, 0.0, 0.0, 0.0],
+      "near_m": 2.5,
+      "far_radius": 0.5,
+      "least": 0.4
+    }
   },
-  "seen_from": "for aquarium/tools/encounters.py. close: nearer than this an animal is about life size; sight: water.sight down to a contrast of water.seen (32 ln .08 / ln .02); the rest as the counts of rounds 0 to 6",
+  "seen_from": "for aquarium/tools/encounters.py. close: nearer than this an animal is about life size; sight: water.sight down to a contrast of water.seen (32 ln .08 / ln .02); the rest as the counts of rounds 0 to 6. blades (aquarium/tools/kelp_seen.py, 25 Dec): the share of sight lines that meet a drawn blade, by how near they pass a plant's axis (at: shares of its column's radius), measured on each plant alone through its TV at 960 x 540 (`kelp_seen measure`), the middle of each group: near (the two big plants less than near_m behind the glass), tall, young, frond, far (kelp_far's plants, radius far_radius m). least: an animal counts as seen when 40 % of its light gets through (judged: a moving fish is picked out through gaps; no paper)",
   "species": [
     {
       "id": 1,
@@ -357,8 +396,8 @@
         "travel": {},
         "flee": {"hop": [2, 6], "for_s": [1, 3]}
       },
-      "urges_from": "note: it cruises low along the ledge's edge and through the open lanes; its range is much bigger than the windows; 3 to 6 passes an hour, sometimes none. lanes: places it swims between (x, y, z, how readily it picks this one, 1 if it is by the house). It picks the next among those hop_m away with open water all the way there, by their weights, one more than ahead_deg off its nose less and less readily. The way from one side to the other goes far behind the picture (the places above the ledge's top at z -30 and beyond), or every crossing would be past the house. The ledge goes on behind the picture (it lies right of x = 0.2 - 0.55 m a metre): a place left of its edge is over the forest's bed, one right of it over the ledge, and the world lifts any that is nearer the rock than the animal likes. count: the weights | travel: from place to place (range)",
-      "range": {"arrive_m": 2.2, "go": [0.5, 0.7], "hop_m": [6.0, 26.0], "ahead_deg": 100.0, "lanes": [[-12.0, -0.45, -4.6, 0.15, 1], [-5.0, -0.5, -4.3, 0.15, 1], [0.0, -0.45, -4.4, 0.15, 1], [5.0, -0.45, -4.5, 0.15, 1], [12.0, -0.3, -5.0, 0.15, 1], [-9.0, -0.6, -8.0, 0.3, 0], [-2.5, -0.35, -8.5, 0.3, 0], [6.0, -0.3, -8.5, 0.3, 0], [-20.0, -2.4, -9.0, 2.0, 0], [-16.0, -2.6, -18.0, 2.0, 0], [-15.5, -2.4, -22.0, 2.0, 0], [-22.0, 0.7, -30.0, 2.0, 0], [8.0, 0.9, -34.0, 2.0, 0], [18.0, 0.0, -12.0, 2.0, 0], [20.0, 0.5, -26.0, 2.0, 0], [2.0, 0.8, -32.0, 2.0, 0], [-14.0, 0.8, -37.0, 2.0, 0]]}
+      "urges_from": "note: it cruises low along the ledge's edge and through the open lanes; its range is much bigger than the windows; 3 to 6 passes an hour, sometimes none. The three places by the house (25 Dec, mend) lie in the open water in front of the plants (left TV: between the near pair and plants 1 to 3; right: in front of 13; the middle one in the gap neither TV sees), so that a leg between two of them crosses each TV's open lane: kelp_seen.py `lanes` and `passes`. lanes: places it swims between (x, y, z, how readily it picks this one, 1 if it is by the house). It picks the next among those hop_m away with open water all the way there, by their weights, one more than ahead_deg off its nose less and less readily. The way from one side to the other goes far behind the picture (the places above the ledge's top at z -30 and beyond), or every crossing would be past the house. The ledge goes on behind the picture (it lies right of x = 0.2 - 0.55 m a metre): a place left of its edge is over the forest's bed, one right of it over the ledge, and the world lifts any that is nearer the rock than the animal likes. count: the weights | travel: from place to place (range)",
+      "range": {"arrive_m": 2.2, "go": [0.5, 0.7], "hop_m": [6.0, 26.0], "ahead_deg": 100.0, "lanes": [[-12.0, -0.45, -4.6, 0.15, 1], [-7.0, -0.45, -3.8, 0.15, 1], [-0.3, -0.4, -3.6, 0.15, 1], [6.8, -0.3, -3.9, 0.15, 1], [12.0, -0.3, -5.0, 0.15, 1], [-9.0, -0.6, -8.0, 0.3, 0], [-2.5, -0.35, -8.5, 0.3, 0], [6.0, -0.3, -8.5, 0.3, 0], [-20.0, -2.4, -9.0, 2.0, 0], [-16.0, -2.6, -18.0, 2.0, 0], [-15.5, -2.4, -22.0, 2.0, 0], [-22.0, 0.7, -30.0, 2.0, 0], [8.0, 0.9, -34.0, 2.0, 0], [18.0, 0.0, -12.0, 2.0, 0], [20.0, 0.5, -26.0, 2.0, 0], [2.0, 0.8, -32.0, 2.0, 0], [-14.0, 0.8, -37.0, 2.0, 0]]}
     },
     {
       "id": 8,
@@ -397,8 +436,8 @@
         "breathe": {"first": 3, "gap_s": [150.0, 330.0], "for_s": [18.0, 40.0], "under": 0.22, "most_s": 60},
         "flee": {"hop": [2, 6], "for_s": [1, 3]}
       },
-      "urges_from": "note: it comes down from the surface to look for food, glides, goes up to breathe; none or one visit an hour of 6 to 20 s in nature. Here its dives take it past the house a little more often (the lanes' weights, by count). beats, glide_s: its bursts of tail beats and the glides between; glide: the share of its pace it lets itself fall to in a glide | papers: harbour seals dive for 2 to 6 minutes and breathe at the surface for well under a minute (Bowen et al. 1999). under: metres its back is under the surface while it breathes | travel: from place to place (range)",
-      "range": {"arrive_m": 2.5, "go": [1.0, 1.4], "hop_m": [8.0, 40.0], "ahead_deg": 130.0, "lanes": [[-7.0, 0.3, -5.5, 0.12, 1], [1.0, 0.5, -5.0, 0.12, 1], [7.0, 0.6, -6.5, 0.12, 1], [-22.0, -1.0, -14.0, 3.0, 0], [-17.0, 0.6, -30.0, 3.0, 0], [14.0, 0.8, -32.0, 3.0, 0], [24.0, 0.5, -10.0, 3.0, 0], [22.0, 0.5, -34.0, 3.0, 0], [0.0, 1.2, -36.0, 3.0, 0], [-24.0, 1.0, -34.0, 3.0, 0], [-27.0, -2.0, -6.0, 3.0, 0]]}
+      "urges_from": "note: it comes down from the surface to look for food, glides, goes up to breathe; none or one visit an hour of 6 to 20 s in nature. Here its dives take it past the house a little more often (the lanes' weights, by count). Its places by the house (25 Dec, mend) lie 3.6 to 4.2 m back, in front of plants 1 to 3, where it can be seen: before, its way ran right behind them. beats, glide_s: its bursts of tail beats and the glides between; glide: the share of its pace it lets itself fall to in a glide | papers: harbour seals dive for 2 to 6 minutes and breathe at the surface for well under a minute (Bowen et al. 1999). under: metres its back is under the surface while it breathes | travel: from place to place (range)",
+      "range": {"arrive_m": 2.5, "go": [1.0, 1.4], "hop_m": [8.0, 40.0], "ahead_deg": 130.0, "lanes": [[-7.5, 0.4, -4.0, 0.12, 1], [0.6, 0.5, -3.6, 0.12, 1], [8.8, 0.6, -4.2, 0.12, 1], [-22.0, -1.0, -14.0, 3.0, 0], [-17.0, 0.6, -30.0, 3.0, 0], [14.0, 0.8, -32.0, 3.0, 0], [24.0, 0.5, -10.0, 3.0, 0], [22.0, 0.5, -34.0, 3.0, 0], [0.0, 1.2, -36.0, 3.0, 0], [-24.0, 1.0, -34.0, 3.0, 0], [-27.0, -2.0, -6.0, 3.0, 0]]}
     }
   ]
 }

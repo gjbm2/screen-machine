@@ -1,7 +1,8 @@
 # Kelp forest (`kelp`): what we are making
 
-Run 1 of the aquarium day, 24 Dec 2026, 03:25 to 04:30. One builder, alone. No Unreal, no motion, no meshes yet.
-This note holds the film, what it shows, the layout through both real TVs, and what Run 2 does first.
+Begun by Run 1 of the aquarium day, 24 Dec 2026; brought up to date by Run 5, 25 Dec (stages mend and together). The world, the plants, the animals, their
+meshes and maps and the Unreal files are made and checked offline; nothing has been drawn by Unreal yet. "Where it stands" and "Next: in the engine" at the end.
+This note holds the film, what it shows, the layout through both real TVs, and the plan. The stages' own notes: `aquarium/handover/wip/kelp/`.
 
 Pictures and films are outside git, in the workspace: `assets/kelp/references/` and `review/kelp-1-film/`.
 The layout tool is `aquarium/tools/kelp_sketch.py`.
@@ -98,7 +99,7 @@ Two contact sheets and their sources (title, author, licence, link) are in `asse
 - **So the house stands on a rock ledge.** Left of a line running away to the left, the rock drops 3.7 m to the forest's bed. Tall plants stand down there and pass the windows with their bushy middles, as in the film. On the ledge stand young plants, seen whole, and boulders.
 - The surface is 2.0 m above the TVs' middle, so its light and the canopy show along the top of both pictures.
 
-**The numbers (in the tool):** surface y +2.0; forest bed y -4.6 (6.6 m of water); ledge top y -0.95, rising 0.035 a metre; ledge edge at x 0.2 at the glass, going left 0.55 a metre. Sight 12 m.
+**The numbers (in the tool):** surface y +2.0; forest bed y -4.6 (6.6 m of water); ledge top y -0.95, rising 0.035 a metre; ledge edge at x 0.2 at the glass, going left 0.55 a metre. Sight 12 m (now 32 m: kelp.json `water.sight`, one number for every picture and count).
 - Left TV: one tall column 1.7 m behind the glass, filling its left third (the film's framing). Tall plants across the middle at 4 to 9 m. The ledge's spur and two boulders at the lower right.
 - Right TV: the ledge. Boulders from 2.7 m, young plants from 3.3 m, and **one frond 1.2 m behind the glass** at the right edge, leaning in.
 - Two young plants stand behind the wall between the TVs. An animal passes them unseen.
@@ -156,11 +157,41 @@ What each one needs for each instance beyond the wire record:
 | The seal | Later, as a passing shape 4 m or more away, after the forest works | In from the start |
 | The eye | The room's own, 2.5 m back | 1.5 m back, as the research note guessed: a wider view, less life size |
 
-## Next: Run 2
+## Where it stands (25 Dec, Run 5)
 
-1. **The roughest model of the one thing that matters, in one file:** one frond as a rope of about 13 points, moored at the foot, held up by floats, with limp ribbons hung on it, in water that sloshes. Blade places and sizes from the corrected formulas in `kelp-and-school.md`. Drawn grey through the left TV at 1.7 m, and one plant at 3 m.
-2. **Twelve of its frames beside the film's twelve.** Look for: the stem moving as one body; more travel high than low; blades streaming, then slack at the turn; no tip that whips. If the kind of movement is wrong, change the model, not its numbers.
-3. **Every plant of the layout** by the cheap rule fitted to that model (travel by height, later with distance along the swell).
-4. **A dark fish gliding through, and the shark's line across both TVs** with its five seconds out of sight. Grey.
-5. **A 20-second grey clip through both windows,** beside the film. Card 2.
-6. Alongside, since they do not hang on the movement: a blade and a float from photographs 1 to 10; the scene's file of habits; the count of what each TV sees.
+- **The world** (`aquarium/service/world/kelp.py`, on base, fins, life, solids, flow and swim; every number in `aquarium/scene/kelp.json`): 101 animals of eight kinds,
+  the plants' swell, the shark and the seal ranging far wider than the windows. Its tests: `test_kelp.py` 8 passed; `test_scenes.py -k kelp` 8 passed, a tick 4.6 ms in the middle.
+- **What a viewer sees, counted** (`aquarium/tools/kelp_seen.py`: the counter knows that plants hide, by a sight line through each plant's measured cover): the shark
+  crosses a TV close and unhidden (a sixth of the width or more) about 3 to 5 times an hour, the seal about 3 times; small fish are in both pictures all the time.
+  The big two's places by the house now lie in the open water in front of the plants (wip/kelp/mend.md).
+- **The animals in their skins** (`aquarium/tools/kelp_skins.py`, the processor's preview): motion and sizes hold up beside the film; the shark glides across as the
+  film's fish does. In the preview the shark and the seal come out pale in the haze, where the film's fish is a dark shape on bright water: judge that first in the engine.
+- **For Unreal** (wip/kelp/together.md): `aquarium/unreal/Python/aq_kelp.py`, its shaders `kelp_plant_move.hlsl` (the world's own stem rule; within 0.09 mm of the
+  Python on every vertex), `kelp_blade/plain/rock.hlsl`; the fish on the platform's fins_move.hlsl (within 0.08 mm; the seal 0.24 mm); the dry run clean on both TVs
+  (90 nodes compiled); the meshes and maps exported (`kelp_engine export`), and the first record `wip/kelp/kelp.yaml`.
+- **Heavy:** 5.1 million triangles of plants, two-sided and masked, no Nanite. Time a frame of both TVs early.
+
+## Next: in the engine
+
+Each one job of the queue (aquarium/handover/platform/scene-script.md, "The job"), each under five minutes, one at a time, in this order. Before the first,
+if anything in the repo's kelp files changed since 25 Dec, the export and the dry run again, as one queue job:
+
+    aquarium/tools/builder_cpu.sh python -W ignore -m aquarium.tools.kelp_engine export
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.unreal_dry aq_kelp "__import__('aq_materials').collection({'colour': [1, .97, .92], 'to_sun': [0, 0, 1]})" "bring()" "materials()" "level('south-screen', 'none')" "level('north-screen', 'hero')" "still(TMP)" "live()" "leave()" --compile
+
+Then, with `PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"` and `ST="scene_still --module aq_kelp --shaders fish_skin.hlsl"`:
+
+1. **Bring** the meshes and maps (18 meshes, 29 maps; the three plant meshes are 260 MB together, the first import may take most of the five minutes):
+   `$PY add kelp-bring --minutes 5 --who "Aquarium kelp" "$ST --name kelp_bring --steps bring"`
+2. **Materials** (M_Kelp_Blade, M_Kelp_Plain, M_Kelp_Rock, M_Kelp_Fish, M_Kelp_FishClear and their instances, the water's five):
+   `$PY add kelp-materials --minutes 5 --who "Aquarium kelp" "$ST --name kelp_materials --steps materials"`
+3. **Level** for the left TV, no animals (the water, the surface from below, the sun, the specks, the shared post; the plants, the ledge, the boulders):
+   `$PY add kelp-level --minutes 5 --who "Aquarium kelp" "$ST --name kelp_level --steps level --call \"level=level('south-screen', 'none')\""`
+4. **A 1280 x 720 still without animals**, for light and layout. Judge it beside the film's frames (`assets/kelp/references/film-12-frames.jpg`): bright blue water behind,
+   the near column a dark mass with gold at its edges, the far forest a pale wall, the floor in blue shade. Then the same for the right TV (`'north-screen'`).
+   `$PY add kelp-still --minutes 5 --who "Aquarium kelp" "$ST --name kelp_empty --steps level,still --size 1280x720 --call \"level=level('south-screen', 'none')\""`
+5. **A still with the hero posed** (`poses()["hero"]` of the export: a dark blue rockfish gliding by the near column and the leopard shark crossing behind it, as the
+   film's 33:21): are the fish dark shapes on brighter water, as the film's? If they are pale, darken the big two's skins a little, not the water.
+   `$PY add kelp-hero --minutes 5 --who "Aquarium kelp" "$ST --name kelp_hero --steps level,still --size 1280x720 --call \"level=level('south-screen', 'hero')\" --rest \"level('south-screen', 'none')\""`
+
+Then: the time of a frame of both TVs (the plants' weight), a clip with the world live, `live()`, the record into `aquarium/exhibits/`, the picker's entry.
