@@ -336,6 +336,24 @@ def test_the_base_itself():
         Trap(None, 1)
 
 
+def test_what_settling_pressed_is_forgotten():
+    """A solids.Touch's `deepest` (the worst press so far) starts again once the world has settled, as the counts do; the same array, in place."""
+    class Pressed(Twenty):
+        def build(self):
+            super().build()
+            self.felt = type("Touch", (), {"counts": np.zeros((20, 9), int), "deepest": np.zeros(20)})()
+            self.kept = self.felt.deepest
+
+        def live(self):
+            super().live()
+            self.felt.deepest[3], self.felt.counts[3, 5] = max(self.felt.deepest[3], .01 * self.tick), self.tick
+            self.touched_by(self.felt)
+    w = Pressed(None, 4, VIEWS)
+    assert not w.felt.deepest.any() and w.felt.deepest is w.kept and not w.touches
+    w.step()
+    assert w.felt.deepest[3] == pytest.approx(.01 * w.tick) and w.touches["bed"] == 1
+
+
 def test_points_go_with_the_message():
     """A scene's SHAPE rows ride in the same bytes; with (rows, width) the width stays what it was while there are none."""
     class Points(Twenty):

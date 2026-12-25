@@ -131,6 +131,9 @@ A whole scene that runs on all of them, to copy from: `aquarium/handover/wip/pla
     for t, what, i in self.life.news(): self.note(what, i, quiet=True)      # note(what, who), the time is the world's own
     # surge(): return self.water.params(self.t, self.sent_at)      ask(): return self.life.event(f"{species}_{what}")
 
+What the settling ticks did is forgotten once they are over: `counts`, `touches`, `history`, and the `deepest` of every solids.Touch given to `touched_by`
+(zeroed in place, the same array). So `self.felt.deepest` after the build is the animals' own worst press (25 Dec, run 5).
+
 `surge()` with a clock: the runner stamps a message with its own time, not the world's `t`. A scene whose picture of the swell must agree with its animals' water gives `params` both: `self.sent_at` is the
 message's time while `surge()`, `write()` and `shapes()` are called. The two clocks run apart by the settling, and by every jump the runner makes after a stall.
 

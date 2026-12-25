@@ -50,7 +50,7 @@ push = T.press(swim, S, dt)                        # (E, 3), fresh each step; a 
 ```
 - Everything of the `Set`, and the other animals: skin on skin, equal and opposite. Keeping clear is the look-round's work, not this.
 - `T.grip` (B,), the scene writes it: 0..1, how hard one that rests has hold of what is under it (a rockfish, a sleeper).
-- `T.counts` (B, 9): how often each body began to touch each kind (column 8: another animal). A new touch counts when it has been clear for a quarter of a second. `T.now` (B, 9) bool: touching now. `T.deepest` (B,) metres, the worst so far.
+- `T.counts` (B, 9): how often each body began to touch each kind (column 8: another animal). A new touch counts when it has been clear for a quarter of a second. `T.now` (B, 9) bool: touching now. `T.deepest` (B,) metres, the worst so far (a base.World that gives it to `touched_by` starts it again after settling).
 - `T.wet` (E,) 0..1: how much of each piece is under the surface. With `air`, what is out of the water has its weight; call `T.thin()` each step after the shape is written, and it has no hold on the water either.
   **For bubbles:** a body's dive is `T.wet` of its pieces going from under 1 to 1; its speed is `swim.xi` then.
 - `Touch(..., stiff=120.0, rub=0.5, skin=0.0)`: radians a second; friction, as a share of what presses the two together (glass and the surface are smooth: none), so that what lies on a slope stays there; metres kept between two skins.

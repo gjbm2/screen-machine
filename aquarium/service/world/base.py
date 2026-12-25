@@ -159,6 +159,10 @@ class World:
 
     def _forget(self) -> None:
         self.counts, self.touches, self.history, self._since = Counter(), Counter(), [], self.t
+        for touch, _ in self._felt:                                   # and the worst press of each solids.Touch it has been given (touched_by): settling's is not
+            deepest = getattr(touch, "deepest", None)                 # the animals'. In place: the compiled step writes into that very array
+            if isinstance(deepest, np.ndarray):
+                deepest[...] = 0
 
     # ------------------------------------------------------------------------------------------------ a scene writes these
 
