@@ -6,6 +6,17 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
+## The pale wedge on the right reef (25 Dec, after the straight edge): found, mended, tried (commit 89325ca0d)
+**Cause, proven** with the reef's distance field (visit far left, leaving left): the wash's flat sheet goes through the right reef. The rock of the wedge stands 0.07 to 0.10 m behind it, the rim 0.20, the rock left of the sponge 0.29, the sponge 0.01, and the brain coral 0.12 m in front.
+**Mended** in the material M_Wash only (`wash.hlsl`, `wash()` in `aq_materials.py`): the cover goes from nothing to full over the 1.2 m between the sheet and what stands behind it. Not before the sea's surface or the boat: the cloud reaches those. In open water nothing changes.
+`unreal_server.py materials wash` builds it by itself (`py` does not copy the shaders into the project: a first build held the old text).
+**Tried**: the same six visits, both windows, the same crops before and after. The trail crosses reef in two places only: the right reef (far left, leaving left) and the left reef (far right, leaving right); elsewhere it passes over low coral tops.
+No outline left on rock, coral or sponge in any picture looked at. Open water in the right window, 20 pictures a second apart: mean level 138 to 179 before, 137 to 181 after (at most 4 levels apart at the same second). `edges.py`, upright: 4.8 to 10.1 (it was 4.7 to 10.7).
+Pictures: `stills/20_reef_crossing`; clip `sm-aquarium/renders/clips/boat_reef_crossing_both_windows.mp4` (nobody has watched it playing).
+**Cost** on the P4000, 2560x1440 at 0.5, five turns each: left window 18.8 without, 20.3 with (1.5 ms); right window 19.2 without, 21.0 with (1.8 ms). It was 1.8.
+**To publish**: the five paths of `unreal/publish_paths_mend.txt` (the four of the mend and `Content/Aquarium/Mat/M_Wash.uasset`), then as below: `boat.json` into the new slot, some minutes unwatched, the restart.
+**Not checked**: the RTX 4060, a start out of a slot from off.
+
 ## The straight edge of the wash (Lab, 25 Dec 03:20): found, mended, tried (commit 8ff460691)
 **Cause, proven.** The picture that the wash is drawn into began exactly 9 m behind the place where the engine started, and what was past it was dropped. The jet is there after 4 s (offline model: 3% of the bubbles past it at 4 s, 26% at 6 s).
 A second fault put that end into the window: while it lay, the boat drifted 3 cm/s one way. The same visit made again with the old code (`engine_record.py ... stop=-8.1 side=-1 lie=195`): it lies down at x -8.0, its engine starts at -13.7, out of sight,
