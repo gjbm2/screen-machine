@@ -1,5 +1,7 @@
 # The fishing boat in Unreal: plan and code (24 Dec 2026)
 
+**25 Dec: all of this is in the working tree and the build project; the code there is the one that counts (`plugin/`, `world/` here are copies of it). State: `../RESUME.md`.** New tools: `edges.py` (straight edges, a number), `schooltime.py`
+(the world's step with a school at the boat), `engine_record.py ... stop= side= lie=`, `engine.py ... win=devtest-l+devtest-r`. What follows is the plan of the 24th.
 **Go given 24 Dec, 09:24, with more churn from the propeller (`../churn.md`).** Nothing is in the working tree. The patches fit the tree of 24 Dec 14:00 and are remade with
 `python mkpatch.py A B` (A: a clean copy, B: the same with the boat in it). If the files move on, `python apply.py --to DIR` says at once which patch no longer fits; it changes nothing then.
 What is proven and what is not: "Checked so far".

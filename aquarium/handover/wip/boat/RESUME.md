@@ -6,7 +6,42 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
-## In the shared tree and the build project (25 Dec, 03:20); not published: that is the lead's
+## The straight edge of the wash (Lab, 25 Dec 03:20): found, mended, tried (commit 8ff460691)
+**Cause, proven.** The picture that the wash is drawn into began exactly 9 m behind the place where the engine started, and what was past it was dropped. The jet is there after 4 s (offline model: 3% of the bubbles past it at 4 s, 26% at 6 s).
+A second fault put that end into the window: while it lay, the boat drifted 3 cm/s one way. The same visit made again with the old code (`engine_record.py ... stop=-8.1 side=-1 lie=195`): it lies down at x -8.0, its engine starts at -13.7, out of sight,
+and the edge stands at x -4.9 (predicted: -13.74 + 9 = -4.7). `stills/19_edge_mended/fault_made_again_left_window.jpg` is the Lab's picture. The cloud's level lower edge was the picture's lower end. The faint line at a quarter of the height was the water's surface: all bubbles turned round at one depth, 3 cm.
+**Mended**, in the plug-in and `boat.py` only; no material changed.
+- `SMWake.cpp`: the picture (28.7 m) stands with its middle before the windows' middle, wherever the boat starts: it reaches 14.3 m to each side, and at the wash's distance a window sees 12.2 m at the most (13.6 m where the boat leaves furthest off). `SM_WASH_FROM` in `SMWakeSample.ush` still says
+"from where the engine started": it is from the trail's origin now, 5.3 m to the side of the middle. (Not corrected there: a change to that file makes the water materials compile again.) The wave map follows the boat only 4 m out, then as far as it must: before, it left the other window's light and slick behind.
+- `SMWake.usf` (and `wash.py`): bubbles thin out over the last 1.6 m at both ends and over the lowest 0.4 to 0.9 m; each turns round under the surface at a depth of its own, 3 to 21 cm.
+- `boat.py`: it lies to and fro by 30 cm where it stopped (after 400 s 18 cm from there).
+**Tried** on the P4000, both windows at once in one engine (1920x1080 each, 30 pictures a second), each time after a lie of 400 s. `unreal/edges.py`: every 0.25 s for 10 s from the engine's start, then every second to 24 s, the strongest straight step in levels of 255:
+| stop, way | left window: upright | right window: upright |
+|---|---|---|
+| the old code, far left, leaving left | **44.7** (x 573 of 960) | not run |
+| far left (-8.1), leaving left | 8.9 | 7.8 |
+| far left, leaving right | 8.3 | 5.2 |
+| middle (4.3), leaving left | 5.5 | 8.4 |
+| middle (-3.8), leaving right | 9.0 | 5.6 |
+| far right (8.6), leaving left | 6.7 | 6.7 |
+| far right, leaving right | 8.3 | 10.7 (looked at: a soft gap in the cloud) |
+
+Without a boat 1.3 to 2.4. Level steps cannot be read as plainly: the hull's keel (up to 30) and the jet's own upper rim (45) are level too; the highest of them were looked at one by one, and none is an end of the picture.
+Pictures: `stills/19_edge_mended` (the six visits; the first 10 s of the worst case every 0.25 s); clip `sm-aquarium/renders/clips/boat_edge_mended_both_windows.mp4` (left and right window beside each other; nobody has watched it playing).
+Cost: 1.8 ms on the P4000 (18.8 without, 20.6 with, five turns each; it was 1.6).
+**To publish again**: `unreal/publish_paths_mend.txt` (Binaries and the plug-in's Binaries, Shaders, Source; built in `unreal/Aquarium` 04:31 by job 25-042606-reef), then `echo '{}' > <new slot>/scene/boat.json`, then the restart, which `boat.py` needs too.
+A changed `boat.py` makes new kept worlds: give the service some minutes unwatched first. That exact set over what is live (Live_a) ran in `AquariumBoatPub`: upright 9.4 and 7.2. Tests: boat 7 (one new: it lies where it stopped), saved 4, settled 2.
+**Not checked**: the RTX 4060, a start out of a slot from off, the reef without a boat laid beside the old one again (without a boat this code draws nothing).
+**The slow stretches of that run are not the boat's**: `unreal/schooltime.py`, a school at the boat and away from it in turns, a minute each, processor time a step, ms
+| school | no boat | boat, school 9 m away | boat, school about it | of that boat.py |
+|---|---|---|---|---|
+| big school, 1,000 fish (up to 882 within 3 m) | 5.3 | 5.8 | 6.2 | 0.7 (99%: 1.3) |
+| near school, 41 | 4.6 | 4.9 | 5.2 | 0.5 (2.0) |
+| fusiliers, 630 | 4.9 | 6.0 | 5.8 | 0.6 (1.3) |
+
+The Lab's step rose from 6 to 10 ms. What did that is not known.
+
+## In the shared tree and the build project (25 Dec, 03:20). The lead published it at 03:20 and took `boat.json` out again; see above
 Owner's yes to the new wash: card reef-boat-2, 25 Dec 00:01. Commits 0c6e89783 (plug-in, materials, tools) and 6f8645482 (the world's part). Built, imported and placed in `unreal/Aquarium` through the queue.
 **To publish**: `publish --only $(cat aquarium/handover/wip/boat/unreal/publish_paths.txt) --no-restart`, then `echo '{}' > <the new slot>/scene/boat.json`, then the restart. Without that file no boat comes; `publish --only` takes no path in `scene/`, but carries
 the live slot's whole `scene/` on afterwards. A publish of the whole project does not: it copies only the files the scene's record names. A new file in `scene/` makes a new kept world: give the service some minutes unwatched before the first start. To call a boat: event `boat`.
