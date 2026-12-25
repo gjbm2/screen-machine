@@ -644,6 +644,12 @@ class Life:
 
     # ------------------------------------------------------------------------------------------------ where each begins
 
+    def __setstate__(self, d):
+        """Brought back from a pickle (aquarium/tools/kept.py): `hang` and `stay` are views of `flags` again. Pickle gives a view back as a copy, and then
+        the look round writes the flags and a habit reads stale ones: a kept world went on differently after two ticks (terrarium, 60 s of seed 3, 25 Dec)."""
+        self.__dict__.update(d)
+        self.hang, self.stay = self.flags[:, C.HANG], self.flags[:, C.STAY]
+
     def _deal_ground(self):
         """Each animal of a kind that holds ground gets its own round a place: of the places there are, one far from the grounds already dealt."""
         for k, r in enumerate(self.rows):

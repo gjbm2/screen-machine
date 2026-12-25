@@ -198,6 +198,17 @@ def test_an_ask_goes_only_to_one_whose_tank_has_the_place():
     assert life.asked[:2] == [None, None] and life.asked[2:] == ["arch", "arch"]
 
 
+def test_a_pickled_life_goes_on_as_it_was():
+    """kept.py keeps worlds by pickle: a Life brought back goes on exactly as the one it was taken from (its flags and their views are one again)."""
+    import pickle
+    life, b = world([kind(count=4)], box(rooms=2), tank=[0, 0, 1, 1])
+    run(life, b, 3)
+    again, b2 = pickle.loads(pickle.dumps((life, b)))
+    assert np.shares_memory(again.hang, again.flags) and np.shares_memory(again.stay, again.flags)
+    run(life, b, 4), run(again, b2, 4)
+    assert np.array_equal(b.X, b2.X) and np.array_equal(life.spot, again.spot)
+
+
 def test_it_says_what_is_wrong_with_a_row():
     with pytest.raises(ValueError, match="none of that name"):
         world([kind(urges={"dance": {}})])

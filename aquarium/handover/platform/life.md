@@ -143,6 +143,9 @@ What it may do to others' feelings: `life.startle(j, cause_xyz, how=1.0, after_s
 - `life.note(what, i, loud=False)`; `life.counts[(kind, what)]`; `life.history` (loud ones, time, kind, what, i); `life.spent()` share of time in each habit by kind; `life.on` what each is doing.
 - **`life.news()`**: what happened since you last asked, `[(t, what, i)]`. For what follows from a deed: a bubble trail from a bird that has just gone under, a puff of sand at a peck.
 - `life.set_night(level)`; `life.report()`.
+- A Life can be pickled (aquarium/tools/kept.py keeps worlds that way): brought back, `hang` and `stay` are views of `flags` again (`Life.__setstate__`, 25 Dec, run 5).
+  A scene's own `__setstate__` that did this by hand (home_reef.py, terrarium.py) is no longer needed and does no harm. If a scene keeps a view of one of its own arrays,
+  it still needs its own (kept.py says so: "goes on differently after n ticks").
 
 ## With animals that cannot stop
 
