@@ -1,6 +1,6 @@
 """The kelp forest made ready for Unreal: the plants as meshes that the shader moves by the world's own rule, and the rows that say what to import.
 
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_engine export     # the plants' three meshes, then every row (plants, rock, animals, maps) into kelp.json
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_engine export     # the plants' meshes, cut as each TV draws them (split()), then every row (plants, rock, animals, maps) into kelp.json
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.kelp_engine spec       # only the rows, from the files that are there
 
 The plants (`calm()`, `export`): the motion model's forest (aquarium/tools/kelp_motion.py) settled in its tide with the swell and the eddies stilled, so that
@@ -8,6 +8,8 @@ each plant leans as the tide leans it and nothing more; then drawn by kelp_plant
   SM_Kelp_NearBlades   every blade of the 29 plants of the layout (the blade material: its map, light through it by its thickness)
   SM_Kelp_NearStems    their stipes, floats, growing ends and holdfasts (a plain material: their own colour)
   SM_Kelp_Far          the far forest's 244 plants and its 86 rafts along the surface (kelp_far.py)
+and each cut by what each TV can show (split(): `<name>_<S|N|B><band>`; `SM_Kelp_Shade<Blades|Stems>_<band>`, coarse, what no TV shows;
+opaque); Unreal draws the cuts.
 Each vertex carries what the shader needs to move it as the world moves that plant's stems (kelp.py `Stems`; Shaders/kelp_plant_move.hlsl):
   UV0  its place on the blade maps (kind k is the k-th fifth of the width), or 0
   UV1  x: metres from where it is tied to its stem (a blade's trail; 0 on a stem); y: 1 on a blade, 0 elsewhere
@@ -100,16 +102,36 @@ def _trail(P, root):
 
 
 def meshes(seconds=40.0):
-    """{name: (points world m, faces, uv0, uv1, uv2, uv3, colours)} of the three plant meshes."""
-    from aquarium.tools import kelp_far
+    """({name: (points world m, faces, uv0, uv1, uv2, uv3, colours)} of the three plant meshes, the same of the two near ones built coarsely for the shadows)."""
     from aquarium.tools import kelp_plant as P
-    from aquarium.tools import kelp_plant_skin as S
     sc = KW.load()
     geo = KW.geometry(sc)
     forest = calm(seconds)
-    m = P.build(forest, None, None, rock=False)
+    out = _near(P.build(forest, None, None, rock=False), geo["cols"])
+    out.update(_far(sc, geo))
+    shade = _near(_coarse_build(forest), geo["cols"], say="the shadows' copy, ")
+    return out, shade
+
+
+def _coarse_build(forest):
+    """The same forest drawn as coarsely as the far plants are (kelp_plant.DETAIL's last row, the small floats, tips and holdfasts) and no other change:
+    the same blades, places and colours (build draws its random numbers before it picks a detail), each plant at its own level (so its pieces and widths)."""
+    from aquarium.tools import kelp_plant as P
+    keep = P.DETAIL, P.float_shape, P.crook, P.holdfast
+    fs, cr, hf = keep[1:]
+    P.DETAIL = [(row[0], *COARSE) for row in keep[0]]
+    P.float_shape, P.crook, P.holdfast = (lambda *a: fs(8, 6)), (lambda seed=0, fine=1: cr(seed, 0)), (lambda R, H, seed=0, detail=1.0: hf(R, H, seed, 0.3))
+    try:
+        return P.build(forest, None, None, rock=False)
+    finally:
+        P.DETAIL, P.float_shape, P.crook, P.holdfast = keep
+
+
+def _near(m, cols, say=""):
+    """{NEAR_BLADES: arrays, NEAR_STEMS: arrays} of one build of the near forest (kelp_plant.build)."""
+    from aquarium.tools import kelp_plant as P
+    from aquarium.tools import kelp_plant_skin as S
     fo = m["owner"][m["F"][:, 0]]
-    cols = geo["cols"]
     out = {}
     blade_f = m["kind"] >= 0
     for name, faces in ((NEAR_BLADES, blade_f), (NEAR_STEMS, ~blade_f)):
@@ -143,8 +165,16 @@ def meshes(seconds=40.0):
         else:
             col = np.concatenate([np.clip(m["col"][used], 0, 1), (np.clip(m["thk"][used], 0, 4) / 4)[:, None]], 1)
         out[name] = (Pw, back[F], uv0, uv1, uv2, uv3, col)
-        print(f"{name}: {len(Pw)} points, {len(F)} faces; trail most {trail.max():.2f} m", flush=True)
-    # the far forest and its rafts
+        print(f"{say}{name}: {len(Pw)} points, {len(F)} faces; trail most {trail.max():.2f} m", flush=True)
+    return out
+
+
+def _far(sc, geo):
+    """{FAR: arrays}: the far forest and its rafts."""
+    from aquarium.tools import kelp_far
+    from aquarium.tools import kelp_plant as P
+    from aquarium.tools import kelp_plant_skin as S
+    out = {}
     far = P.Mesh()
     kelp_far.into(far, sc)
     f = far.done()
@@ -171,11 +201,109 @@ def meshes(seconds=40.0):
     return out
 
 
+# ---------------------------------------------------------------------------------------------------------------- what each TV draws (the cost)
+# Each plant mesh was one piece for the whole forest, so each TV drew all 5.1 M triangles, and every shadow level all of them again (25 Dec: 29.5 ms a
+# window on the P4000, live 27 frames a second; wip/kelp/engine.md "Cost"). Now each is cut by which TV can ever show a triangle, so the other TV's view
+# leaves it out, and by distance, so a shadow level leaves out what it does not cover; what no TV can show (the columns' heights above and below the
+# windows) is the same forest built coarsely, which still shades and darkens what is seen (it stays in the game: hidden, Lumen loses it and the column's
+# heart grew 5 % brighter), opaque (aq_kelp: the plain material; no mask to test in the shadow's many layers). Tried and left: the seen parts' shadows
+# from a coarse copy too (0.8 ms a window, and single blades lit differently).
+
+SEEN_M = 0.40                  # metres: drawn in full within this of a TV's frustum (the plants sway at most 25 cm, aq_kelp.PLANT_CM; and room for the overlap)
+SHADE_M = 0.27                 # the coarse forest from this far outside: past the sway, so never in a picture; overlapping the full part, never a gap in a shadow
+BANDS = (2.5, 6.0)             # metres behind the glass: kelp_plant.DETAIL's own edges
+COARSE = (13, 3, 2, 3)         # blade sections along, across; stipe pieces a link, sides: DETAIL's last row
+SHADE = {NEAR_BLADES: "SM_Kelp_ShadeBlades", NEAR_STEMS: "SM_Kelp_ShadeStems", FAR: "SM_Kelp_ShadeStems"}
+MATERIAL = {"Blades": "Blade", "Stems": "Plain", "Far": "Plain", "Shade": "Plain"}       # the unseen blades are opaque: only their shadows show
+
+
+def windows() -> dict:
+    """{screen: (eye, glass distance, window middle (y, z), half width, half height)}, Unreal metres, from the TVs' cameras (scene_glb.view_doc)."""
+    from aquarium.tools import scene_glb as G
+    out = {}
+    for k, c in G.view_doc("kelp")["cameras"].items():
+        if k in ("south-screen", "north-screen"):
+            assert not any(c["rot"]), "a turned camera"
+            e = np.asarray(c["loc"], float) / 100
+            d = -e[0]
+            hw, hh = c["sensor"][0] / 2 / c["focal"] * d, c["sensor"][1] / 2 / c["focal"] * d
+            out[k] = (e, d, np.array([e[1] + c["shift"][0] * hw, e[2] + c["shift"][1] * hh]), hw, hh)
+    return out
+
+
+def seen(U, margin, win=None) -> dict:
+    """{screen: per point (Unreal metres), whether it lies within `margin` metres of what that TV shows}."""
+    out = {}
+    for k, (e, d, c, hw, hh) in (win or windows()).items():
+        t = d / np.maximum(U[:, 0] - e[0], 1e-3)
+        y, z = e[1] + (U[:, 1] - e[1]) * t, e[2] + (U[:, 2] - e[2]) * t
+        out[k] = (U[:, 0] > -margin) & (np.abs(y - c[0]) <= hw + margin * t) & (np.abs(z - c[1]) <= hh + margin * t)
+    return out
+
+
+def _sub(arrs, keep):
+    Pw, F = arrs[0], arrs[1][keep]
+    used = np.unique(F)
+    back = np.full(len(Pw), -1, np.int64)
+    back[used] = np.arange(len(used))
+    return (Pw[used], back[F], *(a[used] for a in arrs[2:]))
+
+
+def _join(a, b):
+    return (np.concatenate([a[0], b[0]]), np.concatenate([a[1], b[1] + len(a[0])]), *(np.concatenate([x, y]) for x, y in zip(a[2:], b[2:])))
+
+
+def split(made, shade) -> dict:
+    """The meshes as drawn: `<name>_<S|N|B><band>` (seen by the south TV, the north, both; band 0 nearer than 2.5 m, 1 to 6 m, 2 beyond) at full detail;
+    and `SM_Kelp_Shade<Blades|Stems>_<band>`, the rest, from the coarse build (the far forest's own triangles: it has no coarse build)."""
+    win, out, hid = windows(), {}, {}
+    south, north = "south-screen", "north-screen"
+
+    def cut(name, arrs, s, band, into):
+        for c, keep in (("S", s[south] & ~s[north]), ("N", s[north] & ~s[south]), ("B", s[south] & s[north])):
+            for b in range(len(BANDS) + 1):
+                if (k := keep & (band == b)).any():
+                    into[f"{name}_{c}{b}"] = _sub(arrs, k)
+
+    def put(name, arrs, keep, band):
+        for b in range(len(BANDS) + 1):
+            if (k := keep & (band == b)).any():
+                to = f"{name}_{b}"
+                hid[to] = _join(hid[to], _sub(arrs, k)) if to in hid else _sub(arrs, k)
+    for name, arrs in made.items():
+        U = to_unreal(arrs[0])
+        s = {k: v[arrs[1]].any(1) for k, v in seen(U, SEEN_M, win).items()}
+        band = np.searchsorted(BANDS, U[arrs[1]].mean(1)[:, 0]) if name != FAR else np.full(len(arrs[1]), len(BANDS))      # the far forest is far: no crumbs
+        cut(name, arrs, s, band, out)
+        if name == FAR:
+            put(SHADE[name], arrs, ~(s[south] | s[north]), band)
+    for name, arrs in shade.items():
+        U = to_unreal(arrs[0])
+        s = {k: v[arrs[1]].any(1) for k, v in seen(U, SHADE_M, win).items()}
+        band = np.searchsorted(BANDS, U[arrs[1]].mean(1)[:, 0])
+        put(SHADE[name], arrs, ~(s[south] | s[north]), band)
+    return {**out, **hid}
+
+
+def drawn(folder) -> list:
+    """[mesh, material, role] of the plant meshes in the folder, as split() named them; role: drawn (seen by a TV) or shade (by none)."""
+    import re
+    rows = []
+    for f in sorted(folder.glob("SM_Kelp_*.glb")):
+        if m := re.fullmatch(r"SM_Kelp_(?:Near)?(Blades|Stems|Far)_[SNB][0-9]|SM_Kelp_Shade(?:Blades|Stems)_[0-9]", f.stem):
+            rows.append([f.stem, MATERIAL[m.group(1) or "Shade"], "drawn" if m.group(1) else "shade"])
+    return rows
+
+
 def export(seconds=40.0):
     from aquarium.tools import scene_glb as G
     folder = G.folder("kelp")
-    made = meshes(seconds)
-    for name, (Pw, F, uv0, uv1, uv2, uv3, col) in made.items():
+    made, shade = meshes(seconds)
+    parts = split(made, shade)
+    for old, _, _ in drawn(folder):                         # a cut of an earlier export that this one does not make again
+        if old not in parts:
+            (folder / f"{old}.glb").unlink()
+    for name, (Pw, F, uv0, uv1, uv2, uv3, col) in {**made, **parts}.items():      # the whole three as well: kelp_move_check reads them
         G.glb(folder / f"{name}.glb", name, Pw, F, G.smooth(Pw, F), [uv0, uv1, uv2, uv3], col)
         c = G.check(folder / f"{name}.glb")
         print(name, {k: c[k] for k in ("faces", "finite", "winding_agrees", "flat_faces", "uv_sets")}, flush=True)
@@ -192,7 +320,8 @@ def spec(strict=True):
     from aquarium.tools import scene_glb as G
     folder = G.folder("kelp")
     animals = json.loads((folder / "kelp-animals.json").read_text())["spec"]
-    meshes = {NEAR_BLADES: dict(material="Blade", uv_sets=4), NEAR_STEMS: dict(material="Plain", uv_sets=4), FAR: dict(material="Plain", uv_sets=4),
+    plants = drawn(folder)
+    meshes = {**{n: dict(material=m, uv_sets=4) for n, m, _ in plants},
               **{n: dict(material="Rock", uv_sets=2) for n in ROCK}, **animals["meshes"]}      # the animals' rows are kelp_fish.py write's, in write_spec's own form
     maps = {"T_KelpBlade_C": ("T_KelpBlade_C.png", "color"), "T_KelpBlade_T": ("T_KelpBlade_T.png", "linear"), "T_KelpBlade_N": ("T_KelpBlade_N.png", "normal"),
             "T_KelpRock_C": ("T_KelpRock_C.png", "color"), "T_KelpRock_N": ("T_KelpRock_N.png", "normal")}
@@ -203,7 +332,8 @@ def spec(strict=True):
     st = stands(sc)
     from aquarium.tools import kelp_plant_skin as S
     nums = {**animals["numbers"], "plants": numbers(sc), "absorb": S.ABSORB.tolist(), "kinds": S.KINDS,
-            "boulders": boulder_rows(sc), "far": {"plants": int(len(st["plants"])), "rafts": int(len(st["rafts"]))}}
+            "boulders": boulder_rows(sc), "far": {"plants": int(len(st["plants"])), "rafts": int(len(st["rafts"]))},
+            "drawn": [[n, "M_Kelp_" + m, role] for n, m, role in plants]}
     return G.write_spec("kelp", meshes=meshes, maps={**maps, **{k: tuple(v) for k, v in animals["maps"].items()}}, numbers=nums, poses=poses(), strict=strict)
 
 

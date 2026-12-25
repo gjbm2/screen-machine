@@ -2,7 +2,7 @@
 On the platform: aq_scene.Scene, aq_open_water.Water (the water, the surface from below, sun, shafts, specks, the shared post through aq_level.post),
 aq_scene_fish (one material for every fish and the seal). What is its own: the plants' and the rock's materials.
 
-    bring(only)  materials(only)  level(screen, animals)  still(out, w, h, ...)  live()  leave()       aq_scene.Scene's own; animals: "none", "hero"
+    bring(only)  materials(only)  level(screen, animals)  still(out, w, h, ...)  live()  leave()       aq_scene.Scene's own (level: and the old whole meshes out); animals: "none", "hero"
 
 What it reads in <workspace>/assets/kelp/: kelp.json (aquarium/tools/kelp_engine.py spec: every mesh and map, the plants' rule and the boulders' places),
 view.json (scene_still.py); the meshes and maps beside them (kelp_engine.py export, kelp_plant.py export, kelp_fish.py write).
@@ -10,6 +10,8 @@ view.json (scene_still.py); the meshes and maps beside them (kelp_engine.py expo
 The plants move in their vertex shader by the world's own rule for a plant's stems (Shaders/kelp_plant_move.hlsl, aquarium/service/world/kelp.py Stems): the
 water's travel at each plant's top, from the same trains the world steps (ow.carried), so a fish that hangs by a plant goes to and fro with it. The plants' blade
 material lets light through by the thickness map (kelp_blade.hlsl), as the shapes stage drew it: one blade gold, a stack brown, a column's heart black."""
+import re
+
 import unreal
 import aq_open_water
 import aq_scene
@@ -24,6 +26,7 @@ FISH_CM = 80.0                  # the furthest any animal's own movement goes (t
 BLADE = dict(RELIEF=1.0, ROUGH=0.42)
 PLAIN = dict(ROUGH=0.55)
 ROCK = dict(TILE=1.6, RELIEF=0.8, ROUGH=0.8)
+PLANT_MESH = re.compile(r"SM_Kelp_(Near|Far|Shade|Cast)")      # Cast: a trial's coarse shadow copies (25 Dec), taken out
 
 
 def _absorb():
@@ -85,9 +88,12 @@ def fish():
 
 def dress(st, screen):
     W.dress(st)
-    for label, mesh, mat in (("near blades", "SM_Kelp_NearBlades", "M_Kelp_Blade"), ("near stems", "SM_Kelp_NearStems", "M_Kelp_Plain"),
-                             ("far forest", "SM_Kelp_Far", "M_Kelp_Plain"), ("ledge", "SM_KelpLedge", "M_Kelp_Rock")):
-        st.mesh(label, mesh, mat, **aq_scene.LIT)
+    # the plants, cut by which TV can show each part and how far it is (kelp_engine.split): a TV leaves out the other's, a shadow level what it does not
+    # cover; what no TV shows ("shade") is drawn coarsely and opaque: it is never in a picture, but it shades what is, and Lumen needs it (hidden, the
+    # column's heart grew brighter). kelp.json's numbers.drawn: [mesh, material, role]
+    for mesh, mat, role in S.spec["numbers"]["drawn"]:
+        st.mesh(mesh, mesh, mat, **aq_scene.LIT)
+    st.mesh("ledge", "SM_KelpLedge", "M_Kelp_Rock", **aq_scene.LIT)
     rows = {}
     for b in S.spec["numbers"]["boulders"]:
         rows.setdefault(b["mesh"], []).append(S.row(b["at"], b["size"], yaw=b["turn"]))
@@ -95,7 +101,18 @@ def dress(st, screen):
         st.instanced(mesh, mesh, r, material="M_Kelp_Rock", **aq_scene.LIT)
 
 
-bring, materials, level, _still, live, leave = S.steps(dress, {**W.materials, "blade": blade, "plain": plain, "rock": rock, "fish": fish})
+bring, materials, _level, _still, live, leave = S.steps(dress, {**W.materials, "blade": blade, "plain": plain, "rock": rock, "fish": fish})
+
+
+def level(screen="south-screen", animals="none"):
+    """aq_scene's level, then every plant mesh that kelp.json no longer lists taken out of the project (the three whole ones of before the cut, 25 Dec,
+    and any piece an export no longer makes): the saved level no longer wears them, and the published folder holds only what is drawn."""
+    _level(screen, animals)
+    eal = unreal.EditorAssetLibrary
+    for path in eal.list_assets(S.folder, False, False):
+        name = path.rsplit("/", 1)[-1].split(".")[0]
+        if PLANT_MESH.match(name) and name not in S.spec["meshes"]:
+            aq_scene.log(S.name, ": taken out, no longer made:", name, eal.delete_asset(S.path(name)))
 
 
 def still(out_dir, width=1280, height=720, cvars=None, exr=False, **more):

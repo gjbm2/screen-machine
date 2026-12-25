@@ -28,7 +28,11 @@ eye_drop: 0.065
 #     and the platform's shaders it uses: open_water*.hlsl, fins_move.hlsl, fish_skin.hlsl
 #   the project, all under /Game/Aquarium/Kelp/ (made by bring() and materials() from <workspace>/assets/kelp/, kelp.json there lists them)
 #     the level            Kelp
-#     meshes               SM_Kelp_NearBlades SM_Kelp_NearStems SM_Kelp_Far SM_KelpLedge SM_KelpBoulder_{A,B,C}_L{0,1}
+#     meshes               the plants cut by what each TV shows (25 Dec, engine.md "Cost"; kelp_engine.split, kelp.json numbers.drawn):
+#                          SM_Kelp_NearBlades_{S0,S1,S2,N0,N1,N2} SM_Kelp_NearStems_{S0,S1,S2,N0,N1,N2} SM_Kelp_Far_{S2,N2}
+#                          SM_Kelp_ShadeBlades_{0,1,2} SM_Kelp_ShadeStems_{0,1,2} (what no TV shows, coarse and opaque: its shadows and Lumen's light);
+#                          level() takes every other plant mesh out of the folder (the three whole ones of before, a trial's SM_Kelp_Cast*)
+#                          SM_KelpLedge SM_KelpBoulder_{A,B,C}_L{0,1}
 #                          SM_Kelp_{Blacksmith,Surfperch,Senorita,BlueRockfish,Garibaldi,GopherRockfish,LeopardShark,HarbourSeal} (each with _L1, _L2)
 #     maps                 T_KelpBlade_C T_KelpBlade_T T_KelpBlade_N T_KelpRock_C T_KelpRock_N, each animal's T_Kelp_<Kind>_BC _N _ORM, T_Kelp_Ambient if made
 #     materials            M_Kelp_Blade M_Kelp_Plain M_Kelp_Rock M_Kelp_Fish M_Kelp_FishClear and their MI_Kelp_Fish_* / MI_Kelp_FishClear_* instances,
