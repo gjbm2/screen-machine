@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Run once on the mini-PC:  sudo ~/kiosk-hdr/kiosk-hdr-install.sh   (asks nothing, needs no terminal)
-# Puts the HDR kiosk beside the live one: /opt/kiosk-hdr, /etc/default/kiosk-hdr, kiosk-hdr.service and its dead-man,
-# and a sudoers file that lets the kiosk user run two exact commands without a password. It starts, stops and enables
-# nothing. Safe to run again (the options file is kept). Undo: kiosk-hdr-remove.sh
+# Puts the HDR kiosk beside the live one: /opt/kiosk-hdr, /etc/default/kiosk-hdr, kiosk-hdr.service and its dead-man.
+# It changes no sudo rules, and starts, stops and enables nothing. Safe to run again (the options file is kept). Undo: kiosk-hdr-remove.sh
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 P=/opt/kiosk-hdr
@@ -34,13 +33,6 @@ for u in kiosk-hdr.service kiosk-hdr-deadman.service; do
     sed "s/@@KIOSK_USER@@/$KUSER/" "$HERE/$u" | install -m 644 /dev/stdin /etc/systemd/system/$u
 done
 systemctl daemon-reload
-
-# 3. exactly two commands without a password
-t=$(mktemp); trap 'rm -f "$t"' EXIT
-echo "$KUSER ALL=(root) NOPASSWD: /usr/bin/systemctl start kiosk-hdr.service, /usr/bin/systemctl start kiosk.service" > "$t"
-visudo -cqf "$t"
-install -m 440 -o root -g root "$t" /etc/sudoers.d/kiosk-hdr
-visudo -cq || { rm -f /etc/sudoers.d/kiosk-hdr; echo "sudoers check failed; that file was taken out again."; exit 1; }
 
 echo "Installed. Nothing was started; the TVs are untouched."
 echo "  Over: sudo systemctl start kiosk-hdr.service"
