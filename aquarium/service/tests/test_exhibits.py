@@ -94,7 +94,7 @@ def test_what_a_scene_changes_is_put_back_for_the_next():
             assert svc._resolution(1440) == svc.opts.resolution
     assert seen[0] == seen[1] == usual and list(seen[0]) == list(usual)            # a scene that says nothing: just what it was
     assert own and all(seen[2][k] == seen[4][k] == v for k, v in own.items())
-    assert seen[3] == {**usual, **config.put_back()}
+    assert seen[3] == {**usual, **{k: v for k, v in config.put_back().items() if k in own}}     # only what the scene before had changed
 
 
 def test_a_bad_file_is_left_out_and_the_rest_stand(tmp_path, caplog):

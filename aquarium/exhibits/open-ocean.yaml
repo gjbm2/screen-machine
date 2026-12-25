@@ -17,4 +17,4 @@ around: {at: [0.0, 0.0, -6.0], turn: 90}
 # Fish pass before fish everywhere here, and an upscaler has nothing earlier to go by where one has just come clear of another: its edges broke up. So every
 # point is drawn, with the engine's simplest smoother (1: FXAA). Nearer the truth than TSR from 60 %, and it flickers less (24 Dec, engine.md).
 lines: 1440
-render: {r.AntiAliasingMethod: 1}
+render: {r.AntiAliasingMethod: 1, r.Tonemapper.Sharpen: 0.6}   # FXAA softens; the engine's own sharpen, last thing before the picture goes out

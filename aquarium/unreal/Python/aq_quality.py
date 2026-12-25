@@ -3,7 +3,7 @@ whoever starts the engine. Set them at start, in this order (the sg.* groups fir
 
 # What the engine has by itself (Config/DefaultEngine.ini) for the other settings that a scene's record may change (aquarium/exhibits/README.md, render).
 # Sent only after such a scene.
-PUT_BACK = {"r.AntiAliasingMethod": 4}
+PUT_BACK = {"r.AntiAliasingMethod": 4, "r.Tonemapper.Sharpen": 0}
 
 COMMON = {
     "sg.AntiAliasingQuality": 1, "sg.PostProcessQuality": 2, "sg.TextureQuality": 2, "sg.EffectsQuality": 2, "sg.ShadingQuality": 2,
