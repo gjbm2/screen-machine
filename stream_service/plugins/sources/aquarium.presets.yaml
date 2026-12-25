@@ -133,3 +133,15 @@ aquarium-terrarium:
   tags:
     auto: false
     modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). A Californian kelp forest seen from within it: columns of giant kelp in shafts of
+# light, a rock, and the forest's fish (aquarium/handover/kelp.md). Where you stand is its one setting.
+aquarium-kelp:
+  label: Aquarium, kelp forest (beta)
+  source: aquarium
+  params: {exhibit: kelp}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
