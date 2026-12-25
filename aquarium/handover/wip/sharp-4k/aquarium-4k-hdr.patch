@@ -1,5 +1,61 @@
---- a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	2026-12-25 10:35:27.210144545 +0000
-+++ b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	2026-12-25 10:35:57.089621498 +0000
+diff -ruN a/aquarium/service/__main__.py b/aquarium/service/__main__.py
+--- a/aquarium/service/__main__.py	2026-12-25 10:59:50.311588953 +0000
++++ b/aquarium/service/__main__.py	2026-12-25 10:59:50.381587355 +0000
+@@ -222,6 +222,12 @@
+             return round(self.opts.bitrate_mbps * 1e6)
+         return round(self.opts.bitrate_hdr_mbps * 1e6 / max(len(self.engines), sum(self.hdr(s) for s in self.hub.watched())))
+ 
++    def sent(self, w: int, h: int) -> dict:
++        """How an HDR view is encoded: at the TV's own size when it is drawn smaller, for nothing after the engine makes it sharp."""
++        size = self.opts.sent_hdr
++        larger = size and size[0] >= w and size[1] >= h and size != (w, h)
++        return {**({"sent_w": size[0], "sent_h": size[1]} if larger else {}), **({"preset": self.opts.preset_hdr} if self.opts.preset_hdr != 4 else {})}
++
+     def resolution(self, h: int) -> float:
+         """The share of a view's height that is drawn; the upscaler makes the rest."""
+         lines = self.exhibit.lines
+diff -ruN a/aquarium/service/config.py b/aquarium/service/config.py
+--- a/aquarium/service/config.py	2026-12-25 10:59:50.311588953 +0000
++++ b/aquarium/service/config.py	2026-12-25 10:59:50.331588492 +0000
+@@ -142,6 +142,9 @@
+     ap.add_argument("--quality", choices=list(quality()), default="laptop", help="which settings of unreal/Python/aq_quality.py")
+     ap.add_argument("--bitrate-mbps", type=float, default=120.0)
+     ap.add_argument("--bitrate-hdr-mbps", type=float, default=80.0, help="of all views in HDR together: they may go to their TVs as they are, over the house's network")
++    ap.add_argument("--sent-hdr", type=_size, default=None, help="the size an HDR view is sent at, WxH, if larger than it is drawn: it goes to the TV as it "
++                    "is, so the engine scales it up and sharpens it itself. Default: as drawn")
++    ap.add_argument("--preset-hdr", type=int, choices=range(1, 8), default=4, help="NVENC's preset for HDR views, 1 the fastest")
+     ap.add_argument("--idle-s", type=float, default=600.0, help="stop the engine this long after the last viewer")
+     ap.add_argument("--priority", choices=PRIORITIES, default="BelowNormal", help="the engine's, on Windows' processor")
+     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")
+diff -ruN a/aquarium/service/engine.py b/aquarium/service/engine.py
+--- a/aquarium/service/engine.py	2026-12-25 10:59:50.311588953 +0000
++++ b/aquarium/service/engine.py	2026-12-25 10:59:50.381587355 +0000
+@@ -260,7 +260,7 @@
+                 hdr, gain = house.hdr(s), house.hub.gain(view)
+                 if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=opts.fps,
+                                    resolution=house.resolution(h), bitrate=house.bitrate(hdr),
+-                                   **house.windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
++                                   **house.windows()[s], **({"hdr": True, "gain": gain, **house.sent(w, h)} if hdr else {}), timeout=60.0):
+                     self.open.add(s)
+                     self.seen_from[s], self.in_hdr[s] = stand, hdr
+                     if hdr and house.hub.gain(view) != gain:         # it was turned meanwhile
+diff -ruN a/aquarium/service/tests/test_service.py b/aquarium/service/tests/test_service.py
+--- a/aquarium/service/tests/test_service.py	2026-12-25 10:59:50.311588953 +0000
++++ b/aquarium/service/tests/test_service.py	2026-12-25 10:59:50.381587355 +0000
+@@ -204,6 +204,10 @@
+         _, other = svc.hub.join(list(svc.windows())[1], svc.exhibit.name, 2.0, real=True)
+         other.hdr = True
+         assert {f["bitrate"] for _, f in await says()} == {40_000_000}          # two share it
++        svc.opts.sent_hdr, w, h = (3840, 2160), sdr["w"], sdr["h"]              # encoded at the TV's size: nothing after the engine sharpens it
++        assert svc.sent(w, h) == ({"sent_w": 3840, "sent_h": 2160} if (w, h) != (3840, 2160) else {}) and svc.sent(3840, 2160) == {}
++        svc.opts.sent_hdr = None
++        assert svc.sent(w, h) == {}
+         svc.exhibit = dataclasses.replace(svc.exhibit, hdr=False)               # a scene with no light past white stays as it was
+         assert ["hdr" in f for _, f in await says()] == [False, False] and await says() == []
+     asyncio.run(go())
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf
+--- a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	2026-12-25 10:59:50.241590544 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	2026-12-25 10:59:50.331588492 +0000
 @@ -1,4 +1,7 @@
  // SMHdr.usf's picture (PQ, BT.2020 R'G'B') to BT.2020 non-constant limited 4:2:0, 10 bits in the upper end of 16, sited as SMRgbToNv12.usf sites it.
 +// SCALED: the picture is drawn smaller than it is sent. An HDR stream goes to the TV as it is, so this is the last place that can make it sharp: Chrome only stretches.
@@ -92,18 +148,9 @@
  		Sum += Before + 2.0 * Even + Odd;
  		OutLuma[Corner + int2(0, Row)] = Hold(64.0 + 876.0 * dot(Even, K), Corner + int2(0, Row), 0.0);
  		OutLuma[Corner + int2(1, Row)] = Hold(64.0 + 876.0 * dot(Odd, K), Corner + int2(1, Row), 0.0);
---- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 10:35:27.220144366 +0000
-+++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 10:35:27.350142104 +0000
-@@ -5,5 +5,5 @@
- 
- /** Adds the pass that turns the finished picture, Size of the texture from At, into NV12's two planes, as textures of their own. */
- void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
--/** The same for an HDR view's picture: P010's two planes. */
--void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
-+/** The same for an HDR view's picture: P010's two planes, of Sent pixels. Where that is more than Size the picture is scaled up, and sharpened, here. */
-+void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, FIntPoint Sent, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
---- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 10:35:27.230144197 +0000
-+++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 10:35:27.350142104 +0000
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 10:59:50.261590090 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 10:59:50.331588492 +0000
 @@ -49,12 +49,16 @@
  	DECLARE_GLOBAL_SHADER(FSMRgbToP010CS);
  	SHADER_USE_PARAMETER_STRUCT(FSMRgbToP010CS, FGlobalShader);
@@ -148,21 +195,20 @@
 +	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToP010 %dx%d to %dx%d", Size.X, Size.Y, Sent.X, Sent.Y),
 +		TShaderMapRef<FSMRgbToP010CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel), Which), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
  }
---- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 10:35:27.240144018 +0000
-+++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 10:35:27.350142104 +0000
-@@ -14,7 +14,9 @@
- {
- 	int32 View = 0;
- 	FString Screen;
--	int32 Width = 0, Height = 0, Fps = 60;
-+	int32 Width = 0, Height = 0, Fps = 60;		// as it is drawn
-+	int32 SentWidth = 0, SentHeight = 0;		// as it is encoded: larger than drawn for an HDR view, whose pictures nobody scales after this (SMRgbToP010.usf)
-+	int32 Preset = 4;			// of NVENC for an HDR view, 1 the fastest to 7
- 	int64 Bitrate = 120'000'000;
- 	bool bHdr = false;			// PQ in BT.2020, P010, HEVC Main10 (SMHdr.h); otherwise 8 bits of BT.709
- 	int32 HdrPeak = 1000;		// nits: said in the stream
---- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 10:35:27.250143849 +0000
-+++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 10:35:27.350142104 +0000
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 10:59:50.251590312 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 10:59:50.331588492 +0000
+@@ -5,5 +5,5 @@
+ 
+ /** Adds the pass that turns the finished picture, Size of the texture from At, into NV12's two planes, as textures of their own. */
+ void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
+-/** The same for an HDR view's picture: P010's two planes. */
+-void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
++/** The same for an HDR view's picture: P010's two planes, of Sent pixels. Where that is more than Size the picture is scaled up, and sharpened, here. */
++void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, FIntPoint Sent, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 10:59:50.261590090 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 10:59:50.331588492 +0000
 @@ -42,8 +42,8 @@
  	Line.SetNumberField(TEXT("view"), Format.View);
  	Line.SetStringField(TEXT("screen"), Format.Screen);
@@ -260,8 +306,23 @@
  			FSMCopyParameters* Pass = Graph.AllocParameters<FSMCopyParameters>();
  			Pass->Luma = Luma;
  			Pass->Chroma = Chroma;
---- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 10:35:27.250143849 +0000
-+++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 10:35:27.350142104 +0000
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 10:59:50.261590090 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 10:59:50.331588492 +0000
+@@ -14,7 +14,9 @@
+ {
+ 	int32 View = 0;
+ 	FString Screen;
+-	int32 Width = 0, Height = 0, Fps = 60;
++	int32 Width = 0, Height = 0, Fps = 60;		// as it is drawn
++	int32 SentWidth = 0, SentHeight = 0;		// as it is encoded: larger than drawn for an HDR view, whose pictures nobody scales after this (SMRgbToP010.usf)
++	int32 Preset = 4;			// of NVENC for an HDR view, 1 the fastest to 7
+ 	int64 Bitrate = 120'000'000;
+ 	bool bHdr = false;			// PQ in BT.2020, P010, HEVC Main10 (SMHdr.h); otherwise 8 bits of BT.709
+ 	int32 HdrPeak = 1000;		// nits: said in the stream
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 10:59:50.271589861 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 10:59:50.331588492 +0000
 @@ -627,6 +627,11 @@
  	Request->TryGetStringField(TEXT("screen"), Format.Screen);
  	Request->TryGetNumberField(TEXT("fps"), Format.Fps);
@@ -300,44 +361,9 @@
  		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.bHdr == Format.bHdr && (!Format.bHdr || (*Open)->Format.HdrPeak == Format.HdrPeak)
  		&& (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
  	if (!bSame)
---- a/aquarium/service/config.py	2026-12-25 10:35:27.260143673 +0000
-+++ b/aquarium/service/config.py	2026-12-25 10:35:27.350142104 +0000
-@@ -142,6 +142,9 @@
-     ap.add_argument("--quality", choices=list(quality()), default="laptop", help="which settings of unreal/Python/aq_quality.py")
-     ap.add_argument("--bitrate-mbps", type=float, default=120.0)
-     ap.add_argument("--bitrate-hdr-mbps", type=float, default=80.0, help="of all views in HDR together: they may go to their TVs as they are, over the house's network")
-+    ap.add_argument("--sent-hdr", type=_size, default=None, help="the size an HDR view is sent at, WxH, if larger than it is drawn: it goes to the TV as it "
-+                    "is, so the engine scales it up and sharpens it itself. Default: as drawn")
-+    ap.add_argument("--preset-hdr", type=int, choices=range(1, 8), default=4, help="NVENC's preset for HDR views, 1 the fastest")
-     ap.add_argument("--idle-s", type=float, default=600.0, help="stop the engine this long after the last viewer")
-     ap.add_argument("--priority", choices=PRIORITIES, default="BelowNormal", help="the engine's, on Windows' processor")
-     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")
---- a/aquarium/service/__main__.py	2026-12-25 10:35:27.270143493 +0000
-+++ b/aquarium/service/__main__.py	2026-12-25 10:39:42.445661384 +0000
-@@ -332,7 +332,7 @@
-                 hdr, gain = self._hdr(s), self.hub.gain(view)
-                 if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=self.opts.fps,
-                                    resolution=self._resolution(h), bitrate=self._bitrate(hdr),
--                                   **self._windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
-+                                   **self._windows()[s], **({"hdr": True, "gain": gain, **self._sent(w, h)} if hdr else {}), timeout=60.0):
-                     self.open.add(s)
-                     self.seen_from[s], self.in_hdr[s] = stand, hdr
-                     if hdr and self.hub.gain(view) != gain:         # it was turned meanwhile
-@@ -356,6 +356,12 @@
-             return round(self.opts.bitrate_mbps * 1e6)
-         return round(self.opts.bitrate_hdr_mbps * 1e6 / max(1, sum(self._hdr(s) for s in self.hub.watched())))
- 
-+    def _sent(self, w: int, h: int) -> dict:
-+        """How an HDR view is encoded: at the TV's own size when it is drawn smaller, for nothing after the engine makes it sharp."""
-+        size = self.opts.sent_hdr
-+        larger = size and size[0] >= w and size[1] >= h and size != (w, h)
-+        return {**({"sent_w": size[0], "sent_h": size[1]} if larger else {}), **({"preset": self.opts.preset_hdr} if self.opts.preset_hdr != 4 else {})}
-+
-     def _resolution(self, h: int) -> float:
-         """The share of a view's height that is drawn; the upscaler makes the rest."""
-         lines = self.exhibit.lines
---- a/stream_service/plugins/_lib/aquarium_feed.py	2026-12-25 10:35:27.280143325 +0000
-+++ b/stream_service/plugins/_lib/aquarium_feed.py	2026-12-25 10:35:57.089621498 +0000
+diff -ruN a/stream_service/plugins/_lib/aquarium_feed.py b/stream_service/plugins/_lib/aquarium_feed.py
+--- a/stream_service/plugins/_lib/aquarium_feed.py	2026-12-25 10:59:50.281589629 +0000
++++ b/stream_service/plugins/_lib/aquarium_feed.py	2026-12-25 10:59:50.331588492 +0000
 @@ -44,6 +44,7 @@
  
  log = logging.getLogger("stream_service.plugins.aquarium_feed")
@@ -384,8 +410,9 @@
              self.stream.synchronize()
              return True
          at = slot.arr.data.ptr
---- a/stream_service/plugins/_lib/aquarium_hdr.py	2026-12-25 10:35:27.290143145 +0000
-+++ b/stream_service/plugins/_lib/aquarium_hdr.py	2026-12-25 10:35:57.089621498 +0000
+diff -ruN a/stream_service/plugins/_lib/aquarium_hdr.py b/stream_service/plugins/_lib/aquarium_hdr.py
+--- a/stream_service/plugins/_lib/aquarium_hdr.py	2026-12-25 10:59:50.291589407 +0000
++++ b/stream_service/plugins/_lib/aquarium_hdr.py	2026-12-25 10:59:50.331588492 +0000
 @@ -35,25 +35,35 @@
  }
  extern "C" __global__
@@ -452,21 +479,9 @@
 -                 (*at, slot.arr, cp.int32(slot.pitch), cp.int32(slot.w), cp.int32(slot.h), self.light, cp.int32(N_PQ),
 +                 (*at, cp.int32(w), cp.int32(h), slot.arr, cp.int32(slot.pitch), cp.int32(slot.w), cp.int32(slot.h), self.light, cp.int32(N_PQ),
                    self.back, cp.int32(N_BACK), cp.float32(self.top), cp.float32(gain)), stream=stream)
---- a/aquarium/service/tests/test_service.py
-+++ b/aquarium/service/tests/test_service.py
-@@ -204,6 +204,10 @@
-         _, other = svc.hub.join(list(svc._windows())[1], svc.exhibit.name, 2.0, real=True)
-         other.hdr = True
-         assert {f["bitrate"] for _, f in await says()} == {40_000_000}          # two share it
-+        svc.opts.sent_hdr, w, h = (3840, 2160), sdr["w"], sdr["h"]              # encoded at the TV's size: nothing after the engine sharpens it
-+        assert svc._sent(w, h) == ({"sent_w": 3840, "sent_h": 2160} if (w, h) != (3840, 2160) else {}) and svc._sent(3840, 2160) == {}
-+        svc.opts.sent_hdr = None
-+        assert svc._sent(w, h) == {}
-         svc.exhibit = dataclasses.replace(svc.exhibit, hdr=False)               # a scene with no light past white stays as it was
-         assert ["hdr" in f for _, f in await says()] == [False, False] and await says() == []
-     asyncio.run(go())
---- a/stream_service/tests/test_aquarium_feed.py
-+++ b/stream_service/tests/test_aquarium_feed.py
+diff -ruN a/stream_service/tests/test_aquarium_feed.py b/stream_service/tests/test_aquarium_feed.py
+--- a/stream_service/tests/test_aquarium_feed.py	2026-12-25 10:59:50.301589175 +0000
++++ b/stream_service/tests/test_aquarium_feed.py	2026-12-25 10:59:50.331588492 +0000
 @@ -62,3 +62,9 @@
      f.hear({"state": "starting", "eta_s": 20})
      now[0] += 5

@@ -1,5 +1,8 @@
 # Sharp 4K on the glass, whatever size a picture is drawn at (25 Dec 2026)
 
+**`aquarium-4k-hdr.patch` goes on after `../one-engine-per-card/service.patch`** (25 Dec). With one engine a card, a TV alone on its card is drawn at 4K by
+the engine itself; this patch is then for two windows on one card, and for a card that cannot draw 4K in time.
+
 The owner, 25 Dec: what reaches the screens is always sharp 4K, "irrespective of what res the stuff can actually be computed in".
 **The rule: the last thing on a graphics card that touches a picture brings it to 3840 x 2160, with one filter. Nothing after it may scale**
 (Chrome on the TVs' PC only stretches, and that PC is too small to do better for two 4K screens).
