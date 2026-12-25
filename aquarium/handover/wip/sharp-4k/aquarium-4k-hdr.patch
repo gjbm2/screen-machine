@@ -1,0 +1,479 @@
+--- a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	2026-12-25 10:35:27.210144545 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	2026-12-25 10:35:57.089621498 +0000
+@@ -1,4 +1,7 @@
+ // SMHdr.usf's picture (PQ, BT.2020 R'G'B') to BT.2020 non-constant limited 4:2:0, 10 bits in the upper end of 16, sited as SMRgbToNv12.usf sites it.
++// SCALED: the picture is drawn smaller than it is sent. An HDR stream goes to the TV as it is, so this is the last place that can make it sharp: Chrome only stretches.
++// The same filter as stream_service gives an SDR picture (plugins/sources/aquarium.py, luma_at): Catmull-Rom, and what that has over a cubic B-spline once more,
++// held to a little past the four pixels around, so that edges are crisp and have no halos.
+ #include "/Engine/Public/Platform.ush"
+ 
+ Texture2D<float4> Picture;
+@@ -6,6 +9,7 @@
+ RWTexture2D<float2> OutChroma;
+ int2 PictureSize;
+ int2 PictureAt;
++int2 SentSize;
+ uint Frame;
+ 
+ float Noise(int2 At, float Shift)
+@@ -25,6 +29,62 @@
+ 	return saturate(Picture.Load(int3(PictureAt + clamp(At, 0, PictureSize - 1), 0)).rgb);
+ }
+ 
++#if SCALED
++#define SHARPEN 0.6
++
++float4 Cubic(float T)		// Catmull-Rom's weights of the pixels at -1, 0, 1 and 2
++{
++	const float4 D = float4(1.0 + T, T, 1.0 - T, 2.0 - T);
++	const float2 Near = (1.5 * D.yz - 2.5) * D.yz * D.yz + 1.0, Far = ((-0.5 * D.xw + 2.5) * D.xw - 4.0) * D.xw + 2.0;
++	return float4(Far.x, Near, Far.y);
++}
++
++float4 Spline(float T)
++{
++	const float4 D = float4(1.0 + T, T, 1.0 - T, 2.0 - T);
++	const float2 Near = (0.5 * D.yz - 1.0) * D.yz * D.yz + 2.0 / 3.0, Far = (2.0 - D.xw) * (2.0 - D.xw) * (2.0 - D.xw) / 6.0;
++	return float4(Far.x, Near, Far.y);
++}
++
++float3 Take(int2 At)
++{
++	const float2 From = (clamp(At, 0, SentSize - 1) + 0.5) * float2(PictureSize) / float2(SentSize) - 0.5;
++	const int2 First = int2(floor(From));
++	const float2 T = From - First;
++	const float4 Cx = Cubic(T.x), Cy = Cubic(T.y), Sx = Spline(T.x), Sy = Spline(T.y);
++	float3 Sharp = 0.0, Soft = 0.0, Low = 1.0, High = 0.0;
++	for (int Y = 0; Y < 4; ++Y)
++	{
++		for (int X = 0; X < 4; ++X)
++		{
++			const float3 V = Load(First + int2(X, Y) - 1);
++			Sharp += Cx[X] * Cy[Y] * V;
++			Soft += Sx[X] * Sy[Y] * V;
++			if ((X == 1 || X == 2) && (Y == 1 || Y == 2))
++			{
++				Low = min(Low, V);
++				High = max(High, V);
++			}
++		}
++	}
++	// the detail of the light alone: a colour's own would fringe
++	const float More = SHARPEN * dot(Sharp - Soft, float3(0.2627, 0.6780, 0.0593));
++	const float3 Slack = 0.12 * (High - Low) + 0.002;
++	return saturate(clamp(Sharp + More, Low - Slack, High + Slack));
++}
++
++float3 Glance(int2 At)		// for the colours only, which are sent at half the size: a plain mean of four does
++{
++	const float2 From = (clamp(At, 0, SentSize - 1) + 0.5) * float2(PictureSize) / float2(SentSize) - 0.5;
++	const int2 First = int2(floor(From));
++	const float2 T = From - First;
++	return lerp(lerp(Load(First), Load(First + int2(1, 0)), T.x), lerp(Load(First + int2(0, 1)), Load(First + int2(1, 1)), T.x), T.y);
++}
++#else
++float3 Take(int2 At) { return Load(At); }
++float3 Glance(int2 At) { return Load(At); }
++#endif
++
+ [numthreads(8, 8, 1)]
+ void MainCS(uint2 Id : SV_DispatchThreadID)
+ {
+@@ -33,9 +93,9 @@
+ 	float3 Sum = 0.0;
+ 	for (int Row = 0; Row < 2; ++Row)
+ 	{
+-		const float3 Before = Load(Corner + int2(-1, Row));
+-		const float3 Even = Load(Corner + int2(0, Row));
+-		const float3 Odd = Load(Corner + int2(1, Row));
++		const float3 Before = Glance(Corner + int2(-1, Row));
++		const float3 Even = Take(Corner + int2(0, Row));
++		const float3 Odd = Take(Corner + int2(1, Row));
+ 		Sum += Before + 2.0 * Even + Odd;
+ 		OutLuma[Corner + int2(0, Row)] = Hold(64.0 + 876.0 * dot(Even, K), Corner + int2(0, Row), 0.0);
+ 		OutLuma[Corner + int2(1, Row)] = Hold(64.0 + 876.0 * dot(Odd, K), Corner + int2(1, Row), 0.0);
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 10:35:27.220144366 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 10:35:27.350142104 +0000
+@@ -5,5 +5,5 @@
+ 
+ /** Adds the pass that turns the finished picture, Size of the texture from At, into NV12's two planes, as textures of their own. */
+ void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
+-/** The same for an HDR view's picture: P010's two planes. */
+-void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
++/** The same for an HDR view's picture: P010's two planes, of Sent pixels. Where that is more than Size the picture is scaled up, and sharpened, here. */
++void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, FIntPoint Sent, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 10:35:27.230144197 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 10:35:27.350142104 +0000
+@@ -49,12 +49,16 @@
+ 	DECLARE_GLOBAL_SHADER(FSMRgbToP010CS);
+ 	SHADER_USE_PARAMETER_STRUCT(FSMRgbToP010CS, FGlobalShader);
+ 
++	class FScaled : SHADER_PERMUTATION_BOOL("SCALED");
++	using FPermutationDomain = TShaderPermutationDomain<FScaled>;
++
+ 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+ 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, Picture)
+ 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float>, OutLuma)
+ 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float2>, OutChroma)
+ 		SHADER_PARAMETER(FIntPoint, PictureSize)
+ 		SHADER_PARAMETER(FIntPoint, PictureAt)
++		SHADER_PARAMETER(FIntPoint, SentSize)
+ 		SHADER_PARAMETER(uint32, Frame)
+ 	END_SHADER_PARAMETER_STRUCT()
+ 
+@@ -66,10 +70,10 @@
+ 
+ IMPLEMENT_GLOBAL_SHADER(FSMRgbToP010CS, "/Plugin/SMAquarium/Private/SMRgbToP010.usf", "MainCS", SF_Compute);
+ 
+-void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma)
++void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, FIntPoint Sent, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma)
+ {
+-	const FIntPoint Half = Size / 2;
+-	OutLuma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_G16, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Luma"));
++	const FIntPoint Half = Sent / 2;
++	OutLuma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Sent, PF_G16, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Luma"));
+ 	OutChroma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Half, PF_G16R16, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Chroma"));
+ 	auto* Pass = Graph.AllocParameters<FSMRgbToP010CS::FParameters>();
+ 	Pass->Picture = Picture;
+@@ -77,7 +81,10 @@
+ 	Pass->OutChroma = Graph.CreateUAV(OutChroma);
+ 	Pass->PictureSize = Size;
+ 	Pass->PictureAt = At;
++	Pass->SentSize = Sent;
+ 	Pass->Frame = Frame;
+-	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToP010 %dx%d", Size.X, Size.Y),
+-		TShaderMapRef<FSMRgbToP010CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
++	FSMRgbToP010CS::FPermutationDomain Which;
++	Which.Set<FSMRgbToP010CS::FScaled>(Sent != Size);
++	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToP010 %dx%d to %dx%d", Size.X, Size.Y, Sent.X, Sent.Y),
++		TShaderMapRef<FSMRgbToP010CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel), Which), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
+ }
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 10:35:27.240144018 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 10:35:27.350142104 +0000
+@@ -14,7 +14,9 @@
+ {
+ 	int32 View = 0;
+ 	FString Screen;
+-	int32 Width = 0, Height = 0, Fps = 60;
++	int32 Width = 0, Height = 0, Fps = 60;		// as it is drawn
++	int32 SentWidth = 0, SentHeight = 0;		// as it is encoded: larger than drawn for an HDR view, whose pictures nobody scales after this (SMRgbToP010.usf)
++	int32 Preset = 4;			// of NVENC for an HDR view, 1 the fastest to 7
+ 	int64 Bitrate = 120'000'000;
+ 	bool bHdr = false;			// PQ in BT.2020, P010, HEVC Main10 (SMHdr.h); otherwise 8 bits of BT.709
+ 	int32 HdrPeak = 1000;		// nits: said in the stream
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 10:35:27.250143849 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 10:35:27.350142104 +0000
+@@ -42,8 +42,8 @@
+ 	Line.SetNumberField(TEXT("view"), Format.View);
+ 	Line.SetStringField(TEXT("screen"), Format.Screen);
+ 	Line.SetStringField(TEXT("codec"), TEXT("hevc"));
+-	Line.SetNumberField(TEXT("w"), Format.Width);
+-	Line.SetNumberField(TEXT("h"), Format.Height);
++	Line.SetNumberField(TEXT("w"), Format.SentWidth);
++	Line.SetNumberField(TEXT("h"), Format.SentHeight);
+ 	Line.SetNumberField(TEXT("fps"), Format.Fps);
+ 	Line.SetStringField(TEXT("pixfmt"), Format.bHdr ? TEXT("p010") : TEXT("nv12"));
+ 	Line.SetStringField(TEXT("matrix"), Format.bHdr ? TEXT("bt2020-pq") : TEXT("bt709"));
+@@ -210,7 +210,9 @@
+ 	}
+ 
+ 	// an HDR view can go to the screen as it is (stream_service/direct.py), at the rate the house's network has room for: it gets what stream_service's own encoder uses
+-	const GUID Speed = Format.bHdr ? NV_ENC_PRESET_P4_GUID : NV_ENC_PRESET_P1_GUID;
++	const GUID Speeds[] = {NV_ENC_PRESET_P1_GUID, NV_ENC_PRESET_P2_GUID, NV_ENC_PRESET_P3_GUID, NV_ENC_PRESET_P4_GUID, NV_ENC_PRESET_P5_GUID,
++		NV_ENC_PRESET_P6_GUID, NV_ENC_PRESET_P7_GUID};
++	const GUID Speed = Speeds[Format.bHdr ? FMath::Clamp(Format.Preset, 1, 7) - 1 : 0];
+ 	NV_ENC_PRESET_CONFIG Preset = {NV_ENC_PRESET_CONFIG_VER};
+ 	Preset.presetCfg.version = NV_ENC_CONFIG_VER;
+ 	if (!Ok(Nv.nvEncGetEncodePresetConfigEx(Session, NV_ENC_CODEC_HEVC_GUID, Speed, NV_ENC_TUNING_INFO_LOW_LATENCY, &Preset), TEXT("preset")))
+@@ -256,8 +258,8 @@
+ 	Init.encodeGUID = NV_ENC_CODEC_HEVC_GUID;
+ 	Init.presetGUID = Speed;
+ 	Init.tuningInfo = NV_ENC_TUNING_INFO_LOW_LATENCY;
+-	Init.encodeWidth = Init.darWidth = Init.maxEncodeWidth = Format.Width;
+-	Init.encodeHeight = Init.darHeight = Init.maxEncodeHeight = Format.Height;
++	Init.encodeWidth = Init.darWidth = Init.maxEncodeWidth = Format.SentWidth;
++	Init.encodeHeight = Init.darHeight = Init.maxEncodeHeight = Format.SentHeight;
+ 	Init.frameRateNum = Format.Fps;
+ 	Init.frameRateDen = 1;
+ 	Init.enablePTD = 1;
+@@ -276,8 +278,8 @@
+ 	}
+ 	const CD3DX12_HEAP_PROPERTIES OnGpu(D3D12_HEAP_TYPE_DEFAULT);
+ 	const CD3DX12_HEAP_PROPERTIES ReadBack(D3D12_HEAP_TYPE_READBACK);
+-	const CD3DX12_RESOURCE_DESC Picture = CD3DX12_RESOURCE_DESC::Tex2D(Format.bHdr ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12, Format.Width, Format.Height, 1, 1);
+-	const uint32 BitsSize = Align(Format.Width * Format.Height * (Format.bHdr ? 6 : 3), 4);		// twice the raw frame, as NVIDIA's guide asks
++	const CD3DX12_RESOURCE_DESC Picture = CD3DX12_RESOURCE_DESC::Tex2D(Format.bHdr ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12, Format.SentWidth, Format.SentHeight, 1, 1);
++	const uint32 BitsSize = Align(Format.SentWidth * Format.SentHeight * (Format.bHdr ? 6 : 3), 4);		// twice the raw frame, as NVIDIA's guide asks
+ 	const CD3DX12_RESOURCE_DESC Bits = CD3DX12_RESOURCE_DESC::Buffer(BitsSize);
+ 	for (int32 I = 0; I < NumPlaces; ++I)
+ 	{
+@@ -291,8 +293,8 @@
+ 		}
+ 		NV_ENC_REGISTER_RESOURCE In = {NV_ENC_REGISTER_RESOURCE_VER};
+ 		In.resourceType = NV_ENC_INPUT_RESOURCE_TYPE_DIRECTX;
+-		In.width = Format.Width;
+-		In.height = Format.Height;
++		In.width = Format.SentWidth;
++		In.height = Format.SentHeight;
+ 		In.resourceToRegister = Place.Nv12.GetReference();
+ 		In.bufferFormat = InputFormat;
+ 		In.bufferUsage = NV_ENC_INPUT_IMAGE;
+@@ -365,8 +367,8 @@
+ 	Picture.inputBuffer = &In;
+ 	Picture.outputBitstream = &Out;
+ 	Picture.bufferFmt = MapIn.mappedBufferFmt;
+-	Picture.inputWidth = Format.Width;
+-	Picture.inputHeight = Format.Height;
++	Picture.inputWidth = Format.SentWidth;
++	Picture.inputHeight = Format.SentHeight;
+ 	Picture.inputTimeStamp = Place.Seq;
+ 	if (bKey)
+ 	{
+@@ -466,9 +468,9 @@
+ 	BusySince = 0.0;
+ 	if (bGood)
+ 	{
+-		UE_LOG(LogSMAquarium, Display, TEXT("view %d (%s): HEVC%s %dx%d at %d, %.0f Mbit/s, encoder open in %.0f ms"), Format.View, *Format.Screen,
++		UE_LOG(LogSMAquarium, Display, TEXT("view %d (%s): HEVC%s %dx%d, drawn at %dx%d, at %d, %.0f Mbit/s, encoder open in %.0f ms"), Format.View, *Format.Screen,
+ 			Format.bHdr ? TEXT(" Main10 HDR") : TEXT(""),
+-			Format.Width, Format.Height, Format.Fps, Format.Bitrate / 1e6, (FPlatformTime::Seconds() - Started) * 1000.0);
++			Format.SentWidth, Format.SentHeight, Format.Width, Format.Height, Format.Fps, Format.Bitrate / 1e6, (FPlatformTime::Seconds() - Started) * 1000.0);
+ 		State = EState::Ready;
+ 	}
+ 	while (bGood && !(bClosing && Core->Taken == 0))
+@@ -566,8 +568,16 @@
+ 		{
+ 			FRDGBuilder Graph(RHICmdList, RDG_EVENT_NAME("SMAquarium"));
+ 			FRDGTextureRef Luma, Chroma;
+-			(This->Format.bHdr ? SMAddP010Pass : SMAddNv12Pass)(Graph, RegisterExternalTexture(Graph, Picture->GetRenderTargetTexture(), TEXT("SM.Picture")),
+-				At, FIntPoint(This->Format.Width, This->Format.Height), Place.Seq, Luma, Chroma);
++			const FRDGTextureRef Drawn = RegisterExternalTexture(Graph, Picture->GetRenderTargetTexture(), TEXT("SM.Picture"));
++			const FIntPoint Size(This->Format.Width, This->Format.Height);
++			if (This->Format.bHdr)
++			{
++				SMAddP010Pass(Graph, Drawn, At, Size, FIntPoint(This->Format.SentWidth, This->Format.SentHeight), Place.Seq, Luma, Chroma);
++			}
++			else
++			{
++				SMAddNv12Pass(Graph, Drawn, At, Size, Place.Seq, Luma, Chroma);
++			}
+ 			FSMCopyParameters* Pass = Graph.AllocParameters<FSMCopyParameters>();
+ 			Pass->Luma = Luma;
+ 			Pass->Chroma = Chroma;
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 10:35:27.250143849 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 10:35:27.350142104 +0000
+@@ -627,6 +627,11 @@
+ 	Request->TryGetStringField(TEXT("screen"), Format.Screen);
+ 	Request->TryGetNumberField(TEXT("fps"), Format.Fps);
+ 	Request->TryGetNumberField(TEXT("bitrate"), Format.Bitrate);
++	Format.SentWidth = Format.Width;
++	Format.SentHeight = Format.Height;
++	Request->TryGetNumberField(TEXT("sent_w"), Format.SentWidth);
++	Request->TryGetNumberField(TEXT("sent_h"), Format.SentHeight);
++	Request->TryGetNumberField(TEXT("preset"), Format.Preset);
+ 	double Resolution = 0.5;
+ 	Request->TryGetNumberField(TEXT("resolution"), Resolution);
+ 	FSMHdrLook Hdr;
+@@ -638,6 +643,14 @@
+ 	{
+ 		return TEXT("view_open: hdr_white, hdr_peak or gain is out of range");
+ 	}
++	if (Format.SentWidth != Format.Width || Format.SentHeight != Format.Height)
++	{
++		if (!Format.bHdr || Format.SentWidth < Format.Width || Format.SentHeight < Format.Height || (Format.SentWidth | Format.SentHeight) & 1
++			|| int64(Format.SentWidth) * Format.SentHeight > MaxPixels)
++		{
++			return TEXT("view_open: sent_w and sent_h are for an HDR view, even, and no smaller than w and h");
++		}
++	}
+ 	Format.HdrPeak = FMath::RoundToInt32(Hdr.Peak);
+ 	if (Format.View < 0 || Format.View > 0xFFFF || Format.Width < 64 || Format.Height < 64 || int64(Format.Width) * Format.Height > MaxPixels
+ 		|| (Format.Width | Format.Height) & 1 || Format.Fps < 1 || Format.Fps > 240 || Format.Bitrate < 1'000'000 || Format.Bitrate > 800'000'000
+@@ -652,7 +665,9 @@
+ 	}
+ 
+ 	const TUniquePtr<FSMView>* Open = Views.Find(Format.View);
+-	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height && (*Open)->Format.Fps == Format.Fps
++	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height
++		&& (*Open)->Format.SentWidth == Format.SentWidth && (*Open)->Format.SentHeight == Format.SentHeight && (*Open)->Format.Preset == Format.Preset
++		&& (*Open)->Format.Fps == Format.Fps
+ 		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.bHdr == Format.bHdr && (!Format.bHdr || (*Open)->Format.HdrPeak == Format.HdrPeak)
+ 		&& (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
+ 	if (!bSame)
+--- a/aquarium/service/config.py	2026-12-25 10:35:27.260143673 +0000
++++ b/aquarium/service/config.py	2026-12-25 10:35:27.350142104 +0000
+@@ -142,6 +142,9 @@
+     ap.add_argument("--quality", choices=list(quality()), default="laptop", help="which settings of unreal/Python/aq_quality.py")
+     ap.add_argument("--bitrate-mbps", type=float, default=120.0)
+     ap.add_argument("--bitrate-hdr-mbps", type=float, default=80.0, help="of all views in HDR together: they may go to their TVs as they are, over the house's network")
++    ap.add_argument("--sent-hdr", type=_size, default=None, help="the size an HDR view is sent at, WxH, if larger than it is drawn: it goes to the TV as it "
++                    "is, so the engine scales it up and sharpens it itself. Default: as drawn")
++    ap.add_argument("--preset-hdr", type=int, choices=range(1, 8), default=4, help="NVENC's preset for HDR views, 1 the fastest")
+     ap.add_argument("--idle-s", type=float, default=600.0, help="stop the engine this long after the last viewer")
+     ap.add_argument("--priority", choices=PRIORITIES, default="BelowNormal", help="the engine's, on Windows' processor")
+     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")
+--- a/aquarium/service/__main__.py	2026-12-25 10:35:27.270143493 +0000
++++ b/aquarium/service/__main__.py	2026-12-25 10:39:42.445661384 +0000
+@@ -332,7 +332,7 @@
+                 hdr, gain = self._hdr(s), self.hub.gain(view)
+                 if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=self.opts.fps,
+                                    resolution=self._resolution(h), bitrate=self._bitrate(hdr),
+-                                   **self._windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
++                                   **self._windows()[s], **({"hdr": True, "gain": gain, **self._sent(w, h)} if hdr else {}), timeout=60.0):
+                     self.open.add(s)
+                     self.seen_from[s], self.in_hdr[s] = stand, hdr
+                     if hdr and self.hub.gain(view) != gain:         # it was turned meanwhile
+@@ -356,6 +356,12 @@
+             return round(self.opts.bitrate_mbps * 1e6)
+         return round(self.opts.bitrate_hdr_mbps * 1e6 / max(1, sum(self._hdr(s) for s in self.hub.watched())))
+ 
++    def _sent(self, w: int, h: int) -> dict:
++        """How an HDR view is encoded: at the TV's own size when it is drawn smaller, for nothing after the engine makes it sharp."""
++        size = self.opts.sent_hdr
++        larger = size and size[0] >= w and size[1] >= h and size != (w, h)
++        return {**({"sent_w": size[0], "sent_h": size[1]} if larger else {}), **({"preset": self.opts.preset_hdr} if self.opts.preset_hdr != 4 else {})}
++
+     def _resolution(self, h: int) -> float:
+         """The share of a view's height that is drawn; the upscaler makes the rest."""
+         lines = self.exhibit.lines
+--- a/stream_service/plugins/_lib/aquarium_feed.py	2026-12-25 10:35:27.280143325 +0000
++++ b/stream_service/plugins/_lib/aquarium_feed.py	2026-12-25 10:35:57.089621498 +0000
+@@ -44,6 +44,7 @@
+ 
+ log = logging.getLogger("stream_service.plugins.aquarium_feed")
+ 
++HDR_LINES = 1440            # an HDR stream may come larger than it was drawn, for the TV; its SDR copy, for effects and cuts, is no larger than this
+ N_SLOTS = 22                # the picture on screen, the poster's, one being written, and those waiting (5.5 MB each)
+ GRACE_S = 20.0
+ SAME_ASK_S = 3.0            # a scene built again this soon after its last reader left is not a new wish for it
+@@ -596,7 +597,7 @@
+                 continue
+             try:
+                 if dec is None or dec.fmt != p.fmt:
+-                    if not self.slots or (self.slots[0].w, self.slots[0].h) != p.fmt[1:3]:
++                    if not self.slots or (self.slots[0].w, self.slots[0].h) != slot_size(p.fmt):
+                         old, slots = self.slots, _new_slots(cp, p.fmt)
+                         with self.lock:
+                             self.slots = slots
+@@ -654,9 +655,17 @@
+         threading.Thread(target=run, name=f"aq-poster-{self.screen}", daemon=True).start()
+ 
+ 
++def slot_size(fmt: Format) -> tuple[int, int]:
++    """What the pictures are kept at: the stream's own size, but for an HDR one of more than HDR_LINES."""
++    if not fmt.hdr or fmt.h <= HDR_LINES:
++        return fmt.w, fmt.h
++    return round(fmt.w * HDR_LINES / fmt.h / 2) * 2, HDR_LINES
++
++
+ def _new_slots(cp, fmt: Format) -> list[Slot]:
+-    pitch = (fmt.w + 15) // 16 * 16
+-    return [Slot(n, cp.empty((fmt.h * 3 // 2, pitch), cp.uint8), fmt.w, fmt.h, pitch) for n in range(N_SLOTS)]
++    w, h = slot_size(fmt)
++    pitch = (w + 15) // 16 * 16
++    return [Slot(n, cp.empty((h * 3 // 2, pitch), cp.uint8), w, h, pitch) for n in range(N_SLOTS)]
+ 
+ 
+ class _Decoder:
+@@ -690,7 +699,7 @@
+         self.done.record(cp.cuda.Stream.ptds)        # the planes are valid on the per-thread default stream
+         self.stream.wait_event(self.done)
+         if self.to_sdr is not None:
+-            self.to_sdr(frames[-1].cuda(), slot, hdr_words.gain_of(packet.data), self.stream)
++            self.to_sdr(frames[-1].cuda(), self.fmt.w, self.fmt.h, slot, hdr_words.gain_of(packet.data), self.stream)
+             self.stream.synchronize()
+             return True
+         at = slot.arr.data.ptr
+--- a/stream_service/plugins/_lib/aquarium_hdr.py	2026-12-25 10:35:27.290143145 +0000
++++ b/stream_service/plugins/_lib/aquarium_hdr.py	2026-12-25 10:35:57.089621498 +0000
+@@ -35,25 +35,35 @@
+ }
+ extern "C" __global__
+ void aq_to_sdr(const unsigned char* __restrict__ yp, const int ys, const unsigned char* __restrict__ cp, const int cs,
+-               unsigned char* __restrict__ out, const int os, const int w, const int h,
++               const int sw, const int sh, unsigned char* __restrict__ out, const int os, const int w, const int h,
+                const float* __restrict__ light, const int nl, const float* __restrict__ back, const int nb,
+                const float top, const float gain)
+ {
+     const int cx = blockIdx.x * blockDim.x + threadIdx.x, cy = blockIdx.y * blockDim.y + threadIdx.y;
+-    const int cw = w / 2, ch = h / 2;
+-    if (cx >= cw || cy >= ch) return;
++    if (cx >= w / 2 || cy >= h / 2) return;
++    const int cw = sw / 2, ch = sh / 2;
++    const float kx = (float)sw / w, ky = (float)sh / h;     // 1 but where the stream is larger than what is drawn on
+     const float k = 1.f / 65472.f;                      // 1023 << 6
+     float su = 0.f, sv = 0.f;
+     for (int j = 0; j < 2; ++j) {
+-        const int y = 2 * cy + j, oy = min(max(cy + (j ? 1 : -1), 0), ch - 1);
+-        const unsigned short* a = (const unsigned short*)(cp + cy * cs);        // chroma stands between the rows ...
+-        const unsigned short* b = (const unsigned short*)(cp + oy * cs);
+-        const unsigned short* l = (const unsigned short*)(yp + y * ys);
++        const int y = 2 * cy + j;
++        const float sy = (y + 0.5f) * ky - 0.5f, hy = 0.5f * (sy + 0.5f) - 0.5f;    // chroma stands between the rows ...
++        const int y0 = (int)floorf(sy), c0 = (int)floorf(hy);
++        const float ty = sy - y0, sv0 = hy - c0;
++        const unsigned short* a = (const unsigned short*)(cp + min(max(c0, 0), ch - 1) * cs);
++        const unsigned short* b = (const unsigned short*)(cp + min(max(c0 + 1, 0), ch - 1) * cs);
++        const unsigned short* l = (const unsigned short*)(yp + min(max(y0, 0), sh - 1) * ys);
++        const unsigned short* q = (const unsigned short*)(yp + min(max(y0 + 1, 0), sh - 1) * ys);
+         for (int i = 0; i < 2; ++i) {
+-            const int n = 2 * min(cx + i, cw - 1), m = 2 * cx;                  // ... on the even columns
+-            const float u = k * (0.375f * (a[m] + a[n]) + 0.125f * (b[m] + b[n]));
+-            const float v = k * (0.375f * (a[m + 1] + a[n + 1]) + 0.125f * (b[m + 1] + b[n + 1]));
+-            const float Y = (k * l[2 * cx + i] - 64.f / 1023.f) * (1023.f / 876.f);
++            const float sx = (2 * cx + i + 0.5f) * kx - 0.5f, hx = 0.5f * sx;       // ... on the even columns
++            const int x0 = (int)floorf(sx), d0 = (int)floorf(hx);
++            const float tx = sx - x0, su0 = hx - d0;
++            const int m = 2 * min(max(d0, 0), cw - 1), n = 2 * min(max(d0 + 1, 0), cw - 1);
++            const int p0 = min(max(x0, 0), sw - 1), p1 = min(max(x0 + 1, 0), sw - 1);
++            const float u = k * ((1.f - sv0) * ((1.f - su0) * a[m] + su0 * a[n]) + sv0 * ((1.f - su0) * b[m] + su0 * b[n]));
++            const float v = k * ((1.f - sv0) * ((1.f - su0) * a[m + 1] + su0 * a[n + 1]) + sv0 * ((1.f - su0) * b[m + 1] + su0 * b[n + 1]));
++            const float Y = (k * ((1.f - ty) * ((1.f - tx) * l[p0] + tx * l[p1]) + ty * ((1.f - tx) * q[p0] + tx * q[p1])) - 64.f / 1023.f)
++                            * (1023.f / 876.f);
+             const float U = (u - 512.f / 1023.f) * (1023.f / 896.f), V = (v - 512.f / 1023.f) * (1023.f / 896.f);
+             const float r = at(light, Y + 1.4746f * V, nl), g = at(light, Y - 0.16455f * U - 0.57135f * V, nl);
+             const float c = at(light, Y + 1.8814f * U, nl);
+@@ -135,13 +145,14 @@
+         self.cp, self.light, self.back = cp, cp.asarray(light), cp.asarray(back)
+         self.run = raw_module(_SRC).get_function("aq_to_sdr")
+ 
+-    def __call__(self, planes, slot, gain: float, stream) -> None:
++    def __call__(self, planes, w: int, h: int, slot, gain: float, stream) -> None:
++        """``w``, ``h``: the stream's. The slot may be smaller."""
+         cp, at = self.cp, []
+-        for plane, rows in zip(planes, (slot.h, slot.h // 2)):
++        for plane, rows in zip(planes, (h, h // 2)):
+             a = plane.__cuda_array_interface__
+             if a["shape"][0] < rows or a["typestr"][1:] != "u2":
+                 raise ValueError(f"an HDR picture's plane of {a['shape'][0]} rows of {a['typestr']}")
+-            at += [cp.uint64(a["data"][0]), cp.int32(row_bytes(a, slot.w))]
++            at += [cp.uint64(a["data"][0]), cp.int32(row_bytes(a, w))]
+         self.run(((slot.w // 2 + 31) // 32, (slot.h // 2 + 7) // 8, 1), (32, 8, 1),
+-                 (*at, slot.arr, cp.int32(slot.pitch), cp.int32(slot.w), cp.int32(slot.h), self.light, cp.int32(N_PQ),
++                 (*at, cp.int32(w), cp.int32(h), slot.arr, cp.int32(slot.pitch), cp.int32(slot.w), cp.int32(slot.h), self.light, cp.int32(N_PQ),
+                   self.back, cp.int32(N_BACK), cp.float32(self.top), cp.float32(gain)), stream=stream)
+--- a/aquarium/service/tests/test_service.py
++++ b/aquarium/service/tests/test_service.py
+@@ -204,6 +204,10 @@
+         _, other = svc.hub.join(list(svc._windows())[1], svc.exhibit.name, 2.0, real=True)
+         other.hdr = True
+         assert {f["bitrate"] for _, f in await says()} == {40_000_000}          # two share it
++        svc.opts.sent_hdr, w, h = (3840, 2160), sdr["w"], sdr["h"]              # encoded at the TV's size: nothing after the engine sharpens it
++        assert svc._sent(w, h) == ({"sent_w": 3840, "sent_h": 2160} if (w, h) != (3840, 2160) else {}) and svc._sent(3840, 2160) == {}
++        svc.opts.sent_hdr = None
++        assert svc._sent(w, h) == {}
+         svc.exhibit = dataclasses.replace(svc.exhibit, hdr=False)               # a scene with no light past white stays as it was
+         assert ["hdr" in f for _, f in await says()] == [False, False] and await says() == []
+     asyncio.run(go())
+--- a/stream_service/tests/test_aquarium_feed.py
++++ b/stream_service/tests/test_aquarium_feed.py
+@@ -62,3 +62,9 @@
+     f.hear({"state": "starting", "eta_s": 20})
+     now[0] += 5
+     assert f.left_s() == 15 and (now.__setitem__(0, now[0] + 60) or f.left_s() == 0)
++
++
++def test_a_4k_hdr_stream_keeps_its_sdr_copy_at_1440_lines():
++    f = lambda w, h, hdr: af.slot_size(af.Format(1, w, h, 60.0, hdr))
++    assert f(3840, 2160, True) == (2560, 1440) and f(2560, 1440, True) == (2560, 1440)
++    assert f(3840, 2160, False) == (3840, 2160)         # an SDR stream is drawn from its copy: all of it
