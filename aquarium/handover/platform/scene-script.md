@@ -103,7 +103,9 @@ Files are in `G.folder(view)`; a mesh's is `<its name>.glb` unless `file=` says 
 A mesh row: `material`, `nanite` (False), `uv_sets`, `looks` {1..7: material}: the same shape in another skin, made as `_v1`; `lods` [(file, share of the picture's height)].
 Also `add=[...]`: rows made ready by another tool (`scene_fish.write`'s); `name=`, `at=`, `scene=`: another name, folder of files or scene file than the view's own.
 A mesh's name begins with `SM_<Name>`, a map's with `T_<Name>`.
-It writes nothing and lists every fault at once when: a mesh is missing, has a point that is no number, faces wound against its normals, a name inside that is not its own; a map is missing; a species row's `mesh` is not `/Game/Aquarium/<Name>/SM_...`,
+It writes nothing and lists every fault at once when: a mesh is missing, has a point that is no number, faces wound against its normals, a closed shell wound inside out
+(its faces turned inward, whether its normals agree with them or not: `G.check(path)["inside_out"]` counts those faces; open shells and two-sided sheets say nothing; 25 Dec, run 5),
+a name inside that is not its own; a map is missing; a species row's `mesh` is not `/Game/Aquarium/<Name>/SM_...`,
 names a mesh that is not in `meshes`, or has no `wpo_cm`. A species whose mesh is not made yet goes in `waiting` by its name: it is printed each time, and `live()` fails until it is there.
 `strict=False` prints the faults and writes nothing.
 
@@ -158,3 +160,9 @@ Their own exporters, run into a folder of mine (`<workspace>/assets/platform/che
 - `level(..., "moment")` in Unreal: the kept moment itself was checked against its world, the level reads it by the same rows as a pose. A look that is not made (`_v3`) falling back to the plain mesh: the same.
 - An example fish moved by the plug-in: no service has run this scene, and none should.
 - Left in the project by the example's first run: `/Game/Aquarium/Platform/ShellHere`, seven small files that nothing uses. They may be deleted.
+
+**Meshes found inside out when the shell check came in (25 Dec, run 5; every .glb in the workspace's assets).** Their next `write_spec` lists them until they are turned:
+home-reef `SM_HomeReef_Seahorse` (and `_v1`, `_v2`): the body (221,056 faces) and one of each pair of eye pieces, normals turned in with them;
+terrarium `SM_Terrarium_Frog` (and `_v1`): its two eyes (720 faces each); `SM_Terrarium_Litter_North` (20 shells, 8,800 faces) and `_South` (34 shells, 14,960 faces).
+Not through `write_spec`, so only told here: the reef's rocks in `framework/` (20 files), `framework_next/` (20) and `framework_before_24dec/` (27) have 1 to 4 small closed shells
+inside out each (12 to 120 faces), and 3 to 13 % of their faces against their normals already.

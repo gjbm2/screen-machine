@@ -103,16 +103,50 @@ def read(path) -> dict:
     return out
 
 
+def shells(P, F) -> list[tuple[int, float]]:
+    """The closed shells of a mesh, each (faces, signed volume in cubic metres): + wound outward, - inside out. Points at one place are one
+    (a UV seam is no edge); faces with two corners at one place are left out. A shell is closed when every edge is met once each way: a
+    shell with a hole, or an edge shared by more than two faces, says nothing and is not listed. A sheet given both sides has no volume."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    P, F = np.asarray(P, float), np.asarray(F, np.int64).reshape(-1, 3)
+    if not len(F):
+        return []
+    at, same = np.unique(np.round(P, 6), axis=0, return_inverse=True)
+    G = same.ravel()[F]
+    G = G[(G[:, 0] != G[:, 1]) & (G[:, 1] != G[:, 2]) & (G[:, 0] != G[:, 2])]
+    if not len(G):
+        return []
+    n = len(at)
+    a, b = G.ravel(), np.roll(G, -1, 1).ravel()                       # each face's edges, as it is wound
+    _, part = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(n, n)), directed=False)
+    face = part[G[:, 0]]
+    e, back = a * n + b, b * n + a
+    order = np.sort(e)
+    wrong = np.isin(e, order[1:][order[1:] == order[:-1]]) | ~np.isin(back, order)      # an edge met twice the same way, or never the other way
+    shell, k = np.unique(face, return_inverse=True)
+    open_ = np.bincount(np.repeat(k, 3), wrong, len(shell)) > 0
+    count = np.bincount(k, minlength=len(shell))
+    mid = np.stack([np.bincount(k, at[G].mean(1)[:, d], len(shell)) for d in range(3)], 1) / count[:, None]
+    p0, p1, p2 = (at[G[:, c]] - mid[k] for c in range(3))
+    vol = np.bincount(k, np.einsum("ij,ij->i", p0, np.cross(p1, p2)), len(shell)) / 6
+    return [(int(c), float(v)) for c, v, o in zip(count, vol, open_) if not o]
+
+
 def check(path) -> dict:
-    """What a builder wants to know before an import: sizes, that every number is a number, normals of length 1, faces wound to agree with them."""
+    """What a builder wants to know before an import: sizes, that every number is a number, normals of length 1, faces wound to agree with them,
+    and no closed shell wound inside out (`inside_out`: faces of closed shells whose winding, normals or not, faces inward)."""
     m = read(path)
     P, N, F = m["POSITION"].astype(float), m["NORMAL"].astype(float), m["faces"]
     fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
     real = np.linalg.norm(fn, axis=1) > 1e-14
+    size = float(np.ptp(P, 0).max()) if len(P) else 0.0
+    closed = [(k, v) for k, v in shells(P, F) if abs(v) > 1e-6 * size ** 3]          # a sheet given both sides, or a shell with no inside, says nothing
     return {"name": m["name"], "points": len(P), "faces": len(F), "min": P.min(0).round(4).tolist(), "max": P.max(0).round(4).tolist(),
             "finite": bool(all(np.isfinite(m[k]).all() for k in m if k not in ("name", "faces", "COLOR_0"))),
             "normal_length": [round(float(x), 4) for x in (np.linalg.norm(N, axis=1).min(), np.linalg.norm(N, axis=1).max())],
             "winding_agrees": round(float(((fn * N[F].mean(1)).sum(1) > 0)[real].mean()), 4) if real.any() else None, "flat_faces": int((~real).sum()),
+            "closed_shells": len(closed), "inside_out": sum(k for k, v in closed if v < 0),
             "uv_sets": sum(k.startswith("TEXCOORD_") for k in m), "painted": bool("COLOR_0" in m and (np.asarray(m["COLOR_0"]) != 255).any())}
 
 
@@ -174,6 +208,8 @@ def mesh_faults(name: str, path, uv_sets: int | None = None) -> tuple[list, dict
         bad.append(f"{name}: its normals are {c['normal_length'][0]} to {c['normal_length'][1]} long, not 1")
     if c["winding_agrees"] is not None and c["winding_agrees"] < .95:
         bad.append(f"{name}: {100 * (1 - c['winding_agrees']):.0f} % of its faces are wound against its normals")
+    if c.get("inside_out"):
+        bad.append(f"{name}: {c['inside_out']} of its faces are closed shells wound inside out (against their outward side; its normals may agree with them)")
     if c["flat_faces"] > .2 * c["faces"]:                            # a few are a ball's two ends: the importer drops them
         bad.append(f"{name}: {c['flat_faces']} of its {c['faces']} faces have no size")
     if uv_sets is not None and c["uv_sets"] < uv_sets:
@@ -418,6 +454,16 @@ def _self_test() -> None:
     assert np.allclose(m["TEXCOORD_0"], uv0, atol=1e-6) and np.allclose(m["TEXCOORD_1"], uv1, atol=1e-6)
     assert np.array_equal(m["COLOR_0"], np.rint(col * 255).astype("u1"))
     assert c["finite"] and c["uv_sets"] == 2 and abs(c["winding_agrees"] - 1) < 1e-9 and c["flat_faces"] == 0, c
+    assert c["closed_shells"] == 0 and c["inside_out"] == 0, c                  # open at both ends: it says nothing of in and out
+    box = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], float)
+    cube = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    with tempfile.TemporaryDirectory() as tmp:
+        for F2, inside in ((cube, 0), (cube[:, ::-1], 12)):                          # inside out, normals turned with it: they agree, and it is still caught
+            path = Path(tmp) / "SM_Box.glb"
+            glb(path, "SM_Box", box, F2, smooth(box, F2), [], np.ones((8, 4)), quiet=True)
+            k = check(path)
+            assert k["winding_agrees"] == 1 and k["closed_shells"] == 1 and k["inside_out"] == inside, k
+            assert bool(mesh_faults("SM_Box", path)[0]) == bool(inside)
     print("round trip ok:", c)
 
 
