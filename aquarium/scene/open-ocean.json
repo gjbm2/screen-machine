@@ -122,7 +122,8 @@
     3.6,
     3.9
    ],
-   "sun": 3.5
+   "sun": 8.75,
+   "window": 2.5
   },
   "surface_look": {
    "steep": 1.9,
