@@ -153,6 +153,7 @@ class Ahead:
         self.animals, self.sand, self.air = list(animals), float(sand), float(air)
         self.rocks = np.array([r for r in rocks], float).reshape(-1, 6)
         self.kept = {id(a): [k % EVERY, 0.0, 0.0, 0.0, 0.0, 99.0, 99.0] for k, a in enumerate(self.animals)}
+        self.order = {id(a): -k for k, a in enumerate(self.animals)}     # equal ranks: the one earlier in the cast goes first, as in World._apart (never the address: it differs run to run)
         for a in self.animals:                  # and the compiled code is ready before the first step
             self._look(a, 0.0, 0.0, self.kept[id(a)])
 
@@ -188,7 +189,7 @@ class Ahead:
             out, wide = self.track(o)
             tracks.append(out)
             sizes.append(wide)
-            share.append(1.0 if (o.rank, id(o)) > (a.rank, id(a)) else LESS)
+            share.append(1.0 if (o.rank, self.order[id(o)]) > (a.rank, self.order[id(a)]) else LESS)
         r, (x, _, z) = self.rocks, a.pos
         r = r[(r[:, 0] - x < reach) & (x - r[:, 1] < reach) & (r[:, 4] - z < reach) & (z - r[:, 5] < reach)]
         tracks = np.array(tracks) if tracks else np.empty((0, TRACK, 4))
