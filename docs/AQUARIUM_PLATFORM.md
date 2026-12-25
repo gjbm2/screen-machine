@@ -123,3 +123,10 @@ The owner, reading the big tank's study (aquarium/handover/big-tank-rendering.md
 - **Wet albedos:** rock 0.06-0.12, sand 0.35-0.45, backs 0.08-0.2, bellies 0.6-0.8. Keep some red near the glass.
 - **Bloom only on what is truly bright** (`BloomThreshold` 1), a little film grain against banding in 8-bit video.
 **The check, on a still of each window as it goes out:** 1st to 99th percentile 3.5 stops or more, local contrast (rms) 0.45 stops or more, darkest 1% under 0.06 linear. The study's section 1 says how it was measured. A view that fails it does not go to the keeper as ready.
+
+**HDR constraints from the reef's lead (25 Dec, 01:55); every look change keeps them:**
+1. Any change to a `Film*` setting, blue correction or expand gamut: send the values to the lead, whose HDR grade (`aquarium/handover/wip/hdr/grade.py`) copies the engine's filmic curve (blue correction 0, expand gamut 0). HDR keeps the same toe and middle and lengthens only the highlights (SDR white at 203 nits).
+2. **Local contrast is done on scene-linear colour BEFORE the tonemapper, never clamped at 1.0.** A pass after the tonemapper serves SDR only and is not wanted.
+3. **Exposure:** each window takes `AutoExposureBias` from the service (SMView.cpp:115-118, SMParams.cpp:225); when set it overrides the post volume's bias. A still made outside the service must say which bias it had, or it is not comparable.
+4. The live render target (`SCS_FinalColorLDR`, `PF_A2B10G10R10`, SMView.cpp:46, 73) is the lead's: never change it.
+5. **Baselines:** the lead's "boat" round changes `sun_light`, `water_volume` and `surface` in the shared project. A before-and-after pair is taken wholly before or wholly after that import, never across it; the lead says when it is in.
