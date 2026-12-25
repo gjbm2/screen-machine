@@ -109,3 +109,15 @@ aquarium-goldfish:
   tags:
     auto: false
     modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). Two planted tanks: discus among roots and leaf litter behind the left screen, a green
+# aquascape of mossed wood and stems with tetra shoals behind the right, each screen its tank's front glass (aquarium/handover/planted.md).
+aquarium-planted:
+  label: Aquarium, planted tanks (beta)
+  source: aquarium
+  params: {exhibit: planted, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
