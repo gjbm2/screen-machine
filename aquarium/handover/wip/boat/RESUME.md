@@ -6,12 +6,25 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
-## Going in (25 Dec, from 01:10; the owner said yes to the new wash, card reef-boat-2, 00:01)
-Lead's order: into the shared tree and build project, through the queue, P4000 only; no publish, no slot, no service, no Lab screen. Scripts and logs in `G` (`stills25.sh`, `pair.py`, `land25.sh`, `t25_*.log`).
-1. Old stills of the reef, open ocean, big tank, cichlid, jellies, two takes each: `renders/unreal/boat_old1_*`, `boat_old2_*` (reef with `--cvar sm.Sea.Time=60`, or its sea makes 2.8 of 255 between two takes).
-2. `apply.py --working-tree --part engine`, commit; build, session anew, `import`, `materials water,sun,boat`, the boat's two instances, `level`; new stills `boat_new1_*`.
-3. `apply.py --working-tree --part world` LAST: the kept worlds are known by the source files, so a service that still runs the old code would read worlds made by the new.
-Fits today's tree (01:10): all 20 shaders compile; plug-in source the same as filmed on 24 Dec.
+## In the shared tree and the build project (25 Dec, 03:20); not published: that is the lead's
+Owner's yes to the new wash: card reef-boat-2, 25 Dec 00:01. Commits 0c6e89783 (plug-in, materials, tools) and 6f8645482 (the world's part). Built, imported and placed in `unreal/Aquarium` through the queue.
+**To publish**: `publish --only $(cat aquarium/handover/wip/boat/unreal/publish_paths.txt) --no-restart`, then `echo '{}' > <the new slot>/scene/boat.json`, then the restart. Without that file no boat comes; `publish --only` takes no path in `scene/`, but carries
+the live slot's whole `scene/` on afterwards. A publish of the whole project does not: it copies only the files the scene's record names. A new file in `scene/` makes a new kept world: give the service some minutes unwatched before the first start. To call a boat: event `boat`.
+**The exact set was tried**: `unreal/AquariumBoatPub` = the live slot (Live_b of 01:54) and only those files, made by publish.py's own function, run in an engine on the P4000 with a visit of the boat: 25 species ready, nothing missing, 48 frames a second, card 19.3 ms;
+`renders/clips/boat_publish_set.mp4`, `stills/17`.
+**Old beside new, no boat** (build session, the same still taken twice before and twice after; of 255)
+| | two old takes | old to new | |
+|---|---|---|---|
+| reef, with fish, its sea held | 0.14 | 0.48 | water, surface, beams 0.0, sand 0.04; corals 1 to 3 lighter or darker each, and a table coral's edge |
+| open ocean | 0.10 | 0.09 | |
+| big tank | 0.07 | 0.08 to 0.13 | |
+| cichlid | 0.03 | 0.03 | |
+| jellies | 0.00 | 0.00 | |
+
+The corals: their material uses Unreal's random number of an instance (`PerInstanceRandom`), dealt anew whenever the level is placed. That is read from the code, not proved by placing it twice. Pictures: `stills/15`, `stills/16`.
+**Tests** in the tree: boat 6, saved 4, settled 2, exhibits 7, night 7; on fresh copies also small animals 10, world 41, open ocean's school 13. A world made by the new code ran 60 s in the old code, so a service not yet restarted is not hurt.
+**Not checked**: the RTX 4060, two windows at once, a start from off out of a slot, the other scenes in a running engine out of this set (only stills in the build session), the other scenes' materials built again (none of them reads a file changed here but `aq_sea.py`, whose default is as it was).
+`AquariumBoatPub` (2.5 GB) and `AquariumBoat` can go when it is live.
 
 ## Now (24 Dec, 22:35): the jet no longer swings; both windows filmed; waiting for the lead
 The lead saw in `boat_engine1.mp4` that the jet swung up and down like a loose hose. Why and what was done: `churn.md`, "version T".
