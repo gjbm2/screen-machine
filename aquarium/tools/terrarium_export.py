@@ -74,7 +74,7 @@ def write_maps(name, maps, P, F, UV, boxes):
         print(f.name, a.shape, "%.1f MB" % (f.stat().st_size / 1e6), flush=True)
 
 
-def turtle(n=2048):
+def turtle(n=2048, maps=True):
     from aquarium.tools import terrarium_turtle_skin as K
     m = T.build()
     P = T.pose(m, **T.stance(**T.REST))
@@ -89,6 +89,8 @@ def turtle(n=2048):
     f = G.folder("terrarium") / "SM_Terrarium_Turtle.glb"
     G.glb(f, "SM_Terrarium_Turtle", P, m["faces"], G.smooth(P, m["faces"]), [m["uv"], p[:, :2], np.stack([p[:, 2], part], 1), m["anchor"][:, :2], np.stack([m["anchor"][:, 2], m["stay"]], 1)], c)
     print(G.check(f))
+    if not maps:
+        return
     boxes = [(0, 0, .5, .5), (.5, 0, 1, .5)]
     for cell, bs in (("skin", (T.NECK_AT_, T.FORE_AT, T.HIND_AT, T.SOCK_AT, T.TAIL_AT, T.CLAW_AT)), ("head", (T.HEAD_AT_, T.EYE_AT, T.NOSE_AT))):
         cx, cy = T.CELL[cell]
@@ -117,10 +119,32 @@ def _once(P, F, UV):
     return P[F].reshape(-1, 3), np.arange(F.size).reshape(-1, 3), q.reshape(-1, 2)
 
 
+def squash(name, P):
+    """The tank's squash under the waterline (aq_tank_shell.squash, tank_shell_squash.hlsl: nearer the glass by 1 / K) baked into a still mesh's points
+    (metres, its tank's frame), exactly as the shader moved each point. Was the set materials' world position offset until 25 Dec: an offset, even one that
+    never changes, makes the engine draw every lamp's shadow of the whole set again every frame (17 ms a window on the P4000, wip/terrarium/engine.md "Cost").
+    The normals stay the unsquashed points' (the offset never turned them). Reads <workspace>/assets/terrarium/tank_shell.json (terrarium_engine record)."""
+    import json
+    rec = json.loads((G.folder("terrarium") / "tank_shell.json").read_text())
+    tv = "north-screen" if name.endswith("_North") else "south-screen"           # the log is the left TV's
+    e = rec["screens"][rec.get("stands_in", {}).get(tv, tv)]
+    o, high = e["origin"], e["params"]["Box"][1]
+    tanks = [s["squash"] for s in rec["screens"].values()]
+    a, b = np.array(tanks[0], float), np.array(tanks[-1], float)
+    p = np.asarray(P, float)
+    X, Y, Z = -100 * (o[2] + p[:, 2]), 100 * (o[0] + p[:, 0]), 100 * (o[1] + high / 2 + p[:, 1])     # aq_scene.row's place, cm
+    t = np.where((np.abs(Y - a[2]) <= np.abs(Y - b[2]))[:, None], a[None], b[None])
+    under = ~((Z >= t[:, 1]) | (X <= t[:, 0]) | (np.abs(Y - t[:, 2]) > t[:, 3]))
+    X = np.where(under, X + (X - t[:, 0]) * (1.0 / float(rec["k"]) - 1.0), X)
+    out = p.copy()
+    out[:, 2] = -X / 100 - o[2]
+    return out
+
+
 def still(name, m, boxes, maps=""):
     f = G.folder("terrarium") / f"SM_Terrarium_{name}.glb"
     c = np.ones((len(m["points"]), 4))
-    G.glb(f, f"SM_Terrarium_{name}", m["points"], m["faces"], G.smooth(m["points"], m["faces"]), [m["uv"]], c)
+    G.glb(f, f"SM_Terrarium_{name}", squash(name, m["points"]), m["faces"], G.smooth(m["points"], m["faces"]), [m["uv"]], c)
     print(G.check(f))
     if maps is not None:
         write_maps(maps or name, m["maps"], *(_once if m.get("tile") else lambda *q: q)(m["points"], m["faces"], m["uv"]), boxes)
@@ -156,12 +180,34 @@ def outward(P, F):
     return F
 
 
+SET = ("Log", "Ground_South", "Ground_North", "Litter_South", "Litter_North", "Limbs_South", "Limbs_North", "Rocks_South", "Rocks_North",
+       "Wall_South", "Wall_North", "Plants_South", "Plants_North", "Moss_South", "Moss_North")
+
+
+def squash_made():
+    """Once, 25 Dec: the set's glbs made before squash() was in still(), squashed in place. Only a glb whose stamp is still the one terrarium.json imported
+    (made unsquashed) is touched, so it can never be squashed twice."""
+    import json
+    spec = json.loads((G.folder("terrarium") / "terrarium.json").read_text())["meshes"]
+    for name in SET:
+        f = G.folder("terrarium") / f"SM_Terrarium_{name}.glb"
+        s = f.stat()
+        if spec[f"SM_Terrarium_{name}"]["stamp"] != f"{s.st_size}:{s.st_mtime_ns}":
+            print(f"{f.name}: not the glb terrarium.json imported; left alone")
+            continue
+        m = G.read(f)
+        uvs = [m[k] for k in sorted(k for k in m if k.startswith("TEXCOORD_"))]
+        G.glb(f, m["name"], squash(name, m["POSITION"]), m["faces"], m["NORMAL"], uvs, np.asarray(m["COLOR_0"], float) / 255)
+
+
 def main(which):
+    if which == ["squash"]:
+        return squash_made()
     n = 4096
     if which and which[0].isdigit():
         n, which = int(which[0]), which[1:]
     if not which or "turtle" in which:
-        turtle(n // 2)
+        turtle(n // 2, maps="nomaps" not in which)
     if not which or "log" in which:
         from aquarium.tools import terrarium_wood as W
         still("Log", W.log(n), [p[1] for p in W.PIECES])

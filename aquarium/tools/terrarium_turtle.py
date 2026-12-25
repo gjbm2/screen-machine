@@ -155,7 +155,7 @@ class Parts:
         self.n += len(p)
 
 
-def _shell(S, na=192, nr=46):
+def _shell(S, na=128, nr=30):
     a = np.linspace(-np.pi, np.pi, na + 1)
     r = np.concatenate([np.linspace(0, .84, nr - 10, endpoint=False), np.linspace(.84, 1, 11)])
     A, Rr = np.meshgrid(a, r)
@@ -208,7 +208,7 @@ def _plastron(S):
     S.add("plastron", np.stack(rows), quads(len(rows), len(e)), np.stack(uvs), SHELL)
 
 
-def _sock(S, nu=72, nv=44):
+def _sock(S, nu=48, nv=32):
     """The soft body between the two shells, seen in the openings round the neck, the legs and the tail."""
     u, v = np.meshgrid(np.linspace(0, 2 * np.pi, nu + 1), np.linspace(.03, np.pi - .03, nv))
     se = lambda q, n: np.sign(q) * np.abs(q) ** (2 / n)      # noqa: E731
@@ -269,7 +269,7 @@ FOOT = {0: dict(length=TT.FOOT_LONG[0], web=.070, fan=.071, toes=np.array([-.80,
         2: dict(length=TT.FOOT_LONG[2], web=.090, fan=.092, toes=np.array([-.70, -.26, .20, .64]), bump=.026, claw=(.042, .0088))}
 
 
-def _leg(S, j, nu=40):
+def _leg(S, j, nu=24):
     hind = j >= 2
     tab, ft = (_HIND if hind else _FORE), FOOT[2 if hind else 0]
     side = M.SIDE[j]
@@ -324,7 +324,7 @@ def _leg(S, j, nu=40):
 _NECK = np.array([(0, .165, .078), (.18, .135, .074), (.40, .092, .071), (.62, .070, .064), (.85, .056, .053), (1.0, .046, .044)])
 
 
-def _neck(S, nu=56, nv=44):
+def _neck(S, nu=40, nv=32):
     u, v = np.meshgrid(np.linspace(0, 2 * np.pi, nu + 1), np.linspace(0, 1, nv))
     w, h = (PchipInterpolator(_NECK[:, 0], _NECK[:, k])(v) for k in (1, 2))
     c, s = np.sin(u), -np.cos(u)                                           # the seam runs along the throat
@@ -383,7 +383,7 @@ def head_features(u, x, y):
     return out
 
 
-def _head(S, nu=128, nv=104):
+def _head(S, nu=128, nv=64):
     q = np.linspace(0, 1, nv)
     u1 = -.10 + 1.10 * (1 - (1 - q) ** 1.45)
     u, ph = np.meshgrid(u1, np.linspace(0, 2 * np.pi, nu + 1), indexing="ij")
@@ -452,7 +452,10 @@ def _to_neck(p):
 
 @functools.lru_cache
 def build():
-    """The whole turtle at rest-of-nothing: every point in its own part's coordinates. -> dict of arrays."""
+    """The whole turtle at rest-of-nothing: every point in its own part's coordinates. -> dict of arrays.
+    About 57k faces since 25 Dec (93k before): the parts' rows and rings were cut where they were finer than the window's own pixels (the carapace's dome is
+    smooth, its plates are in the map; the head keeps 128 round it for the mouth's line). Six turtles drew 4 ms a window of lamp shadows on the P4000
+    (wip/terrarium/engine.md, "Cost")."""
     S = Parts()
     _shell(S)
     _plastron(S)

@@ -9,8 +9,9 @@ and terrarium_engine.py (tank_shell.json, terrarium.json, moments.json and point
 (terrarium_engine.py moments), or "moment".
 
 The set's meshes are in each enclosure's own frame (the middle of the glass); they stand at the shell's (0, height / 2, 0) and are not squashed by their
-instance: the water's squash is in their material (aq_tank_shell.squash), because the bank, the log and the rocks cross the waterline and must show the
-break a real one shows. Light and tone: the shell's lamps (the scene file's, tank by tank) and its weak fill from above, the shared post (aq_level.post,
+instance, because the bank, the log and the rocks cross the waterline and must show the break a real one shows: the water's squash is baked into their
+points (terrarium_export.squash, the shader's own sum). Until 25 Dec it was their material's offset, which made every lamp draw the set's shadows again
+every frame (wip/terrarium/engine.md, "Cost"). Light and tone: the shell's lamps (the scene file's, tank by tank) and its weak fill from above, the shared post (aq_level.post,
 through aq_scene); nothing of its own.
 
 Animals: the turtle (terrarium_turtle.hlsl, its pose from the record; terrarium_turtle_skin.hlsl), the frog (terrarium_frog.hlsl), the boa
@@ -61,8 +62,7 @@ def set_():
                       "BaseTex": g.texture("BaseTex", "T_Terrarium_Log_C"), "NormalTex": g.texture("NormalTex", "T_Terrarium_Log_N", "NORMAL"),
                       "RoughTex": g.texture("RoughTex", "T_Terrarium_Log_R", "LINEAR_COLOR")}, 3, [("Nrm", 3), ("Rough", 1), ("Sss", 3)])
         g.outputs(c, BASE_COLOR="return", NORMAL="Nrm", ROUGHNESS="Rough", **({"SUBSURFACE_COLOR": "Sss"} if thin else {}))
-        g.moved(None, 0.0)                                    # the water's squash only
-        made[thin] = g.done()
+        made[thin] = g.done()                                 # no offset: the squash is in the meshes (terrarium_export.squash)
     for m in sorted(set(_maps().values())):
         S.instance(m, made[m in THIN], vectors={"Gain": GAIN.get(m, (1.0, 0.0)), "Water": _water()},
                    textures={"BaseTex": "T_Terrarium_%s_C" % m, "NormalTex": "T_Terrarium_%s_N" % m, "RoughTex": "T_Terrarium_%s_R" % m})
@@ -251,6 +251,35 @@ def still_exr(out_dir, width=1280, height=720, warmup=60, percent=60, quality="l
     unreal._aq_scene = (ex, finished)
     sub.render_queue_with_executor_instance(ex)
     log("RENDER_STARTED")
+
+
+def cost_probe(out_dir, width=1280, height=720, probe="", **kw):
+    """For timing only: changes the open level in memory (never saved), then aq_scene's still with **kw (frames=120, cost=True). probe, comma separated:
+    rigid (the set's shadows cached whatever its material), far (the other TV's lamps off), noshade (no lamp casts shadows),
+    nolf (no lamp's light function), still_animals (the animals cast no shadows), dark=WORD (the animals whose mesh has WORD in its name cast none)."""
+    acts = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+    tags = probe.split(",")
+    sets = {(n.lower() + " " + tv.split("-")[0]) for tv, names in SET.items() for n in names}
+    for a in acts:
+        label = a.get_actor_label()
+        for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
+            if "rigid" in tags and label in sets:
+                c.set_editor_property("shadow_cache_invalidation_behavior", unreal.ShadowCacheInvalidationBehavior.RIGID)
+            if label.startswith("SM_Terrarium_") and ("still_animals" in tags or any(t.startswith("dark=") and t[5:] in label for t in tags)):
+                c.set_editor_property("cast_shadow", False)
+        for c in a.get_components_by_class(unreal.RectLightComponent):
+            if "far" in tags and label.startswith("tank " + probe_far):
+                c.set_editor_property("intensity", 0.0)
+                c.set_visibility(False)
+            if "noshade" in tags:
+                c.set_editor_property("cast_shadows", False)
+            if "nolf" in tags:
+                c.set_editor_property("light_function_material", None)
+    log("terrarium: cost probe", probe, "(in memory only)")
+    return S.still(out_dir, width, height, **kw)
+
+
+probe_far = "north"                                         # cost_probe's "far": the TV not in the picture (the probes take the south TV)
 
 
 def bring(only=()):

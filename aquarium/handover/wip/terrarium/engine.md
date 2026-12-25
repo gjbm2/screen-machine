@@ -108,7 +108,46 @@ So most of the time is shared parts (fins, life, solids, swim, base's writer) ti
 - Not changed in the world: with every turtle never asleep at once (4 minutes of seed 3: 3.6 of 6 awake on average, never 0; `engine/asleep.py`) there was no
   saving to make that changes nothing, and the real cost does not need one.
 
-**The GPU time per window** (the still job on the P4000): not measured, no job ran. `still(..., frames=120, cost=True)` with `--cost` fetches the engine's profile.
+**The GPU time per window**: see "Cost" below.
+
+## Cost (the drawing, 25 Dec 21:00 to 21:35)
+
+Live as BETA it ran 23 to 23.5 fps on the Lab's two windows where goldfish and planted ran 44 to 47; the world was never late, so the cost was the drawing.
+**Every figure: GPU ms a frame, the P4000, one window 2560 x 1440 at 60 %, 120 frames with `cost=True`, moment `a`, the median of the frames that drew the scene
+after 20** (`scene_still ... --cost --steps level,still --call "level=level('<tv>', 'a')" --call "still=still({out}, {w}, {h}, frames=120, cost=True)"`; reader
+`python3 aquarium/handover/wip/terrarium/cost_read.py <renders>/unreal/<name>/cost.csv ...`). The same base clip three times read 62.4 to 62.7; goldfish's control before and after, 33.56 and 33.55.
+
+| | south | north | goldfish (same shell) |
+|---|---|---|---|
+| before (`terrarium_c0_*`) | 62.4 | 63.1 | 33.6 south, 32.4 north |
+| set's squash baked into its meshes (`c1`) | 44.5 | 47.0 | |
+| turtle 93k -> 57k faces (`c2`, now) | **42.6** | **44.7** | |
+
+Where it went (`cost_probe` in aq_terrarium.py: changes the open level in memory only, then the same clip):
+- **ShadowDepths 24.4 -> 5.7.** The set's materials carried the water's squash as a world position offset. It never changes, but any offset makes the virtual
+  shadow maps draw the whole set again into every shadowing lamp every frame (goldfish squashes its set by the instance's size, so it never paid). Marking the set
+  RIGID for the shadow cache saved the same 17 ms but lightened one shadow under the log (+11 % on a 130 x 60 patch: the cached pages lose the squash), so
+  instead the squash is baked into the 14 set meshes' points (`terrarium_export.squash`, the shader's own sum, normals unchanged; the north moss has nothing
+  under water) and the set materials have no offset. Picture: the same by eye; 0.7 % of pixels move more than 8 levels at half size, all specular sparkle
+  from Unreal's tangents under the water; mean level unchanged.
+- **The animals' shadows**: turtles 3.9 (south) / 4.4 (north), the boa about 1.9 (its 200 cm movement bound puts it in every lamp's map), frogs about 0.6, fish
+  0.2 to 0.8. The turtle was 93k faces, non-Nanite (5 UV sets), finer than the window's pixels: carapace 192 x 46 -> 128 x 30 (its dome is smooth, the plates
+  are in the map), head 104 -> 64 along (128 round kept for the mouth), legs 40 -> 24 round, sock and neck a third fewer. 57k faces; crops of three turtles at
+  full size look the same; test_terrarium's no_leg_disappears and nothing_goes_through_anything pass.
+- **Lights 16.7 (goldfish 9.3), ShadowProjection 2.1: the shell's lamps, not changed here.** Without lamp shadows Lights is 3.7: about 13 ms is the soft
+  shadows of the 8 shadowing rect lamps (4 a tank). Of that, **the other TV's lamps cost 4.9 ms a window and add nothing to its picture** (`far`: pixel for pixel
+  the same): their radius (375 cm) reaches across. From each camera its own lamps are at most 244 cm away and the other tank's at least 400, so a lamp
+  `max_draw_distance` of about 320 would drop them; not done, because live draws both windows as two view families of one scene and whether Lumen's shared
+  surface cache then lights the other tank without its lamps cannot be tried from a still. The light functions cost 2.0. The soft shadows' ray count
+  (`r.Shadow.Virtual.SMRT.RayCountLocal`, `SamplesPerRayLocal`) is aq_quality's, not a scene's to set. Goldfish pays the same kinds.
+- The rest is the floor every tank view pays: TSR 3.0, Unaccounted 2.9, Lumen 2.8, Nanite 3.1, post 0.7, the sea's 0.8, the editor's Slate 0.4 (not live).
+
+**Live, expected, not measured** (no publish or restart here): goldfish 33.6 ms ran about 45 fps and the terrarium 62.4 ran 23, so 42.6 / 44.7 should be about
+33 to 35 fps. Not 60: past this the cost is the shell's lamps (above) and the platform's floor (about 17 ms), which goldfish also pays and which also keeps it at 45.
+
+Rebuilt (jobs 25-211755, -211756, -213141, -213418): the 14 set meshes and SM_Terrarium_Turtle, M_Terrarium_Set and _SetThin with their instances, the level,
+`live` ready. Stills `terrarium_c2_south`, `terrarium_c2_north` (2560 x 1440, frame 119): nothing missing, black, pink or torn. The old glbs:
+`/tmp/claude-1000/s/881950641706/scratchpad/terr-cost/glb-before/`.
 
 ## What is still wrong
 

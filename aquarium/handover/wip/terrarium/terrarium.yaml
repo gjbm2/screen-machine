@@ -10,6 +10,10 @@
 #   shell's materials). Content/Aquarium/TankShell: the shell's shared parent materials and MPC_TankShell; live has an older build of it, and the
 #   terrarium's Shell/ instances were made against the project's (rebuilt 25 Dec 20:23 by the shell's job), so it goes too.
 #   Checked in Unreal by run 6 (25 Dec, wip/terrarium/engine.md): bring, materials, both TVs' levels and stills, live. Looked at for breakage only.
+#   25 Dec 21:35, the cost pass (engine.md "Cost"; 62 -> 43-45 ms a window on the P4000): changed in Content/Aquarium/Terrarium, the same two folders cover it:
+#   the 14 set meshes SM_Terrarium_<Log, Ground_*, Litter_*, Limbs_*, Rocks_*, Wall_*, Plants_*, Moss_South> (the squash in their points), SM_Terrarium_Turtle
+#   (57k faces), M_Terrarium_Set and M_Terrarium_SetThin with every MI_Terrarium_<map> (no offset), the level Terrarium.umap. Nothing in the world or the repo's
+#   service files changed.
 #
 # What has to be published for this scene, in detail:
 #   the world (the service's side, in the repo):
