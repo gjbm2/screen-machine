@@ -51,7 +51,7 @@ aquarium-jellies:
 aquarium-open-ocean:
   label: Aquarium, open ocean
   source: aquarium
-  params: {exhibit: open-ocean, viewpoint: 0.15}
+  params: {exhibit: open-ocean, viewpoint: 0.0}
   settings:
     viewpoint: {ends: [At the screen, Middle of the room]}
   tags:

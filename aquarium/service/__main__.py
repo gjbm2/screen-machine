@@ -360,7 +360,7 @@ class Service:
 
     def _windows(self, exhibit=None) -> dict[str, dict]:
         e = exhibit or self.exhibit
-        return views.windows(strength=self._strength(e), scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
+        return views.windows(strength=self._strength(e), scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop, around=e.around)
 
     # -- which scene
 

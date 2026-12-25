@@ -55,11 +55,13 @@ def _window(centre: np.ndarray, axes: np.ndarray, width: float, eye: np.ndarray,
 
 
 def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5, scale: float = SCALE,
-            eye_back: float | None = None, eye_drop: float | None = None) -> dict[str, dict]:
+            eye_back: float | None = None, eye_drop: float | None = None, around: dict | None = None) -> dict[str, dict]:
     """Every live screen -> {"eye", "ll", "lr", "ul"} in world metres.
 
     ``eye_back``, ``eye_drop`` (room metres): the eye is exactly this far from the glass and below the pane's middle, and only
-    its place from side to side follows the room."""
+    its place from side to side follows the room.
+
+    ``around``: the screens of one room look at one place from several sides, not on along the wall (`_around`)."""
     def fixed(eye, c, ax, w):
         if eye_back is None:
             return eye
@@ -95,7 +97,27 @@ def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5, scale
     for s, k in _side_by_side(dep, [s for s in ids if s not in out]).items():
         c = np.array([k * (WIDTH_M + BEZEL_M), 0.0, 0.0])
         out[s] = _window(c, np.eye(3), WIDTH_M, fixed(c * (1 - strength) + straight, c, np.eye(3), WIDTH_M), scale)
-    return out
+    return _around(dep, out, **around) if around else out
+
+
+def _around(dep: smconfig.Deployment, windows: dict[str, dict], at: list[float], turn: float) -> dict[str, dict]:
+    """The finished windows, each moved as one stiff piece, eye and glass together: along the wall until its middle faces ``at`` (world metres, behind
+    the glass), then about the upright through ``at``. A room's screens, from the viewer's left to right, stand ``turn`` degrees apart, evenly
+    about straight on; one that is alone in its room looks straight on."""
+    at, out = np.asarray(at, float), {}
+    mid = {s: (np.array(w["lr"]) + w["ul"]) / 2 for s, w in windows.items()}
+    try:
+        rooms = [[s for s in r.get("screens") or [] if s in windows] for r in smconfig.rooms(dep).values()]
+    except (OSError, ValueError):
+        rooms = []
+    for row in [*rooms, *([s] for s in windows)]:                      # those that no room has come last, each by itself
+        row = sorted((s for s in dict.fromkeys(row) if s not in out), key=lambda s: mid[s][0])
+        for k, s in enumerate(row):
+            a = np.radians((k - (len(row) - 1) / 2) * turn)
+            about = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+            slide = np.array([at[0] - mid[s][0], at[1] - mid[s][1], 0.0])
+            out[s] = {p: [round(float(x), 5) for x in at + about @ (np.array(v) + slide - at)] for p, v in windows[s].items()}
+    return {s: out[s] for s in windows}
 
 
 def _side_by_side(dep: smconfig.Deployment, ids: list[str]) -> dict[str, int]:

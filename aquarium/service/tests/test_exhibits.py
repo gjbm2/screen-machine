@@ -61,6 +61,27 @@ def test_a_scene_may_be_drawn_finer_than_the_others(tmp_path):
     assert [round(svc._resolution(h), 3) for h in (720, 1440, 2160)] == [1.0, 1.0, 0.667]
 
 
+def test_a_scene_may_be_looked_at_from_several_sides(tmp_path, monkeypatch):
+    from aquarium.service import __main__ as M, panes
+    (tmp_path / "ring.yaml").write_text("map: /Game/Aquarium/Ring\naround: {at: [0, 0, -4.5], turn: 90}\n")
+    for k, bad in enumerate(("{at: [0, 0], turn: 90}", "{at: [0, 0, 2], turn: 90}", "{at: [0, 0, -4], turn: 0}", "{at: [0, 0, -4]}", "{at: [0, 0, -4], turn: 90, by: 2}", "90")):
+        (tmp_path / f"bad{k}.yaml").write_text(f"map: /Game/Aquarium/Bad\naround: {bad}\n")
+    found, left_out = config.load_exhibits(tmp_path)
+    assert len(left_out) == 6 and all("around is" in why for why in left_out.values())
+    assert found["ring"].around == {"at": [0.0, 0.0, -4.5], "turn": 90.0} and found["reef"].around is None
+    svc = M.Service(config.parse(["--port", "1", "--link-port", "1", "--engine", "fake"]))
+    asked = []
+    monkeypatch.setattr(M.views, "windows", lambda **k: asked.append(k["around"]) or {})
+    for name in ("ring", "reef"):
+        svc.exhibit = found[name]
+        svc._windows()
+    assert asked == [found["ring"].around, None]
+    monkeypatch.undo()
+    monkeypatch.setitem(config.EXHIBITS, "ring", found["ring"])                  # a world's or a film's own windows are the service's
+    p, w = panes.panes("ring"), views.windows(strength=0.5, scale=1.0, around=found["ring"].around)
+    assert all(p[s]["eye"].tolist() == w[s]["eye"] for s in w)
+
+
 def test_what_a_scene_changes_is_put_back_for_the_next():
     from aquarium.service import __main__ as M
     svc = M.Service(config.parse(["--port", "1", "--link-port", "1", "--engine", "fake"]))

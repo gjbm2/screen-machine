@@ -10,7 +10,10 @@ scale: 1.0
 # a little apart, and both hold the school most of the time.
 eye_back: 1.1
 eye_drop: 0.3
-eye_strength: 0.15
+eye_strength: 0.0
+# Both screens look at the one school, from two sides, 90 degrees apart (owner, 25 Dec): not windows on one wall here. `at` is the middle of the school's water
+# (school.water in the scene file).
+around: {at: [0.0, 0.0, -6.0], turn: 90}
 # Fish pass before fish everywhere here, and an upscaler has nothing earlier to go by where one has just come clear of another: its edges broke up. So every
 # point is drawn, with the engine's simplest smoother (1: FXAA). Nearer the truth than TSR from 60 %, and it flickers less (24 Dec, engine.md).
 lines: 1440

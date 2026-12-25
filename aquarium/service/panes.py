@@ -32,7 +32,7 @@ def _numbers(exhibit, scale, eye_back, eye_drop):
 
 
 def panes(exhibit: str | None = None, *, scale: float | None = None, eye_back: float | None = None, eye_drop: float | None = None,
-          strength: float | None = None, dep: smconfig.Deployment | None = None) -> dict[str, dict]:
+          strength: float | None = None, around: dict | None = None, dep: smconfig.Deployment | None = None) -> dict[str, dict]:
     """Every live screen -> its window. `strength`: the scene's own eye_strength, else 0.5, the service's --eye-strength (unless the
     deployment's flags say otherwise)."""
     scale, eye_back, eye_drop = _numbers(exhibit, scale, eye_back, eye_drop)
@@ -40,8 +40,11 @@ def panes(exhibit: str | None = None, *, scale: float | None = None, eye_back: f
         from . import config
         own = config.EXHIBITS[exhibit].eye_strength if exhibit is not None else None
         strength = 0.5 if own is None else own
+    if around is None and exhibit is not None:
+        from . import config
+        around = config.EXHIBITS[exhibit].around
     out = {}
-    for s, w in views.windows(dep, strength, scale, eye_back, eye_drop).items():
+    for s, w in views.windows(dep, strength, scale, eye_back, eye_drop, around).items():
         p = {k: np.array(v, float) for k, v in w.items()}
         p["mid"] = (p["lr"] + p["ul"]) / 2
         p["width"], p["height"] = float(np.linalg.norm(p["lr"] - p["ll"])), float(np.linalg.norm(p["ul"] - p["ll"]))

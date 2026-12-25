@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import logging
+import math
 import re
 import runpy
 import socket
@@ -41,6 +42,7 @@ class Exhibit:
     eye_back: float | None = None                   # room metres from the glass, and below the pane's middle; None: views.py's own
     eye_drop: float | None = None
     eye_strength: float | None = None               # 0: each screen seen by somebody in front of it; 1: all from the room's one eye; None: --eye-strength
+    around: dict | None = field(default=None, hash=False)     # {at: [x, y, z], turn: 90}: a room's screens look at one place (world metres) from sides so many degrees apart; None: along the wall
     lines: int | None = None                        # the picture's height as it is drawn, before the upscaler; None: --resolution of the view's
     render: dict = field(default_factory=dict, hash=False)      # its own values for settings in aq_quality.py; the next scene puts them back
 
@@ -69,6 +71,16 @@ def put_back() -> dict:
     return runpy.run_path(str(REPO / "aquarium" / "unreal" / "Python" / "aq_quality.py"))["PUT_BACK"]
 
 
+def _around(v) -> dict:
+    try:
+        at, turn = [float(x) for x in v["at"]], float(v["turn"])
+        if set(v) == {"at", "turn"} and len(at) == 3 and at[2] < 0 < turn <= 180 and all(map(math.isfinite, at)):
+            return {"at": at, "turn": turn}
+    except (KeyError, TypeError, ValueError):
+        pass
+    raise ValueError(f"around is {{at: [x, y, z], turn: degrees}}, a place behind the glass (z below 0, world metres) and an angle up to 180, not {v!r}")
+
+
 def load_exhibit(path: Path) -> Exhibit:
     """One scene's record file (aquarium/exhibits/README.md). ValueError says what is wrong with it."""
     d = smconfig.read_data(path)
@@ -87,6 +99,8 @@ def load_exhibit(path: Path) -> Exhibit:
             raise ValueError(f"{k} must be text")
     if not all(isinstance(x, str) for x in (*d["events"], *d["files"])):
         raise ValueError("events and files must be names")
+    if d.get("around") is not None:
+        d["around"] = _around(d["around"])
     d["lines"] = None if d.get("lines") is None else int(d["lines"])
     if odd := set(d.get("render") or {}) - {k for q in quality().values() for k in q} - set(put_back()):
         raise ValueError(f"render has {sorted(odd)}, and only what every scene is given (aq_quality.py) is put back after it")
