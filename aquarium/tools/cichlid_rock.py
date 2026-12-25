@@ -2,6 +2,8 @@
 
     CPU="aquarium/tools/builder_cpu.sh python -m aquarium.tools.cichlid_rock"
     $CPU settle [--quick]        # drops both heaps (gravity, friction, glass) and writes them into aquarium/scene/cichlid_stones.json; prints how still they stand
+    $CPU reseat north-screen 17 -.33 .50        # one stone of a settled heap laid again near there, the others as they are
+    $CPU fit                     # each stone's one ellipsoid for the world, laid on the skin that a fish can reach. After every settle or reseat
     $CPU maps                    # the tiled skin of stone and of sand -> <workspace>/assets/cichlid/T_Cichlid_*.png
 
     from aquarium.tools import cichlid_rock as R
@@ -410,7 +412,7 @@ def one_ellipsoid(half, planes):
 def settle(quick=False) -> None:
     doc = {"_about": "cichlid: the two heaps of stones as they came to rest (aquarium/tools/cichlid_rock.py settle writes this; the plan is HEAPS there). Metres, tank_shell.py's frame: origin in the middle of "
                      "the picture's bottom edge, x right, y up, z towards the viewer. at, turn (3 x 3, columns the stone's own axes), half and planes make its skin; `solid` is the ellipsoid on the same axes that "
-                     "lies nearest to that skin, for solids.py: {'form': 'ellipsoid', 'at': solid.at, 'half': solid.half, 'turn': turn}. held: set by hand, its foot in the sand",
+                     "lies nearest to that skin, for solids.py: {'form': 'ellipsoid', 'at': solid.at, 'half': solid.half, 'turn': solid.turn, or turn without one}. held: set by hand, its foot in the sand",
            "tank": {"depth": TANK["d"], "substrate": list(SAND)}, "stones": {}}
     for screen in HEAPS:
         print(screen, flush=True)
@@ -423,11 +425,85 @@ def settle(quick=False) -> None:
         off = 1000 * np.array(off)
         print(f"  as one ellipsoid each (`solid`), the skin lies off it by {off[:, 0].mean():.1f} mm on average, {off[:, 1].max():.0f} mm at worst", flush=True)
         doc["stones"][screen] = out
-    text = json.dumps(doc, indent=1)
+    _write(doc)
+
+
+def _write(doc) -> None:
     import re
+    text = json.dumps(doc, indent=1)
     text = re.sub(r"\[\s+([-\d.,\s]+?)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m.group(1)) + "]", text)
     FILE.write_text(text + "\n")
     print("wrote", FILE)
+
+
+def reseat(screen, i, x, z, about=.03) -> None:
+    """One stone of a settled heap taken up and dropped again near (x, z back from the glass), all the others lying as they are: for one that stands true but
+    does not look it from the room. Many throws; kept is the one that lies lowest, between two others or more, and leans on neither the glass nor the back.
+    Then the whole heap is let go once, to see that it bears it."""
+    doc = json.loads(FILE.read_text())
+    pile, rng = Pile(screen), np.random.default_rng(i)
+    for s in stones(screen):
+        k = pile.add(s.at, s.turn, s.half, s.planes, s.held)
+        pile.rows[k]["seed"] = s.seed
+    n, one = len(pile.rows), pile.rows[i]
+    pile.fall([False] * n, .002)
+    print(f"stone {i} was at {np.round(one['X'], 3)}, on {sorted(pile.rests_on(i))}; what lies on it: {[k for k in pile.rests_on(i) if k < n and pile.rows[k]['X'][1] > one['X'][1] + .02]}", flush=True)
+    best, far = None, float(one["half"].max())
+    for _ in range(40):
+        one["X"], one["R"] = np.array([x + rng.uniform(-about, about), 0, -z + rng.uniform(-about, about)]), _turn(rng.uniform(0, 360), rng.normal(0, 14), rng.normal(0, 14))
+        one["X"][1] = max([.03] + [pile.top(k) for k in range(n) if k != i and np.hypot(*(pile.rows[k]["X"] - one["X"])[[0, 2]]) < .6 * (pile.rows[k]["big"] + far) and pile.top(k) < .45]) + .8 * far
+        v = pile.fall([k == i for k in range(n)], 1.2, 1.2)[i]
+        on, X = pile.rests_on(i), one["X"].copy()
+        if v < .01 and n not in on and pile.bedded(i) and (best is None or X[1] < best[0]):
+            best = X[1], X, one["R"].copy(), sorted(on)
+    assert best, "no throw came to rest between two stones"
+    _, one["X"], one["R"], on = best
+    was = np.array([q["X"] for q in pile.rows])
+    pile.fall([not q["held"] for q in pile.rows], 2.0, 1.2)
+    now = np.array([q["X"] for q in pile.rows])
+    moved = 1000 * np.linalg.norm(now - was, axis=1)
+    print(f"now at {np.round(best[1], 3)}, on {on}; let go with all the others it moved {moved[i]:.1f} mm, they {np.delete(moved, i).max():.1f} mm at most")
+    row, (mid, h, _, _) = doc["stones"][screen][i], one_ellipsoid(one["half"], one["planes"])
+    X, R = best[1], best[2]
+    row.update(at=np.round(X, 4).tolist(), turn=np.round(R, 5).tolist(), solid={"at": np.round(X + R @ mid, 4).tolist(), "half": np.round(h, 4).tolist()})
+    _write(doc)
+
+
+def fit() -> None:
+    """`solid` again, for both heaps: the one ellipsoid, with its own middle, sizes and axes, that lies nearest to the part of a stone's skin that a fish can
+    reach (not under the sand, nor inside another stone, nor within 1.5 cm of one). What lies hidden counts for a twentieth. A mouth on the solid is then
+    on the stone one sees. The meshes and the light are not touched by it."""
+    from scipy.optimize import least_squares
+    from scipy.spatial.transform import Rotation
+    doc = json.loads(FILE.read_text())
+    for screen in doc["stones"]:
+        ss, before, after = stones(screen), [], []
+        for i, (s, row) in enumerate(zip(ss, doc["stones"][screen])):
+            D = spiral(700)
+            P = (D * _reach(D, s.half, s.planes)[:, None]) @ s.turn.T + s.at
+            free = P[:, 1] > SAND[0] + (SAND[1] - SAND[0]) * np.clip(-P[:, 2] / TANK["d"], 0, 1) + .005
+            for j, o in enumerate(ss):
+                if j != i and np.linalg.norm(o.at - s.at) < o.half.max() + s.half.max() + .02:
+                    L = (P - o.at) @ o.turn
+                    n = np.maximum(np.linalg.norm(L, axis=1), 1e-9)
+                    free &= n > _reach(L / n[:, None], o.half, o.planes) + .015
+            w = np.where(free, 1.0, .05)
+            size = float(np.cbrt(s.half.prod()))
+
+            def off(q):
+                L = (P - s.at - q[:3] * size) @ (s.turn @ Rotation.from_rotvec(q[6:]).as_matrix())
+                h = s.half * np.exp(q[3:6])
+                f = np.sqrt(((L / h) ** 2).sum(1))
+                return (f - 1) * f / np.maximum(np.sqrt(((L / h ** 2) ** 2).sum(1)), 1e-9)      # metres from the ellipsoid's skin, near enough
+            mid, h, _, _ = one_ellipsoid(s.half, s.planes)
+            q0 = np.concatenate([(s.turn @ mid) / size, np.log(h / s.half), np.zeros(3)])
+            got = least_squares(lambda q: np.concatenate([w * off(q) / size, .02 * (q - q0)]), q0).x
+            turn, seen = s.turn @ Rotation.from_rotvec(got[6:]).as_matrix(), free if free.any() else ~free
+            before.append(np.abs(off(q0))[seen]), after.append(np.abs(off(got))[seen])
+            row["solid"] = {"at": np.round(s.at + got[:3] * size, 4).tolist(), "half": np.round(s.half * np.exp(got[3:6]), 4).tolist(), "turn": np.round(turn, 5).tolist()}
+        b, a = 1000 * np.concatenate(before[:20]), 1000 * np.concatenate(after[:20])
+        print(f"{screen}: on the 20 largest, where a fish can reach: off the skin by {b.mean():.1f} mm on average and 95 in 100 under {np.percentile(b, 95):.1f} before; {a.mean():.1f} and {np.percentile(a, 95):.1f} now", flush=True)
+    _write(doc)
 
 
 def stones(screen) -> list[Stone]:
@@ -472,6 +548,9 @@ def _cube(n):
     return np.concatenate(ways), np.concatenate(faces), np.concatenate(uv)
 
 
+CREASE = .5                                      # how deep its cracks, ledges and lips are beside what I first took from the film's one split stone: at 1 a lit stone looks like wrinkled skin (Unreal, round 8)
+
+
 def relief(P, seed, size):
     """How far the skin stands off the plain body, metres, at places on it in the stone's own axes: slow lumps, flaked scars with a sharp lip, cracks, pocks.
     Also how deep the hollow is there (0..1), for the skin's dark."""
@@ -483,11 +562,11 @@ def relief(P, seed, size):
     broken = rng.uniform(.0, 1.0)
     lip = .16 + .22 * broken                                                     # some stones are whole, some have lost a few flakes
     deep = N.smoothstep(lip, lip + .018, scar)
-    h = h - (.0030 + .0045 * broken) * deep * (1 + .6 * N.smoothstep(lip + .1, lip + .115, scar))
+    h = h - CREASE * (.0030 + .0045 * broken) * deep * (1 + .6 * N.smoothstep(lip + .1, lip + .115, scar))
     crack = N.fbm(q * (.42 / size) - 11, 4, seed % 61)
     where = N.smoothstep(.02, .22, N.fbm(q * (.5 / size) + 23, 2, seed % 59))
     line = np.exp(-((crack / .011) ** 2)) * where * (.4 + .6 * broken)
-    h = h - .0034 * line
+    h = h - CREASE * .0034 * line
     pock = np.maximum(N.fbm(q * 75, 2, seed % 53) - .30, 0)
     h = h - .0055 * pock * N.smoothstep(-.1, .2, N.fbm(q * 9 + 3, 2, seed % 47))
     edge = np.exp(-(((scar - lip - .006) / .016) ** 2)) * broken
@@ -501,10 +580,10 @@ def relief(P, seed, size):
             here = np.sin(i * 12.9898 + seed % 31 + k) * 43758.5453                # some ledges are high, some hardly there
             high = (here - np.floor(here)) * N.smoothstep(-.22, .12, N.fbm(q * (.8 / size) + 13 + k, 2, seed % 37))
             drop = 1 - N.smoothstep(.93, 1.0, saw)
-            h = h + (.0085 if k == 0 else .0055) * high * (saw * drop - .4)
+            h = h + CREASE * (.0085 if k == 0 else .0055) * high * (saw * drop - .4)
             ledge = np.maximum(ledge, high * np.exp(-(((saw - .985) / .035) ** 2)))
-            h = h - .0022 * high * np.exp(-((np.minimum(saw, 1 - saw) / .018) ** 2))
-    return h, np.clip(.75 * line + .35 * edge + 1.6 * pock + .8 * ledge, 0, 1), deep
+            h = h - CREASE * .0022 * high * np.exp(-((np.minimum(saw, 1 - saw) / .018) ** 2))
+    return h, np.clip(CREASE * (.75 * line + .35 * edge + .8 * ledge) + 1.6 * pock, 0, 1), deep
 
 
 @njit(cache=True, fastmath=True)
@@ -720,11 +799,16 @@ def maps() -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("settle", "maps"))
+    ap.add_argument("what", choices=("settle", "maps", "reseat", "fit"))
+    ap.add_argument("where", nargs="*", help="of reseat: the screen, the stone's number, x and z back from the glass")
     ap.add_argument("--quick", action="store_true", help="fewer points and shorter falls: to try a plan")
     a = ap.parse_args()
     if a.what == "settle":
         return settle(a.quick)
+    if a.what == "fit":
+        return fit()
+    if a.what == "reseat":
+        return reseat(a.where[0], int(a.where[1]), float(a.where[2]), float(a.where[3]))
     from PIL import Image
 
     from aquarium.tools import scene_glb as GLB

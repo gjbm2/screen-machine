@@ -41,18 +41,19 @@ The movement: `aquarium/handover/wip/cichlid/motion.md`.
 1. The inside of a glass box: both end walls, the back's corners, the bright ruffled surface from below along the top, the sand against the glass.
 2. Pale rounded stones heaped on white sand, bright on top, dark gaps between.
 3. Colour at once: electric blue, blue with black bars, lemon yellow. Twenty or more fish in view.
-4. Most fish hanging close to a stone, nearly still, then hopping. A few yellow ones crossing the open water above.
+4. Most fish under way, round the stones and through the open water above them, the others hanging close to a stone.
 5. One fish tipping onto its nose to bite the stone.
 6. One fish making another give way: a tip-away or a short dash. Never a chase round the tank.
 
 **What moves and what does not (seen).**
 - The stones, the sand and the pipe do not move. No current shows. A few pale specks drift.
-- **Most of the time a fish hangs, drifting a little, or swims slowly and smoothly:** a half to one body length a second, nose along its way (up to 40 degrees up or down), the tail swaying so little that it hardly shows, the body gently curved in a turn. Turns under way take about a second for 60 degrees.
+- **Corrected, 24 Dec evening (the keeper's count, and frames one second apart laid on each other with the camera's drift taken out, 0:03 to 0:32):** about two fish in three move more than half their length in a second, and nearly all of those in open water. "Still 70% of the time" in `motion.md` was read off the few large ones near the camera.
+- **A fish swims slowly and smoothly, or hangs, drifting a little:** a half to one body length a second, nose along its way (up to 40 degrees up or down), the tail swaying so little that it hardly shows, the body gently curved in a turn. Turns under way take about a second for 60 degrees.
 - While it hangs the body is straight and level, or tilted by 20 to 45 degrees. The belly fins hang under it as pale blades; the side fins are clear and hardly show.
 - **A dart is rare:** one in four seconds among some ten fish that can be judged. 1.3 lengths in a fifth of a second, and it stops dead.
 - A turn on the spot, when it wants to go the other way, is one quick bend into a C: about 150 degrees in half a second.
 - **To graze** (the grazing clip, 0:00 to 0:07) it puts its mouth on the rock and stands out from it, at 45 to 90 degrees to the face, whichever way up that makes it: nose down on a top, level or nose up on a side. The mouth stays near one spot for one to two seconds while the rear of the body swings slowly from side to side, then it works along the face a fraction of a length and goes on, for many seconds, without backing off.
-- Fish stay within a body length or two of rock. The exceptions are yellow and orange ones that cross the open water, level and steady.
+- The large ones stay within a body length or two of rock. The yellow, orange and small blue ones fill the open water above it.
 - Several fish graze one boulder two or three body lengths apart without a quarrel.
 - **Not seen in this film:** a chase, a fight, a fin display. I looked at 2 s steps over the whole 40 s and at the twelve frames. The seeing-off comes from the giving way at 0:16 to 0:17, from the wild clip (two barred males circling head to tail over one boulder for about a minute, within two or three body lengths of one spot, while the fish around them go on grazing), and from the rates in the notes.
 
@@ -72,7 +73,7 @@ The wrong model would be "a fish that swims along with a beating tail and turns 
 | Pale females and young, 5 to 8 cm | Drift above the rock, graze where nobody objects, give way to everyone | |
 | Every fish | Grazes most of the day. Gives way before contact to a senior. Colour follows rank: seniors bright with dark bars, juniors pale, changing over 2 to 5 minutes. Dawn takes 20 minutes; at dusk they go down into the rock and the open water empties | Chase 2.1 to 3.3 per 10 minutes, display 0.5 to 1.6, give way 0.4 to 1.0, mouth fight 0.02 to 0.06. Of what follows a meeting: give way 17%, display 23%, chase 58%, fight 2%. 60 to 70% of fish within 10 cm of rock (a guess in the notes; the film agrees) |
 
-For 28 fish in one tank at 0.6 of the measured rate: a dash about every 13 s, a display about every 35 s, a mouth fight about every 15 minutes. One dial scales them all. If it is too quiet or too rare, change the dial or the stocking, never the outcome.
+For 28 fish in one tank at 0.6 of the measured rate (what is counted now, with 32: `wip/cichlid/world.md`): a dash about every 13 s, a display about every 35 s, a mouth fight about every 15 minutes. One dial scales them all. If it is too quiet or too rare, change the dial or the stocking, never the outcome.
 
 No fish knows where the glass is. No turns, no schedule.
 
@@ -121,7 +122,7 @@ from below; the sand is 2 cm deep at the glass and 10 cm at the back, and meets 
 3. **Two communities or one.** Took a different lead colour in each tank: left blue and barred, right yellow and orange. Other: the same mix in both. A table of counts.
 4. **The eye.** Settled by the owner: somebody standing in front of each screen.
 5. **How lively.** Took 0.6 of the measured rate, with one dial. Other: the full rate.
-6. **Stocking.** Took about 28 fish a tank, 2 to 5 of them holding ground (the notes' 35 was for a tank twice as large). The first test stays at sixteen.
+6. **Stocking.** 32 fish a tank, five of them holding ground (24 Dec evening; 28 left the clear water thin beside the film, and with 36 a step took longer than the 6 ms it may). The first test stays at sixteen.
 7. **How green the stones are.** Not taken yet: the film's stones are green on top and bare at the sides; the brief says pale. Proposed: pale buff with a thin olive film on the top faces only.
 
 ## Next
@@ -135,7 +136,7 @@ The set in the tables above is the first layout. The stones are now the shapes s
 
 ## Files
 
-- In git's tree, not committed: `aquarium/scene/cichlid.json` (every number) and `cichlid_stones.json`; `aquarium/service/world/cichlid.py` (the world), `aquarium/service/tests/test_cichlid.py`; `aquarium/tools/cichlid_sketch.py`
+- In git's tree: `aquarium/scene/cichlid.json` (every number) and `cichlid_stones.json`; `aquarium/service/world/cichlid.py` (the world), `aquarium/service/tests/test_cichlid.py`; `aquarium/tools/cichlid_sketch.py`
   (the set in grey), `cichlid_motion.py` (the movement stage's model: now the measure), `cichlid_draw.py` (pictures and films), `cichlid_film.py` (the world as a take), `cichlid_encounters.py` (the hour's count); this note and
   `aquarium/handover/wip/cichlid/`.
 - Not in git: `<workspace>/assets/cichlid/references/` and `<workspace>/assets/cichlid/motion/` (takes, sheets, films), and the cards `<workspace>/review/cichlid-1-film/` and `cichlid-2-clip/`.

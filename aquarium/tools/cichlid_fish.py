@@ -88,7 +88,7 @@ def dot(f):
     return f.spot * (1 - step(.62, .96, f.edge))
 
 
-def vivid(c, gain=1.55, more=1.25):
+def vivid(c, gain=1.75, more=1.16):
     """A fin's colour as it must be painted: the engine sees the dark water through it, and the skin shader takes a quarter off."""
     grey = (c * (.2126, .7152, .0722)).sum(-1, keepdims=True)
     c = (grey + (c - grey) * more) * gain
@@ -130,11 +130,11 @@ def _zebra():
         width=[(0, .001), (.0015, .020), (.012, .037), (.04, .049), (.08, .057), (.13, .064), (.20, .072), (.28, .075), (.40, .069), (.55, .051), (.68, .031), (.78, .019), (.84, .011)],
         eye=EYE,
         dorsal=[Fin([(.235, .262, .212), (.265, .310, .246), (.31, .372, .268), (.37, .445, .274), (.44, .520, .264), (.51, .595, .244), (.58, .67, .223), (.635, .755, .206), (.68, .852, .194),
-                     (.712, .868, .162), (.735, .80, .096)], spines=18, spiny=.76, soft=9, notch=.24)],
+                     (.712, .868, .162), (.735, .80, .096)], spines=18, spiny=.76, soft=9, notch=.15)],
         anal=[Fin([(.565, .595, -.128), (.60, .655, -.146), (.635, .73, -.156), (.67, .83, -.148), (.695, .815, -.106), (.715, .755, -.064)], spines=3, spiny=.22, soft=8, notch=.18)],
-        tail=tail([(0, 1.0, .128), (0, .992, .092), (0, .972, .042), (0, .962, .008), (0, .964, -.030), (0, .978, -.080), (0, .986, -.120)], soft=16),
+        tail=tail([(0, .945, .122), (0, .985, .120), (0, .994, .096), (0, .975, .044), (0, .966, .006), (0, .968, -.032), (0, .984, -.086), (0, .976, -.112), (0, .935, -.114)], soft=16),
         pectoral=Paired(((.283, -.022), (.296, -.076)), [(.405, .028), (.445, .004), (.462, -.034), (.452, -.080), (.415, -.120)], out=30, soft=14),
-        pelvic=Paired(((.300, -.108), (.350, -.117)), [(.520, -.262), (.500, -.240), (.482, -.206), (.468, -.170), (.450, -.136)], out=14, soft=6),
+        pelvic=Paired(((.300, -.108), (.350, -.117)), [(.520, -.262), (.508, -.234), (.486, -.200), (.456, -.168), (.418, -.140)], out=14, soft=6),
         gill=(.268, -.008, .088, .038), mouth=GAPE[-1], scale=.0232, scaled_from=.15, detail=1.7, ridge=(.96, .80))
 
 
@@ -178,9 +178,9 @@ def _zebra_skin(look):
             c, hg = grain(f, c)
             return Skin(c, rough=.46 - .08 * step(.18, .30, x) + .08 * f.rim, metal=metal, height=hl + hh + hg)
         gap = 1 - f.rim                                                                              # between the rays
-        band = step(.22, .62, f.edge)                                                                # the middle of each membrane: the rays lie in dark bands
+        band = step(.14, .50, f.edge)                                                                # the middle of each membrane: the rays lie in dark bands
         if part == "dorsal":
-            c = mix(fill(f, q["fin"]), q["streak"], band * step(.05, .24, t) * np.clip(.85 + .30 * f.soft, 0, 1) * (1 - .50 * step(.62, .82, x)) * (1 - .35 * step(.70, .95, t)))
+            c = mix(fill(f, q["fin"]), q["streak"], band * step(.05, .24, t) * np.clip(.85 + .30 * f.soft, 0, 1) * (1 - .55 * step(.60, .80, x)) * (1 - .20 * step(.75, .95, t)))
             c = mix(c, q["fin_low"], (1 - step(.03, .26, t)) * .8)
             c = mix(c, q["hem"], step(.90, .97, t) * q.get("hemmed", .8))
             if q["bars"] > .5:
@@ -217,14 +217,14 @@ def cobalt():
     return _zebra(), _zebra_skin({
         "back": "#1E4FD0", "flank": "#3F86F2", "belly": "#B4C4FA", "tint": "#2A58E0", "face": "#4A62D8", "crown": "#2346B4", "rim": "#1C3EB0", "net": .34, "glint": "#74BCFF", "shine": .62, "paler": .75, "masked": .6,
         "bars": .16, "bar": "#101E58", "nape": .5, "mask": .4, "blot": .85, "fleck": "#BFF6FF", "flecks": .75, "lip": "#8FA6E6", "socket": "#27407E", "metal": .30,
-        "fin": "#1C38C4", "fin_low": "#5C90F0", "streak": "#6CC6FF", "hem": "#9CD0FF", "anal": "#3352D8", "eggs": 2, "pelvic": "#2A44B8", "edge": "#D4E8FF", "side": "#7C9CEC", "rayed": 1.0}), SILVER
+        "fin": "#1C38C4", "fin_low": "#5C90F0", "streak": "#86CEFF", "hem": "#9CD0FF", "anal": "#3352D8", "eggs": 2, "pelvic": "#2A44B8", "edge": "#D4E8FF", "side": "#7C9CEC", "rayed": 1.0}), SILVER
 
 
 def barred():
     return _zebra(), _zebra_skin({
         "back": "#74E0EC", "flank": "#58BCF0", "belly": "#3F78D0", "tint": "#3A8CD8", "face": "#4A4C94", "crown": "#86DCE8", "rim": "#2470A8", "net": .50, "glint": "#A8F6FF", "shine": .70, "paler": .90, "masked": .85, "fades": .45,
         "bars": .97, "bar": "#0B0D16", "blot": .3, "fleck": "#D8F59A", "flecks": .85, "lip": "#8A90C4", "socket": "#0C0E18", "metal": .30,
-        "fin": "#4FA6C8", "fin_low": "#7CCFEA", "streak": "#9AE6F4", "hem": "#D6F6FF", "anal": "#5C9CC0", "eggs": 4, "pelvic": "#15182A", "edge": "#E8F6FF", "side": "#6FA8D8", "rayed": .8}), iris("#E8DCA8", "#2A2C34", "#14161C", streaks=.2)
+        "fin": "#4FA6C8", "fin_low": "#7CCFEA", "streak": "#A8EEFA", "hem": "#D6F6FF", "anal": "#5C9CC0", "eggs": 4, "pelvic": "#15182A", "edge": "#E8F6FF", "side": "#6FA8D8", "rayed": .8}), iris("#E8DCA8", "#2A2C34", "#14161C", streaks=.2)
 
 
 def red():
@@ -265,11 +265,11 @@ def _demasoni():
         width=[(0, .001), (.0015, .021), (.012, .038), (.04, .050), (.08, .058), (.13, .067), (.20, .075), (.28, .078), (.40, .071), (.55, .053), (.68, .033), (.78, .020), (.84, .012)],
         eye=D_EYE,
         dorsal=[Fin([(.275, .292, .222), (.30, .335, .255), (.34, .39, .280), (.40, .46, .288), (.47, .54, .276), (.54, .62, .252), (.60, .70, .226), (.65, .78, .204), (.69, .855, .188),
-                     (.718, .862, .146), (.74, .80, .088)], spines=17, spiny=.76, soft=9, notch=.28)],
+                     (.718, .862, .146), (.74, .80, .088)], spines=17, spiny=.76, soft=9, notch=.19)],
         anal=[Fin([(.555, .58, -.122), (.59, .63, -.148), (.63, .70, -.158), (.665, .775, -.148), (.69, .775, -.104), (.712, .745, -.062)], spines=3, spiny=.24, soft=7, notch=.18)],
-        tail=tail([(0, 1.0, .142), (0, .985, .100), (0, .965, .045), (0, .955, 0), (0, .955, -.045), (0, .962, -.100), (0, .955, -.140)], soft=16),
+        tail=tail([(0, .945, .134), (0, .986, .134), (0, .990, .104), (0, .970, .046), (0, .962, 0), (0, .962, -.046), (0, .968, -.100), (0, .955, -.130), (0, .915, -.130)], soft=16),
         pectoral=Paired(((.300, -.024), (.312, -.080)), [(.42, .020), (.455, -.006), (.468, -.044), (.455, -.088), (.42, -.126)], out=30, soft=13),
-        pelvic=Paired(((.300, -.118), (.352, -.126)), [(.525, -.272), (.500, -.250), (.476, -.214), (.460, -.178), (.442, -.146)], out=14, soft=6),
+        pelvic=Paired(((.300, -.118), (.352, -.126)), [(.525, -.272), (.512, -.244), (.488, -.208), (.456, -.176), (.418, -.148)], out=14, soft=6),
         gill=(.285, -.008, .092, .040), mouth=D_GAPE[-1], scale=.0275, scaled_from=.17, detail=1.5, ridge=(.96, .80))
 
 
@@ -309,7 +309,7 @@ def _demasoni_skin(look):
             c = mix(c, q["pale"], up * band * (1 - step(.25, .75, t)) * .75)
             c = mix(c, q["pale"], step(.35, .75, np.sin(x * 300 + 9 * t)) * step(.70, .77, x) * step(.25, .4, t) * gap * .6)
             c = mix(c, q["sheen"], gap * .22)
-            c = mix(c, q["hem"], step(.86, .93, t + .02 * f.soft) * .92)
+            c = mix(c, q["hem"], step(.91, .96, t + .02 * f.soft) * .92)
         elif part == "anal":
             c = mix(fill(f, q["dark"]), q["sheen"], gap * .20)
             c = mix(c, q["hem"], step(.88, .95, t) * .75)
@@ -322,7 +322,7 @@ def _demasoni_skin(look):
             c = mix(c, q["hem"], step(.955, .985, t) * .7)
         elif part == "pelvic":
             c = mix(fill(f, q["dark"]), q["sheen"], gap * .15)
-            c = mix(c, q["hem"], step(.84, .94, 1 - f.spot) * step(.05, .3, t))
+            c = mix(c, q["hem"], step(.93, .98, 1 - f.spot) * step(.05, .3, t))
         else:
             c = mix(fill(f, q["side"]), q["dark"], .30 * gap)
         return Skin(vivid(live(c, f, .35), 1.35) if part != "pectoral" else c, rough=.42)
@@ -355,22 +355,23 @@ def _lab():
         width=[(0, .001), (.0015, .017), (.012, .032), (.04, .043), (.08, .051), (.13, .060), (.2, .069), (.3, .072), (.42, .065), (.55, .048), (.68, .030), (.78, .018), (.84, .011)],
         eye=L_EYE,
         dorsal=[Fin([(.26, .275, .176), (.32, .355, .204), (.4, .445, .212), (.5, .545, .203), (.6, .65, .182), (.66, .735, .166), (.71, .825, .154), (.735, .84, .124), (.76, .79, .072)],
-                    spines=17, spiny=.78, soft=9, notch=.16)],
+                    spines=17, spiny=.78, soft=9, notch=.12)],
         anal=[Fin([(.56, .60, -.150), (.6, .68, -.167), (.65, .76, -.172), (.69, .82, -.152), (.72, .81, -.114), (.745, .775, -.074)], spines=3, spiny=.26, soft=8)],
-        tail=tail([(0, .975, .136), (0, .985, .10), (0, .975, .045), (0, .970, 0), (0, .975, -.05), (0, .99, -.10), (0, .985, -.138)], soft=16),
+        tail=tail([(0, .930, .128), (0, .974, .132), (0, .988, .102), (0, .980, .046), (0, .976, 0), (0, .981, -.05), (0, .992, -.104), (0, .980, -.134), (0, .935, -.130)], soft=16),
         pectoral=Paired(((.288, -.034), (.298, -.086)), [(.405, .018), (.442, -.008), (.458, -.046), (.446, -.090), (.412, -.126)], out=30, soft=14),
-        pelvic=Paired(((.300, -.130), (.348, -.138)), [(.520, -.256), (.496, -.244), (.470, -.216), (.450, -.186), (.430, -.158)], out=14, soft=6),
+        pelvic=Paired(((.300, -.130), (.348, -.138)), [(.520, -.256), (.508, -.240), (.482, -.212), (.450, -.184), (.412, -.158)], out=14, soft=6),
         gill=(.272, -.018, .090, .040), mouth=L_GAPE[-1], scale=.0245, scaled_from=.16, detail=1.5, ridge=(.96, .82))
 
 
 def _yellow():
-    lemon, deep, belly, white, black = hx("#FFDA08"), hx("#F8AC00"), hx("#FFE88A"), hx("#FFF6CC"), hx("#0C0A08")
+    lemon, deep, belly, white, black = hx("#FFD410"), hx("#FFB400"), hx("#FFE27A"), hx("#FFF6CC"), hx("#0C0A08")
 
     def colour(part, f):
         x, y, t = f.x, f.y, f.t
         if part == "body":
             c = mix(fill(f, deep), lemon, step(.02, .36, t + .05 * f.soft))
             c = mix(c, belly, step(.68, 1.0, t + .05 * f.soft) * .75 * step(.02, .16, x))
+            c = mix(c, hx("#FFB81E"), .55 * step(.42, .72, t + .04 * f.soft) * (1 - step(.84, 1.0, t)))              # light that has been through the flesh
             c = mix(c, hx("#F6CC5A"), (1 - step(.02, .10, x)) * .35)                                       # the snout, a touch of flesh
             c = mix(c, hx("#E09A08"), .24 * f.rim * step(.18, .28, x) * (1 - .4 * step(.6, .9, t)))      # the scales' own edges
             c = mix(c, white, .55 * dot(f) * step(.50, .68, x) * (.35 + .65 * f.each) * step(.52, .74, t))      # pale spots in rows low on the rear, as 318 has them
@@ -393,8 +394,8 @@ def _yellow():
             c = mix(c, black, step(.50, .60, t + .05 * f.soft) * (1 - step(.82, .88, t + .02 * f.fine)) * on * (1 - .45 * f.rim * step(.64, .74, x)) * .97)
             c = mix(c, white, step(.87, .93, t))
         elif part == "anal":
-            c = mix(fill(f, lemon), hx("#F2E4B4"), .35)
-            c = mix(c, black, step(.60, .74, t + .05 * f.soft) * (1 - step(.90, .95, t)) * .70)
+            c = mix(fill(f, lemon), hx("#FFF4C8"), .20 + .50 * step(.15, .6, t))
+            c = mix(c, black, step(.60, .74, t + .05 * f.soft) * (1 - step(.90, .95, t)) * .30)
             c = mix(c, hx("#F8F2DC"), step(.93, .97, t))
         elif part == "pelvic":
             c = mix(c, black, step(.70, .86, 1 - f.spot) * step(.05, .3, t) * .85)                            # its front edge, black, with a white hem outside it
@@ -405,9 +406,9 @@ def _yellow():
     return _lab(), colour, iris("#D8C860", "#6C7430", "#2E3018", streaks=.25)
 
 
-cobalt, barred, red, pale = (_kind(r, .11, s) for r, s in ((cobalt, (1.0, .30, .7, 1.28)), (barred, (1.0, .30, .7, 1.25)), (red, (1.0, .12, .7, 1.30)), (pale, (1.0, .22, .7, 1.15))))
+cobalt, barred, red, pale = (_kind(r, .11, s) for r, s in ((cobalt, (1.0, .30, .7, 1.40)), (barred, (1.0, .30, .7, 1.25)), (red, (1.0, .12, .7, 1.42)), (pale, (1.0, .22, .7, 1.15))))
 demasoni, junior = (_kind(r, .065, (1.0, .30, .6, 1.25)) for r in (_demasoni_male, _demasoni_low))
-lab = _kind(_yellow, .090, (1.0, .12, .7, 1.30))
+lab = _kind(_yellow, .090, (1.0, .12, .8, 1.62))
 
 # mesh -> its looks, look 0 the grown male's: the names of aquarium/scene/cichlid.json's rows
 KINDS = {"Cobalt": [cobalt, barred, pale], "Red": [red], "Demasoni": [demasoni, junior], "Lab": [lab]}

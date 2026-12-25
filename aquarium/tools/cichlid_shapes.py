@@ -15,6 +15,7 @@ The fish are drawn with the engine's own skin shader under one lamp (scene_fish.
 """
 from __future__ import annotations
 
+import re
 import sys
 
 import numpy as np
@@ -80,16 +81,17 @@ def shaders(name, raised=1.0, shade=1.0) -> dict:
     raised: back, anal and belly fins, 1 up; shade: 1 a dark-barred senior, 0 a pale junior (the record's x[3] and x[2])."""
     from aquarium.tools.shader_run import SHADERS, compiled, text
     own = {n: (SHADERS / f"cichlid_{n}.hlsl").read_text(encoding="utf-8") for n in ("fins", "shade")}
+    own["shade"] = re.sub(r"(dot\([^()]*\([^()]*\)\))\.xxx", r"float3(\1, \1, \1)", own["shade"])       # HLSL only (shader_run.py)
     if "own" not in _ran:
         skin = text("fins_tank_water", "fish_skin")
         for a, b in (("max(fwidth(LP.x), fwidth(LP.z))", "Wide"), ("Parameters.TangentToWorld", "TBN"), ("Parameters.TwoSidedSign", "1.0"), ("float3 orm = ", own["shade"] + "\nfloat3 orm = ")):
             assert a in skin, a
             skin = skin.replace(a, b, 1)
         _ran["own"] = (compiled(text("fins_move", OWN=own["fins"]), {**F.MOVE_IN, "Raised": 1, "Back": 4, "Belly": 4}, {"Turned": 4}),
-                       compiled(skin, {**F.SKIN_IN, "Shade": 1, "Washed": 4}, F.SKIN_OUT, ["BaseTex", "NormalTex", "OrmTex"]))
+                       compiled(skin, {**F.SKIN_IN, "Shade": 1, "Washed": 4, "Vivid": 4, "Tint": 4}, F.SKIN_OUT, ["BaseTex", "NormalTex", "OrmTex"]))
     mesh = next(m for m, names in C.NAMES.items() if name in names)
     lie = flesh(kind(name))
-    return {"move": lambda **q: _ran["own"][0](Raised=raised, **lie, **q), "skin": lambda **q: _ran["own"][1](Shade=shade, Washed=WASHED[mesh], **q)}
+    return {"move": lambda **q: _ran["own"][0](Raised=raised, **lie, **q), "skin": lambda **q: _ran["own"][1](Shade=shade, Washed=WASHED[mesh], Vivid=(1, 1, 0, 0), Tint=(1, 1, 1, 0), **q)}
 
 
 def shot(name, view, middle, height, wide, cell=CELL, state=STILL, raised=1.0, shade=1.0) -> Image.Image:
@@ -151,7 +153,8 @@ def faces(out) -> None:
 UE = np.array([[0., 0, -1], [1, 0, 0], [0, 1, 0]])                   # the tank's frame (right, up, to the viewer) -> Unreal's (into the tank, right, up)
 K = 1.36                                                             # water looks so much shallower than it is
 WATER, LAMP_Y = .924, 1.12                                           # the surface; the bar lamp over it, metres above the tank's floor
-STONE_IN = {"WP": 3, "VN": 3, "VC": 4, "Id": 2, "Tile": 4}
+STONE_IN = {"WP": 3, "VN": 3, "VC": 4, "Id": 2, "Tile": 4, "Tone": 4, "Floor": 4}
+TONE, FLOOR = (1., 1., 1., 1.), (0., 1.8, 0., 0.)                      # the shader is the engine builder's (engine.md): its colour dial, and the tank's floor and the sand at the glass, cm
 LIGHT, WARM = 4.4, np.array([1.0, .985, .94])
 _ran = {}
 
@@ -322,7 +325,7 @@ def furnish(view, screen, step=.0035) -> None:
     for n, tile in (("stone", (1 / 50, .9, 1.0, 0)), ("sand", (1 / 20, .9, 0, 1))):
         def shade(at, eye, n=n, tile=tile):
             P, N_ = at(d[f"{n}_points"]), at(d[f"{n}_normals"])
-            s = run(WP=P @ UE.T * 100, VN=N_ @ UE.T, VC=at(d[f"{n}_colours"]), Id=at(d[f"{n}_uv1"]), Tile=tile, BaseTex=maps_[n][0], ReliefTex=maps_[n][1])
+            s = run(WP=P @ UE.T * 100, VN=N_ @ UE.T, VC=at(d[f"{n}_colours"]), Id=at(d[f"{n}_uv1"]), Tile=tile, Tone=TONE, Floor=FLOOR, BaseTex=maps_[n][0], ReliefTex=maps_[n][1])
             v = eye.eye - P
             v /= np.linalg.norm(v, axis=1, keepdims=True)
             nor = s["Nrm"] @ UE
@@ -479,8 +482,22 @@ def flesh(k) -> dict:
     return {n: tuple(round(float(q), 5) for q in np.polyfit(x, f(x), 3)[::-1]) for n, f in (("Back", b.top), ("Belly", b.bottom))}
 
 
-def export() -> None:
+def heaps(G, meshes) -> None:
+    out = G.folder("cichlid")
+    for screen, t in (("south-screen", "South"), ("north-screen", "North")):
+        d = set_of(screen, .0035)
+        for n, words in (("stone", "Heap"), ("sand", "Sand")):
+            name = f"SM_Cichlid_{words}{t}"
+            G.glb(out / f"{name}.glb", name, *(d[f"{n}_{k}"] for k in ("points", "faces", "normals")), [d[f"{n}_uv0"], d[f"{n}_uv1"]], d[f"{n}_colours"])
+            print(name, G.check(out / f"{name}.glb"), flush=True)
+            meshes[name] = {"material": n.capitalize(), "nanite": True, "uv_sets": 2}
+
+
+def export(only="") -> None:
+    """only "heaps": the stones' and the sand's meshes again, everything else as it was written."""
     from aquarium.tools import scene_glb as G
+    if only == "heaps":
+        return heaps(G, {})
     meshes, maps_, numbers = {}, {}, {}
     for mesh, looks in C.KINDS.items():
         fish = [F.build(k) for k in looks]
@@ -498,13 +515,7 @@ def export() -> None:
         name = f"T_Cichlid_{kind_.capitalize()}_{sort}"
         Image.fromarray(a).save(out / f"{name}.png")
         maps_[name] = (f"{name}.png", "color" if sort == "BC" else "linear")
-    for screen, t in (("south-screen", "South"), ("north-screen", "North")):
-        d = set_of(screen, .0035)
-        for n, words in (("stone", "Heap"), ("sand", "Sand")):
-            name = f"SM_Cichlid_{words}{t}"
-            G.glb(out / f"{name}.glb", name, *(d[f"{n}_{k}"] for k in ("points", "faces", "normals")), [d[f"{n}_uv0"], d[f"{n}_uv1"]], d[f"{n}_colours"])
-            print(name, G.check(out / f"{name}.glb"), flush=True)
-            meshes[name] = {"material": n.capitalize(), "nanite": True, "uv_sets": 2}
+    heaps(G, meshes)
     import json
     spec = {"meshes": meshes, "maps": maps_, "numbers": {"fish": numbers, "stone": {"Tile": (1 / 50, .9, 1.0, 0)}, "sand": {"Tile": (1 / 20, .9, 0, 1)}}}
     (out / "shapes.json").write_text(json.dumps(spec, indent=1))
@@ -526,7 +537,7 @@ def main() -> None:
     if a[:1] == ["stones"] and len(a) > 1:
         return stones(a[1])
     if a[:1] == ["export"]:
-        return export()
+        return export(*a[1:2])
     if a[:1] == ["tv"] and len(a) > 1:
         o = dict(q.lstrip("-").split("=") for q in a[2:] if "=" in q)
         return stage(a[1], float(o.get("step", .0035)), int(o.get("px", 1280)), "--bare" in a)

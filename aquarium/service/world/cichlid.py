@@ -1,14 +1,14 @@
-"""Two Lake Malawi rock tanks, one behind each TV: the world of the scene `cichlid`. Fifty-six mbuna that hang by their stones, graze them, and see each
-other off. Every number is in aquarium/scene/cichlid.json; the film, the counts and what is still wrong: aquarium/handover/wip/cichlid/world.md.
+"""Two Lake Malawi rock tanks, one behind each TV: the world of the scene `cichlid`. Sixty-four mbuna that work their stones, graze them, and see
+each other off. Every number is in aquarium/scene/cichlid.json; the film, the counts and what is still wrong: aquarium/handover/wip/cichlid/world.md.
 
-It stands on the platform's shared parts (docs/AQUARIUM_PLATFORM.md): fins.py for the bodies (one swim.Pieces and one swim.Swim hold all fifty-six: side
+It stands on the platform's shared parts (docs/AQUARIUM_PLATFORM.md): fins.py for the bodies (one swim.Pieces and one swim.Swim hold them all: side
 fins that row, a tail that beats, and the water's answer; nothing sets a place or a speed), life.py for the urges and the look round, solids.py for the
 stones and the touch, flow.py for the slow turning of the water. Here is only what is this scene's own:
 
   solids()     the stones of a tank, each as one ellipsoid: the settled heaps of aquarium/tools/cichlid_rock.py (the file that the scene names as `set`),
                or, without one, the first layout's (`heaps`, laid by stones()). The sketch and the films read the same ones;
   clefts()     places inside the heaps: where a small fish keeps itself and all of them go at dusk;
-  a dart, a rival, a grazer: the three habits that differ from the common ones (Rival, Graze, Leaves);
+  Rival, Wander: the two habits that differ from the common ones: a quarrel with one of those it minds; swimming on from place to place;
   the shade    a fish's place among its own kind, darkened by a quarrel won and paled by one lost, over minutes.
 
 What it sends beyond the record, for each fish (`x`, -1..1):
@@ -115,7 +115,7 @@ def solids(scene: dict, k: int, wide=1.65, high=1.65 * 9 / 16) -> tuple[np.ndarr
     t = scene["tanks"][k]
     if "set" in scene:
         rows = scene["set"]["stones"][t["screen"]]
-        return np.array([r["solid"]["at"] for r in rows], float), np.array([r["solid"]["half"] for r in rows], float), np.array([r["turn"] for r in rows], float)
+        return np.array([r["solid"]["at"] for r in rows], float), np.array([r["solid"]["half"] for r in rows], float), np.array([r["solid"].get("turn", r["turn"]) for r in rows], float)
     s = stones(t, wide, high)
     return s[:, :3], s[:, 3:], np.tile(np.eye(3), (len(s), 1, 1))
 
@@ -166,7 +166,30 @@ class Rival(LF.SeeOff):
         return int(np.argmin(np.where(ok, far, np.inf)))
 
 
-HABITS = {"see_off": Rival()}
+class Wander(LF.Roam):
+    """Under way, as most of the film's fish are at any moment: round the stones or through the open water from place to place. The next place is taken up
+    `soon` lengths before the last is reached, mostly ahead of its nose, so it swims on in curves and does not stop at each; at some of them (`pause`: how
+    often) it does stop and hang for `pause_s`."""
+    numbers = {**LF.Roam.numbers, "hop": [1.2, 4], "stops": [4, 9], "soon": 1.2, "pause": .25, "pause_s": [.5, 2.0], "ahead": 1.6}
+
+    def go(self, life, i, u, dt):
+        m = life.mem[i]
+        if "until" in m:                                                    # it hangs here a moment
+            if life.t < m["until"]:
+                return True
+        elif life.gave_up(i, u):
+            return False
+        elif np.linalg.norm(life.spot[i] - life.X[i]) > u["soon"] * life.L[i] and not life.there(i):
+            return True
+        elif life.rng.uniform() < u["pause"]:
+            life.stay_here(i)
+            m["until"] = life.t + life.draw(u["pause_s"])
+            return True
+        m["left"] -= 1
+        return m["left"] > 0 and self.next(life, i, u)
+
+
+HABITS = {"see_off": Rival(), "wander": Wander()}
 
 
 # ---------------------------------------------------------------------------------------------------------------- the cast and the world
@@ -193,10 +216,13 @@ class World(base.World):
         self.S = SO.make(rooms=[{**t.room, "bed": tuple(float(t.origin[1] + h) for h in t.shell.substrate)} for t in self.tanks],
                          solids=[{"form": "ellipsoid", "room": k, "at": tuple(self.origin[k] + at), "half": tuple(half), "turn": turn, "what": next(m for m, (least, _) in enumerate(sizes) if max(half) >= least)}
                                  for k, all_ in enumerate(self.stones) for at, half, turn in zip(*all_)])
+        # what they steer by: the same, its walls a little inside the true ones. A tail in full swing goes past what touch can hold: they keep it off the glass
+        near = float(sc.get("off_walls_m", 0.0))
+        steer = self.S._replace(box=self.S.box + near * np.array([1.0, -1.0, 0.0, 0.0, 1.0, -1.0]))
         both = range(len(self.tanks))
         join = lambda each: functools.reduce(operator.add, each)                                   # noqa: E731
-        self.life = LF.Life(c.species, c.length, self.S, seed=self.seed, tank=self.tank, night=self.night, habits=HABITS,
-                            places={"stones": join([LF.on_stones(self.S, k, per=per, clear=.012, what=(m,)) for k in both for m, (_, per) in enumerate(sizes)]), "clefts": join([clefts(self.S, k) for k in both])})
+        self.life = LF.Life(c.species, c.length, steer, seed=self.seed, tank=self.tank, night=self.night, habits=HABITS,
+                            places={"stones": join([LF.on_stones(steer, k, per=per, clear=.012, what=(m,)) for k in both for m, (_, per) in enumerate(sizes)]), "clefts": join([clefts(steer, k) for k in both])})
         for i, k in enumerate(self.life.kind):                                                     # each in the middle of its day: Life begins every need at nothing
             for q, u in enumerate(self.life.urges[k]):
                 if u.time == LF.NEED:
@@ -249,12 +275,15 @@ class World(base.World):
         self.fins_up += (up - self.fins_up) * min(dt / .15, 1.0)
 
     def write(self, records):
-        at = self.b.X
-        for s in self.cast.species:
-            who = self.cast.slots(s["name"])
-            st = self.b.state(who)
-            st["x"] = np.column_stack([st["x"], self.shade[who], self.fins_up[who]])
-            base.write_bodies(records[s["name"]], at[who], self.b.R[who], **st)
+        """All the kinds in one go (they are one kind of record), then each its own: six times over, the packing cost a fifth of the whole step."""
+        st = self.b.state()
+        st["x"] = np.column_stack([st["x"], self.shade, self.fins_up])
+        rows = np.zeros(self.cast.n, next(iter(records.values())).dtype)
+        base.write_bodies(rows, self.b.X, self.b.R, **st)
+        for name, rec in records.items():
+            told = rec["flags"].copy()                                                             # base's own: set down anew
+            rec[:] = rows[self.cast.slots(name)]
+            rec["flags"] |= told
 
     def ask(self, species, what):
         """An urge comes up in one of a kind (life.event). A quarrel: in the one of them that has somebody to quarrel with the nearest; whether and when it
@@ -274,7 +303,7 @@ class World(base.World):
                 return True
         return self.life.event(what if species == "all" else f"{species}_{what}")
 
-    WORDS = {"see_off": "sees off", "see_off_others": "sees off", "display": "shows", "flee": "flees", "yields": "gives way", "dart": "darts", "cross": "crosses"}
+    WORDS = {"see_off": "sees off", "see_off_others": "sees off", "display": "shows", "flee": "flees", "yields": "gives way", "dart": "darts", "cross": "crosses", "patrol": "patrols", "mill": "mills about"}
 
     def doing(self):
         """What a viewer would notice: a bite only while its mouth is on the stone."""

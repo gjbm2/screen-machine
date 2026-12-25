@@ -64,10 +64,12 @@
  "tanks_src": "note, 'The layout': the same box for both, no two alike inside. heaps: a mound is where a heap is (x from the tank's middle, z back from the glass), how wide, how high it may reach, how many stones it is given and their half-widths; a stone is one set by hand (x, z, half-width, half-height, half-depth). They come to rest on one another in cichlid.py, stones(). Paint, water and lamp are the first try for the engine's stage: not yet seen",
  "set": "cichlid_stones.json",
  "set_src": "the heaps as they came to rest (aquarium/tools/cichlid_rock.py settle), beside this file. Without this line the first layout above (heaps) is laid instead",
- "places": [[0.07, 90], [0.04, 35], [0.0, 8]],
- "places_src": "how many places to hang and graze a stone offers: [half its longest size in metres or more, places]. A pebble is not worth a boulder: with 90 on each, four places in ten were in the lowest 10 cm (count, round 3)",
+ "places": [[0.07, 55], [0.04, 22], [0.0, 5]],
+ "places_src": "how many places to hang and graze a stone offers: [half its longest size in metres or more, places]. A pebble is not worth a boulder: with 90 on each, four places in ten were in the lowest 10 cm (count, round 3). Round 6: 55, 22 and 5 where it was 90, 35 and 8, for speed: every choice weighs them all",
  "water": {"surface": 0.924, "bed": 0.0, "eddies": {"count": 5, "speed": [0.006, 0.014], "size": [0.25, 0.8], "period": [5, 14]}},
  "water_src": "guess: the filter's return keeps the water of such a tank slowly turning over, about a centimetre a second, too little to see by itself: the film's few pale specks drift, nothing sways. The fish feel it and hold their place in it",
+ "off_walls_m": 0.02,
+ "off_walls_src": "count: they steer by walls this far inside the true ones; without it the tip of a tail in full swing went 5 to 10 mm over the glass once or twice in ten minutes",
  "lively": 1.0,
  "lively_src": "one dial over every quarrel and show. 1 is about the rate measured in small tanks (study: 2.1 to 3.3 chases a fish in ten minutes). The note began at 0.6; the owner's line is 'always squabbling'",
  "mood": {"rise_s": 60, "fade_s": 170, "won": 0.12, "lost": 0.45, "junior": 0.15, "senior": 0.85},
@@ -103,7 +105,7 @@
    "side": {"at": 0.29, "up": -0.05, "long": 0.22, "area": 0.0154, "drag": 2.5, "swing": 0.63, "back": 0.2, "droop": 0.56, "apart": 0.0},
    "does": {
     "pace": 0.7,
-    "cruise": 1.1,
+    "cruise": 1.5,
     "fastest": 6.5,
     "stride": 0.6,
     "turn": 4.0,
@@ -120,27 +122,39 @@
    }
   },
   "keeps": {
-   "pace_bl": 0.85,
+   "pace_bl": 1.1,
    "hurry_bl": 6.5,
    "apart": 0.4,
    "clear": 0.1,
    "slack": 0.25,
    "look_s": 0.8,
    "band": [0.0, 0.92],
-   "_src": "pace: motion, 0.6 to 1.1 lengths a second at its ease; hurry: film, a dart of 1.3 lengths in a fifth of a second; apart: film, several graze one stone two or three lengths apart, and pass closer"
+   "_src": "pace: film, about a length a second (the yellow ones at 0:03, 0:08, 0:16); hurry: film, a dart of 1.3 lengths in a fifth of a second; apart: film, several graze one stone two or three lengths apart, and pass closer"
   },
   "temper": {"spread": 0.3, "rank": 1.2, "_src": "study: the top fish is 2.5 times as active as the middle, the lowest 0.3"},
   "urges": {
    "hang": {
-    "weight": 3,
+    "weight": 1.0,
     "at": "stones",
-    "for_s": [2.5, 7],
+    "for_s": [1.0, 4],
     "hop": [0.6, 3],
     "off": 0.85,
     "stays": 0.4,
     "near": 0.5,
     "tilt": [-0.6, 0.45],
-    "_src": "motion: hangs 2 to 6 s; film: straight and level, or tilted by 20 to 45 degrees, nearly a body's length off the stone"
+    "_src": "count, round 6: 1 to 4 s where it was 2.5 to 7, see patrol; film: straight and level, or tilted by 20 to 45 degrees, nearly a body's length off the stone"
+   },
+   "patrol": {
+    "do": "wander",
+    "weight": 3,
+    "at": "stones",
+    "off": 0.9,
+    "hop": [1.2, 4],
+    "stops": [4, 10],
+    "soon": 1.2,
+    "pause": 0.2,
+    "pause_s": [0.4, 1.6],
+    "_src": "film, frames a second apart laid on each other with the camera's drift taken out (0:03, 0:08, 0:14, 0:16, 0:24, 0:32): about two fish in three have moved more than half their length, and nearly all of those in open water. The movement stage's 'still 70% of the time' was read off the few large ones near the camera. Rounds 1 to 5 stood at 28% by the same measure"
    },
    "cross": {
     "do": "roam",
@@ -152,20 +166,20 @@
    },
    "graze": {
     "do": "peck",
-    "need": {"rise_s": 16, "at": [0.6, 1.0]},
+    "need": {"rise_s": 55, "at": [0.6, 1.0]},
     "first": 1,
     "at": "stones",
     "hop": [0.5, 3.5],
     "bout": [4, 9],
-    "on_s": [0.8, 2.2],
+    "on_s": [0.5, 1.5],
     "off_s": [0.1, 0.3],
     "back": 0.0,
-    "next": [0.08, 0.3],
-    "swing": 0.5,
+    "next": [0.15, 0.55],
+    "swing": 0.55,
     "steep": 0.95,
-    "_src": "film (the grazing clip) and motion: 4 to 9 bites a bout, the mouth 0.8 to 2.2 s on a spot, the rear swinging round it, then on along the face without backing off; note: grazes most of the day",
+    "_src": "film (the grazing clip) and motion: 4 to 9 bites a bout, the mouth half a second to 1.5 s on a spot (round 6; it was 0.8 to 2.2 and looked frozen beside the clip), the rear swinging round it, then on along the face without backing off; note: grazes most of the day. into, reach, swing: count, 24 Dec, 23:10: with .02, .05 and .7 the mouth was over 8 mm off the stone in 26 looks in 100, now 14",
     "close": 0.7,
-    "reach": 0.05
+    "reach": 0.03, "into": 0.12
    },
    "look": {"do": "look_about", "mean_s": 26, "turn": 1.6, "_src": "film, 0:17.7: turns about where it hangs, now and then"},
    "dart": {
@@ -174,7 +188,7 @@
     "pace": 6.5,
     "at": "stones",
     "hop": [0.9, 2.0],
-    "for_s": [2, 5],
+    "for_s": [0.6, 2.5],
     "stays": 0.0,
     "level": 1.5,
     "ahead": 1.5,
@@ -182,9 +196,9 @@
    },
    "yields": {
     "first": 2,
-    "after_s": 2.5,
+    "after_s": 1.4,
     "hop": [0.8, 2.0],
-    "_src": "film, 0:16 to 0:17: the yellow one stays beside a better for a second or two, tips and leaves underneath; study: 0.4 to 1.0 in ten minutes"
+    "_src": "film, 0:16 to 0:17: the yellow one stays beside a better for a second or two, tips and leaves underneath (1.4 s; 2.5 until round 6: the keeper saw a small one slide past a large one near the glass with no notice taken); study: 0.4 to 1.0 in ten minutes"
    },
    "flee": {
     "hop": [2.0, 4.5],
@@ -210,10 +224,10 @@
   {
    "id": 0,
    "name": "cobalt",
-   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Zebra",
+   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Cobalt",
    "count": 5,
    "capacity": 12,
-   "wpo_cm": 3,
+   "wpo_cm": 7,
    "extra": 4,
    "in_tank": [4, 1],
    "length": [0.118, 0.11, 0.104, 0.098, 0.114],
@@ -247,10 +261,10 @@
   {
    "id": 1,
    "name": "red",
-   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Zebra",
+   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Red",
    "count": 5,
    "capacity": 12,
-   "wpo_cm": 3,
+   "wpo_cm": 7,
    "extra": 4,
    "in_tank": [1, 4],
    "length": [0.108, 0.116, 0.11, 0.103, 0.097],
@@ -279,18 +293,18 @@
      "whom": ["red", "cobalt", "orange"]
     }
    },
-   "variant": [2, 2, 2, 2, 2]
+   "variant": [0, 0, 0, 0, 0]
   },
   {
    "id": 2,
    "name": "demasoni",
    "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Demasoni",
-   "count": 13,
+   "count": 12,
    "capacity": 24,
-   "wpo_cm": 2,
+   "wpo_cm": 4,
    "extra": 4,
-   "in_tank": [9, 4],
-   "length": [0.072, 0.07, 0.069, 0.068, 0.066, 0.065, 0.064, 0.062, 0.06, 0.071, 0.068, 0.065, 0.061],
+   "in_tank": [8, 4],
+   "length": [0.072, 0.07, 0.069, 0.068, 0.066, 0.065, 0.064, 0.06, 0.071, 0.069, 0.067, 0.061],
    "rank": 1,
    "_src": "demasoni, 6 to 7 cm, blue with black bars: keeps to the clefts and the stones' faces, quarrels most, and with its own colour twice as often as with others (study)",
    "ground": {"radius_m": 0.24, "at": "stones"},
@@ -318,34 +332,36 @@
      "whom": ["demasoni"]
     }
    },
-   "variant": [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1]
+   "variant": [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
   },
   {
    "id": 3,
    "name": "lab",
    "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Lab",
-   "count": 16,
-   "capacity": 32,
-   "wpo_cm": 3,
+   "count": 20,
+   "capacity": 40,
+   "wpo_cm": 6,
    "extra": 4,
-   "in_tank": [5, 11],
-   "length": [0.1, 0.094, 0.089, 0.085, 0.08, 0.102, 0.098, 0.095, 0.093, 0.091, 0.089, 0.087, 0.085, 0.083, 0.081, 0.079],
+   "in_tank": [7, 13],
+   "length": [0.1, 0.096, 0.092, 0.089, 0.085, 0.079, 0.075, 0.102, 0.099, 0.097, 0.095, 0.093, 0.091, 0.089, 0.087, 0.085, 0.081, 0.078, 0.075, 0.072],
    "rank": 1,
    "_src": "yellow lab, 8 to 10 cm, lemon yellow: the mildest; the ones that cross the open water above the stones and hang there (film)",
    "temper": {"rank": 0.5},
    "urges": {
-    "hang": {"weight": 1.2},
+    "hang": {"weight": 0.5},
+    "patrol": {"weight": 1.0},
+    "mill": {"do": "wander", "weight": 4, "at": "open", "off": 0.0, "hop": [1.2, 6], "stops": [5, 12], "soon": 1.3, "pause": 0.2, "pause_s": [0.4, 1.6], "group": 0.8, "level": 0.5, "_src": "film: the loose crowd in the clear water is never at rest; it weaves about itself at about a length a second"},
     "cross": {"weight": 0.9},
     "graze": {
-     "need": {"rise_s": 48, "at": [0.6, 1.0]},
+     "need": {"rise_s": 110, "at": [0.6, 1.0]},
      "_src": "count, round 4: with 24 they were on the stones half their time, and the clear water over the heap, where the film has them, stayed empty"
     },
     "loiter": {
      "do": "hang",
-     "weight": 3.6,
+     "weight": 1.0,
      "at": "open",
      "hop": [0.8, 8],
-     "for_s": [2.5, 7],
+     "for_s": [1, 4],
      "stays": 0.3,
      "near": 0.4,
      "group": 0.8,
@@ -366,29 +382,31 @@
      "whom": ["lab"]
     }
    },
-   "variant": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+   "variant": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   },
   {
    "id": 4,
    "name": "blue",
-   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Zebra",
-   "count": 9,
-   "capacity": 20,
-   "wpo_cm": 3,
+   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Cobalt",
+   "count": 12,
+   "capacity": 28,
+   "wpo_cm": 7,
    "extra": 4,
-   "in_tank": [7, 2],
-   "length": [0.086, 0.08, 0.075, 0.069, 0.064, 0.058, 0.053, 0.078, 0.062],
+   "in_tank": [9, 3],
+   "length": [0.09, 0.086, 0.083, 0.08, 0.077, 0.069, 0.064, 0.056, 0.052, 0.085, 0.074, 0.062],
    "rank": 0,
    "_src": "cobalt females and young, 5 to 9 cm, paler: drift above the rock, graze where nobody objects, give way to everyone (note)",
    "temper": {"rank": 0.6},
    "urges": {
     "cross": {"weight": 0.4},
+    "patrol": {"weight": 1.5},
+    "mill": {"do": "wander", "weight": 3.5, "at": "open", "off": 0.0, "hop": [1.2, 6], "stops": [5, 12], "soon": 1.3, "pause": 0.2, "pause_s": [0.4, 1.6], "group": 0.4, "level": 0.5},
     "loiter": {
      "do": "hang",
-     "weight": 3.2,
+     "weight": 0.9,
      "at": "open",
      "hop": [0.8, 8],
-     "for_s": [2.5, 7],
+     "for_s": [1, 4],
      "stays": 0.3,
      "near": 0.4,
      "group": 0.4,
@@ -397,31 +415,33 @@
      "level": 0.15
     },
     "see_off": {"need": {"rise_s": 420, "at": [0.6, 1.0]}, "first": 3, "within": 1.6, "patience_s": 0.5, "for_s": [0.25, 0.5], "whom": ["blue", "orange"]},
-    "graze": {"need": {"rise_s": 36, "at": [0.6, 1.0]}}
+    "graze": {"need": {"rise_s": 90, "at": [0.6, 1.0]}}
    },
-   "variant": [3, 0, 3, 3, 0, 3, 3, 3, 0]
+   "variant": [2, 0, 2, 2, 0, 1, 2, 0, 2, 2, 0, 2]
   },
   {
    "id": 5,
    "name": "orange",
-   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Zebra",
-   "count": 8,
-   "capacity": 20,
-   "wpo_cm": 3,
+   "mesh": "/Game/Aquarium/Cichlid/SM_Cichlid_Red",
+   "count": 10,
+   "capacity": 28,
+   "wpo_cm": 7,
    "extra": 4,
-   "in_tank": [2, 6],
-   "length": [0.076, 0.06, 0.088, 0.081, 0.074, 0.067, 0.061, 0.055],
+   "in_tank": [3, 7],
+   "length": [0.084, 0.073, 0.06, 0.09, 0.086, 0.082, 0.073, 0.068, 0.063, 0.054],
    "rank": 0,
    "_src": "red zebra females and young, 5 to 9 cm: the same in the right tank's colour",
    "temper": {"rank": 0.6},
    "urges": {
     "cross": {"weight": 0.4},
+    "patrol": {"weight": 1.5},
+    "mill": {"do": "wander", "weight": 3.5, "at": "open", "off": 0.0, "hop": [1.2, 6], "stops": [5, 12], "soon": 1.3, "pause": 0.2, "pause_s": [0.4, 1.6], "group": 0.4, "level": 0.5},
     "loiter": {
      "do": "hang",
-     "weight": 3.2,
+     "weight": 0.9,
      "at": "open",
      "hop": [0.8, 8],
-     "for_s": [2.5, 7],
+     "for_s": [1, 4],
      "stays": 0.3,
      "near": 0.4,
      "group": 0.4,
@@ -430,10 +450,10 @@
      "level": 0.15
     },
     "see_off": {"need": {"rise_s": 420, "at": [0.6, 1.0]}, "first": 3, "within": 1.6, "patience_s": 0.5, "for_s": [0.25, 0.5], "whom": ["blue", "orange"]},
-    "graze": {"need": {"rise_s": 36, "at": [0.6, 1.0]}}
+    "graze": {"need": {"rise_s": 90, "at": [0.6, 1.0]}}
    },
-   "variant": [2, 3, 2, 3, 2, 2, 3, 2]
+   "variant": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   }
  ],
- "species_src": "mesh and variant: the shapes stage's (aquarium/tools/cichlid_fish.py, KINDS: Zebra 0 cobalt, 1 barred, 2 red, 3 pale; Demasoni 0 grown, 1 junior; Lab 0). mesh and variant: the shapes stage's (aquarium/tools/cichlid_fish.py, KINDS: Zebra 0 cobalt, 1 barred, 2 red, 3 pale; Demasoni 0 grown, 1 junior; Lab 0). 28 fish a tank (note: about 28, two to five of them holding ground). in_tank: how many of the row live in the left and in the right tank, in order. rank: who gives way to whom, over all kinds; of equals the longer one is above. extra: beyond the record's own numbers, x[0] and x[1] as the platform has them (half the difference of the side fins' rise; the brake), x[2] its shade, 0 pale to 1 dark-barred, x[3] its back and belly fins raised, 0 to 1"
+ "species_src": "mesh and variant: the shapes stage's (aquarium/tools/cichlid_fish.py, KINDS): Cobalt 0 cobalt, 1 barred, 2 pale; Red 0; Demasoni 0 grown, 1 junior; Lab 0. wpo_cm: as it measured them. 32 fish a tank (36 was 6.8 ms a step on the busy machine, over the 6 it may take; the note's 28 left the clear water above the stones thin beside the film, which has forty and more; a tank of 1,000 litres is kept with fifty and up). Five of them hold ground. in_tank: how many of the row live in the left and in the right tank, in order. rank: who gives way to whom, over all kinds; of equals the longer one is above. extra: beyond the record's own numbers, x[0] and x[1] as the platform has them (half the difference of the side fins' rise; the brake), x[2] its shade, 0 pale to 1 dark-barred, x[3] its back and belly fins raised, 0 to 1"
 }

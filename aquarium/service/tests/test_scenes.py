@@ -49,6 +49,7 @@ SCENES = {
     "big-tank": Scene("aquarium.service.world.bigtank", moves_with_windows=False),
     "kelp": Scene("aquarium.service.world.kelp", moves_with_windows=False, lacks={"a_setting_it_does_not_know": NO_SETTING}),
     "open-ocean": Scene("aquarium.service.world.open_ocean", moves_with_windows=False),
+    "cichlid": Scene("aquarium.service.world.cichlid"),
     "home-reef": Scene("aquarium.service.world.home_reef", lacks={"a_setting_it_does_not_know": NO_SETTING, "every_mesh_is_a_full_path": "bare names in home-reef.json"}),
 }
 if os.environ.get("AQ_REEF"):                   # its own tests have all of this (test_world.py); its visitors come and go outside the windows

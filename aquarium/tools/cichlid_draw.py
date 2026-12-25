@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from aquarium.service.world import base
 from aquarium.tools import cichlid_motion as M
 from aquarium.tools import cichlid_sketch as S
 from aquarium.tools import scene_film as F
@@ -195,7 +196,7 @@ class Tank:
                 finally:
                     S.GREY["water"] = old
                 return {"back": _linear(shade).astype(np.float32)}
-            self.backs[width] = F.kept(f"cichlid-back-{self.screen}-{width}-{WATER_GREY}", make, S.__file__)["back"].astype(float)
+            self.backs[width] = F.kept(f"cichlid-back-{self.screen}-{width}-{WATER_GREY}", make, S.__file__, str(base.SCENES / "cichlid.json"), str(base.SCENES / "cichlid_stones.json"))["back"].astype(float)
         return self.backs[width]
 
     def view(self, size, centre=None, wide=None, full=1920):
