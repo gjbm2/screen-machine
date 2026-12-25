@@ -3,8 +3,11 @@ and as the material does (the two twists by the very lines of aq_bigtank.manta()
 every point is put beside SwimManta.body(). (24 Dec: the record held half a radian of twist, the motor used up to .8, and a hard roll was drawn the
 other way round, a wing's end 32 cm off.)"""
 import ctypes
+import json
+import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +19,18 @@ from aquarium.tools import bigtank_export as X, bigtank_manta as M, bigtank_move
 
 AQ = Path(__file__).resolve().parents[2]
 HARDEST = .8                                                                # radians of either twist: the most the motor uses
+
+
+def _scene() -> Path:
+    """The scene file under test (BIGTANK_SCENE, or the live one), its mantas with the towed tail's numbers: a scene from before the tail has no
+    room for them on the wire."""
+    d = json.loads(Path(os.environ.get("BIGTANK_SCENE") or bigtank.SCENE).read_text())
+    for row in d["species"]:
+        if row["make"] == "manta":
+            row.setdefault("extra", 24)
+    out = Path(tempfile.mkdtemp(prefix="bigtank-")) / "big-tank.json"
+    out.write_text(json.dumps(d))
+    return out
 
 
 def twists(folder):
@@ -34,7 +49,7 @@ def twists(folder):
 @pytest.fixture(scope="module")
 def tank(tmp_path_factory):
     folder = tmp_path_factory.mktemp("wire")
-    w = bigtank.World(None, 5, propel="shark,manta")
+    w = bigtank.World(None, 5, propel="shark,manta", scene=_scene())
     mantas = [i for i, s in enumerate(w.kind) if s["make"] == "manta"]
     assert mantas and all(type(w.animals[i]).__name__ == "SwimManta" for i in mantas)
     return w, mantas, C.library(folder), twists(folder)
