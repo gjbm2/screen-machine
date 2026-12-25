@@ -38,19 +38,29 @@ class Scene:
     ms: float = STEP_MS
     moves_with_windows: bool = True             # its tanks stand behind the TVs. False: open water, the same wherever the windows are
     lacks: dict = field(default_factory=dict)   # check -> why it fails today
+    kw: dict = field(default_factory=dict)      # more that its World is made with where two worlds are compared; not the first, which is timed as it runs live
 
-    def make(self, **kw):
-        return load(f"{self.module}:{self.world}")(None, **{"seed": 5, "views": VIEWS, **kw})
+    def make(self, live=False, **kw):
+        return load(f"{self.module}:{self.world}")(None, **{"seed": 5, "views": VIEWS, **({} if live else self.kw), **kw})
 
 
 NO_SETTING = "its World has no setting()"
 SCENES = {
     "twenty": Scene(HERE, "Twenty", "TwentyCast", "TWENTY_EVENTS"),
     "big-tank": Scene("aquarium.service.world.bigtank", moves_with_windows=False),
-    "kelp": Scene("aquarium.service.world.kelp", moves_with_windows=False, lacks={"a_setting_it_does_not_know": NO_SETTING}),
+    "kelp": Scene("aquarium.service.world.kelp", moves_with_windows=False),
     "open-ocean": Scene("aquarium.service.world.open_ocean"),
     "cichlid": Scene("aquarium.service.world.cichlid"),
-    "home-reef": Scene("aquarium.service.world.home_reef", lacks={"a_setting_it_does_not_know": NO_SETTING, "every_mesh_is_a_full_path": "bare names in home-reef.json"}),
+    "home-reef": Scene("aquarium.service.world.home_reef"),
+    "goldfish": Scene("aquarium.service.world.goldfish"),
+    "planted": Scene("aquarium.service.world.planted"),
+    "deep-sea": Scene("aquarium.service.world.deep_sea", moves_with_windows=False),
+    "terrarium": Scene("aquarium.service.world.terrarium"),
+    "penguins": Scene("aquarium.service.world.penguins"),
+    # its shoals step in threads and, live, skip a step that is late by the clock: two worlds of one seed then part on a busy machine. Compared unthreaded, as its own tests
+    # do; timed threaded, as it runs (unthreaded the tick does the shoals' steps itself: 6.1 ms, 25 Dec)
+    "jellies": Scene("aquarium.service.world.jellies", kw={"threads": 0},
+                     lacks={"a_setting_it_does_not_know": "jellies.World.setting raises ValueError for a name it does not know (it is no base.World)"}),
 }
 if os.environ.get("AQ_REEF"):                   # its own tests have all of this (test_world.py); its visitors come and go outside the windows
     SCENES["reef"] = Scene("aquarium.service.world.sim", events="none")
@@ -64,7 +74,7 @@ AWAY = [{"eye": [9, 0, 4], "ll": [8, -1, 0], "lr": [10, -1, 0], "ul": [8, 1, 0]}
 def scene(request):
     s = SCENES[request.param]
     s.name = request.param
-    s.first = s.make()
+    s.first = s.make(live=True)
     return s
 
 

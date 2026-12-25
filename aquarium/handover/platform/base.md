@@ -142,10 +142,17 @@ message's time while `surge()`, `write()` and `shapes()` are called. The two clo
     "cichlid": Scene("aquarium.service.world.cichlid"),            # open water: moves_with_windows=False
 
 Roster in both processes, mesh paths, the message there and back, same seed same bytes, a Lab screen or another eye changes nothing, events, night, unknown settings, cost (6 ms at the middle, message and all).
-`lacks={"its_cost": "why"}` for a check that is known to fail: it tells you when it no longer does.
+`lacks={"its_cost": "why"}` for a check that is known to fail: it tells you when it no longer does. `kw={...}`: more that its World is made with where two worlds are compared, not in the first world, which is timed as it runs live (the jellies: `threads=0`).
 
 The finished scenes, 24 Dec, 14:40, on a full machine (not costs; the middle tick with its message): big tank 4.25 ms (54 animals), kelp 3.07 (101), home reef 5.50 (17), twenty fish 2.14. The big tank passes all.
 Known to fail: kelp and home reef have no `setting()`; home reef's mesh names are bare (`SM_HomeReef_Clown`), so the plug-in as it is would not find them. The reef and the jellies have not been run.
+
+25 Dec, run 5: kelp and home reef have `setting()` from base.World now and full mesh paths, and pass every check: their marks are gone. Added, every scene with a world:
+goldfish, planted, deep sea, terrarium, penguins (all pass, under the same 6 ms), and the jellies. Middles on a busy machine, a tick with its message: kelp 5.77 ms (101), home reef 5.23 (17),
+goldfish 2.29 (9), deep sea 4.04 (41; its own file allows 7), terrarium 4.86 (44), penguins 1.93 (28), jellies 2.52 (64).
+The jellies are no base.World: their shoals step in threads and, live, skip a step that is late by the clock, so two worlds of one seed part on a busy machine; the table makes them
+unthreaded where worlds are compared, as their own tests do, and time the threaded one. Known to fail: their `setting()` raises ValueError for a name it does not know. The tank shell has no world (it is the tanks' glass and water, `tanks.py`), so no line.
+The reef (`sim.py`) runs only with AQ_REEF=1, as before.
 
 ## The counter
 
