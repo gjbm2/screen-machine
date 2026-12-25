@@ -179,21 +179,18 @@ def test_a_change_of_stream_keeps_its_place_among_the_frames():
     assert not c.control and c.dropped == 0
 
 
-def test_a_player_without_hdr_hears_nothing_of_it_until_the_stream_is_sdr_again():
-    hub, changes = MediaHub("s", fps=60), []
-    hub.on_caps = lambda: changes.append(hub.takes_hdr())
-    assert not hub.takes_hdr()                                  # nobody there
-    a = client(hub, True)
-    hub.set_config({"type": "config", "codec_string": "hdr", "hdr": True}, b"\x01hdr")
-    assert hub.takes_hdr() and a.announced
+def test_an_sdr_browser_gets_the_tvs_hdr_and_does_not_take_it_away():
+    hub = MediaHub("s", fps=60)
     b = client(hub)
-    assert not hub.takes_hdr() and not b.control
+    assert not hub.takes_hdr()                                  # no HDR screen here
+    a = client(hub, True)
+    assert hub.takes_hdr()
+    hub.set_config({"type": "config", "codec_string": "hdr", "hdr": True}, b"\x01hdr")
+    late = client(hub)
     hub.on_frame(5, True, b"hdr key")
-    assert not b.media
-    hub.set_config({"type": "config", "codec_string": "sdr", "follows": True}, b"\x01sdr")
-    assert [json.loads(b.control[0])["codec_string"], b.control[1]] == ["sdr", b"\x01sdr"]
-    hub.on_frame(6, True, b"sdr key")
-    assert list(b.media) == [b"sdr key"]
+    assert hub.takes_hdr() and all(list(c.media) == [b"hdr key"] for c in (a, b, late))
+    del hub.clients[a.id]
+    assert not hub.takes_hdr()
 
 
 def test_a_player_that_falls_behind_is_still_told_of_the_change(monkeypatch):

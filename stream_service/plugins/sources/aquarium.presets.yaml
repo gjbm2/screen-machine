@@ -5,7 +5,7 @@
 aquarium-reef:
   label: Aquarium, coral reef
   source: aquarium
-  params: {exhibit: reef}
+  params: {exhibit: reef, window: 0.0}      # no drawn edge: with one the picture cannot go out in HDR (owner, 25 Dec: HDR always on)
   settings:                      # what the Room page shows for this view, in order (CONVENTIONS.md)
     time: {label: Changes by time of day, labels: {auto: By time of day}, switch: {on: auto, off: set}}
     daylight: {when: {time: set}}

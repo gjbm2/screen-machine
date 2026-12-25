@@ -1,15 +1,14 @@
-# /etc/default/kiosk-hdr: options of the HDR kiosk (kiosk-hdr.service). Read when it starts. The kiosk user can override
-# any line, without sudo, in ~/kiosk-hdr/kiosk-hdr.env. The live kiosk (kiosk.service) doesn't read this.
+# /etc/default/kiosk-hdr: options of the HDR kiosk (kiosk.service with kiosk.service.d/hdr.conf, or kiosk-hdr.service). Read when it starts. The kiosk user can override
+# any line, without sudo, in ~/kiosk-hdr/kiosk-hdr.env.
 
 # HDR10 output per TV: on or off. Chrome only sees it if it is on when Chrome starts: after a change, restart the unit.
-# South has not been tried with HDR.
 KIOSK_HDR_NORTH=on
-KIOSK_HDR_SOUTH=off
+KIOSK_HDR_SOUTH=on
 
 # True 10 bit at 4K60 for a TV with HDR on: sent as 4:2:0, with a colour matrix that undoes the driver's wrong one. Without it the driver
-# sends 8-bit RGB, undithered. Not tried on the TVs yet (trial/tv_trial.py 10bit-colour).
-#KIOSK_10BIT_NORTH=on
-#KIOSK_10BIT_SOUTH=on
+# sends 8-bit RGB, undithered. Seen on north by the owner, 25 Dec.
+KIOSK_10BIT_NORTH=on
+KIOSK_10BIT_SOUTH=on
 
 # Mode per TV.
 KIOSK_MODE_NORTH=3840x2160@60Hz

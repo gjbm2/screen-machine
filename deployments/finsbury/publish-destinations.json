@@ -43,6 +43,7 @@
       "gpu": 1,
       "profile": "hevc-2160p30",
       "mask_push": true,
+      "hdr": true,
       "auto": {
         "enabled": true,
         "fx": {
@@ -85,6 +86,7 @@
       "gpu": 0,
       "profile": "hevc-2160p30",
       "mask_push": true,
+      "hdr": true,
       "auto": {
         "enabled": true,
         "fx": {

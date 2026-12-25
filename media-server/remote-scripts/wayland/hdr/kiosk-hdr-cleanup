@@ -17,6 +17,7 @@ for _ in $(seq 1 25); do [[ -z $(pids) ]] && break; sleep 0.2; done
 mapfile -t p < <(pids); ((${#p[@]})) && kill -9 "${p[@]}" 2>/dev/null
 $P/libexec/kiosk/kiosk-hdr-signal clear
 systemctl stop kiosk-hdr-check.timer 2>/dev/null
+[[ -e /etc/systemd/system/kiosk.service.d/hdr.conf ]] && exit 0     # kiosk.service is the HDR kiosk itself: nothing to compare with
 systemd-run -q --collect --unit=kiosk-hdr-check --on-active=25 --timer-property=AccuracySec=1 \
     /bin/bash -c "systemctl is-active -q kiosk.service && $P/libexec/kiosk/kiosk-hdr-signal --log"
 exit 0

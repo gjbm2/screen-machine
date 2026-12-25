@@ -31,6 +31,7 @@ TRIES = {   # name: (options, what it is)
     "copy": (ON + "KIOSK_VIDEO=copy", "as mended, Chrome's other video path (bad: art at 11 a second)"),
 }
 ORDER = ["10bit", "10bit-colour"]
+TURNS = next((int(a[8:]) for a in sys.argv if a.startswith("--turns=")), 2)     # --show: how often the four clips go round, 80 s each time
 SHOW = [("ocean-sdr", "1 of 4: ocean, ordinary picture (SDR)"), ("ocean-hdr", "2 of 4: ocean, HDR"),
         ("art-sdr", "3 of 4: artwork, ordinary picture (SDR)"), ("art-hdr", "4 of 4: artwork, HDR")]
 # The next clip starts under the present one and takes over when it moves, so there is no black between them. Caption: the art overlays' size.
@@ -149,7 +150,7 @@ def show(name, ip):
     t0 = time.time()
     if not start(name): return
     for tv, s in signal_out(t0).items(): say(f"  {tv}: {s}")
-    for turn in (1, 2):
+    for turn in range(TURNS):
         for clip, caption in SHOW:
             t = time.time(); said = M.js(9222, SHOW_JS % (json.dumps(f"http://{ip}:{PORT}/{clip}.mp4"), json.dumps(caption)), 20)
             say(f"  {time.strftime('%T')} {caption}" + ("" if said == "playing" else f" | {said}")); time.sleep(max(0, 20 - (time.time() - t)))
@@ -163,7 +164,7 @@ def main():
     if "--back" in sys.argv:
         sh("systemctl", "stop", "kiosk-hdr-trial.service")
         return back()
-    secs = 215 if showing else 40 + 60 * len(order)
+    secs = 55 + 80 * TURNS if showing else 40 + 60 * len(order)
     if "--unit" not in sys.argv:
         if not os.path.exists(SIGNAL): sys.exit("Install the new version first: sudo ~/kiosk-hdr/kiosk-hdr-install.sh")
         if active("kiosk-hdr-trial.service"): sys.exit("It is already running.")
@@ -176,7 +177,7 @@ def main():
                     sys.exit("A TV is live. --force does it anyway.")
         open(OUT, "w").close(); u = pwd.getpwuid(os.stat(HERE).st_uid); os.chown(OUT, u.pw_uid, u.pw_gid)
         subprocess.run(["systemd-run", "-q", "--collect", "--unit=kiosk-hdr-trial", "--property=TimeoutStopSec=240", sys.executable, os.path.abspath(__file__),
-                        "--unit", *(["--show"] if showing else []), *order], check=True)
+                        "--unit", *(["--show", f"--turns={TURNS}"] if showing else []), *order], check=True)
         return print(f"Running, about {secs // 60} to {secs // 60 + 1} minutes. Follow it: tail -f {OUT}")
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, lambda *_: sys.exit(1))
     srv = None

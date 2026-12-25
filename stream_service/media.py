@@ -6,7 +6,8 @@ back to ffmpeg mid-session) is announced again to everyone, who then waits for i
 session's engine.request_keyframe) is called for each announced player, so the GPU encoder sends an IDR at once.
 A config with ``follows`` (the stream changes between SDR and HDR, direct.py) goes in its place among the frames instead: the
 timeline runs on through it, and nothing is dropped.  Such a change is made only while every player here has said that it
-can show HDR (``{"type": "caps", "hdr": true}``, ``takes_hdr``); one that has not is told nothing of an HDR stream.
+can show HDR (``{"type": "caps", "hdr": true}``, ``takes_hdr``). One HDR screen is enough:
+everyone gets the HDR stream then, and a browser on an SDR screen converts it itself (owner, 25 Dec).
 A client that falls 0.5 s of frames behind (frames queued here plus one stuck in the transport; 2 s in its first
 2 s, while a new viewer's decoder warms up, which is exactly when a transition starts) is dropped to the next keyframe.
 Small kernel send buffers keep the backlog in the asyncio transport, where it is visible (lab finding: otherwise the
@@ -106,8 +107,8 @@ class MediaHub:
         self.on_caps: Optional[Callable[[], None]] = None    # who is here, or what they can show, has changed
 
     def takes_hdr(self) -> bool:
-        """Someone is watching, and everyone who is can show HDR."""
-        return bool(self.clients) and all(c.hdr for c in self.clients.values())
+        """An HDR screen is watching. Whoever else is gets the same stream: converting it is the browser's job."""
+        return any(c.hdr for c in self.clients.values())
 
     def _caps_changed(self) -> None:
         if self.on_caps is not None:
@@ -120,7 +121,7 @@ class MediaHub:
         self.config_msg = json.dumps({**config_msg, "session": self.session_id})
         self.init_msg = init_msg
         for c in self.clients.values():
-            if config_msg.get("follows") and c.announced and not c.needs_key and (c.hdr or not self.hdr):
+            if config_msg.get("follows") and c.announced and not c.needs_key:
                 c.media.extend((self.config_msg, self.init_msg))
                 c.wake.set()
                 continue
@@ -131,7 +132,7 @@ class MediaHub:
             self._announce(c)
 
     def _announce(self, c: MediaClient) -> None:
-        if self.config_msg is None or c.announced or (self.hdr and not c.hdr):
+        if self.config_msg is None or c.announced:
             return
         c.announced = True
         c.push_control(self.config_msg)

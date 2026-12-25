@@ -3254,10 +3254,10 @@ class Session(EngineListener):
 
     # -- engine callbacks (loop thread) ----------------------------------------------
     def _hdr_sync(self) -> None:
-        """Who watches has changed: the scene's own HDR video goes to them only if every one of them can show it."""
+        """Who watches has changed: the scene's own HDR video goes to them if one of them is an HDR screen (media.takes_hdr)."""
         ok = self.hdr and self.media.takes_hdr()
         if self.hdr and ok != bool(getattr(self.engine, "direct_ok", False)):
-            log.info("[%s] HDR %s", self.id, "can be shown" if ok else "off: a player here cannot show it, or none is left")
+            log.info("[%s] HDR %s", self.id, "can be shown" if ok else "off: no HDR screen is watching")
             self.engine.direct_ok = ok
 
     def on_encoder_config(self, cfg, config_msg: dict, init_msg: bytes) -> None:
