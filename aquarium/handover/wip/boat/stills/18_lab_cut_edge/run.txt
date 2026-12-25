@@ -1,0 +1,75 @@
+  0.1 devtest-l art idle exit complete (no page)
+  0.1 devtest-r art idle exit complete (no page)
+  0.1 engine idle
+  0.7 devtest-l art starting no page
+  0.7 devtest-r art snapshot no page: anchoring on the current art
+  1.1 devtest-r live entering s-768d8af1 (no page)
+  1.6 devtest-l live entering s-ef94d402 (no page)
+  2.6 engine changing
+  5.2 devtest-l live live 
+  5.2 devtest-r live live 
+  5.2 devtest-l scene loading starting changing the scene
+  5.2 devtest-r scene loading starting changing the scene
+  6.9 engine live
+ 10.4 world {'p50_ms': None, 'p99_ms': None, 'late': None, 'max_ms': None} fps {'devtest-r': 59.5, 'devtest-l': 59.0}
+ 20.2 world {'p50_ms': None, 'p99_ms': None, 'late': None, 'max_ms': None} fps {'devtest-r': 60.0, 'devtest-l': 60.0}
+ 21.1 devtest-l scene loading live 
+ 21.1 devtest-r scene loading live 
+ 21.9 devtest-l scene live live 
+ 22.4 devtest-r scene live live 
+ 30.1 world {'p50_ms': 5.72, 'p99_ms': 14.96, 'late': 0, 'max_ms': 52.01} fps {'devtest-r': 48.0, 'devtest-l': 48.0}
+ 40.2 world {'p50_ms': 6.45, 'p99_ms': 26.43, 'late': 2, 'max_ms': 52.01} fps {'devtest-r': 48.0, 'devtest-l': 48.0}
+ 50.1 world {'p50_ms': 6.47, 'p99_ms': 19.81, 'late': 2, 'max_ms': 52.01} fps {'devtest-r': 46.0, 'devtest-l': 46.0}
+ 60.3 world {'p50_ms': 6.5, 'p99_ms': 19.81, 'late': 2, 'max_ms': 52.01} fps {'devtest-r': 45.5, 'devtest-l': 46.0}
+ 70.1 world {'p50_ms': 6.46, 'p99_ms': 19.35, 'late': 2, 'max_ms': 52.01} fps {'devtest-r': 46.5, 'devtest-l': 46.5}
+ 80.0 world {'p50_ms': 6.35, 'p99_ms': 18.76, 'late': 2, 'max_ms': 52.01} fps {'devtest-r': 46.0, 'devtest-l': 46.5}
+ 90.0 world {'p50_ms': 6.36, 'p99_ms': 18.64, 'late': 2, 'max_ms': 33.76} fps {'devtest-r': 45.5, 'devtest-l': 46.0}
+100.2 world {'p50_ms': 6.27, 'p99_ms': 16.83, 'late': 2, 'max_ms': 30.79} fps {'devtest-r': 46.5, 'devtest-l': 47.0}
+110.3 world {'p50_ms': 6.23, 'p99_ms': 16.72, 'late': 2, 'max_ms': 30.79} fps {'devtest-r': 47.0, 'devtest-l': 47.5}
+120.0 world {'p50_ms': 6.16, 'p99_ms': 16.17, 'late': 2, 'max_ms': 23.9} fps {'devtest-r': 47.0, 'devtest-l': 47.5}
+130.0 world {'p50_ms': 6.09, 'p99_ms': 16.33, 'late': 2, 'max_ms': 23.9} fps {'devtest-r': 47.0, 'devtest-l': 46.5}
+140.1 world {'p50_ms': 6.02, 'p99_ms': 16.48, 'late': 2, 'max_ms': 39.48} fps {'devtest-r': 47.5, 'devtest-l': 46.5}
+150.4 world {'p50_ms': 6.04, 'p99_ms': 18.04, 'late': 2, 'max_ms': 39.48} fps {'devtest-r': 31.0, 'devtest-l': 30.0}
+160.0 world {'p50_ms': 6.06, 'p99_ms': 19.93, 'late': 2, 'max_ms': 45.36} fps {'devtest-r': 30.0, 'devtest-l': 30.5}
+170.3 world {'p50_ms': 6.05, 'p99_ms': 20.71, 'late': 20, 'max_ms': 45.36} fps {'devtest-r': 29.5, 'devtest-l': 46.0}
+180.1 world {'p50_ms': 6.1, 'p99_ms': 22.32, 'late': 20, 'max_ms': 48.9} fps {'devtest-r': 30.0, 'devtest-l': 30.0}
+190.1 world {'p50_ms': 6.4, 'p99_ms': 23.84, 'late': 20, 'max_ms': 48.9} fps {'devtest-r': 54.0, 'devtest-l': 29.5}
+200.4 world {'p50_ms': 6.63, 'p99_ms': 23.59, 'late': 20, 'max_ms': 48.9} fps {'devtest-r': 47.0, 'devtest-l': 46.5}
+210.2 world {'p50_ms': 6.59, 'p99_ms': 21.83, 'late': 20, 'max_ms': 48.9} fps {'devtest-r': 47.5, 'devtest-l': 47.0}
+220.1 world {'p50_ms': 6.56, 'p99_ms': 20.48, 'late': 22, 'max_ms': 48.9} fps {'devtest-r': 29.5, 'devtest-l': 46.5}
+230.3 world {'p50_ms': 6.63, 'p99_ms': 20.33, 'late': 22, 'max_ms': 48.9} fps {'devtest-r': 29.5, 'devtest-l': 46.0}
+240.4 world {'p50_ms': 6.61, 'p99_ms': 20.29, 'late': 24, 'max_ms': 42.43} fps {'devtest-r': 46.5, 'devtest-l': 47.0}
+250.2 world {'p50_ms': 6.48, 'p99_ms': 19.03, 'late': 24, 'max_ms': 42.43} fps {'devtest-r': 46.0, 'devtest-l': 46.0}
+260.4 world {'p50_ms': 6.47, 'p99_ms': 19.01, 'late': 24, 'max_ms': 42.43} fps {'devtest-r': 46.5, 'devtest-l': 46.5}
+270.2 world {'p50_ms': 6.5, 'p99_ms': 19.33, 'late': 24, 'max_ms': 42.43} fps {'devtest-r': 47.0, 'devtest-l': 47.5}
+280.1 world {'p50_ms': 6.48, 'p99_ms': 18.94, 'late': 24, 'max_ms': 33.61} fps {'devtest-r': 48.0, 'devtest-l': 47.5}
+290.0 world {'p50_ms': 6.36, 'p99_ms': 18.36, 'late': 24, 'max_ms': 33.61} fps {'devtest-r': 47.5, 'devtest-l': 47.5}
+300.4 world {'p50_ms': 6.44, 'p99_ms': 18.59, 'late': 24, 'max_ms': 35.69} fps {'devtest-r': 47.5, 'devtest-l': 48.0}
+310.4 world {'p50_ms': 6.57, 'p99_ms': 19.07, 'late': 24, 'max_ms': 63.78} fps {'devtest-r': 45.5, 'devtest-l': 46.5}
+320.2 world {'p50_ms': 6.71, 'p99_ms': 19.49, 'late': 24, 'max_ms': 63.78} fps {'devtest-r': 48.0, 'devtest-l': 47.5}
+330.4 world {'p50_ms': 6.94, 'p99_ms': 19.77, 'late': 24, 'max_ms': 63.78} fps {'devtest-r': 48.0, 'devtest-l': 47.5}
+340.3 world {'p50_ms': 7.55, 'p99_ms': 25.27, 'late': 457, 'max_ms': 63.78} fps {'devtest-r': 30.0, 'devtest-l': 29.5}
+350.2 world {'p50_ms': 8.88, 'p99_ms': 29.04, 'late': 595, 'max_ms': 63.78} fps {'devtest-r': 42.5, 'devtest-l': 34.0}
+360.1 world {'p50_ms': 9.93, 'p99_ms': 30.15, 'late': 718, 'max_ms': 63.78} fps {'devtest-r': 50.0, 'devtest-l': 30.0}
+370.1 world {'p50_ms': 9.93, 'p99_ms': 30.15, 'late': 718, 'max_ms': 59.93} fps {'devtest-r': 43.5, 'devtest-l': 43.0}
+380.4 world {'p50_ms': 10.08, 'p99_ms': 30.15, 'late': 718, 'max_ms': 59.93} fps {'devtest-r': 43.5, 'devtest-l': 43.0}
+390.0 world {'p50_ms': 10.06, 'p99_ms': 30.1, 'late': 718, 'max_ms': 59.93} fps {'devtest-r': 44.5, 'devtest-l': 44.0}
+400.7 world {'p50_ms': 9.37, 'p99_ms': 27.72, 'late': 718, 'max_ms': 59.93} fps {'devtest-r': 45.5, 'devtest-l': 46.0}
+410.2 world {'p50_ms': 8.82, 'p99_ms': 22.19, 'late': 718, 'max_ms': 59.93} fps {'devtest-r': 47.5, 'devtest-l': 46.5}
+420.1 world {'p50_ms': 8.42, 'p99_ms': 20.67, 'late': 822, 'max_ms': 59.93} fps {'devtest-r': 48.0, 'devtest-l': 48.0}
+430.1 world {'p50_ms': 8.09, 'p99_ms': 20.58, 'late': 822, 'max_ms': 52.63} fps {'devtest-r': 48.0, 'devtest-l': 48.5}
+440.1 world {'p50_ms': 7.66, 'p99_ms': 20.34, 'late': 822, 'max_ms': 52.63} fps {'devtest-r': 48.0, 'devtest-l': 47.0}
+450.3 world {'p50_ms': 7.02, 'p99_ms': 20.16, 'late': 822, 'max_ms': 52.63} fps {'devtest-r': 49.0, 'devtest-l': 48.5}
+460.4 world {'p50_ms': 6.23, 'p99_ms': 19.07, 'late': 822, 'max_ms': 52.63} fps {'devtest-r': 48.5, 'devtest-l': 48.5}
+470.0 world {'p50_ms': 5.65, 'p99_ms': 19.35, 'late': 822, 'max_ms': 52.63} fps {'devtest-r': 40.0, 'devtest-l': 46.0}
+480.2 world {'p50_ms': 5.41, 'p99_ms': 14.82, 'late': 822, 'max_ms': 29.59} fps {'devtest-r': 48.0, 'devtest-l': 48.0}
+493.0 world {'p50_ms': 5.21, 'p99_ms': 14.76, 'late': 822, 'max_ms': 29.59} fps {'devtest-r': 49.5, 'devtest-l': 49.0}
+500.3 world {'p50_ms': 5.09, 'p99_ms': 14.69, 'late': 822, 'max_ms': 29.59} fps {'devtest-r': 50.0, 'devtest-l': 50.0}
+510.3 world {'p50_ms': 5.12, 'p99_ms': 14.84, 'late': 822, 'max_ms': 29.59} fps {'devtest-r': 49.0, 'devtest-l': 49.5}
+520.4 world {'p50_ms': 5.12, 'p99_ms': 14.43, 'late': 822, 'max_ms': 29.59} fps {'devtest-r': 50.0, 'devtest-l': 50.0}
+530.2 world {'p50_ms': 5.12, 'p99_ms': 13.23, 'late': 822, 'max_ms': 20.66} fps {'devtest-r': 49.5, 'devtest-l': 50.0}
+540.2 world {'p50_ms': 5.09, 'p99_ms': 13.17, 'late': 822, 'max_ms': 32.08} fps {'devtest-r': 49.5, 'devtest-l': 49.5}
+550.3 world {'p50_ms': 5.06, 'p99_ms': 12.72, 'late': 822, 'max_ms': 32.08} fps {'devtest-r': 49.5, 'devtest-l': 50.0}
+560.1 world {'p50_ms': 5.08, 'p99_ms': 12.76, 'late': 822, 'max_ms': 32.08} fps {'devtest-r': 49.5, 'devtest-l': 49.5}
+570.0 world {'p50_ms': 5.06, 'p99_ms': 12.44, 'late': 822, 'max_ms': 32.08} fps {'devtest-r': 49.5, 'devtest-l': 50.0}
+580.2 back to art
