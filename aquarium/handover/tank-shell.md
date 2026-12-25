@@ -67,6 +67,8 @@ def rock(rec):                                              # every material of 
     g.to(aq_tank_shell.squash(g, rec), "", "WORLD_POSITION_OFFSET")       # or squash(g, rec, moved) with the material's own movement
 ```
 
+A scene that stands on `aq_scene.Scene` (`docs/AQUARIUM_PLATFORM.md`) does the same with `S.shells(st)`, and its materials take the squash in `g.moved(node, cm)`.
+
 `aq_tank_shell.materials()` must have run once in the project; a view never rebuilds or edits the shell's materials. `shell()` gives back
 `{"solids", "mirrors", "water", "haze", "line", "lights", "squash", "materials"}`; it opens and saves nothing. A screen that stands in for a TV (`devtest-l`) gets that TV's enclosure.
 
@@ -80,7 +82,7 @@ lo, hi = TS.room_for_animals(s)            # the box swimmers are kept in (shell
 water = TS.Ripple(s)                       # water.height(x, z, t), water.slope(x, z, t): the same surface the shaders draw, for a thing that floats or breaks it
 ```
 
-The scene's record (`aquarium/exhibits/<view>.yaml`) takes `scale: 1.0`, `eye_back: 1.5`, `eye_drop: 0.065`. The service's own eye strength is one flag for all scenes (0.5 today) and a tank view needs 0.0: see "Not there yet".
+The scene's record (`aquarium/exhibits/<view>.yaml`) takes `scale: 1.0`, `eye_back: 1.5`, `eye_drop: 0.065` and `eye_strength: 0.0` (without it the service's 0.5 for the room's eye rules).
 The lamps' level for the day's clock is one live value, `mpc:TankShell.Lamp` (0 to 1, all lamps of all tank views).
 
 **The frame.** Metres at life size. The origin is the middle of the picture's bottom edge, on the inside of the front glass. x to the viewer's right, y up, z towards the viewer. The inside is x -0.825 .. 0.825, y 0 .. 0.928, z -depth .. 0;
@@ -101,11 +103,15 @@ $PY add cichlid --minutes 5 --who "Aquarium scenes" "scene_still --module aq_cic
 $PY wait <id>                                   # the picture: <workspace>/renders/unreal/cichlid_2/0000.png
 ```
 
-The common driver needs no copy and no change. What it takes, once a job's turn has come: six materials 58 s; three 60 to 90 s; a level 30 to 55 s; a still at 1280 x 720 8 to 55 s; leaving 3 to 22 s. So materials with one still, or two or three stills, fill a five-minute job.
+The common driver needs no copy and no change. What it takes, once a job's turn has come: six materials 58 s; three 60 to 90 s; a level 7 to 11 s on a quiet machine, 30 to 55 s on a busy one; a still at 1280 x 720 6 s, or up to 55; 90 frames 14 s;
+leaving 3 to 22 s. On a quiet machine all six materials, six stills and three clips of 90 frames took 5.2 minutes; on a busy one, materials and one still, or two or three stills, fill a five-minute job.
 The wait for a turn was 2 to 110 minutes: put into one job everything one look can judge, and see on the processor first what can be seen there.
 
 **5. What a view must not do**
 
+- **Judge moving water by a still.** The first frame is always clean. Our mirror smeared into grey speckle in the first clip and nobody had seen it. For a see-through material of your own that moves: noise that is each pixel's own and never changes (the engine's per-frame noise only helps what stands
+  still), and ripples averaged over what one pixel covers (`slope(q, y, B)` in `tank_shell.hlsl`). Switching off the upscaler's old frames did nothing.
+- **Leave a dark tank's mirror with nothing to show.** Under spots with a black back the surface is black unless something light and tall (15 cm from the top or higher) stands near the back: wood, a stem, a pipe.
 - **Leave a thing near the back to the engine's own culling.** The engine decides whether a thing is hidden by its TRUE place, and the drawn back wall stands in front of the last quarter of the tank: a pipe at the back was not drawn at all, though its shadow was. For a plain instanced or static
   mesh set `bounds_scale=aq_tank_shell.bounds_scale(squash[0], nearest x, farthest x)`. `aq_scene.Scene` gives the material the squash as its limit, which is what the engine's own culling of Nanite meshes goes by; look for missing things at the back all the same.
 - **Call a record `<view>.json` in `<workspace>/assets/<view>/`.** That name is the import's. The shell's is `tank_shell.json`, and `tank_shell_export.write` sees to it.
@@ -113,6 +119,7 @@ The wait for a turn was 2 to 110 minutes: put into one job everything one look c
 - **Use a pale bed under a strong lamp.** The engine's bounced light comes on top: sand of 0.42 is as light as it goes.
 - **Give a bar more than one `Lamp`,** or build its own lights: the shell cuts a bar into pieces (one long light casts a hard shadow from its middle) and mirrors its ends in the end panes.
 - **Change the shell's level, materials or shared collection from a view's script.**
+- **Pay for mirrors it does not have.** The surface mirror cost the cichlid tank 3 to 4 ms a window at 56 steps. A tank with painted ends sets `steps: 16` in its shell, writes its record again, and reads the time again on the P4000 (once the shell's mirror material has been built with the count in it, `engine.md`). A record made before `steps` existed means 56.
 
 **The settings:**
 
@@ -130,6 +137,7 @@ The wait for a turn was 2 to 110 minutes: put into one job everything one look c
 | `lamps` | each: `x`, `z`, `above` the water, `length` (None: a bar over 0.8 of the tank), `width`, `cone`, `colour`, `power`. Four at most | one open bar, half way back, 20 cm up |
 | `loss`, `veil` | what a metre of the water takes of red, green, blue; what it throws towards the eye (haze, and the shafts under spots) | clear, faintly green |
 | `mist`, `drip`, `stain`, `meniscus` | a dripper's place and seconds between drops; the mineral band over a line with air above; the line's height | none; 3 mm |
+| `steps` | how many steps the mirrors follow a thrown-back line: the mirrors' cost. With glass ends keep 56; with painted, black or no ends (the surface is the only mirror) 16 looks the same and does about a third of the work (`wip/tank-shell/engine.md`, "The mirror's steps") | 56 |
 
 **What a lamp does is physics, and a view should know it before it chooses:** a long bar gives even light and no rippling net; a small lamp (2 cm) 30 cm or more above the water gives a net of light on the bed. A spot's `cone` of 30 to 45 degrees gives pools, dark between
 them, and visible shafts; no light runs flatter than 48.6 degrees under water, so the upper corners of a wall far from any lamp are dark. A bar near the back wall puts the brightest light high on it, as the empty tank's film shows; a bar half way back lights it lower down.
@@ -141,11 +149,11 @@ the glass (the view's things too), its haze and shafts, and the lamps' light as 
 It draws no glass, no surface, no lamp, and does not move the eye.
 
 **What is not there yet**
-- **The service's eye.** `--eye-strength` is one number for every scene (0.5). A tank view needs 0.0, or both TVs lean towards the room's middle and only one end wall shows well. An exhibit record needs a `strength` of its own: the lead's files.
+- **The engine's built mirror, solid and lamp materials are one edit behind the files** (24 Dec, 23:00): the end mirrors show faint pale outlines low down, and a black back wall under spots shows faint strands. Both are put right in the files and proved on the processor; one job builds them (`engine.md`, "What the next stage does first").
 - The mirrors can only show what is in the picture. A thing's far side, which a real mirror would show, is taken from its near side.
 - Rings from an animal that breaks the surface: the world can read `Ripple`, but only the dripper's rings are in the shaders. A small table of live ring centres would do it.
 - The dripper's rings are in the surface and the line, not in the engine's net of light on the floor.
-- The haze has no net in it (real shafts flicker a little) and is not shadowed by what stands in the tank.
+- The haze is broken by the ripples it came through, but is not shadowed by what stands in the tank.
 - One level for all lamps; no colour by the hour.
 - No bubbles, no surface film, no dirt or algae on the panes, no lid's reflection.
 - In the terrarium, things seen down through the pool's surface are at their true depth; a real pool looks a quarter shallower that way.

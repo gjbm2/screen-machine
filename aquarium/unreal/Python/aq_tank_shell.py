@@ -42,6 +42,11 @@ MATERIALS = {"solid": "M_TankShellSolid", "mirror": "M_TankShellMirror", "line":
 LUMEN = {"r.LumenScene.GlobalSDF.ClipmapExtent": 500, "r.LumenScene.SurfaceCache.MeshCardsMinSize": 2, "r.AOGlobalDistanceField.MinMeshSDFRadius": 4,
          "r.Lumen.DiffuseIndirect.SurfaceBias": 1}
 
+# The upscaler mixes each frame with the ones before. Water in a mirror moves without telling it so, and old water in new water is a grey sparkle: these two keep
+# it from bringing old frames back (r.TSR.Resurrection) and make it give up a pixel that changed sooner (mode 0). Laid beside a clip without them (24 Dec, 22:25) they
+# made no difference one can see; what cured the sparkle is in the shaders (Steady, and slope()'s B). Harmless, and nobody needs them.
+WATER_MOVES = {"r.TSR.Resurrection": 0, "r.TSR.ShadingRejection.Mode": 0}
+
 les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
 
 
@@ -128,7 +133,7 @@ def solid(rec):
     g.to(c, "Base", "BASE_COLOR")
     g.to(c, "Nrm", "NORMAL")
     g.to(g.node("Constant", r=0.85), "", "ROUGHNESS")
-    g.to(g.node("Constant", r=0.2), "", "SPECULAR")
+    g.to(g.node("Constant", r=0.04), "", "SPECULAR")                         # under water stone and paint hardly shine: 1.33 against 1.5
     # a stand-in is written at its true place and squashed here, the way a view's own things are; the shell's pieces are written as drawn
     kind = g.once("PerInstanceCustomData", data_index=3, const_default_value=0.0)
     lumps = g.custom("lumps", code(rec, "tank_shell_stone", "tank_shell_stone_move"), {"Kind": kind, "N": g.once("VertexNormalWS"),
@@ -156,11 +161,13 @@ DEPTH, OWN_DEPTH = (lambda g: g.once("SceneDepth")), (lambda g: g.once("PixelDep
 # a number 0..1 of each pixel's own, new each frame: the haze is summed in six steps, and this hides them
 DITHER = lambda g: g.raw("Dither", "return frac(52.9829189 * frac(dot(Parameters.SvPosition.xy + float(ResolvedView.StateFrameIndexMod8) * float2(47.0, 17.0), "      # noqa: E731
                          "float2(0.06711056, 0.00583715))));", 1)
+STEADY = lambda g: g.raw("Steady", "return frac(52.9829189 * frac(dot(Parameters.SvPosition.xy, float2(0.06711056, 0.00583715))));", 1)      # noqa: E731   the same, for what moves: it never changes
+PX = lambda g: g.raw("Px", "return ResolvedView.ViewSizeAndInvSize.z;", 1)      # noqa: E731   a pixel, as a share of the picture's width
 
-mirror = glass("M_TankShellMirror", "mirror", {"Cam": CAM, "Kind": lambda g: g.own(1), "Here": lambda g: g.once("SceneColor"), "Dither": DITHER}, unreal.BlendMode.BLEND_TRANSLUCENT)
+mirror = glass("M_TankShellMirror", "mirror", {"Cam": CAM, "Kind": lambda g: g.own(1), "Here": lambda g: g.once("SceneColor"), "Dither": DITHER, "Steady": STEADY, "Px": PX}, unreal.BlendMode.BLEND_TRANSLUCENT)
 line = glass("M_TankShellLine", "line", {}, unreal.BlendMode.BLEND_TRANSLUCENT, [("Alpha", 1)])
 water = glass("M_TankShellWater", "water", {"Cam": CAM, "Fwd": FWD, "Depth": DEPTH, "Own": OWN_DEPTH}, unreal.BlendMode.BLEND_MODULATE)
-haze = glass("M_TankShellHaze", "haze", {"Cam": CAM, "Fwd": FWD, "Depth": DEPTH, "Own": OWN_DEPTH, "Dither": DITHER}, unreal.BlendMode.BLEND_ADDITIVE)
+haze = glass("M_TankShellHaze", "haze", {"Cam": CAM, "Fwd": FWD, "Depth": DEPTH, "Own": OWN_DEPTH, "Dither": DITHER, "Px": PX}, unreal.BlendMode.BLEND_ADDITIVE)
 
 
 def lamp(rec):
@@ -360,7 +367,7 @@ def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="lapto
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting), spatial_sample_count=1, temporal_sample_count=1,
          override_anti_aliasing=False, engine_warm_up_count=warmup, render_warm_up_count=warmup, use_camera_cut_for_warm_up=False)
     cv = cfg.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
-    for k, v in {**QUALITY[quality], "r.ScreenPercentage": percent, **LUMEN, **(cvars or {})}.items():
+    for k, v in {**QUALITY[quality], "r.ScreenPercentage": percent, **LUMEN, **WATER_MOVES, **(cvars or {})}.items():
         cv.add_or_update_console_variable(k, float(v))
 
     def finished(executor, success):

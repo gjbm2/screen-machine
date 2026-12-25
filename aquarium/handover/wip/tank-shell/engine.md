@@ -13,10 +13,12 @@
 | 7 | 24-140052-tank-shell | 14:00 | solid, mirror, lamp again; the left TV, dressed with stones | ok, 2.9 min: materials 90 s, level 38 s, still 22 s. `tank_shell_4` |
 | 8 | 24-140052-tank-shell-2 | 14:00 | the right TV, dressed | ok, 1.6 min: level 30 s, still 54 s. `tank_shell_5` |
 | 9 | 24-155602-tank-shell | 15:56 | round 3: solid, mirror; the bar and the terrarium, left TV | ok, 3.9 min: each still's level 47 to 55 s, its picture 8 to 53 s. `tank_shell_r3_bar_south`, `tank_shell_r3_air_south` |
-| 10 | 24-164733-tank-shell | 16:47 | round 4: all six materials; the bar, left TV; the spots, right TV | @J10@ |
-| 11 | 24-164734-tank-shell | 16:47 | round 4: the terrarium, left TV; a clip of 3 s of the bar's tank | @J11@ |
+| 10 | 24-164733-tank-shell | 16:47 | round 4: all six materials; the bar, left TV; the spots, right TV | ok, 19:38 to 19:39, 2 min: materials 58 s, a level 7 to 11 s, a still 6 s. `tank_shell_r4_bar_south`, `tank_shell_r4_spots_north` |
+| 11 | 24-164734-tank-shell | 16:47 | round 4: the terrarium, left TV; a clip of 3 s of the bar's tank | ok, 1 min; 180 frames took 13 s. `tank_shell_r4_air_south`, `tank_shell_r4_bar_south_clip` |
 
-(24-135814, 24-135815, 24-155602-tank-shell-2, 24-162716 and 24-162722 were taken back before they ran, to put more right first, and are not counted.)
+| 12 | 24-215411-tank-shell | 21:54 | round 5: all six materials; the three settings through both TVs; clips of 90 frames at 1280 x 720 of the bar's and the spots' tanks, and the bar's again with the engine's own frame mixing | ok, waited 27 min, ran 5.2: 90 frames about 14 s. `tank_shell_r5_{bar,spots,air}_{south,north}`, `_bar_south_clip`, `_spots_north_clip`, `_bar_south_clip_plain` |
+
+That is all twelve. (24-135814, 24-135815, 24-155602-tank-shell-2, 24-162716 and 24-162722 were taken back before they ran, to put more right first, and are not counted.)
 
 ## How to run it
 
@@ -31,7 +33,7 @@ aquarium/tools/builder_cpu.sh $P -m pytest -q aquarium/service/tests/test_tank_s
 L=/Game/Aquarium/TankShell/TankShell.TankShell
 $P -m aquarium.tools.unreal_dry aq_tank_shell "materials()" "open=$L" "level('south-screen','tank-shell-dressed')" "still('/tmp/x',1280,720)" --compile
 # 3. the engine, through the queue only
-$PY add tank-shell --minutes 5 --who "Aquarium scenes" "tank_shell_still --tag r5 --materials solid,mirror bar-south spots-north"      # settings bar, spots, air; TVs south, north; =854x480x180 makes a clip
+$PY add tank-shell --minutes 5 --who "Aquarium scenes" "tank_shell_still --tag r5 --materials solid,mirror bar-south spots-north"      # settings bar, spots, air; TVs south, north; =1280x720x90 makes a clip; --plain bar-south=... the same with the engine's own frame mixing
 $PY wait <id>
 # 4. beside the photograph and the film
 $P -m aquarium.tools.tank_shell_rounds --tag r5 tank=tank_shell_r5_bar_south spots=tank_shell_r5_spots_north                          # -> <workspace>/renders/tank_shell/rounds/engine_*_r5.jpg
@@ -65,3 +67,81 @@ Changed: a line that passes the back wall ends just behind it; colours are read 
 Also: dark corners at the top, where a real bar goes on in the mirror of the end panes (two more lights without shadow); in the terrarium, lamps so narrow that they drew scallops on the walls, and a white bed.
 Before round 4 the spots of round 2 were looked at again beside B12 and the discus film: two searchlights in fog, with hard black wedges between them, and no surface to be seen. Changed: a third of the haze, three softer lamps in place of two, and the haze is now
 thrown back off the leaning water too, so the shafts break into dashes in the mirror (`tank_shell_haze.hlsl`).
+
+**Round 4** (`tank_shell_r4_*`, 19:39; the first with a clip). The surface is right as a still: crests stand in front of one another, the far edge is wavy, the pipe breaks up in it as in B1; the pipe is drawn. The worst:
+1. **In the clip the mirror under the surface smeared into grey speckle.** The first frame is clean (the engine had warmed up on still water), the rest are not. Three causes: the shader's own noise changed every frame, which only helps what stands still; the shortest ripples are finer than a
+   pixel at the far edge; and the upscaler brings old frames back (`r.TSR.Resurrection`, on in the laptop's settings; round 5 showed that this one does NOT matter). The clip was 854 x 480, drawn at 572 x 320, so it shows this at its worst. Changed: for moving water the noise is each pixel's own and never changes; the ripples are taken as the mean over
+   what one pixel covers (`slope(q, y, B)`); `WATER_MOVES` in `aq_tank_shell.py` switches off the old frames.
+2. In the end mirrors: a white hook beside each end, stipple beside the pipe, a ghost of it. A line that only grazes a stone's outline was taken to meet it. Now it meets a thing at its outline only if it really touches; 56 steps in place of 36; what it never meets is the bed or the wall where it comes to them.
+3. Under the spots: bright wavy strands all over the black back wall, like weed. That was shine (specular 0.2) from light that runs down the wall; under water paint and stone hardly shine: 0.04. The shafts had no rays in them: now each lamp's shaft is broken by the ripples it came through, softly.
+Also changed: the bed against the glass was a kerb of bricks: now in heaps and dips; gravel of a natural colour under the bar; a bar as long as the tank (dark corners at the top); less light without direction (0.5 to 0.32), for darker undersides; black seams and driftwood in the spots' tank, whose dark mirror
+had nothing to show; shorter glints along the glass.
+
+**Round 5** (`tank_shell_r5_*`, 22:20; sheets `engine_*_r5.jpg`; the card). All six stills and the clips were looked at. The water stays water when it moves: crests, the wavy far edge, the driftwood and the pipe break up in the mirror as in B1. The gravel in its uneven section at the glass reads as in B11,
+the bar's top corners are no longer dark, the shafts under the spots are soft, the terrarium's things break at the waterline. In the mirror's middle a pixel stands out from its neighbours by 1.04 of 255 on the mean in the clip, 0.94 in the still, 1.14 in round 4's clip;
+beside the pipe 4.1 (round 4: 5.4). With the engine's own frame mixing it is the same (1.06, 4.2): **the shader's changes cured the smearing, `WATER_MOVES` did nothing**. Nobody needs it; the name stays because `aq_cichlid.py` imports it. The worst:
+1. In the bar tank's end mirrors, low down: pale outlines of stones that are not there, and the pipe's foot half as bright as it should be. What a mirror shows of a place hidden behind a stone was taken from higher up the wall, where the wall is brighter.
+2. Under the spots: faint bright strands on the black back wall, still a little like weed; a row of white dashes and dark hairs along the picture's top edge.
+3. The terrarium: the lamps draw scallops on plain walls; the wall over them is black; the pool seen from above is a strip of 3 cm.
+
+**After round 5, proved on the processor only (22:56), NOT YET DRAWN BY THE ENGINE.** Shaders all compile, the numbers agree, 13 tests pass, the dry run is clean.
+- `tank_shell_mirror.hlsl`: a hidden place takes the colour of the same thing further to the side at the same height, or, on the bed, nearer to the glass. In the offline check the outlines are gone and the bed is whole at both ends; a few light dots remain. Ends 7.7 % of points off by more than 0.15 (at outlines and in
+  what no picture can know), surface 0.4 %.
+- `tank_shell_lamp.hlsl`: the ripples' net is smeared where light runs down within 1.5 cm of the back wall, against the strands.
+- `tank_shell_solid.hlsl`, `tank_shell_stone_move.hlsl`: the terrarium's upright pole is smooth (its lumps made a skirt at the waterline).
+
+So the engine's built materials are one edit BEHIND the files: `solid`, `mirror` and `lamp` want building again.
+
+**The card** (23:26): `<workspace>/review/tank-shell-2-engine/`, the bar tank through the left TV as round 5 drew it (so with the pale outlines at both ends low down), and `compare.jpg`, all six stills beside their photographs. After the job below, draw the card's still again.
+
+## The mirror's steps, a view's own (25 Dec, after the keeper's 23:18)
+
+The keeper measured the surface mirror at 3 to 4 ms a window in the cichlid tank (P4000). Its cost is the line followed through the picture: 56 steps, each one a place in the picture and a depth read, besides the short searches at an outline.
+The count is now the shell's `steps` (`TS.Shell`, default 56), carried in each enclosure's own numbers as `Mark.z` and read by `tank_shell_mirror.hlsl` at run time. Not a number compiled in: the mirror material is one for every tank view (`materials()` builds it
+from the shell's own record), so only a material instance's numbers can differ from view to view. A record made before (the cichlid's of 24 Dec) has 0 there, which the shader takes for 56: nothing changes for a view until it says so in its
+shell, e.g. `"steps": 16` in its scene file's `shell` block, and writes its record again. The built mirror material must be built again once (`--materials mirror`) before any view's count counts.
+
+How many are needed was measured on the processor with the shader's own text (`tank_shell_mirror_check.py`, new: `--ends painted`, `--close` for a rock pile with stones up to 3 to 4 cm under the surface and a 6 mm stem 2.5 cm under it, `--sweep`, `--full`).
+Share of the mirror's pixels that differ by more than 0.15 from the picture at 56 steps (the shader's own error against the exact image, which no count changes, is 3.6 to 10 %):
+
+| tank | 40 | 32 | 24 | 16 | 12 | 8 |
+|---|---|---|---|---|---|---|
+| painted ends, the cichlid's ruffle 0.085, river stones | 0.13 % | 0.18 % | 0.27 % | 0.33 % | 0.37 % | |
+| painted ends, ruffle 0.085, stones close under the surface and the stem | | 0.22 % | 0.31 % | 0.38 % | 0.41 % | 0.55 % |
+| glass ends, ruffle 0.24, stones close (whole picture) | 0.25 % | 0.32 % | 0.42 % | | | |
+
+Looked at (sheets in `/tmp/claude-1000/s/881950641706/scratchpad/tank-shell-3/`: `steps_painted2.png`, `steps_crop.png`, `glass_ends_full.png`): with painted ends, 56, 16, 12 and 8 steps show the same broken reflection of a stone, the same dashes of the stem, the same stripes in the corners.
+With glass ends, 24 steps look like 56 at one end, but at the other the speckle that a close stone leaves in the end mirror (what the picture cannot know behind it) is denser. So:
+
+- **Painted, black or no end walls (the surface is the only mirror): `steps: 16`.** About a third of the 56 steps' work in the loop. Not yet measured in the engine: the time saved has to be read on the P4000 by the view that sets it.
+- **Glass ends: keep 56.**
+
+## Still wrong, as a viewer would see it
+
+- What is under "worst" in round 5, until the job below has been run and looked at.
+- A thin black hair along the picture's top edge in the bar's and the spots' tanks (the dark room seen over the water's line), and in the bar's one dark fleck in the middle of the mirror, a wave steep enough to be a window. Not worked on.
+- Beside B1 the surface is a narrower band with finer, more even wrinkles; B1's has long streaks. The eye is higher there, but the wrinkles could be longer. The bed's top is flat; the film's lies in heaps.
+- Spots: the bed is grey-white and the whole tank nearly without colour; B12 and the film are warm.
+- A little speckle beside the filter pipe when the water moves, and in the pipe's shadow.
+- Bar: the stones are flatly lit, less modelled than in B1's kind of photograph.
+- The stand-ins (round stones, branches like spears, a bare pole) look like stand-ins. The views bring the real things.
+- The terrarium's empty walls and dark top: the view's plants and backdrop must cover them, or its lamps stand higher and wider.
+- No bubbles, dirt or film on the panes. Not looked at: the clips at a TV's own size, and the live path (these are all film-quality stills and clips).
+
+## What the next stage does first
+
+The job below also builds the mirror with the count in it (`Mark.z`). Until it has run, every view's mirror does 56 steps whatever its shell says. Then the cichlid's builder (when the owner lifts its pause) puts `"steps": 16` in its tanks' `shell` and reads the cost on the P4000.
+No Unreal job was used for the steps (the stage's twelve are spent); all of it was proved on the processor (25 Dec, 01:10 to 02:30): dxc, the numbers, 13 tests, the dry run with compile.
+
+One job, then look at the four corners low down, the black wall, and the top edge:
+
+```bash
+$PY add tank-shell --minutes 5 --who "Aquarium scenes" "tank_shell_still --tag r6 --materials solid,mirror,lamp bar-south spots-north air-south bar-south=1280x720x90"
+```
+
+## Faults met in the common tools (none edited)
+
+- `shader_run.py`: a comment that ends in the word "out", followed by a line that starts with `float`, is taken for an `out float` parameter, and the C++ does not compile. Worked round by wording.
+- `unreal_dry.py`: a `level()` that checks that its own level is open needs `open=<level>` before it, or the dry run stops there.
+- `scene_glb.refresh` took a view's shell record named `<view>.json` for an import spec (jobs 1 to 3). Mended by its owner; the shell's records are called `tank_shell.json`.
+- Not a tool: see-through moving water cannot tell the engine's upscaler that it moves (`r.Velocity.TemporalResponsiveness.Supported` is off and read-only at run time). With the shader's fixed noise it is not needed for this.

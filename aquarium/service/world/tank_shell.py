@@ -83,6 +83,8 @@ class Shell:
     loss: tuple = (0.30, 0.10, 0.16)    # what a metre of this water takes of red, green, blue (clear tap water in a tank: a faint green)
     veil: tuple = (0.05, 0.06, 0.06)    # the light a metre of it throws towards the eye where the lamps' light on a white card reads 1: haze, and the shafts under spots
     flow: float = -1.0                  # which end the filter's return is at: -1 the left, 1 the right. The ripples run away from it
+    steps: int = 56                     # how many steps the mirrors follow a thrown-back line through the picture: the mirror's cost. 56 for glass ends; with painted ends
+                                        # and stones close under the surface fewer will do (aquarium/handover/wip/tank-shell/engine.md, "The mirror's steps")
 
     @property
     def level(self) -> float:

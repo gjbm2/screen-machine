@@ -31,12 +31,12 @@ from aquarium.service.world import tank_shell as TS
 from aquarium.tools import tank_shell_motion as M
 
 C = np.array([[0, 0, -1], [1, 0, 0], [0, 1, 0]], float)        # the world's frame -> Unreal's (docs/AQUARIUM.md); the shell's frame is the world's, moved
-PLAIN, GLOWS, GRAINS, STANDIN, STONE = 0.0, 1.0, 2.0, 3.0, 4.0               # tank_shell_solid.hlsl
+PLAIN, GLOWS, GRAINS, STANDIN, STONE, WOOD, POLE = 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0              # tank_shell_solid.hlsl
 GAIN = 4.0                                                       # the lamps' light functions are carried at a quarter
 BRIGHT = 0.62                                                    # measured on the first stills (24 Dec): the engine's own bounced light comes on top, and gave 1.75 times the processor's picture
 CANDELA = math.pi * M.CARD * BRIGHT                              # a lamp of power 1: with the bounce, a white card a metre below reads CARD
 PIECE = 0.45                                                     # m: a longer lamp is several lights, for the engine casts a light's shadow from its middle
-FILL = 0.5                                                       # how much of the light with no direction the shell's own pieces are given; Lumen brings the rest
+FILL = 0.32                                                      # how much of the light with no direction the shell's own pieces are given; Lumen brings the rest
 THICK = 0.02                                                     # m, of a wall: never seen
 
 
@@ -69,6 +69,10 @@ STONES = [((-0.40, 0.10, -0.40), (0.20, 0.17, 0.13), 0.3, (0.30, 0.29, 0.27)), (
           ((-0.30, 0.03, -0.20), (0.07, 0.045, 0.05), 0.2, (0.40, 0.36, 0.30)), ((-0.02, 0.022, -0.24), (0.045, 0.032, 0.035), 1.1, (0.30, 0.30, 0.30)), ((0.50, 0.075, -0.42), (0.14, 0.12, 0.10), -0.2, (0.33, 0.30, 0.26)),
           ((0.33, 0.03, -0.36), (0.065, 0.05, 0.05), 0.9, (0.27, 0.27, 0.26)), ((0.64, 0.03, -0.28), (0.06, 0.045, 0.055), 0.0, (0.38, 0.35, 0.31)), ((0.17, 0.012, -0.17), (0.026, 0.019, 0.022), 0.4, (0.34, 0.31, 0.27)),
           ((-0.52, 0.014, -0.15), (0.03, 0.022, 0.024), 0.7, (0.31, 0.30, 0.29)), ((0.45, 0.012, -0.20), (0.028, 0.019, 0.024), -0.7, (0.29, 0.29, 0.28)), ((0.12, 0.02, -0.50), (0.05, 0.035, 0.04), 0.5, (0.33, 0.31, 0.28))]
+
+# and, in a tank with a black back, wood that reaches up under the surface, or its mirror has nothing to show: from, to, thickest (m), colour
+BRANCHES = [((0.62, 0.06, -0.40), (-0.12, 0.72, -0.50), 0.036, (0.150, 0.095, 0.055)), ((0.36, 0.22, -0.44), (0.60, 0.91, -0.50), 0.024, (0.135, 0.085, 0.050)), ((0.14, 0.46, -0.46), (-0.58, 0.60, -0.36), 0.020, (0.160, 0.105, 0.060)),
+            ((0.60, 0.10, -0.38), (0.08, 0.07, -0.24), 0.028, (0.140, 0.090, 0.050)), ((-0.02, 0.60, -0.49), (-0.36, 0.91, -0.44), 0.015, (0.150, 0.100, 0.060)), ((0.47, 0.52, -0.47), (0.76, 0.70, -0.34), 0.014, (0.150, 0.100, 0.060))]
 
 # the same with air above: middle (x, height over the water, z)
 BANK = [((-0.52, -0.13, -0.70), (0.34, 0.22, 0.15), 0.15, (0.20, 0.17, 0.12)), ((-0.12, -0.15, -0.72), (0.26, 0.20, 0.13), -0.2, (0.24, 0.21, 0.16)), ((0.60, -0.12, -0.70), (0.32, 0.20, 0.15), 0.1, (0.21, 0.18, 0.13)),
@@ -158,14 +162,19 @@ class Parts:
         for c, r, turn, colour in STONES if dress and not s.air else ():
             self.balls.append(self._row([c[0], TS.bed(s, c[2]) + c[1], c[2]], ([math.sin(turn), 0, -math.cos(turn)], [math.cos(turn), 0, math.sin(turn)]), (2 * r[2], 2 * r[0], 2 * r[1])) + [*colour, STONE])
         if dress and not s.air:                                     # the filter's pipe in a back corner, coming down through the water
-            x, z = 0.80 * W * s.flow, -D + 0.05
+            x, z = 0.80 * W * s.flow, -D + 0.03
             self.tubes.append(self._row([x, (w + 0.27) / 2 - 1e-3, z], ([0, 0, -1], [1, 0, 0]), (0.022, 0.022, w - 0.27)) + [0.025, 0.028, 0.030, STANDIN])
             self.tubes.append(self._row([x, 0.265, z], ([0, 0, -1], [1, 0, 0]), (0.034, 0.034, 0.09)) + [0.018, 0.020, 0.022, STANDIN])
+        for a, b, r, colour in BRANCHES if dress and s.back == "black" and not s.air else ():
+            a, b = np.array(a), np.array(b)
+            u = (b - a) / np.linalg.norm(b - a)
+            v = np.cross(u, [0.0, 0.0, 1.0])
+            self.balls.append(self._row((a + b) / 2, (u, v / np.linalg.norm(v)), (np.linalg.norm(b - a), 2 * r, 2 * r)) + [*colour, WOOD])
         if dress and s.air:                                         # a bank of stones at the back, a log and an upright branch through the waterline
             for c, r, turn, colour in BANK:
                 self.balls.append(self._row([c[0], w + c[1], c[2]], ([math.sin(turn), 0, -math.cos(turn)], [math.cos(turn), 0, math.sin(turn)]), (2 * r[2], 2 * r[0], 2 * r[1])) + [*colour, STONE])
             for lo, hi in ((0.03, w - 1e-4), (w, 0.80)):            # in two, so that the break at the water shows
-                self.tubes.append(self._row([0.50, (lo + hi) / 2, -0.45], ([0, 0, -1], [1, 0, 0]), (0.045, 0.045, hi - lo)) + [0.115, 0.080, 0.050, STANDIN])
+                self.tubes.append(self._row([0.50, (lo + hi) / 2, -0.45], ([0, 0, -1], [1, 0, 0]), (0.045, 0.045, hi - lo)) + [0.150, 0.100, 0.060, POLE])
         for kind, c, r, a in M.standins(s) if not dress else ():
             c, r = np.array(c, float), np.array(r, float)
             if kind == "ball":
@@ -184,7 +193,7 @@ class Parts:
         p = {"Org": [*(C @ self.origin * 100), 0.0], "Box": [s.width, s.height, s.depth, s.level], "Bed": [*s.substrate, s.ruffle, s.flow],
              "Wet": [*s.loss, rip.tilt], "Veil": [*s.veil, s.drip if rip.nozzle else 0.0],
              "Ends": [float(s.ends[0] == "glass"), float(s.ends[1] == "glass"), float(s.air), water],
-             "Mist": [*(rip.nozzle or (0.0, 0.0)), TS.DROP_HEIGHT, air], "Mark": [s.stain, s.meniscus, 0.0, 0.0]}
+             "Mist": [*(rip.nozzle or (0.0, 0.0)), TS.DROP_HEIGHT, air], "Mark": [s.stain, s.meniscus, float(s.steps), 0.0]}
         for j in range(4):
             lamp = s.lamps[j] if j < len(s.lamps) else None
             if lamp is None:

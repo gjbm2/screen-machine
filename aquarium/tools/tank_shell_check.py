@@ -33,10 +33,10 @@ SHELL = "float Time, float Level, " + ", ".join("float4 " + p for p in PARAMS)
 # shader -> (files, the inputs as the Custom node declares them, the outputs it writes besides its answer), as wired in aq_tank_shell.py
 NODES = {
     "tank_shell_solid": (("tank_shell", "tank_shell_stone", "tank_shell_solid"), "float3 WP, float4 Data, float3 N, " + SHELL, "float3 Base, float3 Nrm"),
-    "tank_shell_mirror": (("tank_shell", "tank_shell_mirror"), "float3 WP, float3 Cam, float Kind, float4 Here, float Dither, " + SHELL, ""),
+    "tank_shell_mirror": (("tank_shell", "tank_shell_mirror"), "float3 WP, float3 Cam, float Kind, float4 Here, float Dither, float Steady, float Px, " + SHELL, ""),
     "tank_shell_line": (("tank_shell", "tank_shell_line"), "float3 WP, " + SHELL, "float Alpha"),
     "tank_shell_water": (("tank_shell", "tank_shell_water"), "float3 WP, float3 Cam, float3 Fwd, float Depth, float Own, " + SHELL, ""),
-    "tank_shell_haze": (("tank_shell", "tank_shell_haze"), "float3 WP, float3 Cam, float3 Fwd, float Depth, float Own, float Dither, " + SHELL, ""),
+    "tank_shell_haze": (("tank_shell", "tank_shell_haze"), "float3 WP, float3 Cam, float3 Fwd, float Depth, float Own, float Dither, float Px, " + SHELL, ""),
     "tank_shell_lamp": (("tank_shell", "tank_shell_lamp"), "float3 WP, float4 Which, " + SHELL, ""),
     "tank_shell_stone_move": (("tank_shell_stone", "tank_shell_stone_move"), "float3 P, float3 N, float Kind", ""),
     "tank_shell_squash": (("tank_shell_squash",), "float3 P, float3 Moved, float4 TankA, float4 TankB", ""),
@@ -105,9 +105,10 @@ struct float3 { float x, y, z; float3() : x(0), y(0), z(0) {} float3(float a) : 
   float2 xz() const { return float2(x, z); } float2 xy() const { return float2(x, y); }
   float3 &operator-=(float3 o) { x -= o.x; y -= o.y; z -= o.z; return *this; } float3 &operator+=(float3 o) { x += o.x; y += o.y; z += o.z; return *this; }
   float3 &operator/=(float k) { x /= k; y /= k; z /= k; return *this; } };
-struct float4 { float x, y, z, w; float4() : x(0), y(0), z(0), w(0) {} float4(float a, float b, float c, float d) : x(a), y(b), z(c), w(d) {}
+struct float4 { float x, y, z, w; float4() : x(0), y(0), z(0), w(0) {} float4(float a) : x(a), y(a), z(a), w(a) {} float operator[](int i) const { return (&x)[i]; } float4(float a, float b, float c, float d) : x(a), y(b), z(c), w(d) {}
   float2 xy() const { return float2(x, y); } float2 xz() const { return float2(x, z); } float3 xyz() const { return float3(x, y, z); } float3 rgb() const { return float3(x, y, z); } };
 static float2 operator+(float2 a, float2 b) { return float2(a.x + b.x, a.y + b.y); }
+static float2 operator+(float2 a, float k) { return float2(a.x + k, a.y + k); }
 static float2 operator-(float2 a, float2 b) { return float2(a.x - b.x, a.y - b.y); }
 static float2 operator*(float2 a, float k) { return float2(a.x * k, a.y * k); }
 static float2 operator*(float k, float2 a) { return float2(a.x * k, a.y * k); }
