@@ -132,6 +132,10 @@ class GpuEncoder:
             self.on_frame(ids.popleft() if ids else int(p["timestamp"]), key, sample, t)
         return t
 
+    def holding(self) -> bool:
+        """A frame that players are to get has gone in and not come out."""
+        return any(i >= 0 for i in self._ids)
+
     def set_fps(self, fps: int) -> float:
         """Reconfigure() to this frame rate (the encode thread, between two Encode() calls; no IDR).  -> ms.  Raises
         if the encoder refuses: the caller keeps encoding at the old rate's bits per frame."""

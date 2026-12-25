@@ -104,6 +104,7 @@ All of §1.1-1.4 as specified. Additive extras (nothing in the contract changed)
 | session summary | `gpu, codec, w, h, fps, color_trc, scene_params, transitions, hold_pts, error, end_reason, expires_in_s, stats{rendered, resyncs, frames_encoded, write_ms, slip_ms, host_ms, encode_ms, bitrate_mbps}, client_stats` |
 | events | `session.transition` carries `"superseded": true` when a transition was discarded before it finished (every `started` gets one `done`); on connect the events socket first sends a `session.state` (and `session.held`) per live session, so a restarted room_service can adopt them; `session.ended` may carry `detail` |
 | media config message | `session` |
+| HDR (`docs/AQUARIUM.md`, "HDR") | session body `hdr`; media: the page's `{"type":"caps","hdr":true}`, and `config` with `follows` where the picture changes between SDR and HDR (`direct.py`) |
 | `GET /api/sessions/{id}/frames?since=N` | per-frame timing records (debug; used by `tools/perf.py`) |
 | `GET/POST /dev/synth` | dev only, bearer token: proxies show-synth's control API (`http://H:P/v1/control` for `--show-bus ws://H:P/v1/show`); 404 without `--show-bus`, 502 when nothing answers |
 

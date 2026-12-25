@@ -161,7 +161,7 @@ export class LiveController {
         // dead man's handle in checkStall does when no frame has come for DEAD_MS.
       },
       log: deps.log,
-    }, deps.role);
+    }, deps.role, true);
     this.cur = s;
     document.documentElement.setAttribute("data-sm-live", a.session);
     deps.store.dispatch({ type: "live", live: { session: a.session, phase: "connecting" } });

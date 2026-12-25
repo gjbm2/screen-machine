@@ -88,6 +88,8 @@ export interface Caps {
   mse_hevc: boolean;
   mse_h264: boolean;
   mse_av1: boolean;
+  /** This page can show an HDR stream now: its screen is in HDR, and it decodes HEVC Main10. */
+  hdr?: boolean;
 }
 
 export interface Hello {

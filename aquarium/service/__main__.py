@@ -93,6 +93,7 @@ class Service:
         self.view_size = opts.size                              # what the open views are drawn at
         self.viewpoint: float | None = None                     # where the viewers say they stand (0: in front of each screen, 1: the room's one eye); None: the scene's own
         self.seen_from: dict[str, float] = {}                   # the same, as each open view was last told it
+        self.in_hdr: dict[str, bool] = {}                       # and whether it was asked to draw it in HDR
         self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
         self.day = self._its_day()
         self.settings: dict = {}                                # the scene's own, as its viewers set them: for its world
@@ -327,12 +328,15 @@ class Service:
             self.view_size = size
             for s in self._to_open():               # a view that is open already goes on without a break, seen from its new place
                 w, h = size
-                stand = self._strength()
-                if await self._ask("view_open", view=self.hub.view(s).index, screen=s, w=w, h=h, fps=self.opts.fps,
-                                   resolution=self._resolution(h), bitrate=round(self.opts.bitrate_mbps * 1e6),
-                                   **self._windows()[s], timeout=60.0):
+                stand, view = self._strength(), self.hub.view(s)
+                hdr, gain = self.hub.hdr(view), self.hub.gain(view)
+                if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=self.opts.fps,
+                                   resolution=self._resolution(h), bitrate=round((self.opts.bitrate_hdr_mbps if hdr else self.opts.bitrate_mbps) * 1e6),
+                                   **self._windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
                     self.open.add(s)
-                    self.seen_from[s] = stand
+                    self.seen_from[s], self.in_hdr[s] = stand, hdr
+                    if hdr and self.hub.gain(view) != gain:         # it was turned meanwhile
+                        await self._ask("view_gain", view=view.index, gain=self.hub.gain(view))
                 else:
                     self.sync_after = time.monotonic() + VIEW_RETRY_S
 
@@ -348,9 +352,10 @@ class Service:
         return self.opts.resolution if lines is None else max(0.25, min(1.0, lines / h))
 
     def _to_open(self) -> set[str]:
-        """The watched screens with no view open, or one seen from where nobody stands any more."""
+        """The watched screens with no view open, or one seen from where nobody stands any more, or in SDR where HDR is wanted, or the other way."""
         stand = self._strength()
-        return {s for s in self.hub.watched() if s not in self.open or self.seen_from.get(s) != stand}
+        return {s for s in self.hub.watched() if s not in self.open or self.seen_from.get(s) != stand
+                or self.in_hdr.get(s, False) != self.hub.hdr(self.hub.view(s))}
 
     def _strength(self, exhibit=None) -> float:
         if self.viewpoint is not None:
@@ -563,6 +568,15 @@ class Service:
                 self.hub.want_key(view)
             elif msg["op"] == "asked":              # it asks for its scene again, or (0) no longer uses it
                 viewer.asked = _when(msg["at"])
+            elif msg["op"] == "hdr":                # it takes HDR pictures from now on, or no longer: the view follows within a tick (follow)
+                viewer.hdr = msg["on"] is True
+            elif msg["op"] == "gain":               # how bright an HDR picture is to be: SDR ones are dimmed by the viewer
+                gain, before = float(msg["at"]), self.hub.gain(view)
+                if not math.isfinite(gain):
+                    raise ValueError("not a number")
+                viewer.gain = min(1.0, max(0.0, gain))
+                if (now := self.hub.gain(view)) != before and view.screen in self.open and self.in_hdr.get(view.screen):
+                    self._spawn(self._ask("view_gain", view=view.index, gain=now))
             elif msg["op"] == "params":
                 viewer.params = msg
                 if viewer.exhibit == self.exhibit.name and self.hub.may_ask(viewer):
@@ -616,7 +630,7 @@ class Service:
             "sets": {k: v for k, (v, _) in self.sets.items()},
             "render": {"size": "x".join(map(str, self.opts.size)), "fps": self.opts.fps, "resolution": self.opts.resolution,
                        "quality": self.opts.quality,
-                       "bitrate_mbps": self.opts.bitrate_mbps, "idle_s": self.opts.idle_s},
+                       "bitrate_mbps": self.opts.bitrate_mbps, "bitrate_hdr_mbps": self.opts.bitrate_hdr_mbps, "idle_s": self.opts.idle_s},
         }
 
 

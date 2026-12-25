@@ -305,18 +305,7 @@ class SourceLayer(Layer):
             fc.held += 1
             fc.div = max(fc.div, div)
             return
-        mod = getattr(self.source, "modulation", None)
-        mono = getattr(fc, "mono", None)
-        if self.t0_mono is not None and mono is not None:
-            t_local, dt = self._room_clock(mono, mod)
-        else:
-            t_local = fc.t - self.t0
-            dt = 0.0 if self.last_t is None else max(0.0, t_local - self.last_t)
-            self.last_t = t_local
-            if mod is not None:
-                dt = mod.scale_dt(dt)
-                self.scene_t += dt
-                t_local = self.scene_t
+        t_local, dt = self._times(fc)
         if self.failed:
             fc.ops.fill(out, (0, 0, 0))
             return
@@ -344,6 +333,27 @@ class SourceLayer(Layer):
         fc.div = max(fc.div, div)
         if dst is not out:
             fc.ops.copy(dst, out)
+
+    def _times(self, fc: FrameCtx) -> tuple[float, float]:
+        """(t_local, dt) of the scene at this frame: its clock moves on."""
+        mod = getattr(self.source, "modulation", None)
+        mono = getattr(fc, "mono", None)
+        if self.t0_mono is not None and mono is not None:
+            return self._room_clock(mono, mod)
+        t_local = fc.t - self.t0
+        dt = 0.0 if self.last_t is None else max(0.0, t_local - self.last_t)
+        self.last_t = t_local
+        if mod is not None:
+            dt = mod.scale_dt(dt)
+            self.scene_t += dt
+            t_local = self.scene_t
+        return t_local, dt
+
+    def advance(self, fc: FrameCtx) -> int:
+        """This frame of a scene whose own video is being sent on (direct.py): everything but the drawing. -> the number
+        of the picture that is due."""
+        self.n_rendered = fc.n
+        return self.source.advance(self._times(fc)[1])
 
     def _room_clock(self, mono: float, mod: Any) -> tuple[float, float]:
         """(t_local, dt) on the room's scene clock at this frame (``mono``): the time since the room's moment, back by

@@ -545,6 +545,8 @@ class Worker:
         eng = self.engine
         if rd is not None and eng is not None:      # the room's degrade floor (docs/ENSEMBLE.md §8.9)
             eng.set_room_degrade(*rd)
+        if "direct_ok" in d and eng is not None:    # the scene's own HDR video may be sent on (direct.py)
+            eng.direct_ok = bool(d["direct_ok"])
 
     def _hud(self, on: bool) -> None:
         self.hud_on = bool(on)

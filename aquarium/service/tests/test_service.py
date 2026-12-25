@@ -168,6 +168,41 @@ def test_where_the_viewer_stands_moves_the_open_views_and_nothing_else():
     asyncio.run(go())
 
 
+def test_a_view_is_opened_in_hdr_only_when_its_viewer_says_so_and_goes_back():
+    async def go():
+        svc = service()
+        screen = next(iter(svc._windows()))
+        svc.link.control = Engine()
+        svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: None, status=lambda: {})
+        svc._world_wanted = lambda want: None
+        await svc._set_up()
+        view, viewer = svc.hub.join(screen, svc.exhibit.name, 1.0, real=True)
+        told = []
+
+        async def ask(op, **f):
+            told.append((op, f))
+            return True
+        svc._ask = ask
+
+        async def says(**msg):
+            told.clear()
+            if msg:
+                svc._viewer_says(view, viewer, json.dumps(msg))
+            svc.follow()
+            await asyncio.gather(*svc.tasks)
+            return [t for t in told if t[0].startswith("view_")]
+        (op, sdr), = await says()
+        assert op == "view_open" and not {"hdr", "gain"} & set(sdr)             # what the engine was always told
+        assert await says(op="gain", at=0.5) == []                              # an SDR picture is dimmed by its viewer
+        (op, hdr), = await says(op="hdr", on=True)
+        assert op == "view_open" and hdr == {**sdr, "hdr": True, "gain": 0.5, "bitrate": 40_000_000}   # opened again, never closed
+        assert await says(op="gain", at=0.25) == [("view_gain", {"view": view.index, "gain": 0.25})]
+        assert await says(op="gain", at=0.25) == [] and await says(op="gain", at="nan") == [] and await says(op="hdr") == []
+        assert await says(op="hdr", on="yes") == [("view_open", sdr)]           # only a plain true is a yes
+        assert await says() == []
+    asyncio.run(go())
+
+
 def test_a_slider_being_dragged_sends_few_views_and_the_last_value_wins():
     """Two seconds of 60 values a second, the service's own loop turning, an engine that takes 50 ms to show a new window."""
     async def go():

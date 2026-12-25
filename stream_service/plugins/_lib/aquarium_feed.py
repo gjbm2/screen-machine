@@ -9,6 +9,9 @@ outlives its last reader by GRACE_S.
 * **aq-decode** feeds every access unit to NVDEC and copies the picture (NV12, at the engine's size) into one of
   N_SLOTS device frames. Same rules as ``clip_player``: it waits on readers' release events on the GPU, synchronises
   only its own stream, and never overwrites a slot a reader holds.
+* **HDR**: asked for (``hdr``), the pictures come in PQ and BT.2020 at 10 bits, if the service has an engine that draws them. The
+  decoder makes the SDR picture of each (aquarium_hdr.py), so everything that draws from here is none the wiser, and
+  ``tap`` holds the access units themselves for a renderer that sends them on as they are (stream_service/direct.py).
 * **Readers** (``Reader``, the render thread) hold the slots a tick draws and release them after its kernels.
   ``Playout`` picks which.
 
@@ -36,6 +39,8 @@ import numpy as np
 import smconfig
 from aquarium.service import protocol
 from stream_service import taste
+from stream_service.encode import hdr as hdr_words
+from stream_service.plugins._lib import aquarium_hdr
 
 log = logging.getLogger("stream_service.plugins.aquarium_feed")
 
@@ -45,6 +50,7 @@ SAME_ASK_S = 3.0            # a scene built again this soon after its last reade
 RETRY_S = 2.0               # between connection attempts
 CONNECT_S = 5.0
 QUEUE_MAX = 30              # access units waiting for the decoder
+TAP_MAX = 240               # access units kept for a renderer that sends them on: 4 s
 IDR_EVERY_S = 0.5           # ask for a key frame at most this often
 POSTER_FIRST_S, POSTER_EVERY_S = 10.0, 600.0
 POSTER_MIN_LUMA, POSTER_MIN_STD = 24.0, 6.0   # a black or blank picture never becomes the poster
@@ -233,6 +239,7 @@ class Format(NamedTuple):
     w: int
     h: int
     fps: float
+    hdr: bool = False
 
 
 class Packet(NamedTuple):
@@ -240,6 +247,11 @@ class Packet(NamedTuple):
     key: bool
     fmt: Format
     data: bytes          # the header and the access unit
+    run: int = 0         # a new number after every gap: within one, each picture follows the one before
+
+    @property
+    def au(self) -> bytes:
+        return self.data[protocol.HEADER_BYTES:]
 
 
 class Slot:
@@ -329,6 +341,9 @@ class AquariumFeed:
         self.decode_ms = 0.0
         self.lost = 0                                # access units not decoded, pictures with no free slot
         self.params: dict = {}
+        self.hdr, self.gain = False, 1.0             # HDR pictures are asked for; how bright they are to be drawn
+        self.tap: deque[Packet] = deque(maxlen=TAP_MAX)      # HDR: the access units (they also go to the decoder)
+        self._run = 0
         self._queue: deque[Packet] = deque()
         self._wake = threading.Event()
         self._base: Optional[int] = None             # the picture number of the service's frame 0; None: a new stream
@@ -361,6 +376,19 @@ class AquariumFeed:
         if any(self.params.get(k) != v for k, v in params.items()):
             self.params = {**self.params, **params}
             self._send({"op": "params", **self.params})
+
+    def set_hdr(self, on: bool) -> None:
+        """HDR pictures from now on, or no longer: the service opens the view again."""
+        if on != self.hdr:
+            self.hdr = on
+            self._send({"op": "hdr", "on": on})
+
+    def set_gain(self, gain: float) -> None:
+        """How bright an HDR picture is to be drawn (it is taken back for the SDR one)."""
+        gain = round(min(1.0, max(0.05, gain)), 4)
+        if self.hdr and gain != self.gain:
+            self.gain = gain
+            self._send({"op": "gain", "at": gain})
 
     def ask(self, at: Optional[float]) -> None:
         """This scene is wanted (since ``at``), or (None) nobody here uses it: the service may show another."""
@@ -438,6 +466,9 @@ class AquariumFeed:
                     await self._put(ws, {"op": "asked", "at": self._asked_at()})      # (it may have changed on the way)
                     if self.params:
                         await self._put(ws, {"op": "params", **self.params})
+                    if self.hdr:
+                        await self._put(ws, {"op": "gain", "at": self.gain})
+                        await self._put(ws, {"op": "hdr", "on": True})
                     stop = asyncio.ensure_future(self._stop_net.wait())
                     read = asyncio.ensure_future(self._read(ws, aiohttp.WSMsgType))
                     try:
@@ -475,8 +506,9 @@ class AquariumFeed:
         """A state line."""
         state = str(m.get("state") or "off")
         if state == "live":
-            fmt = Format(int(m["epoch"]), int(m["w"]), int(m["h"]), float(m.get("fps") or 60))
-            if m.get("codec", "hevc") != "hevc" or m.get("pixfmt", "nv12") != "nv12" or fmt.w < 16 or fmt.h < 16:
+            hdr = (m.get("pixfmt"), m.get("matrix")) == ("p010", "bt2020-pq")
+            fmt = Format(int(m["epoch"]), int(m["w"]), int(m["h"]), float(m.get("fps") or 60), hdr)
+            if m.get("codec", "hevc") != "hevc" or not (hdr or m.get("pixfmt", "nv12") == "nv12") or fmt.w < 16 or fmt.h < 16:
                 raise ValueError(f"cannot decode {m}")
             if fmt != self.fmt:
                 self.fmt, self._base, self._broken = fmt, None, True
@@ -505,7 +537,13 @@ class AquariumFeed:
             self.lost += 1
             self._ask_key()
             return
-        self._queue.append(Packet(no, key, self.fmt, data))
+        self._run += self._broken
+        packet = Packet(no, key, self.fmt, data, self._run)
+        self._queue.append(packet)
+        if self.fmt.hdr:
+            self.tap.append(packet)
+        elif self.tap:
+            self.tap.clear()
         self._broken = False
         self._wake.set()
 
@@ -564,7 +602,7 @@ class AquariumFeed:
                             self.slots = slots
                     dec = _Decoder(cp, self.gpu, stream, p.fmt)
                     poster_at = now + POSTER_FIRST_S if poster_at is None else poster_at
-                    log.info("aquarium %s: decoding %dx%d at %g fps", self.screen, *p.fmt[1:])
+                    log.info("aquarium %s: decoding %dx%d at %g fps%s", self.screen, *p.fmt[1:4], ", HDR" if p.fmt.hdr else "")
                 t = time.perf_counter()
                 with self.lock:
                     slot = free_slot(self.slots)
@@ -629,6 +667,7 @@ class _Decoder:
         from stream_service.gpu import raw_module
         self.cp, self.nvc, self.stream, self.fmt = cp, nvc, stream, fmt
         self.copy = raw_module(_SRC).get_function("aq_copy")
+        self.to_sdr = aquarium_hdr.ToSdr(cp) if fmt.hdr else None
         self.done = cp.cuda.Event(block=False, disable_timing=True)
         self.dec = nvc.CreateDecoder(gpuid=gpu, codec=nvc.cudaVideoCodec.HEVC,
                                      cudacontext=int(cp.cuda.driver.ctxGetCurrent()), cudastream=int(stream.ptr),
@@ -650,6 +689,10 @@ class _Decoder:
             return True
         self.done.record(cp.cuda.Stream.ptds)        # the planes are valid on the per-thread default stream
         self.stream.wait_event(self.done)
+        if self.to_sdr is not None:
+            self.to_sdr(frames[-1].cuda(), slot, hdr_words.gain_of(packet.data), self.stream)
+            self.stream.synchronize()
+            return True
         at = slot.arr.data.ptr
         for plane, rows, dst in zip(frames[-1].cuda(), (slot.h, slot.h // 2), (at, at + slot.h * slot.pitch)):
             a = plane.__cuda_array_interface__

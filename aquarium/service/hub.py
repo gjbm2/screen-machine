@@ -10,6 +10,8 @@ The stream has key frames only on request, and every other frame needs the one b
 4. While any viewer waits, a key frame is asked for: at once when the viewer joins or falls behind, then again each
    ``ASK_AGAIN_S`` until one comes (never within ``ASK_GAP_S`` of the last). One key frame serves everyone. A viewer may also ask for itself, and keeps its frames.
 5. Messages keep their order with the frames and are never dropped.
+6. A view is drawn in HDR only while everyone who decides for it takes HDR (``hdr``). A viewer that does not is never sent an HDR picture: it waits, and
+   is told why.
 """
 from __future__ import annotations
 
@@ -31,10 +33,12 @@ class Viewer:
         self.exhibit, self.asked = exhibit, asked       # the scene it wants, and when that was asked for
         self.real = real                # a screen that the renderer is drawing for, not somebody's test or tool
         self.params: dict = {}
+        self.hdr, self.gain = False, 1.0                # it takes HDR pictures (it says so itself), and how bright it wants them: 1 is full
         self.queue: deque[str | bytes] = deque()
         self.frames = 0                 # of the queue
         self.waiting, self.had_frames = True, False
         self.live: dict | None = None   # the live message it was last told
+        self.unfit: int | None = None   # the source it was told it can't have
         self.sent = self.dropped = 0
         self.wake = asyncio.Event()
 
@@ -126,6 +130,18 @@ class Hub:
         """Of the scene being shown."""
         return sum(len(self.of(v)) for v in self.views.values())
 
+    def _decide(self, view: View) -> list[Viewer]:
+        return [v for v in self.of(view) if self.may_ask(v)]
+
+    def hdr(self, view: View) -> bool:
+        """Is this view to be drawn in HDR: one that takes only SDR has it in SDR for all."""
+        who = self._decide(view)
+        return bool(who) and all(v.hdr for v in who)
+
+    def gain(self, view: View) -> float:
+        """How bright an HDR view is drawn: an SDR one is dimmed by whoever shows it."""
+        return min((v.gain for v in self._decide(view)), default=1.0)
+
     def of(self, view: View) -> list[Viewer]:
         return [v for v in view.viewers if v.exhibit == self.exhibit]
 
@@ -176,9 +192,10 @@ class Hub:
         if view.source != head.epoch:
             view.source, view.last_seq = head.epoch, -1
             self.epoch += 1
-            view.live = {"state": "live", "epoch": self.epoch, **view.hello, "codec": "hevc", "pixfmt": "nv12"}
+            view.live = {"state": "live", "epoch": self.epoch, "codec": "hevc", "pixfmt": "nv12", **view.hello}
             for v in self.of(view):
                 v.interrupt()
+                v.unfit = None
         if head.flags & P.KEY:
             view.asked_at = min(view.asked_at, now - ASK_AGAIN_S + ASK_GAP_S)
         view.missed += max(0, head.seq - view.last_seq - 1) if view.last_seq >= 0 else 0
@@ -188,6 +205,14 @@ class Hub:
         out = P.pack_header(P.VIDEO, len(au), flags=head.flags, seq=head.seq, time=head.time, index=index,
                             epoch=view.live["epoch"]) + au
         viewers = self.of(view)
+        if view.live["pixfmt"] == "p010":
+            for v in [v for v in viewers if not v.hdr]:
+                if v.unfit != self.epoch:
+                    v.unfit = self.epoch
+                    v.interrupt()
+                    v.live = None
+                    v.tell({"state": "starting", "why": "this screen is being drawn in HDR", "eta_s": 1})
+            viewers = [v for v in viewers if v.hdr]
         for v in viewers:
             v.offer(head, out, view.live)
         if any(v.waiting for v in viewers):

@@ -3,6 +3,10 @@
 //
 //   server -> page: {"type":"config",…}  [0x01][init]  [0x02][key:u8][frame_id:u32 BE][moof+mdat]…  {"type":"eos"}
 //   page -> server: {"type":"stats", presented, dropped, buffered_ms, edge_jumps} about once a second
+//                   {"type":"caps","hdr":true} at the start, from a page that can show HDR (caps.ts hdrNow)
+//
+// The stream may change between SDR and HDR (only to a page that said so): a config with "follows" and its init come in their
+// place among the frames, the timeline runs on, and the SourceBuffer changes type there. Nothing is dropped or seeked.
 //
 // Player rules (LIVE_V1 §2.2 rules 4, 5, 8; DCL §2.5 "Player"):
 //   * play() at playbackRate 1.0 once >= target_buffer_ms is buffered; playbackRate is never changed;
@@ -20,7 +24,7 @@
 // every frame, so it is the overlay's cost that decides whether frames drop: the karaoke layer was measured on
 // 1 Dec at 13-20% dropped as first built and ~0.5% as plain text (budget and rules: karaoke/KaraokeLayer.tsx's head
 // note). Keep overlays opaque-or-small, unblurred, and moved by transform/opacity only.
-import { mimeFor, mseSupported } from "../control/caps";
+import { hdrNow, mimeFor, mseSupported } from "../control/caps";
 import type { LiveAttach } from "../control/protocol";
 import { mediaSocketUrl } from "../secureUrls";
 
@@ -51,6 +55,9 @@ export interface MediaConfig {
   fps: number;
   timescale?: number;
   frame_duration?: number;
+  hdr?: boolean;
+  /** This config takes over in its place in the stream (SDR to HDR, or back). */
+  follows?: boolean;
 }
 
 export interface PlayerEvents {
@@ -72,6 +79,8 @@ interface Chunk {
   init: boolean;
   keyTime: number | null;
   hasFrame: boolean;
+  /** An init of another codec: the SourceBuffer takes this type first, and the chunk is appended by itself. */
+  mime?: string;
 }
 
 /** Let a live <video> go: paused, no source, load() (which drops its media player and the hardware decoder it holds),
@@ -102,6 +111,8 @@ export class MseLivePlayer {
   private queue: Chunk[] = [];
   private inflight: Chunk[] | null = null;
   private waitingKey = true;
+  /** The config before the init that is coming: it takes over in its place (a type to change to, or "" for the same). */
+  private nextMime: string | null = null;
   private keyTimes: number[] = [];
   private watchTimer: ReturnType<typeof setInterval> | null = null;
   private statsTimer: ReturnType<typeof setInterval> | null = null;
@@ -133,6 +144,8 @@ export class MseLivePlayer {
     readonly attach: LiveAttach,
     private events: PlayerEvents,
     private role?: string,
+    /** The page puts this <video> on the screen as it is, so an HDR stream may go to it (a 3D view of it may not). */
+    private hdr = false,
   ) {
     const v = document.createElement("video");
     v.muted = true;
@@ -182,6 +195,9 @@ export class MseLivePlayer {
     }
     ws.binaryType = "arraybuffer";
     this.ws = ws;
+    ws.onopen = () => {
+      if (this.hdr && hdrNow()) ws.send(JSON.stringify({ type: "caps", hdr: true }));
+    };
     ws.onmessage = (ev) => this.onMessage(ev.data);
     ws.onclose = (ev) => {
       if (this.ws !== ws || this.destroyed) return;
@@ -241,7 +257,7 @@ export class MseLivePlayer {
     const ws = this.ws;
     this.ws = null;
     if (ws) {
-      ws.onmessage = ws.onclose = ws.onerror = null;
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
       try {
         ws.close(1000, "teardown");
       } catch {
@@ -290,8 +306,10 @@ export class MseLivePlayer {
     this.bytesReceived += data.byteLength;
     if (u8[0] === MSG_INIT) {
       // A (re)sent init segment goes ahead of any queued fragment; the next fragment must be a keyframe.
-      this.queue = this.queue.filter((c) => c.init);
-      this.queue.push({ data: u8.subarray(1), init: true, keyTime: null, hasFrame: false });
+      // (One that follows on from the stream before it: in its place, after them all.)
+      if (this.nextMime === null) this.queue = this.queue.filter((c) => c.init);
+      this.queue.push({ data: u8.subarray(1), init: true, keyTime: null, hasFrame: false, mime: this.nextMime || undefined });
+      this.nextMime = null;
       this.waitingKey = true;
       this.pump();
     } else if (u8[0] === MSG_FRAME && data.byteLength > 6) {
@@ -314,6 +332,17 @@ export class MseLivePlayer {
   }
 
   private onConfig(cfg: MediaConfig): void {
+    if (this.config && cfg.follows) {
+      const mime = mimeFor(cfg.codec || this.attach.codec, cfg.codec_string);
+      if (cfg.codec_string !== this.config.codec_string && !mseSupported(mime)) {
+        this.fail("unsupported-codec", mime);
+        return;
+      }
+      this.nextMime = cfg.codec_string === this.config.codec_string ? "" : mime;
+      this.config = cfg;
+      this.events.log(`live: ${cfg.hdr ? "HDR" : "SDR"} from here`);
+      return;
+    }
     if (this.config) {
       if (cfg.codec_string && cfg.codec_string !== this.config.codec_string) this.fail("config-changed", cfg);
       return;
@@ -359,7 +388,17 @@ export class MseLivePlayer {
     }
     // Steady state: one queued fragment, appended as the socket message's own view (no copy; LIVE_V1
     // §2.2 rule 11). Only when appends have fallen behind are the queued fragments joined into one.
-    const batch = this.queue.splice(0, this.queue.length);
+    // (An init of another codec changes the buffer's type first, so what is queued before it goes by itself.)
+    const change = this.queue.findIndex((c, i) => c.mime !== undefined && i > 0);
+    const batch = this.queue.splice(0, change > 0 ? change : this.queue.length);
+    if (batch[0].mime !== undefined) {
+      try {
+        sb.changeType(batch[0].mime);
+      } catch (e) {
+        this.fail("changeType-failed", String(e));
+        return;
+      }
+    }
     let buf: Uint8Array;
     if (batch.length === 1) {
       buf = batch[0].data;

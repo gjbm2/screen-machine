@@ -79,6 +79,12 @@ alone.  Outside a room nothing is ever set: exactly as before.
 A room's scene clock (docs/ENSEMBLE.md §8.9): a StartTransition may carry ``clock``, the room's moment for the cut on
 this engine's CLOCK_MONOTONIC (render time); the scene's layer then runs its time from there on the frame's own time
 (``FrameCtx.mono``; layers.SourceLayer), so every screen in the room draws the same scene time at the same photon time.
+
+A scene's own video sent on (direct.py; docs/AQUARIUM.md, "HDR"): while ``direct_ok`` (the screen's live block has hdr, and every
+player here can show it), the scene alone is on screen (no transition, effect, panel or lyric band) and it says that its own
+HDR stream is the whole picture (``direct_ready``), a slot sends the scene's access units on instead of drawing.  The first slot
+with anything over it is drawn again, from an IDR of ours, on the same timeline.  The scene keeps decoding, so there is always
+a picture to draw.
 """
 from __future__ import annotations
 
@@ -95,6 +101,8 @@ from typing import Any, Callable, Optional
 from .degrade import DECIDE_S, SCENE_FLOOR, STEPS, Controller, Ctx, off_state
 from .effects import BUS_CLOSE_S, POOL_RESERVE, EffectLayer, FxUpdate, MasterBus, SlotUpdate, close_with_effects, \
     smoothstep
+from .direct import Direct
+from .encode import hdr
 from .encode.bitstream import StreamConfig
 from .encode.encoder import NvencPipeline
 from .encode.fmp4 import TIMESCALE, init_segment, media_fragment
@@ -196,6 +204,16 @@ class Retire:
 @dataclass
 class _Stop:
     pass
+
+
+@dataclass
+class _Sent:
+    """One slot of the scene's own video, for the writer thread. ``slot``: on the first, the last frame drawn: it pushes the packets
+    that the encoder still holds out before these."""
+    samples: list
+    step: int
+    fmt: Any
+    slot: Any = None
 
 
 class EngineListener:
@@ -351,6 +369,8 @@ class Engine:
         self._fb_host: Any = None                     # mid-session fallback: one pinned frame + a copy stream
         self._fb_stream: Any = None
         self.enc_cpu_ms = Ring(RECORD_KEEP)
+        self._broke = False                           # writer thread: frames went into the encoder that no player got
+        self._sent_no = 1 << 30                       # the scene's own fragments' sequence numbers (_write_sent)
         self.backlog_repeats = 0
         self.frozen_exits = 0
         self.slow_trips = 0
@@ -370,6 +390,16 @@ class Engine:
         self.fps_steps = 0
         self.reconfigure_ms: Optional[float] = None
         self.reconfigure_error: Optional[str] = None
+        # -- the scene's own video sent on (module doc) --
+        self.direct_ok = False                        # loop thread: this screen shows HDR now, and so does everyone who watches
+        self.direct = Direct(self.frame_dur)          # render thread
+        self.direct_frames = self.direct_runs = 0     # pictures sent on; times it began
+        self._direct_key_at = 0.0
+        self._direct_idr = 0                          # the players' key requests answered in it
+        self._stale = False                           # the last frame drawn is from before it: never to be repeated
+        self._starts: dict[int, int] = {}             # frame id -> the id its sample starts from (the first one after it)
+        self._sending = False                         # writer thread: the players' stream is the scene's own
+        self._mux: Any = None
         self._room_req: Optional[tuple] = None        # (steps, why): the room's floor the session asks for (loop thread)
 
     # ------------------------------------------------------------------------
@@ -694,13 +724,17 @@ class Engine:
                         counting = not late or n - n_first_enc >= STARTUP_GRACE_S * self.fps
                     if late and counting:
                         self.late_frames += 1
+                    if self._send_on(fc, n, slip_seen, step):
+                        n += step
+                        self.frames = n
+                        continue
                     if self._planned_repeat(n, rstep):
                         self.planned_repeats += 1     # the fps step at an unchanged stream: the last frame again
                         self._submit_repeat(n, slip_seen, step, planned=True)
                         n += step
                         self.frames = n
                         continue
-                    act = slot_action(late, self._last_slot is not None, self.render_cost_ema, period * rstep * 1000,
+                    act = slot_action(late, self._last_slot is not None and not self._stale, self.render_cost_ema, period * rstep * 1000,
                                       self._gpu_behind, self._repeat_run)
                     if act == "repeat" or act == "backlog":
                         self.repeats += 1
@@ -1146,6 +1180,7 @@ class Engine:
             self._out_layer = None
         host_ms = (pace_clock() - t0) * 1000
         self.rendered += 1
+        self._stale = False
         held = fc.held > 0 and fc.drawn == 0
         rec = _Rec(fc.n, False, slip * 1000, host_ms, wait_ms=(t0 - tw) * 1000, t_start=tw, div=fc.div, held=held,
                    same=fc.drawn > 0 and fc.same == fc.drawn, probe=probe)
@@ -1170,6 +1205,122 @@ class Engine:
             self._set_last(slot)
             self._pending.append((fc.n, slot, True, step))
             self._cv.notify_all()
+
+    # -- the scene's own video (direct.py) ------------------------------------------------------------------
+    def _direct_layer(self) -> Optional[SourceLayer]:
+        """The scene whose own stream is the whole picture in this slot, or None."""
+        lay = self.root
+        if isinstance(lay, EffectLayer) and not lay.chain.slots:
+            lay = lay.child
+        src = getattr(lay, "source", None)
+        if not isinstance(lay, SourceLayer) or lay.failed or not hasattr(src, "direct_ready"):
+            return None
+        src.want_hdr(self.direct_ok)                  # (it asks its service only when this changes)
+        if not self.direct_ok or self._gpu_enc is None or self._out_layer is not None or not self.bus.idle():
+            return None
+        hud, band, rt = self.hud, self.band, self.bus.runtime
+        if hud is not None and hud.failed is None and (hud.on or hud.fade > 0.0):
+            return None
+        level = 1.0 if rt is None else float(rt.level)
+        src.hdr_level(level)                          # drawn that dark, for an SDR frame is dimmed by our own kernel
+        if level < 0.05 or not src.direct_ready():
+            return None
+        if band is not None and band.failed is None and band.step(
+                getattr(self.sound, "lyrics", None), 0.0 if self.bus.sealed else smoothstep(self.bus.level)) > 0.002:
+            return None
+        return lay
+
+    def _send_on(self, fc: FrameCtx, n: int, slip: float, step: int) -> bool:
+        """This slot from the scene's own stream, if that is the picture; else False: it is to be drawn."""
+        d, first, sent = self.direct, False, False
+        try:
+            lay = self._direct_layer()
+            src = lay.source if lay is not None else None
+            queue = src.direct_queue() if src is not None else None
+            if queue is not None:
+                now = pace_clock()
+                if d.on and not d.whole(queue):
+                    self._leave_direct(n)             # a gap, or another stream: again from a key frame
+                if self._direct_idr != self._idr_req or now >= self._direct_key_at:
+                    self._direct_idr, self._direct_key_at = self._idr_req, now + max(2.0, self.profile.gop_s)
+                    src.direct_key()                  # to begin with, for a player that joins, and for the players' buffers
+                if not d.on and d.begin(queue, src.direct_shown(), n):
+                    first = True
+                    self.direct_runs += 1
+                    log.info("[%s] the scene's own HDR stream from frame %d", self.name, n)
+            if queue is None or not d.on:
+                if d.on:
+                    self._leave_direct(n)
+                return False
+            sent = True
+            tw = pace_clock()
+            if self.frame_hook is not None and not self._hook_failed:
+                try:
+                    self.frame_hook(self.frame_mono)
+                except Exception:
+                    self._hook_failed = True
+                    log.exception("[%s] frame hook failed; signals frozen for this session", self.name)
+            self.bus._step(fc)
+            samples = d.slot(queue, lay.advance(fc), n, step)
+        except Exception:
+            log.exception("[%s] sending the scene's own stream failed: drawing it from here on", self.name)
+            self.direct_ok = False
+            if d.on:
+                self._leave_direct(n)
+            if sent:
+                self._last_drawn_n = None
+            return False
+        self._stale, self._last_drawn_n, self._repeat_run = True, None, 0
+        self.direct_frames += len(samples)
+        self._keep(_Rec(n, not samples, slip * 1000, 0.0, t_start=tw, div=1, planned=not samples))
+        if samples or first:
+            with self._cv:
+                while len(self._pending) >= self.profile.slots - 1 and not self.stop_evt.is_set():
+                    self._cv.wait(0.1)
+                held = self._last_slot if first else None
+                if held is not None:
+                    held.refs += 1
+                self._pending.append((n, _Sent(samples, step, d.fmt, held), False, step))
+                self._cv.notify_all()
+        return True
+
+    def _leave_direct(self, n: int) -> None:
+        self._starts[n] = self.direct.end()
+        log.info("[%s] drawing the scene again from frame %d", self.name, n)
+
+    def _write_sent(self, n: int, job: _Sent) -> None:
+        """Writer thread: the pictures as one message, in the players' order after everything drawn before them."""
+        if job.slot is not None:
+            gpu, self._broke = self._gpu_enc, True    # (so our next frame has to stand alone)
+            for _ in range(8):                        # its packets come some frames late: push the real ones out
+                if gpu is None or not gpu.holding():
+                    break
+                gpu.submit(job.slot.surface, -1)
+        if not job.samples:
+            return
+        parts, first = [], None
+        for s in job.samples:
+            au = s.packet.au
+            if s.packet.key and (not self._sending or self._mux is None):
+                self._mux, scfg = hdr.config(au, job.fmt.w, job.fmt.h)
+                self._sending = True
+                init = init_segment(scfg, colr=hdr.COLR, more=hdr.light_boxes())
+                self.post(self.listener.on_encoder_config, scfg, {
+                    "type": "config", "codec": "hevc", "codec_string": scfg.codec_string, "width": job.fmt.w,
+                    "height": job.fmt.h, "fps": self.fps, "timescale": TIMESCALE, "frame_duration": self.frame_dur,
+                    "hdr": True, "follows": True}, bytes([MSG_INIT]) + init)
+            if self._mux is None:
+                return
+            sample, key = self._mux.sample(au)
+            first = key if first is None else first
+            self._sent_no += 1
+            parts.append(media_fragment(self._sent_no, s.start, s.ticks, sample, key)[0])
+        self._next_id = n + job.step
+        rec, size = self.records.get(n), sum(map(len, parts))
+        if rec is not None:
+            rec.size, rec.key, rec.write_ms, rec.t_written = size, first, 0.0, pace_clock()
+        msg = bytes([MSG_FRAME, 1 if first else 0]) + n.to_bytes(4, "big") + b"".join(parts)
+        self.post(self.listener.on_media, n, bool(first), msg)
 
     def _submit_repeat(self, n: int, slip: float, step: int = 1, planned: bool = False) -> None:
         tw = pace_clock()
@@ -1296,6 +1447,18 @@ class Engine:
                 if item is None or self.stop_evt.is_set():
                     return
                 n, slot, rendered, step = item
+                if isinstance(slot, _Sent):
+                    try:
+                        self._write_sent(n, slot)
+                    except Exception:
+                        log.exception("[%s] the scene's own stream could not be sent: drawing it from here on", self.name)
+                        self.direct_ok = False
+                    with self._cv:
+                        self._pending.popleft()
+                        if slot.slot is not None:
+                            slot.slot.refs -= 1
+                        self._cv.notify_all()
+                    continue
                 slot.ev_copied.synchronize()
                 rec = self.records.get(n)
                 if rendered and rec is not None:
@@ -1351,7 +1514,12 @@ class Engine:
                         self.reconfigure_error = f"{type(e).__name__}: {e}"[:300]
                         log.error("[%s] NVENC fps Reconfigure failed (encoding goes on): %s", self.name,
                                   self.reconfigure_error)
-                gpu.submit(slot.surface, n, self._idr_due(n))
+                due = self._idr_due(n) or self._broke
+                self._broke = False
+                if self._sending:                     # back from the scene's own stream: our config again, then an IDR
+                    self._sending, self._mux, due = False, None, True
+                    self._on_config(self.stream_cfg, follows=True)
+                gpu.submit(slot.surface, n, due)
                 return
             except Exception as e:
                 if self.stop_evt.is_set():
@@ -1409,15 +1577,17 @@ class Engine:
     # ------------------------------------------------------------------------
     # encoder callbacks (reader thread; the encode thread for the GPU encoder)
     # ------------------------------------------------------------------------
-    def _on_config(self, scfg: StreamConfig) -> None:
+    def _on_config(self, scfg: StreamConfig, follows: bool = False) -> None:
         self.stream_cfg = scfg
         init = init_segment(scfg, colr=self.profile.colr())
         config_msg = {"type": "config", "codec": self.profile.codec, "codec_string": scfg.codec_string,
                       "width": self.w, "height": self.h, "fps": self.fps, "timescale": TIMESCALE,
-                      "frame_duration": self.frame_dur}
+                      "frame_duration": self.frame_dur, **({"follows": True} if follows else {})}
         self.post(self.listener.on_encoder_config, scfg, config_msg, bytes([MSG_INIT]) + init)
 
     def _on_frame(self, frame_id: int, key: bool, sample: bytes, t_encoded: float) -> None:
+        if frame_id < 0:                        # it only pushed the ones before it out (_write_sent)
+            return
         self.frames_encoded += 1
         self._next_id = frame_id + 1
         self.bytes_encoded += len(sample)
@@ -1430,7 +1600,8 @@ class Engine:
                 rec.encode_ms = (t_encoded - rec.t_written) * 1000
                 self.encode_ms.add(rec.encode_ms)
         step = self._steps.pop(frame_id, 1) if self._steps else 1
-        frag, _ = media_fragment(frame_id + 1, frame_id * self.frame_dur, self.frame_dur * step, sample, key)
+        start = self._starts.pop(frame_id, frame_id) if self._starts else frame_id
+        frag, _ = media_fragment(frame_id + 1, start * self.frame_dur, self.frame_dur * (frame_id - start + step), sample, key)
         msg = bytes([MSG_FRAME, 1 if key else 0]) + frame_id.to_bytes(4, "big") + frag
         self.post(self.listener.on_media, frame_id, key, msg)
 
@@ -1534,6 +1705,8 @@ class Engine:
             # change 5: the degradation controller, the output rate and its NVENC Reconfigures
             "degrade": self.degrade_state(), "out_fps": self.fps // self.step, "fps_steps": self.fps_steps,
             "planned_repeats": self.planned_repeats,
+            # the scene's own HDR video (direct.py): is it on, how many of its pictures were sent, how often it began
+            "hdr": {"asked": self.direct_ok, "on": self.direct.on, "pictures": self.direct_frames, "runs": self.direct_runs},
             "reconfigure_ms": self.reconfigure_ms, "reconfigure_error": self.reconfigure_error,
             # paced GC (7c, 21 Oct): the longest collection and the number run, per generation; None when not paced
             "gc_ms": {"max": [round(x, 2) for x in self.gc_max_ms], "runs": list(self.gc_runs)} if self.gc_paced else None,

@@ -105,6 +105,8 @@ overlays z 9999, controls panel).
   more than 2× target ahead (`edge_jumps`); holes are skipped (`gap_skips`). Teardown: close socket,
   `SourceBuffer.abort()`, `removeAttribute('src')`, `load()`, remove the element.
   While a session is mounted, `html[data-sm-live]` hides everything else in the app (e.g. toasts).
+- **HDR** (`docs/AQUARIUM.md`, "HDR"): the player says `{"type":"caps","hdr":true}` where the screen shows HDR now and Main10 PQ plays. A `config`
+  with `follows` carries on in the same buffer (`changeType`). The service only asks for it where the screen's `live` block says `hdr`.
 - **What the screen shows** (24 Nov, `art/screenState.ts`, `hooks/useScreenState.ts`): one document per screen,
   `output/<screen>.state.json`, written in one step by the publisher when the screen's file lands
   (`routes/screen_state.py`). It names the still (with its size and origin), its own clip with its play settings,

@@ -117,3 +117,15 @@ def test_state_is_skipped_not_queued():
             await asyncio.sleep(0)
         assert link.states_skipped > 0 and link.state.transport.get_write_buffer_size() < 400_000
     run(scenario)
+
+
+def test_hdr_video_is_let_through_and_says_so():
+    async def scenario(link, on, dial):
+        _, w = await dial("video", **{**VIDEO, "pixfmt": "p010", "matrix": "bt2020-pq"})
+        await until(lambda: on.log)
+        assert on.log[0] == ("video_up", 0, {"w": 4, "h": 2, "fps": 60, "pixfmt": "p010", "matrix": "bt2020-pq"})
+        for odd in ({"pixfmt": "p010"}, {"pixfmt": "p010", "matrix": "bt709"}, {"pixfmt": "rgba"}):
+            r, _ = await dial("video", **{**VIDEO, "view": 1, **odd})
+            assert await r.read() == b""
+        assert len(on.log) == 1
+    run(scenario)

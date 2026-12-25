@@ -120,7 +120,8 @@ Its material reads them from float 18 on, in pairs again: number i now at 18 + 2
 | op | fields |
 |---|---|
 | `species` | `list`: `[{id, name, mesh, capacity, wpo_cm, extra}]` (`extra`: 0 when left out), `mesh` an Unreal asset path; sent before the first ROSTER |
-| `view_open` | `view` index, `screen`, `w`, `h`, `fps`, `eye`, `ll`, `lr`, `ul` (world **metres**; the plug-in converts), `resolution` (render fraction), `bitrate` (bits/s) |
+| `view_open` | `view` index, `screen`, `w`, `h`, `fps`, `eye`, `ll`, `lr`, `ul` (world **metres**; the plug-in converts), `resolution` (render fraction), `bitrate` (bits/s); in HDR more (see HDR) |
+| `view_gain` | `view`, `gain` (HDR) |
 | `view_close` | `view` |
 | `idr` | `view` |
 | `set` | `path`, `value`, `ramp_s` |
@@ -216,6 +217,27 @@ Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef
 `setup` returns in under 2 s whatever the engine is doing. Without `ctx.screen` (thumbnails, fxtest) it shows the poster, a screen's last good frame with light moving over it, and does not connect.
 
 The window's edge (`_lib/portal.py`, layers from `tools/make_portal.py`) is drawn last over every state, for outdoor exhibits, lit by the picture itself; `window` 0..1.
+
+## HDR
+
+Off unless the screen's `live` block in `publish-destinations.json` says `"hdr": true` **and** its page says that its screen shows HDR now. Without both, everything is as it always was. How it is measured: `aquarium/handover/wip/hdr/PLAN.md`.
+
+**The picture.** The colours and brightness of the SDR picture, at 203 nits for its white; only what its film curve squeezes near white opens up, to at most 1,000 nits. The plug-in takes it straight
+after the tonemapper (`SMHdr.usf`), so exposure, grade and the film curve are the ones SDR has. 10 bit HEVC (Main10), BT.2020, PQ, limited range, with mastering and light level data on every key frame.
+
+| Where | Words |
+|---|---|
+| `view_open` | `hdr` true, `gain` 0..1 (the TV's brightness at the start), `hdr_white` 203, `hdr_peak` 1000; its rate is `--bitrate-hdr-mbps` (40), for it may go over the house's network. An SDR view is sent none of these |
+| `view_gain` | `view`, `gain`: the engine dims the picture in light, as the renderer does. Each dimmed picture carries its gain in an SEI message (`SMAquarium.gain1`, u16), so that the way back can undo it |
+| video hello, and `live` on port 8707 | `"pixfmt":"p010","matrix":"bt2020-pq"` |
+| viewer | `{"op":"hdr","on":true}`, `{"op":"gain","at":0.5}`. A window is HDR only while everybody who looks at it asked for it; one who did not is never sent an HDR picture |
+
+**The way to the TV** (`stream_service/direct.py`). While nothing lies over the scene, the engine's own pictures are sent on in fMP4, not drawn and encoded again. The scene goes on decoding them, and turns
+each into the SDR picture (`_lib/aquarium_hdr.py`), so the first slot with something over it is drawn as always, in the same stream and on the same clock. Drawn instead: another layer, a crossfade, the
+details panel or FPS, the lyric band, an effect, the window's edge (`window` above 0, so the reef until that is 0), brightness under 0.05, and any player without HDR.
+
+**The page** says `{"type":"caps","hdr":true}` on the media socket when `(dynamic-range: high)` holds and it can play Main10 PQ. Where the picture changes between SDR and HDR it gets a new `config` with
+`"follows": true` and goes on in the same buffer with `changeType`.
 
 ## 6. Performance
 

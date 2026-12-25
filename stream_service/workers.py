@@ -673,6 +673,7 @@ class EngineProxy:
         self.t_created = time.monotonic()
         self.t_ready: Optional[float] = None
         self.room_degrade: Optional[list] = None     # [steps, why]: the room's degrade floor (set_room_degrade)
+        self.direct_ok: Optional[bool] = None        # the scene's own HDR video may be sent on (Engine.direct_ok)
         self.conn = pool.acquire(gpu, self)
         self.worker: dict = {"mode": "proc", "n": None if self.conn is None else self.conn.n}
 
@@ -712,6 +713,7 @@ class EngineProxy:
                                 name=self.name)
         local.encoder = self.encoder
         local.degrade_mode = self.degrade_mode
+        local.direct_ok = bool(self.direct_ok)
         local.sound = self.sound
         local.frame_hook = self.frame_hook
         if getattr(local, "bus", None) is not None:
@@ -1033,6 +1035,8 @@ class EngineProxy:
                "follow": sp.follow}
         if self.room_degrade is not None:            # (never set outside a room: the sync is as before)
             cur["room_degrade"] = self.room_degrade
+        if self.direct_ok is not None:               # (never set on a screen without hdr: the sync is as before)
+            cur["direct_ok"] = self.direct_ok
         diff = {k: v for k, v in cur.items() if self._synced.get(k, self) != v}
         if diff:
             self._synced.update(diff)

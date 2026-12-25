@@ -4,6 +4,9 @@ Server -> client: one ``config`` text message, ``[0x01][init]``, then ``[0x02][k
 from the next keyframe on, and ``{"type": "eos"}`` when the session ends.  A second config (the GPU encoder fell
 back to ffmpeg mid-session) is announced again to everyone, who then waits for its first keyframe; ``want_key`` (the
 session's engine.request_keyframe) is called for each announced player, so the GPU encoder sends an IDR at once.
+A config with ``follows`` (the stream changes between SDR and HDR, direct.py) goes in its place among the frames instead: the
+timeline runs on through it, and nothing is dropped.  Such a change is made only while every player here has said that it
+can show HDR (``{"type": "caps", "hdr": true}``, ``takes_hdr``); one that has not is told nothing of an HDR stream.
 A client that falls 0.5 s of frames behind (frames queued here plus one stuck in the transport; 2 s in its first
 2 s, while a new viewer's decoder warms up, which is exactly when a transition starts) is dropped to the next keyframe.
 Small kernel send buffers keep the backlog in the asyncio transport, where it is visible (lab finding: otherwise the
@@ -72,6 +75,7 @@ class MediaClient:
         self.join_skipped = 0     # frames skipped waiting for the first keyframe
         self.connected_at = time.time()
         self.first_key_at: Optional[float] = None   # monotonic, when streaming began (drop-to-key grace)
+        self.hdr = False                    # it said that it can show HDR
         self.stats: Optional[dict] = None   # last {"type": "stats", ...} from the page
 
     def transport_backlog(self) -> int:
@@ -98,13 +102,28 @@ class MediaHub:
         self.init_msg: Optional[bytes] = None
         self.ended = False
         self.want_key: Optional[Callable[[], None]] = None   # engine.request_keyframe (GPU encoder)
+        self.hdr = False                                     # the stream is HDR now
+        self.on_caps: Optional[Callable[[], None]] = None    # who is here, or what they can show, has changed
+
+    def takes_hdr(self) -> bool:
+        """Someone is watching, and everyone who is can show HDR."""
+        return bool(self.clients) and all(c.hdr for c in self.clients.values())
+
+    def _caps_changed(self) -> None:
+        if self.on_caps is not None:
+            self.on_caps()
 
     # -- producer side (loop thread) ---------------------------------------------
     def set_config(self, config_msg: dict, init_msg: bytes) -> None:
         again = self.init_msg is not None
+        self.hdr = bool(config_msg.get("hdr"))
         self.config_msg = json.dumps({**config_msg, "session": self.session_id})
         self.init_msg = init_msg
         for c in self.clients.values():
+            if config_msg.get("follows") and c.announced and not c.needs_key and (c.hdr or not self.hdr):
+                c.media.extend((self.config_msg, self.init_msg))
+                c.wake.set()
+                continue
             if again and c.announced:     # a new encoder: its init, then its first keyframe (the old frames go)
                 c.announced, c.needs_key = False, True
                 c.dropped += len(c.media)
@@ -112,7 +131,7 @@ class MediaHub:
             self._announce(c)
 
     def _announce(self, c: MediaClient) -> None:
-        if self.config_msg is None or c.announced:
+        if self.config_msg is None or c.announced or (self.hdr and not c.hdr):
             return
         c.announced = True
         c.push_control(self.config_msg)
@@ -133,6 +152,9 @@ class MediaHub:
             backlog = len(c.media) + (c.transport_backlog() > WRITE_HIGH)
             if backlog >= self.max_queue(c):
                 c.dropped += len(c.media)
+                if any(isinstance(m, str) for m in c.media):    # a change of stream was among them: told again
+                    c.push_control(self.config_msg)
+                    c.push_control(self.init_msg)
                 c.media.clear()
                 if not key:  # wait for the next keyframe; an arriving keyframe restarts the stream at once
                     c.needs_key = True
@@ -174,6 +196,7 @@ class MediaHub:
             c.push_control(None)
         else:
             self._announce(c)
+        self._caps_changed()
         sender = asyncio.create_task(self._sender(c))
         try:
             async for msg in ws:
@@ -183,6 +206,10 @@ class MediaHub:
                     data = json.loads(msg.data)
                 except ValueError:
                     continue
+                if isinstance(data, dict) and data.get("type") == "caps":
+                    c.hdr = data.get("hdr") is True
+                    self._announce(c)
+                    self._caps_changed()
                 if isinstance(data, dict) and data.get("type") == "stats":
                     # numbers only: these are echoed in every session summary
                     c.stats = {k: _finite_number(data.get(k)) for k in STATS_KEYS}
@@ -190,6 +217,7 @@ class MediaHub:
                         c.stats["role"] = data["role"]
         finally:
             self.clients.pop(c.id, None)
+            self._caps_changed()
             sender.cancel()
             log.info("[%s] media client %d disconnected (sent %d, dropped %d)", self.session_id, c.id,
                      c.sent, c.dropped)
@@ -217,7 +245,11 @@ class MediaHub:
                     if c.transport_backlog() > WRITE_HIGH:
                         await asyncio.sleep(0.003)  # aiohttp has no public "drained" event
                         continue
-                    await ws.send_bytes(c.media.popleft())
+                    msg = c.media.popleft()
+                    if isinstance(msg, str):            # a config in its place among the frames
+                        await ws.send_str(msg)
+                        continue
+                    await ws.send_bytes(msg)
                     c.sent += 1
         except (ConnectionError, asyncio.CancelledError):
             pass

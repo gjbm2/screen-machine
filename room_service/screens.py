@@ -1995,7 +1995,7 @@ class ScreenController:
             phase("starting")
             profile = live.get("profile") or self.cfg.profile
             body = {
-                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile),
+                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile), **({"hdr": True} if self.cfg.hdr is True else {}),
                 "anchor": anchor,
                 **({"hud": self.hud} if self.hud else {}),
                 "scene": self.scene_out(scene_with_params(live)),
@@ -2186,7 +2186,7 @@ class ScreenController:
             self.art_shape = await self._art_shape_of(self.kiosk_state)
             profile = live.get("profile") or self.cfg.profile
             body: dict[str, Any] = {
-                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile),
+                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile), **({"hdr": True} if self.cfg.hdr is True else {}),
                 "anchor": anchor, **({"hud": self.hud} if self.hud else {}),
                 "scene": self.scene_out(scene_with_params(live)), "ttl_s": self.mgr.cfg.session_ttl_s,
                 "idempotency_key": f"{self.id}-{self.mgr.epoch}-{self._attempt}",

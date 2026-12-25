@@ -287,6 +287,8 @@ class Session(EngineListener):
         self.engine.degrade_mode = sw.degrade(screen) if sw is not None else "on"   # change 5: degrade.py
         self.degrade: Optional[dict] = None         # its last state (on_degrade): the panel, the summary's fallback
         self.media.want_key = getattr(self.engine, "request_keyframe", None)   # a joining player gets an IDR at once
+        self.hdr = False                            # the screen's live block says "hdr": true (create)
+        self.media.on_caps = self._hdr_sync
         self.lock = asyncio.Lock()
         self.pending_scene: Any = None      # set up, shown on go
         self.current_scene: Any = None      # the scene source that is (or is becoming) visible
@@ -3251,6 +3253,13 @@ class Session(EngineListener):
         return st
 
     # -- engine callbacks (loop thread) ----------------------------------------------
+    def _hdr_sync(self) -> None:
+        """Who watches has changed: the scene's own HDR video goes to them only if every one of them can show it."""
+        ok = self.hdr and self.media.takes_hdr()
+        if self.hdr and ok != bool(getattr(self.engine, "direct_ok", False)):
+            log.info("[%s] HDR %s", self.id, "can be shown" if ok else "off: a player here cannot show it, or none is left")
+            self.engine.direct_ok = ok
+
     def on_encoder_config(self, cfg, config_msg: dict, init_msg: bytes) -> None:
         if self.state == "ended":
             return
@@ -3454,6 +3463,7 @@ class Session(EngineListener):
                       **{k: e.get(k) for k in ("encode_cpu_ms", "slot_to_packet_ms", "forced_idrs")},   # change 2
                       "gc_ms": e.get("gc_ms")},                                   # paced GC in a render worker
             "client_stats": self.media.summary(),
+            "hdr": None if not self.hdr else {"players": self.media.takes_hdr(), **(e.get("hdr") or {})},
             # LIVE_V1 1.1 (R22)
             "current_scene": self.current_name, "scene_bindings": self.scene_spec.bindings,
             "cue": {"pending": None if self.pending is None else {
@@ -4189,7 +4199,7 @@ class SessionManager:
     def _parse(self, body: Any) -> dict:
         if not isinstance(body, dict):
             raise ParamError("bad_request", "body must be a JSON object")
-        known = {"screen", "gpu", "profile", "anchor", "scene", "transitions", "ttl_s", "idempotency_key",
+        known = {"hdr", "screen", "gpu", "profile", "anchor", "scene", "transitions", "ttl_s", "idempotency_key",
                  "color_trc", "fixture", "width", "height", "room", "hud", *LOOK_FIELDS}
         unknown = set(body) - known
         if unknown:
@@ -4277,7 +4287,9 @@ class SessionManager:
         hud = body.get("hud", False)
         if not isinstance(hud, bool) and hud != "fps":
             raise ParamError("bad_request", "hud must be true, false or \"fps\"")
-        return dict(screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
+        if not isinstance(body.get("hdr", False), bool):
+            raise ParamError("bad_request", "hdr must be true or false")
+        return dict(hdr=body.get("hdr", False), screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
                     idempotency_key=key, png=png, rgb=rgb, look=look, room=look_room, hud=hud, profile_asked=pname)
 
     def attach_for(self, s: Session, host: str) -> dict:
@@ -4319,6 +4331,7 @@ class SessionManager:
                 p["scene"] = self.first_scene(p, look, ld)
             s = Session(self, sid=sid, screen=p["screen"], gpu=p["gpu"], profile=p["profile"], scene=p["scene"],
                         t_in=p["t_in"], t_out=p["t_out"], ttl_s=p["ttl_s"], idempotency_key=key, **look)
+            s.hdr = p["hdr"]
             s.room = p["room"]
             if not self.in_show(p["screen"]):       # a room with "show": false: no music feed (frames and cues)
                 s.show, s.runtime.feed = False, None

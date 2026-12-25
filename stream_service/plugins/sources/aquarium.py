@@ -471,6 +471,47 @@ class Aquarium(Source):
         self.live_state = {"showing": self.fade.state, **state, "depth": p.depth, "repeats": p.repeats,
                            "skips": p.skips, "jumps": p.jumps}
 
+    # -- its own video sent on in place of a drawn picture (stream_service/direct.py) --
+    def want_hdr(self, on: bool) -> None:
+        if self.feed is not None:
+            self.feed.set_hdr(on)
+
+    def hdr_level(self, level: float) -> None:
+        if self.feed is not None:
+            self.feed.set_gain(level)
+
+    def direct_ready(self) -> bool:
+        """The tank's HDR stream is all that is on screen: faded in, nothing of ours over it, and in the screen's shape."""
+        feed, f = self.feed, self.fade
+        fmt = feed.fmt if feed is not None else None
+        if fmt is None or not fmt.hdr or self.broken or f.state not in ("live", "holding") or f.mix < 1.0 or self.front is None:
+            return False
+        p = self.easer.values()
+        return (fmt.w * self.H == fmt.h * self.W and abs(float(p["intensity"]) - 1.0) < 0.01
+                and (self.portal is None or float(p["window"]) <= 0.0))
+
+    def direct_queue(self):
+        return self.feed.tap
+
+    def direct_shown(self) -> int:
+        return -1 if self.playout.shown is None else self.playout.shown
+
+    def direct_key(self) -> None:
+        self.feed._ask_key()
+
+    def advance(self, dt: float) -> int:
+        """A frame that is not drawn: the clock and the playout move on. -> the picture that is due."""
+        p = self.step_params(dt)
+        self.t += dt * float(p["speed"])
+        master = self.modulation.scale_dt(1.0) if self.modulation is not None else 1.0
+        self._follow(dt / master if master > 1e-3 else 1.0 / self.ctx.fps)
+        if self.fade.mix >= 1.0 and self.front is not None:
+            self.back = None
+        self.reader.commit(self.ctx.cp.cuda.get_current_stream(), (self.front, self.back))
+        if time.monotonic() - self.told > 0.5:
+            self._tell()
+        return self.direct_shown()
+
     def render(self, t_local: float, dt: float, out) -> None:
         try:
             self._render(dt, out)

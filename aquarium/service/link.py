@@ -163,9 +163,12 @@ class Link:
 
     async def _video(self, r: asyncio.StreamReader, w: asyncio.StreamWriter, hello: dict) -> None:
         run, view = self.run, int(hello["view"])
-        if hello.get("codec") != "hevc" or hello.get("pixfmt") != "nv12":
-            raise P.ProtocolError(f"video in {hello.get('codec')} {hello.get('pixfmt')}")
+        hdr = hello.get("pixfmt") == "p010" and hello.get("matrix") == "bt2020-pq"
+        if hello.get("codec") != "hevc" or not (hdr or hello.get("pixfmt") == "nv12"):
+            raise P.ProtocolError(f"video in {hello.get('codec')} {hello.get('pixfmt')} {hello.get('matrix')}")
         size = {k: int(hello[k]) for k in ("w", "h", "fps")}
+        if hdr:
+            size |= {"pixfmt": "p010", "matrix": "bt2020-pq"}
         self.videos[view] = w
         self.on.video_up(view, size)
         try:
