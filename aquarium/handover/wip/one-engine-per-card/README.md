@@ -16,7 +16,7 @@ The Dell UP2715K (`DISPLAY\DEL40B6`, on the RTX 4060) falls off the card some ti
 - The first two episodes had no second live engine. So the split is not needed for the fault.
 - It was a stall, not a dead driver: calls were answered at 11:04:43 (Linux: "did not find packet to complete"), 11:06:22, 11:11:39 (a monitor event at the same second) and 11:22:16, then it stuck again.
 - Our 12 s encoder rule and the renderer's 10 s rule ended the programs that were waiting.
-- Of the 16 with the monitors on, at least 13 were its mains being cut (its smart plug, Win+\), not the monitor dropping by itself; at 01:35, 10:27, 11:02 and 11:06 it dropped by itself. So "asleep" is not cleanly separated from "by itself".
+- Of the 16 with the monitors on, at least 9 (probably 14) were its mains being cut (its smart plug, Win+\), not the monitor dropping by itself; at 01:35, 10:27, 11:02 and 11:06 it dropped by itself. So "asleep" is not cleanly separated from "by itself".
 - Being investigated in local-automation: `docs/GPU_STALL_ON_MONITOR_SLEEP.md` there. No newer driver covers both cards.
 - **Not proved by experiment.** Why the driver holds both cards for this is not known. It is an inference from the times above.
 - The blue screen of 20:06 came from the rescue (the 4060 was removed and re-added by `pnputil` at 20:01), not from the freeze.
