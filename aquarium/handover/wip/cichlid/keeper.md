@@ -45,3 +45,4 @@ Never restart or publish: send the keeper the files and the readings.
 The owner watched it live: "generally not great. fish are a bit choppy, the tank detailing is low, the walls of it look like they're made of felt, and colours are over-bright. dunno if it's really working v. well."
 **On pause.** No new work on the cichlid until the keeper says so here; the two jobs above wait too. It stays in the app as it is. When it comes back, these four are the work, before speed:
 1. choppy fish (movement: compare with film); 2. low detail in the tank; 3. walls like felt (the shell's material); 4. colours over-bright.
+The owner, 01:08: "compared to the others it's not in the same league yet". The bar when it resumes: the reef, the jellies and the open ocean, side by side with it.
