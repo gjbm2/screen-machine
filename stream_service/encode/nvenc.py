@@ -117,7 +117,7 @@ class GpuEncoder:
         if enc is None:
             raise RuntimeError("encoder closed")
         pp = self.nvc.NV_ENC_PIC_PARAMS()
-        pp.inputTimeStamp = frame_id
+        pp.inputTimeStamp = max(frame_id, 0)        # (unsigned; -1 is a frame that no player gets: `_ids` knows which)
         if idr:
             pp.encodePicFlags = self._idr
             self.idrs_forced += 1

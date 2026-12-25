@@ -96,6 +96,12 @@ def test_the_way_back_to_sdr_is_the_engines_curve():
     assert np.array_equal(opened[sdr < 0.59], aquarium_hdr.film(x)[sdr < 0.59])       # below the knee nothing changes
 
 
+def test_a_row_of_a_10_bit_plane_is_counted_in_bytes():
+    luma = {"strides": (2560, 1, 1)}                            # what the decoder says of 2560 samples in 5120 bytes ...
+    assert aquarium_hdr.row_bytes(luma, 2560) == aquarium_hdr.row_bytes({"strides": (2560, 2, 1)}, 2560) == 5120
+    assert aquarium_hdr.row_bytes({"strides": (5120, 2)}, 2560) == aquarium_hdr.row_bytes({"strides": None}, 2560) == 5120      # ... and as it ought to be
+
+
 # -- the feed ------------------------------------------------------------------------------------------------------------
 
 def feed():

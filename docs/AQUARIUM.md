@@ -227,7 +227,7 @@ after the tonemapper (`SMHdr.usf`), so exposure, grade and the film curve are th
 
 | Where | Words |
 |---|---|
-| `view_open` | `hdr` true, `gain` 0..1 (the TV's brightness at the start), `hdr_white` 203, `hdr_peak` 1000; its rate is `--bitrate-hdr-mbps` (40), for it may go over the house's network. An SDR view is sent none of these |
+| `view_open` | `hdr` true, `gain` 0..1 (the TV's brightness at the start), `hdr_white` 203, `hdr_peak` 1000, `hdr_chroma` -6 (how much finer its colours are kept); its rate is `--bitrate-hdr-mbps` (40), for it may go over the house's network. An SDR view is sent none of these |
 | `view_gain` | `view`, `gain`: the engine dims the picture in light, as the renderer does. Each dimmed picture carries its gain in an SEI message (`SMAquarium.gain1`, u16), so that the way back can undo it |
 | video hello, and `live` on port 8707 | `"pixfmt":"p010","matrix":"bt2020-pq"` |
 | viewer | `{"op":"hdr","on":true}`, `{"op":"gain","at":0.5}`. A window is HDR only while everybody who looks at it asked for it; one who did not is never sent an HDR picture |

@@ -120,6 +120,12 @@ def tables() -> tuple[np.ndarray, np.ndarray, float]:
     return light.astype(np.float32), back.astype(np.float32), top
 
 
+def row_bytes(a: dict, width: int) -> int:
+    """From one row of a 16 bit plane to the next. PyNvVideoCodec counts strides in samples there, not in bytes (its last one is 1)."""
+    s = a.get("strides")
+    return 2 * width if not s else int(s[0]) * (2 if s[-1] == 1 else 1)
+
+
 class ToSdr:
     """The planes the decoder gives -> a slot (NV12, BT.709)."""
 
@@ -135,7 +141,7 @@ class ToSdr:
             a = plane.__cuda_array_interface__
             if a["shape"][0] < rows or a["typestr"][1:] != "u2":
                 raise ValueError(f"an HDR picture's plane of {a['shape'][0]} rows of {a['typestr']}")
-            at += [cp.uint64(a["data"][0]), cp.int32((a.get("strides") or [2 * slot.w])[0])]
+            at += [cp.uint64(a["data"][0]), cp.int32(row_bytes(a, slot.w))]
         self.run(((slot.w // 2 + 31) // 32, (slot.h // 2 + 7) // 8, 1), (32, 8, 1),
                  (*at, slot.arr, cp.int32(slot.pitch), cp.int32(slot.w), cp.int32(slot.h), self.light, cp.int32(N_PQ),
                   self.back, cp.int32(N_BACK), cp.float32(self.top), cp.float32(gain)), stream=stream)
