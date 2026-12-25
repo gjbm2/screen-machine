@@ -32,3 +32,10 @@ My run of all the cichlid tests on the real files, begun 23:05: 23 passed, 1 fai
 1. **`test_nothing_goes_through_anything`: a nose or tail 8.26 mm over a wall, the limit is 8.** Mend it in the fish (keep a little further from the glass), not in the test.
 2. The mouth on the stone (`Nibble`, saved 23:12): finish it if it is a matter of minutes, or keep it in a copy for the next version. It must not hold up the publish.
 3. Then all the cichlid tests once more on the saved files, "FROZEN FOR A FIRST PUBLISH" with the numbers in `world.md`, and COUNT_TABLE, CHECKS, SEESOFF and TAIL filled in or taken out. After that nothing that goes live changes; trials in copies.
+
+## 25 Dec, 01:00 (keeper): live, and two things to do
+
+Live in the app since 00:56 (aquarium-cichlid). On both Lab screens, Auto off: 35-45 fps (mostly 39-41), the graphics 24.6 ms on the RTX 4060, the world's step 5.5 ms in the middle, never late.
+1. **test_its_cost is red:** 7.3 ms run alone (limit 6), twice red today on a busy machine, green twice at 5.2-5.8. The limit stays. Find the room in the step (or take fish out, as world.md says) until it passes three runs in a row.
+2. **The graphics time:** try the bar's reflection light without a shadow out, old and new in turns with Auto off, and keep it out if the picture holds. Aim: closer to 60 with both screens on.
+Never restart or publish: send the keeper the files and the readings.
