@@ -185,6 +185,19 @@ def test_rooms_are_apart_and_the_same_seed_is_the_same_life():
     assert (ends[0][:2, 0] < 1.6).all() and (ends[0][2:, 0] > 3.0).all()
 
 
+def test_an_ask_goes_only_to_one_whose_tank_has_the_place():
+    """The places an urge goes to are only in tank 1: an ask is never handed to a fish in tank 0, where it would wait for ever (goldfish's arch)."""
+    S = box(rooms=2)
+    arch = LF.Places(np.array([[3.8, .5, -.3]]), room=1)
+    row = kind(count=4, urges={"hang": {"for_s": [2, 3]}, "arch": {"do": "roam", "at": "arch", "hop": [0, 99], "stops": [1, 1], "gap_s": [900, 1000]}})
+    life, b = world([row], S, tank=[0, 0, 1, 1], places={"arch": arch})
+    assert not life.can(0, life.urges[0][1]) and life.can(2, life.urges[0][1])
+    for _ in range(2):
+        assert life.event("fish_arch")
+    assert not life.event("fish_arch"), "a fish in the tank without the place was asked"
+    assert life.asked[:2] == [None, None] and life.asked[2:] == ["arch", "arch"]
+
+
 def test_it_says_what_is_wrong_with_a_row():
     with pytest.raises(ValueError, match="none of that name"):
         world([kind(urges={"dance": {}})])

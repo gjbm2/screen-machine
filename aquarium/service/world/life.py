@@ -960,12 +960,12 @@ class Life:
             what = name[len(kind) + 1:]
             if not name.startswith(kind + "_") or what not in [u.name for u in self.urges[k]]:
                 continue
-            free = [i for i in self.who[k] if self.asked[i] is None and (self.does[i] is None or self.does[i].name not in (what, "flee"))]
+            q = [u.name for u in self.urges[k]].index(what)
+            free = [i for i in self.who[k] if self.asked[i] is None and (self.does[i] is None or self.does[i].name not in (what, "flee")) and self.can(i, self.urges[k][q])]
             if not free:
                 return False
             i = int(self.rng.choice(free))
             self.asked[i] = what
-            q = [u.name for u in self.urges[k]].index(what)
             self.later[i, q] = self.t
             self.note("asked " + what, i)
             return True
@@ -981,6 +981,14 @@ class Life:
                         self._stir(i, what, float(much))
         return hit
 
+    def can(self, i, u) -> bool:
+        """Could animal i ever take up urge u where it is: the places its habit goes to (`at`), if it names a set, has some in its own tank.
+        An ask it never could take up would wait for ever (the goldfish's arch, which only the castle tank has). A set that is empty just now
+        (one a scene fills as it goes) does not say no."""
+        at = u.u.get("at")
+        P = self.places.get(at) if isinstance(at, str) else None
+        return P is None or not len(P.room) or bool(np.any(P.room == self.room[i]))
+
     def _stir(self, i, what, much):
         for q, u in enumerate(self.urges[self.kind[i]]):
             if u.name == what:
@@ -989,7 +997,7 @@ class Life:
                     self.level[i, q] += much
                 elif u.time == CLOCK:
                     self.level[i, q] = self.level[i, q] * max(1 - much, 0.0) + self.rng.uniform(0, 3)
-                elif self.rng.uniform() < much:                              # one of its idle things: the next it does
+                elif self.rng.uniform() < much and self.can(i, u):           # one of its idle things: the next it does
                     self.asked[i], self.later[i, q] = what, self.t
 
     # ------------------------------------------------------------------------------------------------ the night, the count

@@ -136,6 +136,9 @@ What it may do to others' feelings: `life.startle(j, cause_xyz, how=1.0, after_s
 ## Asking, counting
 
 - `life.event(name) -> bool`: `"<kind>_<urge>"` makes that urge ripe in one animal of the kind; a name of the rows' `events` stirs all of them, each in its own time. It is taken up when the animal can.
+  Only an animal that could ever take it up is asked: if the urge's habit names a set of places (`at`, e.g. the goldfish's `"ways"`), its own tank must have some of them
+  (`life.can(i, urge)`). False when no such animal is free. An event's stir of an idle urge skips the same animals (25 Dec, run 5: before, an ask could go to a fish in a tank
+  without the place and wait for ever).
 - `life.startle(i, point, how)`: anything that frightens and is not an animal here.
 - `life.note(what, i, loud=False)`; `life.counts[(kind, what)]`; `life.history` (loud ones, time, kind, what, i); `life.spent()` share of time in each habit by kind; `life.on` what each is doing.
 - **`life.news()`**: what happened since you last asked, `[(t, what, i)]`. For what follows from a deed: a bubble trail from a bird that has just gone under, a puff of sand at a peck.
