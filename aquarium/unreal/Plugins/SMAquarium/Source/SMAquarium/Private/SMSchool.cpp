@@ -49,6 +49,17 @@ void USMSchoolComponent::TakeRoster(const FSMMoment& Moment, uint32 FirstSlot)
 	}
 }
 
+bool USMSchoolComponent::Find(int32 Index, FTransform& Out, float& OutAmp) const
+{
+	if (!Now.IsValidIndex(Index) || Now[Index].GetScale3D().X == 0.0)
+	{
+		return false;
+	}
+	Out = Now[Index];
+	OutAmp = Floats[Index * NumFloats + Amp];
+	return true;
+}
+
 /** Turns as u16, the short way round from A to B. */
 static float Turns(uint16 A, uint16 B, float Alpha)
 {

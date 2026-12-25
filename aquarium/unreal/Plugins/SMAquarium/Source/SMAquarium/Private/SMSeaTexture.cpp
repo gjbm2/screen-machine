@@ -42,7 +42,7 @@ public:
 	}
 
 	virtual uint32 GetSizeX() const override { return TextureRHI ? TextureRHI->GetSizeX() : 1; }
-	virtual uint32 GetSizeY() const override { return GetSizeX(); }
+	virtual uint32 GetSizeY() const override { return TextureRHI ? TextureRHI->GetSizeY() : 1; }
 
 private:
 	ESMSeaMap Map;
@@ -66,6 +66,11 @@ FTextureResource* USMSeaTexture::CreateResource()
 float USMSeaTexture::GetSurfaceWidth() const
 {
 	return float(SMSea::GetSize(Map).X);
+}
+
+float USMSeaTexture::GetSurfaceHeight() const
+{
+	return float(SMSea::GetHeight(Map));
 }
 
 uint32 USMSeaTexture::GetSurfaceArraySize() const

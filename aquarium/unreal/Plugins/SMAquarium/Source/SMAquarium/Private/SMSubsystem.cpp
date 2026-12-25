@@ -23,6 +23,7 @@
 #include "SMPointsTexture.h"
 #include "SMSchool.h"
 #include "SMTimeStep.h"
+#include "SMWake.h"
 #include "SMViewportClient.h"
 #include "TextureResource.h"
 
@@ -232,6 +233,15 @@ void USMSubsystem::MoveWorld()
 	for (USMSchoolComponent* School : Schools)
 	{
 		School->Pose(Moment, bSnap);
+		FTransform At;
+		float Engine = 0.f;
+		if (School->Species == BoatSpecies)
+		{
+			const bool bHere = School->Find(0, At, Engine);
+			const SMWake::FBoat Boat{FVector2f(float(At.GetTranslation().X), float(At.GetTranslation().Y)) / 100.f,
+				float(FMath::DegreesToRadians(At.Rotator().Yaw)), Engine * 12.f};
+			SMWake::SetBoat(bHere ? &Boat : nullptr);
+		}
 	}
 	SMPoints::Pose(State->GetShapes(), Moment, bSnap);
 	LastTick = Moment.B->Time;
@@ -514,6 +524,8 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 		Animals->Destroy();
 	}
 	Schools.Reset();
+	BoatSpecies = -1;
+	SMWake::SetBoat(nullptr);
 	SpeciesNow = Asked;
 	LastPosed = -1.0;
 	Animals = GetWorld()->SpawnActor<AActor>();
@@ -531,6 +543,10 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 			continue;
 		}
 		(*Row)->TryGetStringField(TEXT("name"), Name);
+		if (Name == TEXT("boat"))
+		{
+			BoatSpecies = Species;
+		}
 		double WpoCm = 0.0;
 		(*Row)->TryGetNumberField(TEXT("wpo_cm"), WpoCm);
 		int32 Extra = 0;

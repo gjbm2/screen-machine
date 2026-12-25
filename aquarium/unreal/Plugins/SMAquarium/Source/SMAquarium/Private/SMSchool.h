@@ -23,6 +23,9 @@ public:
 	/** Moves every animal to that moment. bSnap: the frame before is no use as "previous" (a new link, a long gap). */
 	void Pose(const FSMMoment& Moment, bool bSnap);
 
+	/** Where an animal of the pool was last put, and its Amp. False when it is not there. */
+	bool Find(int32 Index, FTransform& Out, float& OutAmp) const;
+
 	uint16 Species = 0;
 
 private:

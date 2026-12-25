@@ -18,6 +18,7 @@
 #include "ShaderParameterStruct.h"
 #include "SMProtocol.h"
 #include "SMSubsystem.h"
+#include "SMWake.h"
 #include "UObject/UObjectIterator.h"
 
 DECLARE_GPU_STAT_NAMED(SMSea, TEXT("SMSea"));
@@ -72,6 +73,7 @@ namespace
 		FVector3f ToSun = FVector3f(0, 0, 1);
 		FVector4f Surge0 = FVector4f(1, 0, 0, 0);
 		float SwellPhase = 0.f;
+		SMWake::FMoment Boat;
 	};
 
 	class FSeaShader : public FGlobalShader
@@ -270,12 +272,28 @@ namespace
 	};
 	TGlobalResource<FMaps> Maps;
 	std::atomic<int32> SizeNow = 128;
-	const TCHAR* const MapNames[] = {TEXT("SM.Sea.Move"), TEXT("SM.Sea.MoveBefore"), TEXT("SM.Sea.Slope"), TEXT("SM.Sea.Caustic")};
+	const TCHAR* const MapNames[] = {TEXT("SM.Sea.Move"), TEXT("SM.Sea.MoveBefore"), TEXT("SM.Sea.Slope"), TEXT("SM.Sea.Caustic"),
+		TEXT("SM.Wake"), TEXT("SM.WakeBefore"), TEXT("SM.Wash")};
 }
 
 FIntVector SMSea::GetSize(ESMSeaMap Map)
 {
+	switch (Map)
+	{
+	case ESMSeaMap::Wake:
+	case ESMSeaMap::WakeBefore:
+		return FIntVector(SMWake::Size, 3, FMath::FloorLog2(SMWake::Size) + 1);
+	case ESMSeaMap::Wash:
+		return FIntVector(SMWake::WashWidth, 1, 5);
+	default:
+		break;
+	}
 	return Map == ESMSeaMap::Caustic ? FIntVector(CausticSize, CausticDepths, 7) : FIntVector(SizeNow, Tiles, FMath::FloorLog2(SizeNow) + 1);
+}
+
+int32 SMSea::GetHeight(ESMSeaMap Map)
+{
+	return Map == ESMSeaMap::Wash ? SMWake::WashHeight : GetSize(Map).X;
 }
 
 FRHITexture* SMSea::GetMap(ESMSeaMap Map)
@@ -302,7 +320,8 @@ static void AddCalm(FRDGBuilder& Graph)
 				FRDGTextureUAVDesc Desc(Texture, uint8(Mip));
 				Desc.FirstArraySlice = uint16(Slice);
 				Desc.NumArraySlices = 1;
-				AddClearUAVPass(Graph, Graph.CreateUAV(Desc), M == int32(ESMSeaMap::Caustic) ? FLinearColor::White : M == int32(ESMSeaMap::Slope) ? Slope : Move);
+				AddClearUAVPass(Graph, Graph.CreateUAV(Desc), M == int32(ESMSeaMap::Caustic) ? FLinearColor::White
+					: M > int32(ESMSeaMap::Caustic) ? FLinearColor(0.f, 0.f, 0.f, 0.f) : M == int32(ESMSeaMap::Slope) ? Slope : Move);
 			}
 		}
 	}
@@ -321,7 +340,7 @@ void SMSea::MakeMaps()
 		for (int32 M = 0; M < int32(ESMSeaMap::Count); ++M)
 		{
 			const FIntVector Shape = GetSize(ESMSeaMap(M));
-			Maps.Map[M] = CreateRenderTarget(RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2DArray(MapNames[M], Shape.X, Shape.X, uint16(Shape.Y), PF_FloatRGBA)
+			Maps.Map[M] = CreateRenderTarget(RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2DArray(MapNames[M], Shape.X, GetHeight(ESMSeaMap(M)), uint16(Shape.Y), PF_FloatRGBA)
 				.SetNumMips(uint8(Shape.Z)).SetFlags(ETextureCreateFlags::ShaderResource | ETextureCreateFlags::UAV).SetInitialState(ERHIAccess::SRVMask)), MapNames[M]);
 		}
 		Maps.Spectrum.SafeRelease();
@@ -537,6 +556,7 @@ static void Draw_RenderThread(FRHICommandListImmediate& RHICmdList, const FState
 			{
 				AddCopyTexturePass(Graph, Move, Before, Whole);		// it was always so: nothing moved
 			}
+			SMWake::Draw(Graph, Shaders, S.Boat, Move, S.Surge0, S.SwellPhase, Map[int32(ESMSeaMap::Wake)], Map[int32(ESMSeaMap::WakeBefore)], Map[int32(ESMSeaMap::Wash)]);
 			AddCaustics(Graph, Shaders, S, Move, Slope, Map[int32(ESMSeaMap::Caustic)]);
 		}
 	}
@@ -670,8 +690,10 @@ void FSea::Tick(UWorld* Playing, ELevelTick, float)
 		Time = -1.0;
 	}
 	const float Hold = CVarTime.GetValueOnGameThread();
+	const double Was = Time;
 	Move(Hold >= 0.f ? Hold : (Aquarium ? Aquarium->GetWorldTime() : Playing->GetTimeSeconds()) + FMath::Max(CVarFrom.GetValueOnGameThread(), 0.f));
 	ReadWorld(Playing);
+	State.Boat = SMWake::Move(Was < 0.0 ? 0.f : float(FMath::Clamp(Time - Was, -1.0, 100.0)), State.bJump);
 	State.Size = Size;
 	State.Grid = FMath::Clamp(CVarGrid.GetValueOnGameThread(), 128, 512);
 	State.bOn = Wanted > 0;
@@ -688,8 +710,8 @@ void FSea::Tick(UWorld* Playing, ELevelTick, float)
 	});
 }
 
-/** sm.Sea.Dump folder [from s] [step s] [frames] [film]: the maps at those times as raw half floats, for aquarium/tools/sea_check.py.
- *  "film" writes less of each frame. The swell runs at 7.2 s, there being no service. */
+/** sm.Sea.Dump folder [from s] [step s] [frames] [film | last]: the maps at those times as raw half floats, for aquarium/tools/sea_check.py.
+ *  "film" writes less of each frame, "last" only the last one. The swell runs at 7.2 s, there being no service. */
 static void Dump(const TArray<FString>& Args, UWorld* Playing)
 {
 	if (Args.IsEmpty() || !Playing)
@@ -699,7 +721,7 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 	const auto Number = [&Args](int32 I, double Else) { return Args.IsValidIndex(I) ? FCString::Atod(*Args[I]) : Else; };
 	const double From = Number(1, 60.0), Step = Number(2, 1.0 / 60.0);
 	const int32 Frames = FMath::Clamp(int32(Number(3, 1.0)), 1, 2000);
-	const bool bFilm = Args.Contains(TEXT("film"));
+	const bool bFilm = Args.Contains(TEXT("film")), bLast = Args.Contains(TEXT("last"));
 	SMSea::MakeMaps();
 	for (int32 F = 0; F < Frames; ++F)
 	{
@@ -710,12 +732,13 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 		S.Grid = FMath::Clamp(CVarGrid.GetValueOnGameThread(), 128, 512);
 		S.bOn = true;
 		S.SwellPhase = float(FMath::Fmod((From + F * Step) / 7.2, 1.0) * UE_DOUBLE_TWO_PI);
-		ENQUEUE_RENDER_COMMAND(SMSeaDump)([S, F, bFilm, Folder = Args[0]](FRHICommandListImmediate& RHICmdList)
+		S.Boat = SMWake::Move(float(Step), F == 0);			// the one of sm.Wake.Boat
+		ENQUEUE_RENDER_COMMAND(SMSeaDump)([S, F, bFilm, bFiles = !bLast || F + 1 == Frames, bBoat = S.Boat.bOn && F + 1 == Frames, Folder = Args[0]](FRHICommandListImmediate& RHICmdList)
 		{
 			Draw_RenderThread(RHICmdList, S);
 			const TCHAR* const Names[] = {TEXT("move"), TEXT("before"), TEXT("slope"), TEXT("caustic")};
 			const int32 Mip = bFilm ? 1 : 0;
-			for (int32 M = 0; M < int32(ESMSeaMap::Count); ++M)
+			for (int32 M = 0; bFiles && M <= int32(ESMSeaMap::Caustic); ++M)
 			{
 				const FIntVector Shape = SMSea::GetSize(ESMSeaMap(M));
 				TArray<FFloat16Color> All, Slice;
@@ -733,6 +756,20 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 						*FString::Printf(TEXT("%s/%s_%04d.bin"), *Folder, Names[M], F));
 				}
 			}
+			for (int32 M = int32(ESMSeaMap::Wake); bBoat && M < int32(ESMSeaMap::Count); ++M)
+			{
+				const FIntVector Shape = SMSea::GetSize(ESMSeaMap(M));
+				TArray<FFloat16Color> All, Slice;
+				for (int32 D = 0; D < Shape.Y; ++D)
+				{
+					FReadSurfaceDataFlags Flags(RCM_MinMax);
+					Flags.SetArrayIndex(D);
+					RHICmdList.ReadSurfaceFloatData(SMSea::GetMap(ESMSeaMap(M)), FIntRect(0, 0, Shape.X, SMSea::GetHeight(ESMSeaMap(M))), Slice, Flags);
+					All.Append(Slice);
+				}
+				FFileHelper::SaveArrayToFile(TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(All.GetData()), All.NumBytes()),
+					*FString::Printf(TEXT("%s/%s.bin"), *Folder, M == int32(ESMSeaMap::Wake) ? TEXT("wake") : M == int32(ESMSeaMap::Wash) ? TEXT("wash") : TEXT("wake_before")));
+			}
 		});
 		FlushRenderingCommands();
 	}
@@ -740,7 +777,7 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 		Sea.State.Wind, FMath::RadiansToDegrees(Sea.State.Angle), Sea.State.Chop);
 	Sea.Time = -1.0;
 }
-static FAutoConsoleCommandWithWorldAndArgs DumpCommand(TEXT("sm.Sea.Dump"), TEXT("folder [from s] [step s] [frames] [film]: write the sea's maps to files"),
+static FAutoConsoleCommandWithWorldAndArgs DumpCommand(TEXT("sm.Sea.Dump"), TEXT("folder [from s] [step s] [frames] [film | last]: write the sea's maps to files"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Dump));
 
 void SMSea::Start()

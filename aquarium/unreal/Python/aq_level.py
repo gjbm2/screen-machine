@@ -88,6 +88,11 @@ def water(st, height):
     st.mesh("endless water", "/Engine/BasicShapes/Sphere", "M_Backdrop", (0, 0, 0), (110, 110, 110))
     sea = st.mesh("surface", ROOT + "/Mesh/SM_Sea", "M_Surface", (*aq_sea.HUB[:2], 100 * height))
     setp(sea, bounds_scale=1.05)                              # the mesh is flat; its waves are not
+    # a boat's: the close-meshed sea about it, and the sheet its wash is drawn on. The materials put them where the boat is, or nowhere
+    near = st.mesh("sea by the boat", ROOT + "/Mesh/SM_BoatSea", "M_SurfaceNear", (0, 0, 100 * height))
+    trail = st.mesh("wash", "/Engine/BasicShapes/Plane", "M_Wash", (0, 0, 100 * height))
+    for c in (near, trail):
+        setp(c, bounds_scale=12.0)
     snow = st.mesh("snow", ROOT + "/Mesh/SM_Snow", "M_Snow", (205, 0, 60))
     setp(snow, bounds_scale=3.0)
     f = st.actor(unreal.ExponentialHeightFog, "fog").get_component_by_class(unreal.ExponentialHeightFogComponent)

@@ -74,7 +74,7 @@ class Aq(Graph):
 
     def sea(self, name, files, look, maps, inputs, ret=3, outs=()):
         """The same, and it reads these maps of the sea."""
-        return aq_sea.include(self.shader(name, files, look, {**aq_sea.inputs(self, *maps), **inputs}, ret, outs))
+        return aq_sea.include(self.shader(name, files, look, {**aq_sea.inputs(self, *maps), **inputs}, ret, outs), any(m.startswith("Wa") for m in maps))
 
     def place(self):
         return {"WP": self.once("WorldPosition"), "Cam": self.once("CameraPositionWS"),
@@ -187,15 +187,70 @@ def fish(look):
 
 def sun_light(look):
     g = Aq("L_Sun", material_domain=unreal.MaterialDomain.MD_LIGHT_FUNCTION)
-    c = g.sea("sun", ("sun_light",), look, ("Caustic",), {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"),
+    c = g.sea("sun", ("sun_light",), look, ("Caustic", "Wake"), {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"),
                  "Caustics": g.mpc("Caustics"), "Rays": g.mpc("Rays")}, 3)
     g.to(c, "", "EMISSIVE_COLOR")
     return g.done()
 
 
+def surface(look, name, fine):
+    """The sea seen from below. fine: the close-meshed sheet that lies about a boat, for its waterline; a point when there is no boat."""
+    look = {**look, "FINE": fine}
+    g = Aq(name, shading_model=SM.MSM_UNLIT, two_sided=True, has_pixel_animation=True)             # its glints move otherwise than it does
+    own = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    wave = {"Own": own, "Hub": g.node("Constant3Vector", constant=unreal.LinearColor(*aq_sea.HUB)), "S0": g.mpc("Surge0"), "Phase": g.swell()}
+    moves, calms = [], []
+    for m, w in (("Move", "Wake"), ("MoveBefore", "WakeBefore")):
+        maps = {"SeaMove": aq_sea.inputs(g, m)["Sea" + m], "SeaWake": aq_sea.inputs(g, w)["Sea" + w]}
+        calm = aq_sea.include(g.custom("about the boat " + w, "FSMBoat b = SMWakeBoat(SeaWake); float2 q = Own.xy * 0.01 * b.Here;\n"
+                                       "return float3((b.At + q.x * b.Ahead + q.y * float2(-b.Ahead.y, b.Ahead.x)) * 100, Own.z);",
+                                       {"Own": own, "SeaWake": maps["SeaWake"]}, 3), True) if fine else own
+        calms.append(calm)
+        moves.append(aq_sea.include(g.shader("waves " + m, ("surface_move",), look, {**maps, "Calm": calm, **wave}, 3), True))
+    g.to(g.was(*moves), "", "WORLD_POSITION_OFFSET")
+    g.to(g.sea("surface", ("surface",), look, ("Move", "Slope", "Wake", "Wash"),
+               {**g.place(), "Calm": g.vertex(calms[0]) if fine else own, "S0": g.mpc("Surge0"), "Phase": g.swell(), "SunColor": g.mpc("SunColor")}, 3), "", "EMISSIVE_COLOR")
+    return g.done()
+
+
+def wash(look):
+    """The bubbles that a boat's propeller leaves, as one upright sheet along its trail."""
+    g = Aq("M_Wash", shading_model=SM.MSM_UNLIT, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, has_pixel_animation=True,
+           compute_fog_per_pixel=True)
+    own = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    m = g.sea("stand", ("wash_move",), look, ("Wake",), {"Own": own}, 3, [("At", 2)])
+    g.to(g.custom("offset", "return To - Own;", {"To": (m, "return"), "Own": own}, 3), "", "WORLD_POSITION_OFFSET")
+    c = g.sea("bubbles", ("wash",), look, ("Wash",), {**g.place(), "At": g.vertex(m, "At"), "SunColor": g.mpc("SunColor")}, 3, [("Cover", 1)])
+    g.to(c, "return", "EMISSIVE_COLOR")
+    g.to(c, "Cover", "OPACITY")
+    return g.done()
+
+
+def boat(look):
+    g = Aq("M_Boat", tangent_space_normal=False, two_sided=True, used_with_instanced_static_meshes=True)
+    vc = (g.once("VertexColor"), "RGB")
+    now = aq_sea.inputs(g, "Wake")["SeaWake"]
+    moves = [aq_sea.include(g.shader("ride " + m, ("boat_move",), look, {"LP": g.node("LocalPosition"), "VC": vc, "Clock": g.clock(),
+                                     "SeaWake": aq_sea.inputs(g, m)["Sea" + m], "NowWake": now}, 3), True) for m in ("Wake", "WakeBefore")]
+    tr = g.node("Transform", transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
+                transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    g.wire(g.was(*moves), "", tr, "")
+    g.to(tr, "", "WORLD_POSITION_OFFSET")
+    c = g.sea("skin", ("boat",), look, ("Move", "Wake"),
+              {**g.place(), "UV": g.node("TextureCoordinate"), "VC": vc, "BaseTex": g.texture("BaseTex", WHITE),
+               "NormalTex": g.texture("NormalTex", FLAT, "NORMAL"), "OrmTex": g.texture("OrmTex", WHITE, "LINEAR_COLOR"),
+               "S0": g.mpc("Surge0"), "Phase": g.swell(), "Bright": g.vector("Bright", (0.4, 0.0, 0, 0))}, 3,
+              [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Glow", 3)])
+    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"),
+                      ("Glow", "EMISSIVE_COLOR")):
+        g.to(c, out, prop)
+    setp(g.m, max_world_position_offset_displacement=100.0)
+    return g.done()
+
+
 def water(look):
     g = Aq("M_WaterVolume", material_domain=unreal.MaterialDomain.MD_VOLUME, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
-    c = g.shader("water", ("water_volume",), look, {**g.place(), "SunColor": g.mpc("SunColor")}, 3, [("Albedo", 3)])
+    c = g.sea("water", ("water_volume",), look, ("Wake",), {**g.place(), "SunColor": g.mpc("SunColor")}, 3, [("Albedo", 3)])
     g.to(c, "return", "EMISSIVE_COLOR")
     g.to(c, "Albedo", "BASE_COLOR")
     g.to(g.node("Constant", r=look["SIGMA_FOG"]), "", "SUBSURFACE_COLOR")
@@ -203,15 +258,8 @@ def water(look):
     g = Aq("M_Backdrop", shading_model=SM.MSM_UNLIT, two_sided=True)
     g.to(g.shader("backdrop", ("backdrop",), look, {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS")}, 3), "", "EMISSIVE_COLOR")
     out["backdrop"] = g.done()
-    g = Aq("M_Surface", shading_model=SM.MSM_UNLIT, two_sided=True, has_pixel_animation=True)      # its glints move otherwise than it does
-    calm = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
-    wave = {"Calm": calm, "Hub": g.node("Constant3Vector", constant=unreal.LinearColor(*aq_sea.HUB)), "S0": g.mpc("Surge0"), "Phase": g.swell()}
-    now, before = (aq_sea.include(g.shader("waves " + m, ("surface_move",), look, {"SeaMove": aq_sea.inputs(g, m)["Sea" + m], **wave}, 3))
-                   for m in ("Move", "MoveBefore"))
-    g.to(g.was(now, before), "", "WORLD_POSITION_OFFSET")
-    g.to(g.sea("surface", ("surface",), look, ("Move", "Slope"),
-               {**g.place(), "Calm": calm, "S0": g.mpc("Surge0"), "Phase": g.swell(), "SunColor": g.mpc("SunColor")}, 3), "", "EMISSIVE_COLOR")
-    out["surface"] = g.done()
+    out["surface"], out["near"] = surface(look, "M_Surface", 0), surface(look, "M_SurfaceNear", 1)
+    out["wash"] = wash(look)
     g = Aq("M_Snow", shading_model=SM.MSM_UNLIT, two_sided=True, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
     uv = g.node("TextureCoordinate")
     pl = g.place()
@@ -250,6 +298,8 @@ def build(sc, only=None):
         reef("M_CoralThin", "coral", look, model=SM.MSM_TWO_SIDED_FOLIAGE, sway=True, two_sided=True, tex=(WHITE, FLAT))
     if want("fish"):
         fish(look)
+    if want("boat"):
+        boat(look)
     if want("anemone"):
         aq_anemone.anemone(Aq, look)
     if want("moray"):

@@ -176,6 +176,15 @@ def make_common(out: Path) -> None:
         f = np.concatenate([q + (0, 1, len(a)), q + (1, len(a) + 1, len(a))])
         t = trimesh.Trimesh(p, f, process=False, visual=trimesh.visual.TextureVisuals(uv=p[:, [0, 2]] / 160 + 0.5))
         t.export(out / "SM_Sea.glb")
+    if not (out / "SM_BoatSea.glb").exists():
+        # the sea close about a boat, 8 m by 4.4 m in 4 cm cells: the meeting of water and hull is what makes it float. Along x to the bow (Unreal's
+        # X is glTF's -z here)
+        import trimesh
+        s, r = np.linspace(4, -4, 201), np.linspace(-2.2, 2.2, 111)
+        p = np.stack([np.tile(r, len(s)), np.zeros(len(s) * len(r)), -np.repeat(s, len(r))], -1)
+        q = (np.arange(len(s) - 1)[:, None] * len(r) + np.arange(len(r) - 1)).reshape(-1, 1)
+        f = np.concatenate([q + (0, 1, len(r)), q + (1, len(r) + 1, len(r))])
+        trimesh.Trimesh(p, f, process=False, visual=trimesh.visual.TextureVisuals(uv=p[:, [0, 2]] / 8 + 0.5)).export(out / "SM_BoatSea.glb")
 
 
 def write_hdr(path: Path, img: np.ndarray) -> None:
@@ -334,6 +343,9 @@ def prepare(view: dict | None = None) -> dict:
 
     mesh("SM_Snow", "Mesh", out / "SM_Snow.glb", {"parent": "M_Snow"}, False)
     mesh("SM_Sea", "Mesh", out / "SM_Sea.glb", {"parent": "M_Surface"}, False)
+    mesh("SM_BoatSea", "Mesh", out / "SM_BoatSea.glb", {"parent": "M_SurfaceNear"}, False)
+    if (hull := a / "boat" / "boat.glb").exists():
+        mesh("boat", "Mesh", hull, {"parent": "M_Boat", "textures": own_textures(hull, ("base", "normal", "orm"))}, False)
     groups: dict = {}
     reef = json.loads((ws / draft("scene") / "reef.json").read_text())
     for o in reef["objects"]:

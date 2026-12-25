@@ -6,9 +6,11 @@ functions of Plugins/SMAquarium/Shaders/Private/SMSeaSample.ush, e.g. ``SMSeaMov
 import unreal
 from aq_lib import TEX, eal, ensure, save, setp
 
-MAPS = {"Move": "MOVE", "MoveBefore": "MOVE_BEFORE", "Slope": "SLOPE", "Caustic": "CAUSTIC"}
+MAPS = {"Move": "MOVE", "MoveBefore": "MOVE_BEFORE", "Slope": "SLOPE", "Caustic": "CAUSTIC",
+        "Wake": "WAKE", "WakeBefore": "WAKE_BEFORE", "Wash": "WASH"}            # a boat's (SMWake.h)
 HUB = (-150.0, 0.0, 0.0)            # cm: the middle of the fan that the surface's mesh is; its height is the scene's surface_y
 INCLUDE = "/Plugin/SMAquarium/Private/SMSeaSample.ush"
+BOAT = "/Plugin/SMAquarium/Private/SMWakeSample.ush"          # only for those that read a boat's maps
 
 
 def assets():
@@ -29,5 +31,5 @@ def inputs(g, *names):
                               sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR) for n in names}
 
 
-def include(node):
-    return setp(node, include_file_paths=[INCLUDE])
+def include(node, boat=False):
+    return setp(node, include_file_paths=[INCLUDE, BOAT] if boat else [INCLUDE])

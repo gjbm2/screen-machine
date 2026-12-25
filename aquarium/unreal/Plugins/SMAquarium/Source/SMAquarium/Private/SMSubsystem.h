@@ -74,6 +74,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<USMSchoolComponent>> Schools;
 	FString SpeciesNow;		// the list they were made from
+	int32 BoatSpecies = -1;	// the one that floats: it makes waves (SMWake.h)
 
 	TMap<int32, TUniquePtr<FSMView>> Views;
 	TMap<int32, uint32> Epochs;
