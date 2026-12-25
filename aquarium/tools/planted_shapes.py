@@ -7,6 +7,8 @@
     $CPU poses OUT.jpg                      # what moves, in its extremes: fins laid back and spread, bars faint and dark, a brake, a hard turn
     $CPU life  OUT.jpg                      # each animal at the TV's own pixels, near the glass and far, on a grey ground
     $CPU tv    OUT.jpg [--px=1280] [--window=x0,x1,y0,y1] [--bare] [--fine=1]       # the left TV through its real pane, life size
+    $CPU set   OUT.jpg                      # wood and litter from near, beside the film's and a photograph's
+    $CPU page  OUT.jpg SIDES FACES SET TETRA TV        # those five pictures on one page, for the keeper
     $CPU export                             # every mesh and map into <workspace>/assets/planted, and shapes.json there (the import rows)
 
 Fish are drawn by the engine's own shader text (fins_move, fish_skin, this view's two pieces), the set by planted_set.hlsl, all under one lamp: a stand-in for the
@@ -419,12 +421,40 @@ def tetra(out) -> None:
     sheet(rows, out, c)
 
 
+def set_(out) -> None:
+    """Root wood and leaf litter from near, under the film's and a photograph's."""
+    import io
+    import subprocess
+    film = next((PHOTOS.parents[1] / "film").glob("*pKf5hRhO_e8*"))
+    got = subprocess.run(["ffmpeg", "-v", "error", "-ss", "6", "-i", str(film), "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True, check=True).stdout
+    c = (840, 560)
+    a = [(Image.open(io.BytesIO(got)).convert("RGB"), "the film, 0:06"), (Image.open(PHOTOS / "tetra_102.jpg").convert("RGB"), "photograph 102"),
+         (Image.open(PHOTOS / "discus_010.jpg").convert("RGB"), "photograph 010")]
+    b = [(tv(c[0], q, 2, fish=False), w) for q, w in (((-.80, .20, .26, .927), "ours: roots"), ((-.30, .30, 0, .40), "ours: litter"), ((.20, .82, .513, .926), "ours: roots through the surface"))]
+    sheet([a, b], out, c)
+
+
+def page(out, *files) -> None:
+    w, ims = 2560, [Image.open(f).convert("RGB") for f in files]
+    ims = [i.resize((w, round(i.height * w / i.width)), Image.LANCZOS) for i in ims]
+    im, y = Image.new("RGB", (w, sum(i.height + 10 for i in ims))), 0
+    for i in ims:
+        im.paste(i, (0, y))
+        y += i.height + 10
+    im.save(out, quality=86)
+    print("wrote", out, im.size, flush=True)
+
+
 def main() -> None:
     a = sys.argv[1:]
     o = dict(q.lstrip("-").split("=") for q in a[2:] if "=" in q)
     if a[:1] == ["export"]:
         from aquarium.tools.planted_export import export
         return export()
+    if a[:1] == ["page"]:
+        return page(*a[1:])
+    if a[:1] == ["set"]:
+        return set_(a[1])
     if len(a) < 2 or a[0] not in ("sides", "faces", "tetra", "life", "poses", "tv"):
         raise SystemExit(__doc__)
     if a[0] != "tv":

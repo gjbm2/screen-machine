@@ -43,7 +43,7 @@ def export() -> None:
         Image.fromarray(a).save(out / f"{name}.png")
         spec["maps"][name] = (f"{name}.png", {"BC": "color", "N": "normal", "ORM": "linear"}[sort])
     for n, m in P.meshes().items():
-        name = f"SM_Planted_{n.capitalize()}"
+        name, m = f"SM_Planted_{n.capitalize()}", P.sound(m)
         G.glb(out / f"{name}.glb", name, m.points, m.faces, m.normals, [m.uv0, m.uv1], m.colours, quiet=True)
         bad, c = G.mesh_faults(name, out / f"{name}.glb", 2)
         if bad:

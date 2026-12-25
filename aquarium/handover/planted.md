@@ -153,13 +153,15 @@ thin crossing roots broke that up. In grey the stones on the right are still pla
 
 ## Next
 
-Run 2's motion stage is done (24 Dec): `aquarium/tools/planted_motion.py`; how it moves beside the film, what is still wrong and what comes first now: `aquarium/handover/wip/planted/motion.md`.
-Still to do of Run 2: the animals from photographs, the set, the world, and the count of what each TV sees over ten minutes.
+Run 2's motion, shapes and world stages are done (24 Dec). Their notes, each with what is still wrong: `aquarium/handover/wip/planted/motion.md`, `shapes.md`, `world.md`. The owner on the movement, 24 Dec, 17:41: yes.
+Next is the engine: the left tank's four meshes, the discus and the cardinals under its real lamp (`shapes.md`, "What the next stage does first").
+Still to make as shapes: the right tank's stones, wood, carpet, moss, stems, fern and path; a falling leaf. The layout and the animals of both tanks are in `aquarium/scene/planted.json` and live.
 
 ## Files
 
-- In the repo: `aquarium/scene/planted.json`, `aquarium/service/world/planted.py` and `planted_tetra.py`, `aquarium/service/tests/test_planted.py`, `aquarium/tools/planted_sketch.py`, `planted_motion.py`, `planted_film.py`, `planted_encounters.py`, `aquarium/handover/wip/planted/`, this note.
+- In the repo: `aquarium/scene/planted.json`, `aquarium/service/world/planted.py` and `planted_tetra.py`, `aquarium/service/tests/test_planted.py`, `aquarium/tools/planted_sketch.py`, `planted_motion.py`, `planted_film.py`, `planted_encounters.py`, `planted_discus.py`, `planted_set.py`, `planted_shapes.py`, `planted_export.py`, `aquarium/handover/wip/planted/`, this note.
 - Rounds of looking: `<workspace>/assets/planted/motion/`. The clip's card: `<workspace>/review/planted-2-clip/`.
 - Out of git, in `<workspace>/assets/planted/references/`: the films, `planted_film_sheet.jpg`, `planted_tetra_sheet.jpg`, `planted_photos_animals.jpg`, `planted_photos_set.jpg`, `planted_photo_sources.txt`, and the gathered photographs in `photos/raw/`.
+- The meshes and their maps: `<workspace>/assets/planted/` (`shapes.json`: the import rows). For the keeper: `<workspace>/review/planted-shapes/shapes.jpg`, `<workspace>/review/planted-world/world.mp4`.
 - The card: `<workspace>/review/planted-1-film/`.
 - Photographs still missing: a discus from above and from below. None openly licensed turned up.

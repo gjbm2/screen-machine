@@ -60,6 +60,20 @@ def _normals(P, F):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-15)
 
 
+def sound(m: Mesh) -> Mesh:
+    """Fit to be written: no triangle without size, no point that none uses, every normal of length one (at a leaf's tip points fall together and have none: they take their neighbour's)."""
+    c = np.cross(m.points[m.faces[:, 1]] - m.points[m.faces[:, 0]], m.points[m.faces[:, 2]] - m.points[m.faces[:, 0]])
+    f = m.faces[np.linalg.norm(c, axis=1) > 2e-12]
+    used = np.unique(f)
+    back = np.full(len(m.points), -1)
+    back[used] = np.arange(len(used))
+    p, n = m.points[used], m.normals[used].copy()
+    bad = np.linalg.norm(n, axis=1) < .5
+    if bad.any():
+        n[bad] = n[~bad][cKDTree(p[~bad]).query(p[bad])[1]]
+    return Mesh(p, back[f], n / np.linalg.norm(n, axis=1, keepdims=True), m.uv0[used], m.uv1[used], m.colours[used])
+
+
 def _join(ms) -> Mesh:
     at, out = 0, {k: [] for k in Mesh.__dataclass_fields__}
     for m in ms:
@@ -435,7 +449,9 @@ def _lumps(X, Z):
 def lie(X, Z):
     """The sand's own height: the scene's floor, heaped a little, drifted up against what stands in it and scoured in front of that."""
     X, Z = np.asarray(X, float), np.asarray(Z, float)
-    y = floor(X, Z) + _lumps(X, Z) * (.35 + .65 * step(0, .05, -Z))
+    y = floor(X, Z) + _lumps(X, Z) * (.80 + .20 * step(0, .05, -Z))
+    near = np.exp(Z / .05)                                          # against the glass it stands higher here and lower there: heaped by fish and by hands, never a straight kerb
+    y = y + near * (.016 * N.fbm(np.stack([X * 3.1, 0 * X + 5.5, 0 * X], -1), 2, 91) + .006 * N.perlin(np.stack([X * 17, 0 * X + 2.5, 0 * X], -1), 92))
     for l in limbs():
         foot = l.c[np.argmin(l.c[:, 1] - floor(l.c[:, 0], l.c[:, 2]))]
         d = np.hypot(X - foot[0], (Z - foot[2]) * 1.2)
@@ -465,9 +481,16 @@ def sand(cell=.0045) -> Mesh:
     hollow = np.clip(-gaussian_filter(lump, 1) / .006, 0, 1).ravel()
     litter = np.clip((bare(X, Z).ravel() - .6) * 1.2, 0, 1)
     dirt = np.clip(.65 * hollow + .55 * litter + .5 * N.fbm(p.reshape(-1, 3) * 34, 2, 87), 0, 1)
+    front = np.arange(nz) < deep                                    # its section: a dark line of mulm just under the top, stains that have gone down with the water, and less light the deeper
+    under = np.where(front, y[:, deep:deep + 1] - y, 0)
+    q = np.stack([X, 0 * X, 0 * X + 3.3], -1)
+    sunk = .010 + .022 * step(-.25, .45, N.fbm(q * 9, 3, 93))
+    stain = .62 * np.exp(-((under - .35 * sunk) / (.55 * sunk)) ** 2) + .55 * step(.02, .5, N.fbm(np.stack([X * 26, under * 9, 0 * X], -1), 3, 94)) * np.exp(-under / .03)
+    dirt = np.where(front, np.clip(stain + .10, 0, 1), dirt.reshape(X.shape)).ravel()
     uv = np.stack([X.ravel(), Z.ravel() + np.where(np.arange(nz) < deep, y[:, deep:deep + 1] - y, 0).ravel()], 1) / SAND_TILE
     slow = .5 + .5 * N.fbm(p.reshape(-1, 3) * 3, 2, 89)
-    return Mesh(P, F, n, uv, 0 * uv, np.stack([dirt, slow, _open(P, n, solid(), rays=16), np.ones(len(P))], 1))
+    light = _open(P, n, solid(), rays=16) * np.where(front, .85 * np.exp(-under / .045), 1).ravel()
+    return Mesh(P, F, n, uv, 0 * uv, np.stack([dirt, slow, light, np.ones(len(P))], 1))
 
 
 # ------------------------------------------------------------------------------------------------------------------- the skins, and all of it

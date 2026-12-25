@@ -180,6 +180,7 @@ def paint(look):
         ring = np.hypot(x - EYE[0], y - EYE[1]) / EYE[2]
         c = mix(c, q["mark"], lines * .80)
         c = mix(c, q["mark"], np.exp(-(((ring - 1.32) / .13) ** 2)) * .75 * step(-.3, .7, (x - EYE[0]) / EYE[2]) * step(.95, .3, np.abs(y - EYE[1]) / EYE[2]))
+        c = c * (1 + .16 * f.soft * (1 - head) + .10 * step(.10, -.02, np.abs(t - .30)) * (1 - head))[..., None]      # no flank is one even colour: lighter over the back, cloudy below
         c = live(c, f, .55)
         # the bars, over all but the light marks
         on = np.clip(bars(f, [FAINT * m for m in q["bars"]]) + q.get("bold", 0) * bars(f, (0, 0, 1, 0, 0, 0)), 0, 1) * step(.20, .26, x) * step(.02, .08, t) * (1 - step(.93, .99, t))
@@ -219,7 +220,7 @@ def paint(look):
         spots = step(.15, .55, N.perlin(np.stack([f.x * 46, f.y * 46, 0 * t], -1), 17)) * step(.62, .80, a) * step(.25, .42, t)
         c = mix(c, q["spot"], spots * .85)
         # the black band along the foot, narrow in front and broad behind
-        wide = .15 + .36 * step(.34, .66, a) * (1 - .25 * step(.85, 1.0, a))
+        wide = .10 + q["broad"] * step(.34, .66, a) * (1 - .25 * step(.85, 1.0, a))
         band = (1 - step(wide * .80, wide * 1.10 + .02, t + .05 * f.soft + .05 * (odd[..., 2] - .5))) * step(.26, .42, a)
         c = mix(c, q["dark"], band * q["banded"])
         c = mix(c, q["mark"], band * streak * .05 * front * q["streaked"])
@@ -263,16 +264,16 @@ def _low(x):
     return _flesh().bottom(np.clip(x, 0, .835))
 
 
-COMMON = dict(mark2="#A6C8A0", holed=1.0, dark="#15120F", lips="#C98A4A", lined=1.0, mask=1.0, tailbar=1.0, banded=1.0, streaked=1.0, edged=.9)
+COMMON = dict(broad=.32, mark2="#A6C8A0", holed=1.0, dark="#15120F", lips="#C98A4A", lined=1.0, mask=1.0, tailbar=1.0, banded=1.0, streaked=1.0, edged=.9)
 GREEN = dict(COMMON, lined=.10, back="#7C6A24", flank="#93882F", belly="#A08A30", breast="#B8782A", face="#A98A30", net="#5E5518", glint="#C2C46A", mark="#7CD2CC", red="#7E2A16", over=1.0, under=1.0, all=0.0, dotted=.35,
              reds=1.0, bars=(.55, .9, 1.0, .95, .85, .6), fuller=.55, fin="#8E7B32", finlight="#B4A25A", finred=.75, spot="#9A3A1E", hem="#B8331A", hemmed=.95, tail="#A89848", thread="#C4502A", light=.10)
 BROWN = dict(COMMON, back="#8A5424", flank="#B87434", belly="#B9602A", breast="#A84E22", face="#B9843C", net="#7A4418", glint="#DDA45C", mark="#C2D2A8", red="#8A2E14", over=.35, under=.12, all=0.0, dotted=0.0,
              reds=.35, bars=(.6, .8, .9, .85, .8, .6), fin="#7E6A38", finlight="#B49A5E", finred=.30, spot="#A86A34", hem="#B23A1A", hemmed=.8, tail="#A88A50", thread="#C2401E", streaked=.45, edged=.75, lined=.45,
-             light=-.2)
+             light=-.2, broad=.27)
 BLUE = dict(COMMON, back="#6E3A1E", flank="#7E4622", belly="#8A4E22", breast="#A8702A", face="#86582A", net="#4A2A14", glint="#A8743E", mark="#7FC2AE", mark2="#B4BE8C", red="#7E2A14", over=1.0, under=1.0, all=.92, dotted=.8,
-            reds=.75, bars=(.5, .8, .9, .9, .8, .5), fuller=.7, fin="#7A4A24", finlight="#B0793A", finred=.7, spot="#C8C49A", hem="#A83E1A", hemmed=.9, tail="#8A8440", thread="#B87A34", light=.12)
+            reds=.75, bars=(.5, .8, .9, .9, .8, .5), fuller=.7, scale=.031, broad=.36, fin="#7A4A24", finlight="#B0793A", finred=.7, spot="#C8C49A", hem="#A83E1A", hemmed=.9, tail="#8A8440", thread="#B87A34", light=.12)
 BARRED = dict(COMMON, back="#7C6468", flank="#A48C94", belly="#A89AA0", breast="#A68478", face="#B08A5C", net="#6E545C", glint="#D2C2CC", mark="#A9C4C6", mark2="#C6BCC4", red="#8E5230", over=0.0, under=.55, all=.55, dotted=0.0,
-              reds=0.0, bars=(.75, .75, .9, .75, .75, .7), bold=.8, scale=.025, long=2.6, how="level", light=.10, holed=0.0, fin="#8A7446", finlight="#C2A24C", finred=.55, spot="#E4DFC4", hem="#B4922E", hemmed=.4, tail="#B0A47C",
+              reds=0.0, banded=.75, bars=(.75, .75, .9, .75, .75, .7), bold=.8, scale=.025, long=1.7, broad=.20, how="level", light=.10, holed=0.0, fin="#8A7446", finlight="#C2A24C", finred=.55, spot="#E4DFC4", hem="#B4922E", hemmed=.4, tail="#B0A47C",
               thread="#8A2C1A", lined=.8, streaked=.7, fine=.9)
 
 
@@ -284,7 +285,7 @@ def _look(name, q):
 
 
 ROW = next(r for r in json.loads(SCENE.read_text())["species"] if r["name"] == "discus")["body"]      # the scene's own row: the drawn fish moves by the numbers that push it
-CLEAR = {"pectoral": .10, "tail": lambda t: 1 - .88 * step(.08, .32, t), "dorsal": lambda t: 1 - .78 * step(.52, .86, t), "anal": lambda t: 1 - .78 * step(.48, .84, t), "pelvic": .9}
+CLEAR = {"pectoral": .10, "tail": lambda t: 1 - .66 * step(.10, .60, t), "dorsal": lambda t: 1 - .50 * step(.66, .98, t), "anal": lambda t: 1 - .50 * step(.62, .97, t), "pelvic": .9}
 _kind = lambda name, q: Kind(_look(name, q), **from_row(ROW), length=.16, sheen=(1.0, .18, .55, 1.0), clear=CLEAR, size=1024)      # noqa: E731
 green, brown, blue, barred = (_kind(n, q) for n, q in (("green", GREEN), ("brown", BROWN), ("blue", BLUE), ("barred", BARRED)))
 PAINT = {"green": GREEN, "brown": BROWN, "blue": BLUE, "barred": BARRED}
@@ -293,7 +294,7 @@ LOOKS = {"green": green, "brown": brown, "blue": blue, "barred": barred}
 
 # ---------------------------------------------------------------------------------------------------------------------- how it is moved
 
-def clearer(fish, most=.55, across=9):
+def clearer(fish, most=.74, across=9):
     """Fins one sees through: the shared tool leaves every ray of a clear fin solid, and it reads as a comb. Where the fin about a ray is clear, the ray lets light by too."""
     from scipy.ndimage import uniform_filter
     a = fish.maps["base"][..., 3].astype(np.float32) / 255

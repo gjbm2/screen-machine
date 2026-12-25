@@ -100,6 +100,10 @@ class Shoal(LF.Life):
             at, size = P.at[own] + P.out[own] * off, self.L[i] * np.array([self.berth[0], self.berth[0], self.berth[1]])
             apart = lambda q: (((at[:, None] - q[None]) / size) ** 2).sum(2).min(1)             # noqa: E731
             own = own[(apart(self.spot[others]) > 1) & (apart(self.X[others]) > .8)]
+            kin = others[self.kind[others] == self.kind[i]]
+            if u.get("beside") and len(kin):                      # among its own kind: a place next to one of them, if there is one
+                by = own[np.linalg.norm(P.at[own][:, None] + (P.out[own] * off)[:, None] - self.spot[kin][None], axis=2).min(1) < u["beside"] * self.L[i]]
+                own = by if len(by) else own
         if not len(own):
             return -1
         k = super().choose(i, LF.Places(P.at[own], P.out[own], self.room[i]), u, off, frm, away, seen, banded, False, like)
@@ -108,7 +112,7 @@ class Shoal(LF.Life):
 
 class Look(LF.Habit):
     """It turns where it hangs and looks another way: rather where there is water before it than at a wall or a root."""
-    numbers = {"turn": [.6, 1.3], "for_s": [2, 6], "open": 1.5, "sees_m": .5, "tilt": [-.3, 0.0]}
+    numbers = {"turn": [.6, 1.3], "for_s": [2, 6], "open": 1.5, "sees_m": .5, "tilt": [-.3, 0.0], "content": .5, "better": .5}
 
     def begin(self, life, i, u):
         if not life.there(i):
@@ -118,8 +122,10 @@ class Look(LF.Habit):
         room = [self.free(life, i, a, u["sees_m"]) for a in ways]
         here = self.free(life, i, yaw, u["sees_m"])
         score = u["open"] * np.array(room) / u["sees_m"] + life.rng.gumbel(size=2) * .4
-        if here > max(room) + .5 * u["sees_m"] and life.rng.uniform() < .5:                    # it looks at the open water as it is
-            return False
+        if here > max(room) + u["better"] * u["sees_m"] and life.rng.uniform() < u["content"]:  # it has the open water before it already: it goes on looking at that
+            life.stay_here(i, life.draw(u["tilt"]))
+            life.mem[i]["until"] = life.t + life.draw(u["for_s"])
+            return True
         life.stay_here(i, life.draw(u["tilt"]))
         life.face[i] = ways[int(np.argmax(score))]
         life.mem[i]["until"] = life.t + life.draw(u["for_s"]) + abs(LF.wrap(life.face[i] - yaw)) / .3
@@ -222,7 +228,7 @@ class World(base.World):
         L, tank = c.length[self.d], c.tank[self.d]
         wood = LF.on_stones(self.S, 0, per=26, clear=.02, what=(WOOD,))
         litter = LF.on_bed(self.S, 0, n=250, clear=.04)
-        self.life = Shoal(rows, L, self.S, berth=d["keeps"]["berth"], seed=self.seed, tank=tank, night=self.night, habits=HABITS, places={"wood_and_litter": wood + litter, "by_wood": self.by_wood(wood, d)})
+        self.life = Shoal(rows, L, self.S, berth=d["keeps"]["berth"], seed=self.seed, tank=tank, night=self.night, habits=HABITS, places={"open": LF.open_water(self.S, 0, n=int(d["keeps"].get("open_places", 400)), seed=self.seed), "wood_and_litter": wood + litter, "by_wood": self.by_wood(wood, d)})
         self.life.level[:] = np.where([[u.time == LF.NEED for u in self.life.urges[0]]], self.rng.uniform(0, 1, self.life.level.shape) * self.life.ripe, self.life.level)
         X, yaw = self.life.deal()
         self.life.begin(X, yaw)
@@ -234,6 +240,8 @@ class World(base.World):
         self.tetras = PT.Tetras(who, c.length[self.t_], c.tank[self.t_], self.S, self.origin, self.seed, self.night, big=self.big)
         self._night = self.night
         self.tip, self.tip_s, self.level = np.zeros(len(L)), float(d["keeps"]["tip_s"]), float(d["keeps"]["nose_goes"])
+        self.nod, self.lead = np.zeros(len(L)), float(d["keeps"].get("nose_leads", 0.0))
+        self.brace = float(d["keeps"].get("nose_braces", 0.0))
         self.bars, self.fins_up = np.full(len(L), float(d["bars"]["calm"])), np.zeros(len(L))
 
     @staticmethod
@@ -262,7 +270,9 @@ class World(base.World):
         aims = life.work > 0
         to = np.where(life.hang | aims | (life.alarm > .3), b.tip, np.clip(self.level * b.tip, -.12, .12))      # under way it keeps nearly level: a flat fish rows up or down
         self.tip += (to - self.tip) * np.minimum(self.dt / np.where(aims, .3, self.tip_s), 1.0)  # and it takes up a new nose angle in its own time: no nod
-        b.tip[:] = self.tip
+        self.nod += ((b.R[:, :, 0] * b.xi[:, 3:6]).sum(1) - self.nod) * min(self.dt / .05, 1.0)
+        # and it feels its nose go up or down as it begins to, and that its own two oars tip it: without this it hunted by ten degrees (fins.py feels it late)
+        b.tip[:] = self.tip - self.lead * self.nod - self.brace * .5 * (b.now.cmd[:, 0] + b.now.cmd[:, 2])
         for _ in range(SUBSTEPS):
             b.step(h, there[self.d], self.felt.press(b.swim, self.S, h))
         self._plates()
@@ -298,7 +308,14 @@ class World(base.World):
         if species == "all":
             self.tetras.stir()
             return self.life.event(what)
-        return self.life.event(f"{species}_{what}")
+        done, life = self.life.event(f"{species}_{what}"), self.life
+        if done and what == "show" and (life.junior < 0).any() and (life.junior >= 0).any():      # felt by one that has a junior to show itself to: the least of all has none, ever
+            i = life.asked.index("show")
+            if life.junior[i] < 0:
+                j = int(self.rng.choice([k for k in np.flatnonzero(life.junior >= 0) if life.asked[k] is None] or [i]))
+                q = [u.name for u in life.urges[0]].index("show")
+                life.asked[i], life.asked[j], life.later[j, q] = None, "show", life.t
+        return done
 
     WORDS = {"cross": "crosses", "follow": "follows", "show": "shows", "yields": "gives way", "flee": "flees", "join": "joins"}
 
