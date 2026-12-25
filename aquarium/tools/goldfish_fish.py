@@ -19,10 +19,12 @@ from dataclasses import replace
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
+from aquarium.service.world import goldfish_body as GB
 from aquarium.tools import noise as N
 from aquarium.tools import scene_fish as F
 from aquarium.tools.assets_fish_cast import fill, hx, iris, line, live, mix, tail
 from aquarium.tools.assets_fish_shape import Body, Fin, Paired, Shape, _fin_skin, _sheet, distance, eye_part, flank, median_fin, paired_fin
+from aquarium.tools.assets_fish_shape import parts as made_parts
 from aquarium.tools.assets_surface import Part, Skin
 
 step = N.smoothstep
@@ -32,8 +34,10 @@ LIP = .07                                       # the share of the body's length
 STALK, TAIL_LEN, FAN, TAIL_UP = .88, .56, np.radians(64), np.radians(-8)            # goldfish_motion.py's
 FULL = {"mouth": 1.0, "swing": 1.5, "trail": 1.0, "open": 1.0, "sail": .6}          # what 1 in the record is, for x[2] .. x[6]
 
-# the fans' edge: how long the ray is that lies at q (1 the upper edge, -1 the lower), measured on the film at 5:08 and drawn a little rounder
-EDGE = PchipInterpolator([-1.0, -.90, -.72, -.49, -.27, -.05, .10, .36, .64, .84, .94, 1.0], [.46, .555, .525, .455, .385, .325, .315, .345, .435, .535, .56, .50])
+# the fans' edge: how long the ray is that lies at q (1 the upper edge, -1 the lower), measured on the film at 5:08 and drawn a little rounder. Run 5 (mend): beside
+# the film from the side the lobes were short and the lower one hung no lower than the stalk; the film's tail is as tall as the body, its lower lobe down to the belly's
+# level, its fork shallow (h6_beside, 5:08 and 5:09)
+EDGE = PchipInterpolator([-1.0, -.90, -.72, -.49, -.27, -.05, .10, .36, .64, .84, .94, 1.0], [.56, .65, .63, .56, .47, .40, .39, .42, .51, .61, .64, .58])
 
 
 def shape() -> Shape:
@@ -42,13 +46,13 @@ def shape() -> Shape:
              (.78, .345), (.85, .296), (.91, .225), (.96, .145), (1.0, .085), (1.05, .055)],
         bottom=[(0, -.085), (.012, -.104), (.03, -.130), (.06, -.175), (.10, -.245), (.15, -.330), (.20, -.408), (.25, -.468), (.31, -.515), (.38, -.550), (.47, -.573), (.56, -.580), (.65, -.572), (.73, -.543), (.80, -.490), (.85, -.415),
                 (.885, -.315), (.92, -.200), (.96, -.130), (1.0, -.105), (1.05, -.088)],
-        width=[(0, .062), (.012, .092), (.03, .118), (.06, .145), (.10, .170), (.15, .190), (.20, .204), (.25, .212), (.29, .213), (.33, .235), (.38, .268), (.46, .292), (.56, .302), (.66, .300), (.74, .285), (.81, .250), (.87, .195),
+        width=[(0, .070), (.012, .108), (.03, .140), (.06, .168), (.10, .190), (.15, .206), (.20, .216), (.25, .222), (.29, .224), (.33, .240), (.38, .268), (.46, .292), (.56, .302), (.66, .300), (.74, .285), (.81, .250), (.87, .195),
                (.92, .130), (.96, .080), (1.0, .046), (1.05, .024)],
-        eye=(.215, -.055, .045),
-        dorsal=[Fin([(.482, .690, .645), (.53, .745, .648), (.60, .815, .612), (.68, .885, .540), (.76, .945, .445), (.84, 1.00, .345), (.92, 1.030, .235), (.975, 1.035, .130)], soft=17)],
+        eye=(.215, -.055, .050),
+        dorsal=[Fin([(.478, .700, .725), (.53, .775, .770), (.60, .860, .775), (.68, .935, .725), (.76, 1.000, .630), (.84, 1.055, .505), (.92, 1.090, .355), (.975, 1.100, .185)], soft=17)],      # Run 5 round 4: tallest mid-fin, running back over the tail's root, as the film's
         anal=[], tail=tail([(0, 1.4, .3), (0, 1.3, 0), (0, 1.2, -.5)], soft=26),
         pectoral=Paired(((.395, -.335), (.402, -.425)), [(.590, -.325), (.655, -.375), (.675, -.435), (.655, -.505), (.600, -.555), (.525, -.565)], out=36, soft=15),
-        pelvic=Paired(((.665, -.560), (.580, -.574)), [(.905, -.640), (.925, -.700), (.905, -.775), (.850, -.835), (.775, -.835), (.705, -.780)], out=24, soft=9),
+        pelvic=Paired(((.665, -.560), (.580, -.574)), [(.900, -.640), (.960, -.720), (.975, -.800), (.905, -.840), (.800, -.805), (.710, -.745)], out=50, soft=9),
         gill=(.470, -.175, .165, .075), mouth=(.028, -.05), scale=.036, scaled_from=.42, detail=1.55, stretch=1.0, ridge=(1.45, .84))
 
 
@@ -69,8 +73,8 @@ def sculpt(x, y):
     out = out + high * (.020 * step(.0, .055, nape) * (1 - step(.10, .30, nape)) - .016 * np.exp(-(nape / .016) ** 2))
     ring = np.hypot(x - .215, (y + .055) * .95)                                # the eye stands out in a collar of skin
     out = out + .014 * np.exp(-((ring - .054) / .020) ** 2) - .006 * np.exp(-((ring - .092) / .020) ** 2)
-    out = out + step(.30, .20, x) * step(-.02, -.10, y) * .005 * N.fbm(np.stack([x * 17, y * 17, 0 * x], -1), 3, 41)      # and the cheek is soft
-    out = out + step(.32, .20, x) * step(-.02, .10, y) * .010 * N.fbm(np.stack([x * 26, y * 26, 0 * x], -1), 3, 77)       # the crown is lumpy
+    out = out + step(.30, .20, x) * step(-.02, -.10, y) * .010 * N.fbm(np.stack([x * 17, y * 17, 0 * x], -1), 3, 41)      # and the cheek is soft and lumpy
+    out = out + step(.32, .20, x) * step(-.06, .06, y) * .017 * N.fbm(np.stack([x * 22, y * 22, 0 * x], -1), 3, 77)       # the crown and the forehead are lumpy
     g = x - gill_edge(y)                                                       # the gill cover: a plate that ends in an edge, and the fold behind it
     tall = step(.10, .02, y) * step(-.46, -.36, y)
     out = out + tall * (.014 * step(-.13, -.012, g) * step(.010, -.004, g) - .010 * np.exp(-((g - .014) / .014) ** 2))
@@ -86,7 +90,7 @@ def gill_edge(y):
 def muzzle(side, y):
     """How far the front of the head comes forward: a short thick muzzle round the mouth, with a round lip on its end."""
     q = np.hypot(side / .118, (y - MOUTH_Y) / .084)
-    return .026 * np.exp(-q ** 4) + .010 * np.exp(-((q - .68) / .17) ** 2)
+    return .013 * np.exp(-q ** 4) + .007 * np.exp(-((q - .68) / .17) ** 2)      # Run 5: half what it was; beside the film the face was a beak
 
 
 class Egg(Body):
@@ -107,6 +111,9 @@ class Egg(Body):
             q = np.stack([-.062 * grow * s, MOUTH_Y + .041 * grow * c, .070 * (1 - t) - .5 + 0 * s], -1)
             P = np.where(inn[..., None], q, P)
         P[..., 2] -= muzzle(np.abs(P[..., 0]), P[..., 1]) * step(.20, .08, x)
+        # Run 5: the back's tent ran on into the head as a crest from the crown to the mouth; the film's forehead is broad and round. Filled out near the top
+        # line of the head only (the mirror line itself stays where it is)
+        P[..., 0] -= .045 * (np.sqrt(side) - side) * step(.40, .22, x) * step(-.12, .06, P[..., 1]) * np.where(inn, 0.0, 1.0)
         return P
 
 
@@ -156,7 +163,22 @@ def fan_part(s: Shape, colour, seed) -> Part:
 
     paint = lambda u, v, P: _fin_skin("tail", colour, v, u, P, s.tail, .56, seed, opacity=.75)      # noqa: E731
     d = s.detail
-    return Part("tail", surf, paint, (int(15 * d), int(34 * d)), (.56, .95), mask=lambda u, v: (0.0, step(.04, .22, u), 0.0), thick=lambda u, v: _sheet(u, .0065, .0008), mirror=True, detail=1.0)
+    return soft_rays(Part("tail", surf, paint, (int(15 * d), int(34 * d)), (.64, 1.08), mask=lambda u, v: (0.0, step(.04, .22, u), 0.0), thick=lambda u, v: _sheet(u, .0065, .0008), mirror=True, detail=1.0))
+
+
+def soft_rays(part: Part, was=.75, keep=.25) -> Part:
+    """The generator draws each ray as a lighter line, opaque where the fin is clear, and raised: a comb (Run 5, beside the film). A goldfish's fins are cloth lit
+    through, the rays faint lines in it. So the rays keep a quarter of their own opacity and none of their own brightness, and their relief is lowered."""
+    paint = part.paint
+
+    def painted(u, v, P):
+        sk = paint(u, v, P)
+        ray = np.clip((np.asarray(sk.alpha, float) - was) / (1 - was), 0, 1)
+        sk.albedo = sk.albedo * ((.95 + .07 * ray) / (.80 + .28 * ray))[..., None]
+        sk.alpha = was + (1 - was) * keep * ray
+        sk.height = np.asarray(sk.height, float) * .45
+        return sk
+    return replace(part, paint=painted)
 
 
 def bulging(s: Shape, iris_) -> Part:
@@ -165,13 +187,17 @@ def bulging(s: Shape, iris_) -> Part:
 
     def surf(u, v):
         r = np.hypot(2 * np.asarray(u, float) - 1, 2 * np.asarray(v, float) - 1) / 1.42
-        return eye.surf(u, v) + np.stack([-.016 - .012 * np.sqrt(np.maximum(1 - r * r, 0)), 0 * r, 0 * r], -1)
+        return eye.surf(u, v) + np.stack([-.020 - .015 * np.sqrt(np.maximum(1 - r * r, 0)), 0 * r, 0 * r], -1)
     return replace(eye, surf=surf)
+
+
+GENERATED = ("dorsal", "pectoral", "pelvic")                                    # the generator's own fins, taken here so that their rays are soft too
 
 
 def own_parts(s: Shape, colour, iris_=None) -> list[Part]:
     small = median_fin("anal", s, Fin([(.905, .885, -.345), (.930, .925, -.395), (.950, .975, -.412), (.968, 1.025, -.385), (.980, 1.045, -.320)], soft=8), -1, colour, 4)
-    return [skin_of(s, colour, 1), fan_part(s, colour, 6), bulging(s, iris_), F.pair(small, ((.905, -.215), (.980, -.125)), 14)]
+    made = [soft_rays(p, F.OPACITY.get(p.name, .75)) for p in made_parts(s, colour, iris_, seed=1) if p.name in GENERATED]
+    return [skin_of(s, colour, 1), fan_part(s, colour, 6), bulging(s, iris_), soft_rays(F.pair(small, ((.905, -.215), (.980, -.125)), 14)), *made]
 
 
 # ------------------------------------------------------------------------------------------------ the paints
@@ -188,7 +214,7 @@ def film_red(part, f):
         c = mix(c, orange, bag * step(-.02, -.40, y + w) * .85)
         c = mix(c, amber, bag * step(-.20, -.55, y + 1.5 * w) * .35)
         c = mix(c, hx("#E88A34"), bag * f.spot * (.10 + .60 * f.each ** 2) * .32)
-        c = mix(c, hx("#7E0E16"), .42 * f.rim * step(.42, .5, x) * (.45 + .55 * bag))
+        c = mix(c, hx("#7E0E16"), .42 * f.rim * step(.30, .52, x) * (.45 + .55 * bag))
         c = mix(c, hx("#D8707C"), np.clip(.15 + .16 * f.soft + .14 * f.fine, 0, 1) * np.maximum(step(-.05, .20, y), .8 * step(.54, .40, x)) * step(.98, .8, x))      # a bloom, pale and mottled, over the back
         c = mix(c, hx("#CF3448"), .55 * step(.34, .10, x) * step(-.04, .08, y))                                         # the crown is pinker still
         c = mix(c, hx("#F2A0A0"), .5 * np.clip(f.fine - .25, 0, 1) * step(.32, .22, x) * step(0, .1, y))
@@ -209,20 +235,20 @@ def film_red(part, f):
         g = x - gill_edge(y)
         c = c * (1 - .42 * np.exp(-((g - .010) / .009) ** 2) * step(.10, .02, y) * step(-.46, -.36, y))[..., None]       # the shadow under the gill cover's edge
         c = mix(c, hx("#FFB23C"), .70 * np.exp(-(((x - .99) / .022) ** 2 + ((y - .012) / .020) ** 2)) * (.5 + .5 * f.each))    # a glint of gold at the tail's root
-        glint = (.04 + .16 * bag * f.spot * (.2 + .8 * f.each)) * (1 - cheek) * step(.36, .46, x) + .06 * cheek
+        glint = (.04 + .16 * bag * f.spot * (.2 + .8 * f.each)) * (1 - cheek) * step(.30, .50, x) + .06 * cheek
         return Skin(live(c, f, .55), rough=np.clip(.44 + .12 * f.rim + .06 * f.soft - .06 * cheek, .25, 1), metal=np.clip(glint, 0, 1))
-    ray = f.rim
+    ray = f.rim * .35                                                          # Run 5: the rays faint lines in lit-through cloth, not a comb
     c = mix(fill(f, hx("#DC3A1E")), hx("#F0642C"), .5 * ray)
     clear = hx("#E6C4B4")
     if part == "tail":
         c = mix(fill(f, hx("#CE2E26")), c, step(.05, .35, f.t))
-        out = step(.50, .95, f.t + .14 * f.soft - .09 * ray)
+        out = step(.36, .90, f.t + .14 * f.soft - .09 * ray)
         c = mix(c, mix(np.broadcast_to(hx("#F08A5A"), c.shape), clear, step(.62, .95, f.t)), out * .9)
     elif part == "dorsal":
         c = mix(fill(f, hx("#D83428")), hx("#EE5A30"), .45 * ray)
-        out = step(.50, .86, f.t + .10 * f.soft - .11 * ray)
+        out = step(.40, .84, f.t + .10 * f.soft - .11 * ray)
         c = mix(c, mix(np.broadcast_to(hx("#EE9A78"), c.shape), hx("#D8C8C4"), step(.6, .85, f.t)), out * .9)
-        front = step(.040, .012, x - .50 - .70 * f.t * .29)
+        front = step(.040, .012, x - .48 - .222 * f.t)
         c = mix(c, hx("#0E0C10"), front * step(.55, .70, f.t) * .9)
         c = mix(c, hx("#1A1214"), .8 * step(.960, .988, f.t) * step(.78, .60, x))
     elif part == "pectoral":
@@ -234,21 +260,22 @@ def film_red(part, f):
     return Skin(live(c, f, .5), rough=.42)
 
 
-def _patched(base, over, where, fins_over, silver=.18):
-    """Two colours in patches that keep to the scales: `where(x, y, f)` 0..1 of the second."""
+def _patched(base, over, where, fins_over, silver=.18, edge=(.42, .58), scales=.22):
+    """Two colours in patches that keep to the scales: `where(x, y, f)` 0..1 of the second; `edge` how soft a patch's edge is, `scales` how much each
+    scale goes its own way there."""
     def colour(part, f):
         x, y = f.x, f.y
         if part == "body":
             k = np.clip(where(x, y, f), 0, 1)
-            k = step(.42, .58, k + .22 * (f.each - .5))
+            k = step(*edge, k + scales * (f.each - .5))
             c = mix(fill(f, base), over, k)
-            c = mix(c, c * .72 + .02, .30 * f.rim * step(.42, .5, x))
+            c = mix(c, c * .72 + .02, .30 * f.rim * step(.30, .52, x))
             c = mix(c, np.minimum(c * 1.35 + .05, 1), .35 * f.spot)
             white = 1 - k
             c = mix(c, hx("#E8A294"), white * np.clip(.10 + .26 * f.soft + .22 * step(.05, -.45, y) + .30 * np.exp(-((x - gill_edge(y)) / .05) ** 2) * step(.05, -.05, y), 0, .5))      # white skin is pink where it is thin
-            c = mix(c, hx("#C9B7A8"), white * .30 * f.rim * step(.42, .5, x))                  # each scale's edge
+            c = mix(c, hx("#C9B7A8"), white * .30 * f.rim * step(.30, .52, x))                  # each scale's edge
             c = mix(c, hx("#BFC4C4"), white * .22 * step(.0, .30, y))                          # and a cool back
-            return Skin(live(c, f, .45), rough=.36 + .14 * f.rim, metal=(silver * (1 - .35 * k) * (.35 + .65 * f.spot)) * step(.38, .5, x) + .08)
+            return Skin(live(c, f, .45), rough=.36 + .14 * f.rim, metal=(silver * (1 - .35 * k) * (.35 + .65 * f.spot)) * step(.28, .52, x) + .08)
         k = np.clip(fins_over(part, f), 0, 1)
         c = mix(fill(f, hx("#EDE8E4")), over, k)
         c = mix(c, hx("#F4F1EE"), step(.62, .95, f.t + .08 * f.soft) * .7)
@@ -268,12 +295,17 @@ def red_white(part, f):
 
 
 def calico(part, f):
-    """Orange patches on white with a few black flecks (ryukin_010)."""
-    where = lambda x, y, f: np.maximum(step(.47, .55, _spots(x, y, 5, 5.2)), step(.09, .045, np.hypot(x - .16, (y - .10) * 1.2))) * step(.10, .16, x)      # noqa: E731
-    fins = lambda part, f: step(.56, .62, _spots(f.x, f.y, 9, 9.0)) * .9 * step(.95, .75, f.t)      # noqa: E731
-    s = _patched(hx("#F1EEEA"), hx("#F0681A"), where, fins)(part, f)
-    k = step(.76, .80, _spots(f.x, f.y, 21, 11 if part == "body" else 16) + (0 if part == "body" else .05)) * (1.0 if part != "body" else step(.3, .4, f.x))
-    s.albedo = mix(s.albedo, hx("#15100E"), k * .9)
+    """Orange patches on white with a few black flecks (ryukin_010). Run 5: the patches had hard edges like a camouflage print (the keeper, and beside the
+    photographs); a real calico's colour lies under the clear scales at different depths, so its patches fade out over a scale or two and break up at the edge."""
+    where = lambda x, y, f: np.maximum(step(.40, .62, _spots(x, y, 5, 5.2) + .10 * (_spots(x, y, 13, 16) - .5)), step(.11, .03, np.hypot(x - .16, (y - .10) * 1.2))) * step(.08, .18, x)      # noqa: E731
+    fins = lambda part, f: step(.50, .68, _spots(f.x, f.y, 9, 9.0)) * .8 * step(.95, .70, f.t)      # noqa: E731
+    s = _patched(hx("#F1EEEA"), hx("#F0681A"), where, fins, edge=(.22, .78), scales=.55)(part, f)
+    if part == "body":                                                         # round 3: each scale takes the colour its own way, some pale, some deep
+        deep = step(.25, .60, _spots(f.x, f.y, 5, 5.2) + .5 * (f.each - .5))
+        s.albedo = mix(s.albedo, hx("#F6B488"), .55 * (1 - deep) * step(.30, .55, _spots(f.x, f.y, 5, 5.2) + .3 * (f.each - .5)))
+        s.albedo = mix(s.albedo, hx("#F7A04E"), .35 * step(.62, .95, f.each) * deep)
+    k = step(.73, .84, _spots(f.x, f.y, 21, 11 if part == "body" else 16) + (0 if part == "body" else .05)) * (1.0 if part != "body" else step(.3, .4, f.x))
+    s.albedo = mix(s.albedo, hx("#2A1E1A"), k * .75)
     return s
 
 
@@ -290,8 +322,8 @@ def gold(part, f):
         c = mix(fill(f, hx("#EC500C")), hx("#F4701A"), step(.10, .55, f.t + .06 * f.soft))
         c = mix(c, hx("#FFB066"), step(.55, .98, f.t + .08 * f.soft) * .65)
         c = mix(c, hx("#FFD890"), .36 * f.spot)
-        c = mix(c, hx("#A83C06"), .30 * f.rim)
-        return Skin(live(c, f, .5), rough=.32 + .13 * f.rim, metal=(.16 + .26 * step(.3, .8, f.t)) * step(.38, .5, x) * (.4 + .6 * f.spot))
+        c = mix(c, hx("#A83C06"), .30 * f.rim * step(.30, .52, x))
+        return Skin(live(c, f, .5), rough=.32 + .13 * f.rim, metal=(.16 + .26 * step(.3, .8, f.t)) * step(.28, .52, x) * (.4 + .6 * f.spot))
     c = mix(fill(f, hx("#F26A1C")), hx("#FFA45C"), .45 * f.rim)
     c = mix(c, hx("#FFE6CC"), step(.5, .97, f.t + .1 * f.soft) * .75)
     return Skin(live(c, f, .4), rough=.42)
@@ -314,8 +346,8 @@ SIDE = {"swing": .7, "back": .2, "droop": .52, "apart": .5, "power": .40}
 
 
 def kind(look=0, size=2048) -> F.Kind:
-    return F.Kind(_recipe(look), {"swing": (0.0, 0.0, 0.0), "wave": 1.0, "pivot": .5, "bend_full": 0.0}, dict(SIDE), more=lambda s, colour: own_parts(s, colour, iris(*EYES[look], streaks=.15)), without=("body", "tail", "eye"), length=L,
-                  sheen=(1.0, .10, .75, 1.0), clear={"pectoral": lambda t: .74 - .34 * step(.4, .95, t), "tail": lambda t: .94 - .66 * step(.52, .97, t), "dorsal": lambda t: .95 - .66 * step(.55, .94, t), "pelvic": lambda t: .82 - .36 * step(.5, .95, t),
+    return F.Kind(_recipe(look), {"swing": (0.0, 0.0, 0.0), "wave": 1.0, "pivot": .5, "bend_full": 0.0}, dict(SIDE), more=lambda s, colour: own_parts(s, colour, iris(*EYES[look], streaks=.15)), without=("body", "tail", "eye", *GENERATED), length=L,
+                  sheen=(1.0, .10, .75, 1.0), clear={"pectoral": lambda t: .66 - .42 * step(.30, .92, t), "tail": lambda t: .92 - .70 * step(.38, .95, t), "dorsal": lambda t: .93 - .68 * step(.45, .92, t), "pelvic": lambda t: .55 - .38 * step(.25, .90, t),
                                                      "anal": .7}, size=size)
 
 
@@ -330,9 +362,9 @@ def fish(look=0, size=2048) -> F.Fish:
         z = P[:, 2] + .5
         top_ = part == 2
         a = np.clip((z - .48) / .5, 0, 1)
-        uv[top_, 0] = np.clip((P[top_, 1] - body.top(np.clip(z[top_], 0, 1.04))) / (.27 * (1 - .45 * a[top_] ** 2)), 0, 1)
+        uv[top_, 0] = np.clip((P[top_, 1] - body.top(np.clip(z[top_], 0, 1.04))) / (.32 * (1 - .45 * a[top_] ** 2)), 0, 1)
         belly, small = part == 6, part == 3
-        uv[belly, 0] = np.clip(np.hypot(z[belly] - .62, P[belly, 1] + .567) / .32, 0, 1)
+        uv[belly, 0] = np.clip(np.hypot(z[belly] - .62, P[belly, 1] + .567) / .40, 0, 1)
         uv[small, 0] = np.clip(np.hypot(z[small] - .94, P[small, 1] + .17) / .24, 0, 1)
         m["uv1"] = uv
     return f
@@ -341,8 +373,8 @@ def fish(look=0, size=2048) -> F.Fish:
 # ------------------------------------------------------------------------------------------------ the movement: the shader's own text
 
 SOFT = ("SoftA", "SoftB", "SoftC", "SoftD", "SoftE")
-OWN_IN = {"Own": 4, "Sail": 1, "Wave": 1, "Tail": 4, "Hang": 2, "VC": 3, **{k: 4 for k in SOFT}, "Top": 3}
-OWN_NUMBERS = {"Tail": (STALK, 1.0 - STALK, TAIL_LEN, float(FAN)), "Hang": (0.0, float(TAIL_UP))}
+OWN_IN = {"Own": 4, "Wave": 1, "Tail": 4, "Hang": 4, "VC": 3, **{k: 4 for k in SOFT}, "Top": 4}          # Top.w: the belly fins' lean (sail)
+OWN_NUMBERS = {"Tail": (STALK, 1.0 - STALK, TAIL_LEN, float(FAN)), "Hang": (0.0, float(TAIL_UP), GB.HANG_OUT, GB.FLARE_OUT)}
 REST = {"mouth": .1, "swing": 0.0, "trail": 0.0, "open": .84, "sail": .1, "wave": 0.0, "pect": .25, "pamp": .3, "k": (.0, .0, 0.0), "x": (0.0, 0.0), "cloth": (0.0,) * 23}
 
 
@@ -355,8 +387,8 @@ class Mover:
 
     def own(self, m, pose):
         q = {**REST, **pose}
-        return {"Own": (float(q["mouth"]), float(q["swing"]), float(q["trail"]), float(q["open"])), "Sail": float(q["sail"]), "Wave": float(q["wave"]), "VC": m["colours"][:, :3], **OWN_NUMBERS,
-                **{k: tuple(float(v) for v in q["cloth"][4 * j:4 * j + 4]) for j, k in enumerate(SOFT)}, "Top": tuple(float(v) for v in q["cloth"][20:23])}
+        return {"Own": (float(q["mouth"]), float(q["swing"]), float(q["trail"]), float(q["open"])), "Wave": float(q["wave"]), "VC": m["colours"][:, :3], **OWN_NUMBERS,
+                **{k: tuple(float(v) for v in q["cloth"][4 * j:4 * j + 4]) for j, k in enumerate(SOFT)}, "Top": (*(float(v) for v in q["cloth"][20:23]), float(q["sail"]))}
 
     def record(self, pose):
         q = {**REST, **pose}

@@ -2,10 +2,11 @@
 // the short stalk with the double tail on it, the mouth, the limp top fin and the fins under the belly. aquarium/tools/goldfish_fish.py runs this very text
 // for its pictures and films, and checks the fans against the pieces that push the water (aquarium/service/world/goldfish_body.py).
 // In, beside fins_move's own: Own (the mouth, 0 shut .. 1 a round O; the stalk's swing, rad, + to its right; how far the fans trail behind it, rad; how far they
-// are open, 0..1), Sail (how far the water leans its belly fins to its right, rad), Wave (turns: the tail's beat, for the ripple that runs down the thin edges).
+// are open, 0..1), Wave (turns: the tail's beat, for the ripple that runs down the thin edges).
 // The cloth, body lengths, how far a point is from where a stiff fin has it, + to its right: SoftA, SoftB, SoftC, SoftD, SoftE, twenty numbers in the record's order
-// (left fan: five rays half way out, the upper edge first, then their five ends; the same for the right one), Top (the top fin's edge: front, middle, rear).
-// Tail (where the stalk begins to bend, from the snout; its length; the fans' length; half the angle they open to), Hang (the root's height; the tail's own line, rad).
+// (left fan: five rays half way out, the upper edge first, then their five ends; the same for the right one), Top (the top fin's edge: front, middle, rear; and in w how far the water leans its belly fins to its right, rad:
+// packed there because the fish's movement node may take 32 inputs at most).
+// Tail (where the stalk begins to bend, from the snout; its length; the fans' length; half the angle they open to), Hang (the root's height; the tail's own line, rad; how far the lower rays hang out; the tan of the angle every ray opens outward as it goes back).
 // The mesh: the two fans lie fully open; Part.x is, on the top, belly and under-tail fins, how far out a point is (0 the foot .. 1 the edge).
 struct GOLD {
 	float al, be, stalk, fan;
@@ -35,13 +36,16 @@ if (Part.y > 3.5 && Part.y < 4.5) {                                            /
 	float dy = p.y - Hang.x, dz = at_ - Tail.x;
 	float zr = dy * st + dz * ct - Tail.y, yr = dy * ct - dz * st;             // along the tail's own line, past the stalk; and up from it
 	float r = sqrt(zr * zr + yr * yr), xr = clamp(atan2(yr, zr) / Tail.w, -1.0, 1.0), low = 0.5 * (1.0 - xr);
-	float hung = 0.06 + 0.88 * pow(low, 1.2);                                  // a tent: the upper edges together, the lower ones wide apart
-	float skin = p.x - sd * r * hung;                                          // the sheet's own thickness
-	float th = xr * Own.w * Tail.w, a = r * cos(th), u = r * sin(th) * (1.0 - 0.2 * low);
-	float wide = r * hung * (0.35 + 0.65 * Own.w), out_ = r / Tail.z;
+	float skin = p.x - sd * r * (0.06 + 0.88 * pow(low, 1.2));                 // the sheet's own thickness (the mesh lies as a tent, its lateral only a measure of that)
+	float th = xr * Own.w * Tail.w, a = r * cos(th), u = r * sin(th), k_ = 0.35 + 0.65 * Own.w, of_ = max(Own.w * Tail.w, 0.2);
+	// a butterfly: the upper edges together, the lower ones hang out and down, and every ray opens outward as it goes back (Hang.z, Hang.w), so that from behind
+	// each fan is seen broad, as the film's are
+	float hang = 0.06 + Hang.z * pow(low, 1.2), dh = -0.6 * Hang.z * pow(max(low, 1e-3), 0.2);
+	float wide = (r * hang + a * Hang.w * low) * k_, out_ = r / Tail.z;                 // the upper edge stays behind the top fin
 	wide += 0.020 * out_ * out_ * sin(beat_ - 3.2 * xr + sd) * sd;
 	wide += out_ * (0.040 * (1.0 - 2.4 * xr * xr) + 0.013 * sin(8.0 * xr + 1.3 * sd));      // the sheet is cupped, its edges curl in, and soft folds run out along it
-	float lean = sd * (0.104 * cos(8.0 * xr + 1.3 * sd) - 0.192 * xr - 0.064 * out_ * cos(beat_ - 3.2 * xr + sd) * sd) / (Tail.z * max(Own.w * Tail.w, 0.2));
+	float fa = sd * k_ * (hang * cos(th) - dh * sin(th) / of_ + Hang.w * low + 0.5 * Hang.w * a * sin(th) / (max(r, 1e-3) * of_)), fu = sd * k_ * (hang * sin(th) + dh * cos(th) / of_ - 0.5 * Hang.w * a * cos(th) / (max(r, 1e-3) * of_));     // the butterfly's own slopes, back and up
+	float lean = sd * (0.104 * cos(8.0 * xr + 1.3 * sd) - 0.064 * out_ * cos(beat_ - 3.2 * xr + sd) * sd) / (Tail.z * of_) + fu;
 	// the cloth: its own two curves across the rays, and between them outward a curve that leaves the root straight
 	float s_[20] = { SoftA.x, SoftA.y, SoftA.z, SoftA.w, SoftB.x, SoftB.y, SoftB.z, SoftB.w, SoftC.x, SoftC.y, SoftC.z, SoftC.w, SoftD.x, SoftD.y, SoftD.z, SoftD.w, SoftE.x, SoftE.y, SoftE.z, SoftE.w };
 	float t_ = clamp(2.0 - 2.0 * xr, 0.0, 3.9999);
@@ -51,7 +55,7 @@ if (Part.y > 3.5 && Part.y < 4.5) {                                            /
 	float q2 = out_ * out_, soft = (8.0 * ha.x - en.x) * q2 + (2.0 * en.x - 8.0 * ha.x) * q2 * out_;
 	float turn = (2.0 * (8.0 * ha.x - en.x) * out_ + 3.0 * (2.0 * en.x - 8.0 * ha.x) * q2) / Tail.z;                         // its slope outward
 	float side = -2.0 * ((8.0 * ha.y - en.y) * q2 + (2.0 * en.y - 8.0 * ha.y) * q2 * out_) / (max(r, 0.05) * max(Own.w * Tail.w, 0.2));     // and up across the rays
-	side = clamp(lean + side, -2.5, 2.5); turn = clamp(turn, -2.5, 2.5);
+	side = clamp(lean + side, -2.5, 2.5); turn = clamp(turn + fa, -2.5, 2.5);
 	float short_ = r / sqrt(r * r + soft * soft + 1e-6);                       // cloth bends, it does not stretch
 	a *= short_; u = u * short_ + sd * 0.469 * soft; wide = wide * short_ + sd * 0.883 * soft;
 	float2 l = gf.along(Tail.y + a);
@@ -77,7 +81,7 @@ if (Part.y > 3.5 && Part.y < 4.5) {                                            /
 	p.x += 0.10 * h * sin(g) * 2.0 + 0.012 * h * h * sin(beat_ - 1.4);
 } else if (Part.y > 5.5) {                                                     // ---- the belly fins: held out, their edges soft
 	float h = saturate(Part.x), sd = p.x > 0.0 ? 1.0 : -1.0;
-	p.x += h * h * (0.030 * sin(beat_ * 0.5 + 1.2 * sd) + 0.05 * sin(Sail));
+	p.x += h * h * (0.030 * sin(beat_ * 0.5 + 1.2 * sd) + 0.05 * sin(Top.w));
 	p.z += 0.020 * h * h * sin(beat_ * 0.5 + 2.0 + sd);
 } else if (Part.y < 0.5 && at_ < 0.10) {                                       // ---- the mouth: the mesh has it wide open and pushed out; shut, the lips are drawn in and lie together
 	float shut = 1.0 - saturate(Own.x), dy = p.y + 0.045, q = sqrt(p.x * p.x / 0.0082 + dy * dy / 0.0040);

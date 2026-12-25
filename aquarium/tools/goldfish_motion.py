@@ -278,14 +278,15 @@ class Ryukin:
     def fan(self, r_, x, sign):
         """Points of one fan (sign -1 left, 1 right): `r_` metres out from its root along a ray, `x` the ray (-1 its lowest, 1 its highest), the fan
         open as it is. The top edges stand together at the middle, the lower edges spread to the sides: a tent. (n, m, 3)."""
+        from aquarium.service.world.goldfish_body import FLARE_OUT, HANG_OUT
         th = x[None] * (self.open * FAN)[:, None]
         along, up_ = r_[None] * np.cos(th), r_[None] * np.sin(th)
         low = (1 - x) / 2
-        wide = r_[None] * (.06 + .88 * low ** 1.2)[None] * (.35 + .65 * self.open)[:, None]
+        wide = (r_[None] * (.06 + HANG_OUT * low ** 1.2)[None] + along * FLARE_OUT * low[None]) * (.35 + .65 * self.open)[:, None]      # a butterfly: out and down, and outward going back
         out = np.empty((self.n, len(r_), 3))
         for i in range(self.n):
             place, t, s, up = self.tail_line((1 - STALK) * self.L + along[i])
-            out[i] = place[i] + up[i] * (up_[i] * (1 - .2 * low))[:, None] + sign * s[i] * wide[i][:, None]
+            out[i] = place[i] + up[i] * up_[i][:, None] + sign * s[i] * wide[i][:, None]
         return out
 
     def shape(self):

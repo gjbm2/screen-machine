@@ -107,7 +107,7 @@ def real(d, out, tank, crop, t0, seconds, px, fps, keep=None):
             (c,), _ = still.project(at[None])
             if -.2 * px < c[0] < 1.2 * px and -.2 * px < c[1] < .8 * px:
                 swim.append((fish[int(d["look"][i])], mv, at, d["R"][f, i], float(d["L"][i]), cast.pose(f, i)))
-        p = still.frame(swim, 0 if px * .17 / crop[2] > 330 else 1)
+        p = still.frame(swim, 0 if px * .17 / crop[2] > 120 else 1)                # (Run 5: at 330 most fish were drawn from the coarse level, their outlines faceted)
         if stills:
             pics.append(p)
         else:

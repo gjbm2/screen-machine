@@ -47,6 +47,8 @@ PHASE, AMP, HZ, BIAS, SWING, TRAIL, OPEN, LEAN, ON, WAY, SIDE, FROM, TO, T, LAST
 
 RAYS, HALF, TIP = 5, .16, .36                                                  # the cloth: rays a fan (the first is the upper edge); what 1 in the record is, half way out and at the end (body lengths)
 TOPS = ((.52, .56, .05), (.73, .64, .15), (.97, .40, .28))                    # the top fin's points: from the snout, up from the middle line, seconds to come back
+HANG_OUT, FLARE_OUT = .45, math.tan(math.radians(30))                          # as drawn: how far the lower rays hang out to the side, and how the lowest opens outward as it goes back (the upper edge not at all)
+                                                                              # (a butterfly seen from behind, as the film's fans are; goldfish_move.hlsl's Hang.z, Hang.w)
 
 
 @fast
@@ -64,11 +66,12 @@ def _cloth(dt, m, first, L, S, xi, R, was, w):
             for ray in range(RAYS):
                 xr = 1 - ray / 2
                 low = .5 * (1 - xr)
-                hung, th = .06 + .88 * low ** 1.2, xr * op * FAN
+                hung, th = .06 + HANG_OUT * low ** 1.2, xr * op * FAN
                 limp = 1 + .7 * xr * xr                                       # the outermost rays are the limpest
                 for out in range(2):
                     r = LONG * (.5 if out == 0 else 1.0)
-                    a, u, wide = r * math.cos(th), r * math.sin(th) * (1 - .2 * low), sd * r * hung * (.35 + .65 * op)
+                    a, u = r * math.cos(th), r * math.sin(th)
+                    wide = sd * (r * hung + a * FLARE_OUT * low) * (.35 + .65 * op)
                     g, k = root + rest * a / LONG, 5 * side + ray
                     x = (1 - STALK) * math.sin(.5 * root) + a * math.sin(root + .5 * rest * a / LONG) + math.cos(g) * wide
                     z = (1 - STALK) * math.cos(.5 * root) + a * math.cos(root + .5 * rest * a / LONG) - math.sin(g) * wide

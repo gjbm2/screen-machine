@@ -876,6 +876,25 @@ def export():
     Z.write_spec("goldfish", spec["meshes"], spec["maps"], spec["numbers"])
 
 
+def export_set(fine: float) -> None:
+    """Only the set's meshes again, `fine` times coarser in each direction (2: a quarter of the triangles), into the same files; the fish, its paints and the gravel's
+    maps as they are. For a build session that imports slowly (25 Dec: about 0.12 minutes a thousand triangles): the grains are in the gravel's maps, the mesh
+    carries only the lumps. Then `goldfish_engine spec` writes goldfish.json again."""
+    from aquarium.tools import scene_glb as Z
+    out = Z.folder("goldfish")
+    spec = json.loads((out / "shapes.json").read_text())
+    for screen, tag in (("south-screen", "Castle"), ("north-screen", "Stones")):
+        for name, m in meshes(screen, fine).items():
+            mesh = f"SM_Goldfish_{tag}Tank_{name.capitalize()}"
+            uv = m.uv / TILE if name == "gravel" else m.uv
+            Z.glb(out / f"{mesh}.glb", mesh, m.points, m.faces, m.normals, [uv, m.two], m.colours, quiet=True)
+            bad, q = Z.mesh_faults(mesh, out / f"{mesh}.glb", 2)
+            if bad:
+                raise ValueError(bad)
+            print(mesh, len(m.faces), "triangles", f"{(out / f'{mesh}.glb').stat().st_size / 1e6:.1f} MB", flush=True)
+    (out / "shapes.json").write_text(json.dumps(spec, indent=1, default=float))
+
+
 def main(a):
     from PIL import Image
     if a[:1] == ["close"]:
@@ -889,6 +908,8 @@ def main(a):
         print("wrote", a[1])
     elif a[:1] == ["export"]:
         export()
+    elif a[:1] == ["export-set"]:
+        export_set(float(a[1]))
     else:
         raise SystemExit(__doc__)
 

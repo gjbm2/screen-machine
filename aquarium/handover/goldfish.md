@@ -162,6 +162,34 @@ Long-tailed breeds later: the same springy points, more of them, or simulated st
 | Looking out at the glass | A small pull towards the tank's own front glass, as a number of the kind | None |
 | How many fish | One for the first test; four to six a tank later (the note) | |
 
-## Next
+## Next: in the engine
 
-Run 2 is done (motion, shapes, world). Next is the engine: the list is at the foot of `wip/goldfish/world.md`. A spit of grains is still not animated: none has been seen on film.
+Run 5 (25 Dec) made the view ready for Unreal offline (the scene script `aquarium/unreal/Python/aq_goldfish.py`, the ryukin's movement
+`aquarium/unreal/Shaders/goldfish_move.hlsl`, both tanks from the shared shell, the meshes and maps in `<workspace>/assets/goldfish/`, the record
+`wip/goldfish/goldfish.yaml`: `wip/goldfish/mend.md`, `together.md`). **Its engine stage (`wip/goldfish/engine.md`) queued the whole first round and saw none of
+it:** the build session was importing home-reef's meshes at Idle priority from 11:25 into the night, 10 to 40 minutes a mesh, and took no other job.
+
+**Queued** (all through the lead's queue, every call clean in a dry run with compile; ids and what each makes in engine.md, "Jobs"): three brings (fish and maps;
+the castle tank's set; the stone tank's set), the four looks (`bring(['_v'])`: their paints, the meshes copied in the project), materials, both empty TVs
+(`goldfish_r1_empty_south`, `_north`), the hero close and moment a (`goldfish_r1_hero`, `goldfish_r1_a_north`), and `live`. Taken back before they ran (a clip
+at that pace was the likeliest to overrun): the EXR and cost clip, and the motion clip; queue them once the pace is known, with `M="scene_still --module aq_goldfish"`:
+`$PY add goldfish --minutes 5 --who "Aquarium scenes" "$M --name goldfish_r1_exr_south --size 1280x720 --steps level,still --call \"level=level('south-screen','none')\" --call \"still=still_exr({out}, {w}, {h})\"" "$M --name goldfish_r1_cost_south --size 2560x1440 --cost --steps level,still --call \"level=level('south-screen','a')\" --call \"still=still({out}, {w}, {h}, frames=120, cost=True)\" --rest \"level('south-screen','none')\""`
+`$PY add goldfish --minutes 5 --who "Aquarium scenes" "$M --name goldfish_r1_motion --size 1280x720 --steps level,still --call \"level=film('south-close')\" --call \"still=clip({out}, {w}, {h}, frames=120)\" --rest \"level('south-screen','none')\""`
+Pictures land in `<workspace>/renders/unreal/<name>/`. With `PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"`: `$PY list`, `$PY wait <id>`.
+
+**When they have run, first:**
+1. `aquarium/tools/builder_cpu.sh python -m aquarium.tools.goldfish_rounds sheet OUT.jpg goldfish_r1_empty_south goldfish_r1_empty_north goldfish_r1_hero goldfish_r1_a_north --film 5:03.0,5:48.0,w1:00 --live reef,bigtank_l --cols 3`
+   and `... goldfish_rounds measure <the same>` (look_contrast --check, five bands top to bottom). Judge: light from above in pools, the back falling dark,
+   the gravel no paler or brighter than the film's, both end walls alike, the surface from below along the top; the fins a smooth clear veil (offline they were
+   dots); the red fish's white cheek and throat; the calico at the TV's size. Then beside the live scenes: wet, glossy, translucent, depth, haze, no felt.
+2. HDR headroom: `aquarium/tools/builder_cpu.sh python -m aquarium.tools.look_tone_sweep sweep <workspace>/renders/unreal/goldfish_r1_exr_south goldfish --bias 0 --hdr`.
+3. The motion: `goldfish_r1_motion` frame by frame (tearing, popping, ghosts behind a turning fish); `goldfish_rounds choppy` has the tape's own numbers.
+   The fast fish's yaw buzz (4.9 Hz, rms 5 degrees while it travels) is the thing to look for.
+4. The GPU time per window: `goldfish_r1_cost_south/cost.csv` (P4000, 2560 x 1440 at 60 %).
+5. A light change is `LIGHT` and `LAMPS` in `aquarium/tools/goldfish_engine.py`, then `goldfish_engine record`; the exposure is the tanks' own, 0
+   (`aq_goldfish.EXPOSURE`; `level_at(screen, animals, exposure)` lays another beside it). Never a Film* value.
+6. The card clip, once the stills stand beside the live scenes: `scene_still --module aq_goldfish --name goldfish_clip --size 1920x1080 --steps level,still
+   --call "level=film('south-close')" --call "still=clip({out}, {w}, {h}, frames=720)" --rest "level('south-screen','none')"` (the tape from 260.5 s: three
+   fish in that window for all twelve seconds), then H.264 at `<workspace>/review/goldfish-4-engine/clip.mp4`.
+
+A spit of grains is still not animated: none has been seen on film.
