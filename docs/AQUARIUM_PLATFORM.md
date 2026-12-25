@@ -115,6 +115,8 @@ A preset tagged `auto: false`, `modes: [aquarium]` joins the Lab's rotation by i
 
 ## Light and tone: a real black, measured (keeper, 25 Dec)
 
+**Going in now (25 Dec, 08:10, the reef's lead applies `look-real-platform.patch`):** from then on every level built through `aq_level.post` or `aq_scene` takes the shared exposure -0.75, bloom threshold 1, local exposure 1.5 and the new fill. A scene's next build will look darker than its earlier stills: that is this change, not a fault, so compare against stills made after it. Kelp and penguins: give your view its own `above.window` (open ocean uses 2.5) if your surface loses its sun patches. Goldfish and planted: check you are not too dark at -0.75. `aquarium/scene/day.yaml` and `open-ocean.json` stay as they are until the lead publishes.
+
 The owner, reading the big tank's study (aquarium/handover/big-tank-rendering.md): flat pictures, 1.3 to 1.6 stops from darkest to brightest against 3.3 to 5.2 in photographs of real tanks; local contrast under half. Every view's Unreal stage meets this, not only the big tank:
 - **Light from above, in pools:** narrow lamps or sun pools at the front, dim blue behind; animals brighten as they come to the glass. No even light over everything.
 - **Fill that is top-heavy and weak:** the sky light's lower half black or sand-coloured at a few percent; bellies and crevices near the glass go nearly black.
