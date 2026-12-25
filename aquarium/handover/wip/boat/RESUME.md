@@ -6,6 +6,13 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
+## Going in (25 Dec, from 01:10; the owner said yes to the new wash, card reef-boat-2, 00:01)
+Lead's order: into the shared tree and build project, through the queue, P4000 only; no publish, no slot, no service, no Lab screen. Scripts and logs in `G` (`stills25.sh`, `pair.py`, `land25.sh`, `t25_*.log`).
+1. Old stills of the reef, open ocean, big tank, cichlid, jellies, two takes each: `renders/unreal/boat_old1_*`, `boat_old2_*` (reef with `--cvar sm.Sea.Time=60`, or its sea makes 2.8 of 255 between two takes).
+2. `apply.py --working-tree --part engine`, commit; build, session anew, `import`, `materials water,sun,boat`, the boat's two instances, `level`; new stills `boat_new1_*`.
+3. `apply.py --working-tree --part world` LAST: the kept worlds are known by the source files, so a service that still runs the old code would read worlds made by the new.
+Fits today's tree (01:10): all 20 shaders compile; plug-in source the same as filmed on 24 Dec.
+
 ## Now (24 Dec, 22:35): the jet no longer swings; both windows filmed; waiting for the lead
 The lead saw in `boat_engine1.mp4` that the jet swung up and down like a loose hose. Why and what was done: `churn.md`, "version T".
 **The clips** (29 s, 2560x1440, P4000, project `AquariumBoat`; the screw starts at 3.0 s): `sm-aquarium/renders/clips/boat_engine2.mp4` (left window, `devtest-l`), `boat_engine2_right.mp4` (right, `devtest-r`: the boat lies there and also leaves to the left, since rock closes the other way).
