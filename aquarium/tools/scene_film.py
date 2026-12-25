@@ -16,7 +16,7 @@ A skin is anything with `mesh` (points n x 3, faces m x 3, colours n x 3 linear,
 `length` (a point's `flat` is its place on its map: -half..half across, 0..length along). `Plain(points, faces)` is a skin with no
 maps: one colour, for grey clips.
 
-For a film to judge by, draw at single size: `ss=1`, or SCENE_FILM_SS=1 in front of any command that draws with this file (jagged edges, a
+For a film to judge by, draw at single size: `ss=1`, or SCENE_FILM_SS=1 in front of any command that draws with this file (empty is unset; jagged edges, a
 fraction of the work). Leave it at 2 for a picture somebody keeps.
 
 A background is `f(size, t, pane) -> (back, veil)`: two h x w x 3 pictures in linear light, what is seen where no animal is and
@@ -37,7 +37,7 @@ import numpy as np
 from numba import njit
 
 W, H, FPS = 960, 540, 24
-SS = int(os.environ.get("SCENE_FILM_SS", 2))      # drawn this many times larger each way, then averaged: 2 for a picture to keep, 1 to judge motion by
+SS = int(os.environ.get("SCENE_FILM_SS", "").strip() or 2)      # drawn this many times larger each way, then averaged: 2 for a picture to keep, 1 to judge motion by (empty: unset)
 _LIN = (np.arange(4096) / 4095) ** 2
 CURVE = np.where(_LIN <= .0031308, _LIN * 12.92, 1.055 * np.maximum(_LIN, 1e-9) ** (1 / 2.4) - .055) * 255
 NOISE = np.random.default_rng(0).uniform(0, 1, 1000003)
