@@ -160,11 +160,51 @@ What each TV sees (640 x 360, stand-in animals in place, 24 Dec 14:05; shares of
 | Boa with river turtles | kept, as the brief has it | not documented in any zoo (the research note) |
 | The boa's clock | not decided; it matters when the world is built | shift the enclosure's dusk into the owner's evening, so the boa is awake when watched |
 
-## Next
+## Next: in the engine
 
-The climb works in grey: `aquarium/handover/wip/terrarium/motion.md` (the model, the commands, six rounds beside the film, what is still wrong, what to do first).
+Run 1 to 4 made the climb, the world, the shapes and the skins; Run 5 mended the world (`wip/terrarium/mend.md`) and made the view ready for Unreal offline
+(`wip/terrarium/together.md`: the script, the shaders and their check, what is approximate). The record for the scene switch is `wip/terrarium/terrarium.yaml`,
+not yet in `aquarium/exhibits/`. One thing in the world is red: its cost, about 8 ms a step against `test_scenes`' 6.0 (it was so before Run 5; `wip/terrarium/mend.md` says where the time goes); mend it before the view goes live.
+What is left is Unreal, one job at a time through the queue, each under five minutes. Before the first, the export and the dry
+run, as one queue job:
 
-1. The slide back into the water: under a second, with rings. Not begun: today a turtle that lies down stays down.
-2. The scene file (`aquarium/scene/terrarium.json`), with the eye written once in it, and the world module, from `terrarium_motion.py`.
-3. The turtle's shape and skin from the photographs.
-4. The count of what each TV sees, over hours, once the habits run.
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_engine record
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_engine moments --at 40,70 --seed 2
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.unreal_dry aq_terrarium "aq_tank_shell.materials()" "bring()" "materials()" "level('south-screen')" "level('north-screen', 'a')" "still(TMP)" "live()" "leave()" --compile
+
+Then, with `PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"` and `ST="scene_still --module aq_terrarium --shaders 'fish_skin.hlsl'"` (the fish's skin is the platform's shader, which scene_still copies only when named):
+
+1. **Bring** the meshes and maps (23 meshes: the turtle, the frog and its second look, the boa, the set's 15, the two fish and their looks; 46 maps; full precision and never-streaming are set by `bring`):
+   `$PY add terrarium-bring --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_bring --steps bring"`
+2. **Materials** (the set's two parents and ten instances, the turtle, the frog, the boa with T_TerrariumPoints and its still's T_TerrariumPointsStill, the fish):
+   `$PY add terrarium-materials --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_materials --steps materials"`
+   Needs the shell's own materials built once in the project (`aq_tank_shell.materials()`, the shell's lead) and the plug-in with SMPointsTexture.
+3. **Level** for the left TV, no animals (both enclosures: the shell with the scene file's lamps, the fill, the set's 15 meshes; the shared post):
+   `$PY add terrarium-level --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_level --steps level --call \"level=level('south-screen')\""`
+4. **A 1280 x 720 still without animals**, for light and layout. Judge it beside the film's frames (`references/film-12-frames.jpg`) and the light-and-tone check (1st to
+   99th percentile >= 3.5 stops, local contrast >= 0.45, darkest 1 % < 0.06): the lamp's pool on the log, the far wall falling dark, the pool's surface a thin band, the waterline's break on the log.
+   `$PY add terrarium-still --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_empty --steps level,still --size 1280x720 --call \"level=level('south-screen')\""`
+   If it is flat: the lamps' power in the scene file (`tanks[].lamps`, then `terrarium_engine record`), and `GAIN` in `aq_terrarium.py`, are the numbers to correct, from this still.
+5. **A still with the hero posed** (the moment `a`: seed 2 at 40 s, two turtles basking on the log, one in the pool, the boa on its branch):
+   `$PY add terrarium-hero --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_hero --steps level,still --size 1280x720 --call \"level=level('south-screen', 'a')\" --rest \"level('south-screen')\""`
+
+Then: the right TV's still (`level('north-screen', 'a')`), a clip, `live`, the record into `aquarium/exhibits/`, the picker's entry.
+
+**Run 5, stage "engine" (25 Dec, 13:05 on; `wip/terrarium/engine.md`).** Not one job ran: the build session stopped answering the queue at 11:35 and was still silent at
+the end of the stage. What the stage added, ready for the first turn:
+- `dress()` takes the tanks' own exposure (`aq_tank_shell.post(st, EXPOSURE)`, 0), as the shell's note asks; `still_exr(out, w, h)` writes a scene-linear EXR for the HDR headroom.
+- `bring` goes in two parts (the left TV's set is 1.11 million triangles; goldfish saw Nanite builds of 5 minutes each in a degraded session): job 1 was queued at
+  13:39 and taken back at 16:27, never run. The lines, with `ST="scene_still --module aq_terrarium --shaders 'fish_skin.hlsl'"`:
+
+      $PY add terrarium --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_bring1 --steps bring --call \"bring=bring(['_South','Terrarium_Log','T_Terrarium_Bark','T_Terrarium_Leaves','T_Terrarium_Litter','T_Terrarium_Moss','T_Terrarium_Stone'])\""
+      $PY add terrarium --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_bring2 --steps bring"
+      $PY add terrarium --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_r1_empty_south --size 1280x720 --steps materials,level,still --call \"materials=materials(['set'])\" --call \"level=level('south-screen')\""
+      $PY add terrarium --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_mat_animals --steps materials --call \"materials=materials(['turtle','frog','boa','fish','instances'])\""
+      $PY add terrarium --minutes 5 --who "Aquarium terrarium" "$ST --name terrarium_r1_hero_south --size 1280x720 --steps level,still --call \"level=level('south-screen', 'a')\" --rest \"level('south-screen')\"" "$ST --name terrarium_r1_hero_south_exr --size 1280x720 --steps still --call \"still=still_exr({out}, {w}, {h})\""
+
+  Each still is measured with `python -m aquarium.tools.terrarium_rounds measure NAME` and laid beside the film and the live scenes with `terrarium_rounds sheet OUT.jpg NAME film:6 reef bigtank`.
+- The motion check and the clip: `terrarium_engine tape` and `aq_terrarium_play.py` (`film`, `clip`), dry run clean. A tape of the right TV is ready (seed 4, 112.5 to
+  125 s: a turtle half out of the water on its way to bask, unasked). The clip job:
+  `"scene_still --module aq_terrarium_play --view terrarium --shaders 'fish_skin.hlsl' --name terrarium_clip --size 1280x720 --steps level,still --call \"level=film('north-screen')\" --call \"still=clip({out}, {w}, {h}, frames=720)\""`.
+- The world's cost: about 3.4 ms a tick with its message on this machine's quiet turns; `test_scenes`' median reads the machine's stolen time slices (a fixed 3 ms loop
+  measures the same 11 to 12 ms extra on most turns). Details in engine.md.

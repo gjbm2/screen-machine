@@ -511,6 +511,31 @@ def stance(foot, az, spread, held, out, look, up=(0.0, 1.0, 0.0), stands=None):
     return dict(ankle=a, toe=t, palm=p, spread=spread, out=out, look=look, up=up)
 
 
+PLAN = (.42, .52)                                       # the shell's plan, as an ellipse: half wide, half long (shell lengths). An elbow inside it is under the shell
+
+
+def elbow(j, hip, f):
+    """Leg j's elbow (or knee) from its root `hip` and its ankle `f`, shell lengths. It bends toward a pole out to the side, a little up, and forward (hind legs back).
+    One that would stand above its root while under the shell is bent lower, the pole turned down about the line from root to ankle in steps, until it is not:
+    a turtle's elbow goes out and down, never up into its shell (mend, 25 Dec: a foot brought in under the chest put the elbow inside the shell, the leg 95 % hidden).
+    The shader (terrarium_turtle.hlsl) does exactly this."""
+    fore, side = j < 2, M.SIDE[j]
+    d = f - hip
+    far = np.linalg.norm(d)
+    l1 = max((M.LEG[j] + .06) * .53, far * .5 + 1e-4)
+    bend = np.sqrt(max(l1 ** 2 - (far / 2) ** 2, 0.0))
+    pole = np.array([side * .6, .24, .55 if fore else -.55])
+    pole = _unit(pole - (pole @ d) / max(far ** 2, 1e-9) * d)
+    down = np.array([side * .5, -1.0, 0.0])
+    down = _unit(down - (down @ d) / max(far ** 2, 1e-9) * d)
+    for k in (0.0, .25, .5, .75, 1.0):
+        q = _unit(pole * (1 - k) + down * k)
+        knee = hip + d / 2 + q * bend
+        if knee[1] <= hip[1] or (knee[0] / PLAN[0]) ** 2 + (knee[2] / PLAN[1]) ** 2 >= 1:
+            break
+    return knee
+
+
 def pose(m, ankle, toe, palm, spread, out, look, up=(0.0, 1.0, 0.0)):
     """Every point in the body's frame, shell lengths. ankle, toe, palm: 4 x 3 (the ankles in shell lengths: divide the world's by L; the ways the toes point
     and the sole faces); spread: 4; out, look: the neck; up: which way is up, in the body's frame."""
@@ -523,13 +548,7 @@ def pose(m, ankle, toe, palm, spread, out, look, up=(0.0, 1.0, 0.0)):
         p = m["p"][k]
         hip = TT.ROOT[j]
         f, t0, face = np.asarray(ankle[j], float), _unit(np.asarray(toe[j], float)), _unit(np.asarray(palm[j], float))
-        d = f - hip
-        far = np.linalg.norm(d)
-        l1 = max((M.LEG[j] + .06) * .53, far * .5 + 1e-4)
-        bend = np.sqrt(max(l1 ** 2 - (far / 2) ** 2, 0.0))
-        pole = np.array([side * .6, .24, .55 if fore else -.55])
-        pole = _unit(pole - (pole @ d) / max(far ** 2, 1e-9) * d)
-        knee = hip + d / 2 + pole * bend
+        knee = elbow(j, hip, f)
         at, t = _bent(p[:, 0], hip, knee, f, f + t0 * ft["length"], ft["length"])
         s = p[:, :1]
         w0 = np.cross(_unit(knee - hip), _unit(np.array([0, -.6, .8 if fore else .5])))
@@ -584,6 +603,17 @@ def of_trace(d, f, i):
     L = float(d["L"][i])
     held = np.array([0, .45, 1.0])[np.asarray(d["leg"][f, i], int)]
     return dict(foot=d["foot"][f, i] / L, az=d["az"][f, i], spread=d["spread"][f, i], held=held, out=float(d["out"][f, i]), look=d["look"][f, i], up=d["R"][f, i][1]), d["X"][f, i], d["R"][f, i], L
+
+
+def shader_numbers() -> dict:
+    """The numbers terrarium_turtle.hlsl is filled in with (@NAME@): the joints, and the rest pose the mesh was made in (its POSITION), so that the shader
+    can turn each normal from the rest frame to the posed one. The export writes them into the import rows; the move check reads them here."""
+    r = stance(**REST)
+    out = {"PLAN_X": PLAN[0], "PLAN_Z": PLAN[1], "NECK_Y": float(M.NECK_AT[1]), "NECK_Z": float(M.NECK_AT[2]), "NECK": float(M.NECK),
+           "REST_OUT": float(r["out"]), "REST_LOOK": tuple(float(v) for v in r["look"]), "RS": tuple(float(v) for v in r["spread"])}
+    for j in range(4):
+        out[f"RA{j}"], out[f"RT{j}"], out[f"RP{j}"] = (tuple(float(v) for v in r[k][j]) for k in ("ankle", "toe", "palm"))
+    return out
 
 
 def of_world(turtles, i):

@@ -126,6 +126,36 @@ def still(name, m, boxes, maps=""):
         write_maps(maps or name, m["maps"], *(_once if m.get("tile") else lambda *q: q)(m["points"], m["faces"], m["uv"]), boxes)
 
 
+def outward(P, F):
+    """Every closed piece wound to face out (scene_glb's check, 25 Dec: the litter's leaves were wound inside out), by scene_glb.shells' own rules: points
+    at one place (as float32, to 6 places) are one, faces with two corners at one place say nothing, a piece is closed when every edge is met once each
+    way. Open pieces are left as they are."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    F = np.array(F, np.int64).reshape(-1, 3)
+    at, same = np.unique(np.round(np.asarray(P, np.float32).astype(float), 6), axis=0, return_inverse=True)
+    G_ = same.ravel()[F]
+    ok = (G_[:, 0] != G_[:, 1]) & (G_[:, 1] != G_[:, 2]) & (G_[:, 0] != G_[:, 2])
+    n = len(at)
+    a, b = G_.ravel(), np.roll(G_, -1, 1).ravel()
+    _, part = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(n, n)), directed=False)
+    k = part[G_[:, 0]]
+    m = k.max() + 1
+    g = G_[ok]
+    a, b = g.ravel(), np.roll(g, -1, 1).ravel()
+    e, back = a * n + b, b * n + a
+    order = np.sort(e)
+    wrong = np.isin(e, order[1:][order[1:] == order[:-1]]) | ~np.isin(back, order)
+    open_ = np.bincount(np.repeat(k[ok], 3), wrong, m) > 0
+    mid = np.stack([np.bincount(k[ok], at[g].mean(1)[:, d], m) for d in range(3)], 1) / np.maximum(np.bincount(k[ok], minlength=m), 1)[:, None]
+    p0, p1, p2 = (at[g[:, c]] - mid[k[ok]] for c in range(3))
+    vol = np.bincount(k[ok], np.einsum("ij,ij->i", p0, np.cross(p1, p2)), m)
+    flip = (vol[k] < 0) & ~open_[k]
+    F[flip] = F[flip][:, ::-1]
+    print(f"  {int(flip.sum())} faces turned to face out")
+    return F
+
+
 def main(which):
     n = 4096
     if which and which[0].isdigit():
@@ -149,7 +179,9 @@ def main(which):
         third = 1 / 3
         boxes = [(j * third, i * third, (j + 1) * third, (i + 1) * third) for i in (0, 1) for j in (0, 1, 2)] + [(0, 2 * third, 1, 1)]
         for k, name in enumerate(("Litter_South", "Litter_North")):
-            still(name, LI.litter(k), boxes, maps="Litter" if k == 0 else None)
+            m = dict(LI.litter(k))
+            m["faces"] = outward(m["points"], m["faces"])
+            still(name, m, boxes, maps=None if k or "nomaps" in which else "Litter")
 
     if not which or "boa" in which:
         boa(n // 2)

@@ -52,7 +52,7 @@ FULL = .52                                     # how much of its box a station's
 CROSS, BLUNT, ROUND = 1.0, .32, .60            # cross-flow drag; drag along itself on the frontal area (a blunt shell with limbs: GUESS); as the big tank's turtle
 METACENTRE = .050                              # shell lengths: buoyancy above weight (lungs under the dome, heavy plastron below: GUESS)
 ROLL_DRAG = 5.0                                # a wide flat rim with four limbs out resists rolling far more than a round body of its width (GUESS)
-CALM = .25                                     # 1/s: slow water's own friction on the shell (keeps a floating body from rocking for ever)
+CALM = .25                                     # 1/s: slow water's own friction on a shell that rocks or bobs at the surface (keeps a floating body from rocking for ever)
 FLOAT = .035                                   # lungs full: buoyancy over weight (it floats with the top of the shell awash)
 # -- head and neck (photograph 2: the neck stretched is a third of the shell, the head a sixth)
 NECK_AT = np.array([0.0, -.035, -.46])
@@ -66,9 +66,15 @@ AZ0 = np.radians([28.0, 28.0, 78.0, 78.0])                # rowing: the foot's p
 AZ1 = np.radians([128.0, 128.0, 166.0, 166.0])
 EL_DOWN, EL_LIFT = np.radians(-27.0), np.radians(30.0)    # the sweep runs this far below level; the foot's arc on its way forward
 STROKE, DUTY = 1.0, .45                                   # strokes a second at full effort; the share of a cycle that is the stroke back
+LAID = .12                                                # a lying turtle's leg lets go once it bears less than this share of its weight (or the shell lies on three points)
+GLIDE, PACE = .10, .35                                    # stroke and glide (mend, 25 Dec): a stroke is made at its own speed, and less effort is a longer glide
+                                                          # between strokes, legs held back, not a slower sweep (which pushed on the water too slowly to
+                                                          # drive the shell: 4 cm/s at a cruise's effort, a treadmill). GLIDE: the clock's share where the legs
+                                                          # hold, swept back; under PACE of effort the stroke itself slows too, to nothing at none
 ROW_F = np.array([.88, .88, .20, .20])                    # on a hold: a foot's furthest reach ahead of its hip, leg lengths
 ROW_R = np.array([-.62, -.62, -.97, -.97])                # and behind it at the end of the stroke
 STANCE = .30                                              # shell lengths: how far out from the middle line a foot stands
+UNDER = (.34, .46)                                        # shell lengths: the plan under the plastron (half wide, half long), where no foot takes or keeps a hold
 STAND_AT = .07                                            # the hip above the foot's hold when it walks (the plastron hangs .06 under the hip): it all but drags its belly, as the film's do
 TIPS, BRACE = .22, .35                                    # radians a second: going over an edge faster than this it holds back with the legs that are still behind the edge; how much faster until they
                                                           # do nothing else (the film's big one takes 4 s over the lip, held on the edge)
@@ -87,6 +93,7 @@ FEEL_UP, FEEL_TOP = .5, .10                               # what a hold is worth
 V_REACH, V_HOLD = .40, .18                                # m/s: a free foot going to a hold; a leg drawing its hold back under no load (loaded: 3 to 5 cm/s walking, 1 hauling)
 TURN_RATE = .8                                            # radians a second: turning on its feet under no load
 REARS = np.radians(42.0)                                  # nose up past this, it leans forward over what it climbs
+BACKS = 3.0                                               # how soon past REARS (x .45 radians) its hind legs stop heaving while no hand holds: by 51 degrees
 LONE = 3.0                                                # seconds a foot keeps a hold that its partner across never joins
 STALL = 2.5                                               # seconds a leg pulls with all it has and gets nowhere before it tries another hold
 # -- contact of the shell with what it lies on
@@ -238,6 +245,9 @@ def _feel(X, R, L, j, turn, up, down, to, geo, me, sC, sR, sRot, sroom, K, out):
             ahead = (bx * wx + by * wy + bz * wz) * r
             if ahead < back:
                 continue
+            ux_, uz_ = (hx + bx * r) / L, (hz + bz * r) / L               # under its own shell is no hold: the plastron lies there (mend, 25 Dec: a hold under the
+            if (ux_ / UNDER[0]) ** 2 + (uz_ / UNDER[1]) ** 2 < 1.0:       # chest drew the leg 79 to 95 % inside the shell)
+                continue
             lat = hx + bx * r - side * STANCE * L
             score = ahead + (K[0] * (1 - 1.7 * down) + 1.5 * up * (1 - down)) * dy * r + K[1] * ny * L - .4 * abs(lat) + (0.0 if k != 4 else -.03)
             if score > best:
@@ -317,7 +327,8 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
             gx, gy, gz = gx / m, gy / m, gz / m
         for c in range(3):
             going[i, c] = Ri[0, c] * gx + Ri[1, c] * gy + Ri[2, c] * gz            # in its own frame
-        upset = Ri[1, 1] < .20 and under[i] < .7                  # on its back or past its edge: a leg has nothing it can hold on by, and would only hold it down there
+        upset = (Ri[1, 1] < .20 and under[i] < .7) or Ri[1, 1] < -.30     # on its back or past its edge: a leg has nothing it can hold on by, and would only hold it down there
+                                                                  # (in the water too: on its back there it held the log upside down for 15 s, Run 5)
         brace = min(max((-(ox * Ri[0, 0] + oy * Ri[1, 0] + oz * Ri[2, 0]) - TIPS) / BRACE, 0.0), 1.0) if (Ri[1, 2] < -.12 and under[i] < .8 and lie[i] < .5) else 0.0       # its nose comes down over the edge: how hard it holds back
         eff = 0.0
         for j in range(4):
@@ -332,12 +343,18 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
                 backing = min(max((abs(turn[i]) - .3) / .4, 0.0), 1.0) if (inner and afloat) else 0.0
                 if backing > .3:
                     amp = .9
-                ph[i, j] = (ph[i, j] + STROKE * go[i] * dt) % 1.0
+                pace = min(go[i] / PACE, 1.0)
+                rate = STROKE * pace
+                if DUTY <= ph[i, j] < DUTY + GLIDE and go[i] > 1e-3:   # the glide: as long as it takes to make the cycle's time what the effort asks
+                    rate = GLIDE / max(1.0 / (STROKE * go[i]) - (1 - GLIDE) / (STROKE * pace), GLIDE / (STROKE * pace))
+                ph[i, j] = (ph[i, j] + rate * dt) % 1.0
                 if ph[i, j] < DUTY:
                     u = ph[i, j] / DUTY
                     g, arc = (1 - np.cos(np.pi * u)) / 2, 0.0
+                elif ph[i, j] < DUTY + GLIDE:
+                    g, arc = 1.0, 0.0
                 else:
-                    u = (ph[i, j] - DUTY) / (1 - DUTY)
+                    u = (ph[i, j] - DUTY - GLIDE) / (1 - DUTY - GLIDE)
                     g, arc = 1 - (1 - np.cos(np.pi * u)) / 2, np.sin(np.pi * u)
                 fold = min(arc * 1.6, 1.0)
                 spread[i, j] = min(max(1 - .78 * (fold * (1 - backing) + (1 - fold) * backing), .22), 1.0)
@@ -402,6 +419,9 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
                 alone[i, j] = 0.0 if pair else alone[i, j] + dt       # it does not pull until its partner across has a hold too, or it would only swing
                 pair = pair or alone[i, j] > 1.0                      # (but one that lies tipped, its other side in the air, swings itself off)
                 h_ *= (1.0 if pair else 0.0) * (1 - brace if j >= 2 else 1 - .5 * brace)      # round; a hold that nobody joins is given up
+                hand = state[i, 0] == HOLD or state[i, 1] == HOLD
+                heave = 1.0 - min(rear * BACKS, 1.0) if (j >= 2 and not hand) else 1.0     # reared up with no hand on anything, its hind legs do not heave it higher:
+                h_ *= heave                                           # it would only go over backwards (Run 5: off another's back at 49 degrees)
                 rolls = Ri[1, 0]                                      # how far its right side is raised: the legs level the shell
                 stand = hy - ((STAND_AT + HIGH * abs(turn[i]) * (1 - stopped) * (1 - rear) * (under[i] < .3)) * (1 - lie[i]) + (HIP[0, 1] - FLOOR_Y) * lie[i] - s_ * min(max(.25 * rolls, -.07), .07) - f0 * .16 * rear) * Li
                 V = K[3] * h_ * min(max(1 - (a[i, j, 1] - stand) / (.22 * Li), .15), 1.0)       # first up, then on: a hold above it is pulled down under it
@@ -413,6 +433,8 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
                 m = min(np.sqrt(pull[i, j, 0] ** 2 + pull[i, j, 1] ** 2 + pull[i, j, 2] ** 2) / STRONG[j], 1.0)
                 rate = RAISE * (max(h_, _hill(m) * go[i]) if on[i, j] == 0 else h_) if stand < a[i, j, 1] else LOWER * max(go[i], lie[i])
                 by = min(max((stand - a[i, j, 1]) / dt, -rate), rate)
+                if by < 0.0:                                          # (the hips lifted by a hind leg, likewise)
+                    by *= heave
                 if going[i, 1] > 0 and a[i, j, 1] > hy - .8 * leg:        # going up along what stops it: every foot is pushed down
                     by = min(by, 0.0) - going[i, 1] * K[3] * h_
                 bx += (q[i, j, 0] - a[i, j, 0]) / .8                       # what only squeezes is let go: sideways, and against what stops it
@@ -472,14 +494,20 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
                 fresh = gone < (-ROW_R[p] - .3 * (ROW_F[p] - ROW_R[p])) * leg
                 steady = (state[i, p] == HOLD and fresh) or (state[i, p] != REACH and (done[i, j] > .5 or (grounded[i] >= 2 and done[i, j] > .1)))
                 laid = lie[i] > .8 and (j >= 2 or grounded[i] >= 2)          # lying, with its shell down: no leg holds it any more
-                if j < 2 and Ri[1, 1] < STEEP and Ri[1, 2] < 0 and not (state[i, p] == HOLD and tense[i, p] > .9 and (state[i, 2] == HOLD or state[i, 3] == HOLD)):
+                laid = laid and (grounded[i] >= 3 or np.sqrt(pull[i, j, 0] ** 2 + pull[i, j, 1] ** 2 + pull[i, j, 2] ** 2) < LAID)
+                # (mend, 25 Dec: and only once the leg has let the shell down onto what it lies on. All four let go at once while it still stood 40 degrees
+                # nose up on the log's edge, and it fell 12 degrees in a tenth of a second: the keeper's snap)
+                under_ = j < 2 and (q[i, j, 0] / (UNDER[0] * Li)) ** 2 + (q[i, j, 2] / (UNDER[1] * Li)) ** 2 < 1.0       # the shell has come over its hand
+                if j < 2 and not under_ and Ri[1, 1] < STEEP and Ri[1, 2] < 0 and not (state[i, p] == HOLD and tense[i, p] > .9 and (state[i, 2] == HOLD or state[i, 3] == HOLD)):
                     finished = False
                     stall[i, j] = 0.0
+                if under_ and (state[i, p] == HOLD or state[i, 2] == HOLD or state[i, 3] == HOLD):
+                    finished, steady = True, True                         # it lets go and reaches again, as long as another foot holds
                 if laid or upset or loose[i] > .5 or slip[i, j] > .40 or far_ or alone[i, j] > K[6] or (go[i] > .3 and brace < .1 and ((finished and steady) or (stall[i, j] > K[5] and state[i, p] == HOLD))):
                     why[i, 0 if laid or loose[i] > .5 else 1 if slip[i, j] > .40 else 2 if far_ else 3 if finished else 4] += 1
                     pull[i, j, 0] = pull[i, j, 1] = pull[i, j, 2] = 0.0
                     state[i, j] = ROW
-                    ph[i, j] = DUTY + .02
+                    ph[i, j] = DUTY + GLIDE + .02
                     if not laid and not upset and loose[i] < .5 and go[i] > .3 and state[i, p] != REACH and _feel(X[i], Ri, Li, j, turn[i], stopped, down[i], going[i], geo, i, sC, sR, sRot, sroom, K, found):
                         if (found[0] - H[i, j, 0]) ** 2 + (found[1] - H[i, j, 1]) ** 2 + (found[2] - H[i, j, 2]) ** 2 > 4e-4:
                             state[i, j], ru[i, j] = REACH, 0.0
@@ -547,8 +575,12 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
                 rx = Ri[0, 0] * pr[e, 0] + Ri[0, 1] * pr[e, 1] + Ri[0, 2] * pr[e, 2]
                 ry = Ri[1, 0] * pr[e, 0] + Ri[1, 1] * pr[e, 1] + Ri[1, 2] * pr[e, 2]
                 rz = Ri[2, 0] * pr[e, 0] + Ri[2, 1] * pr[e, 1] + Ri[2, 2] * pr[e, 2]
+                # slow water's friction on a shell that rocks, and on one that bobs where it cuts the surface (the waves it makes); not on one that swims
+                # through it: that is the pieces' own drag (mend, 25 Dec: on the whole velocity it was ten times the shell's drag at 10 cm/s, and a
+                # turtle rowing hard made 2 to 4 cm/s)
                 c = CALM * base[e, 0] * wet
-                push[e, 0] -= c * (vx + oy * rz - oz * ry); push[e, 1] -= c * (vy + oz * rx - ox * rz); push[e, 2] -= c * (vz + ox * ry - oy * rx)
+                bob = 4 * wet * (1 - wet) * vy
+                push[e, 0] -= c * (oy * rz - oz * ry); push[e, 1] -= c * (bob + oz * rx - ox * rz); push[e, 2] -= c * (ox * ry - oy * rx)
             push[e, 1] -= base[e, 0] * 9.81 * (1 - wet)
             f = wet * (spread[i, k - FEET] if k >= FEET else 1.0)
             mn[e], mb[e], kn[e], kb[e], kt[e] = base[e, 1] * wet, base[e, 2] * wet, base[e, 3] * f, base[e, 4] * wet, base[e, 5] * wet
@@ -1289,6 +1321,12 @@ class Turtles:
                       feelin=np.zeros(n), anchor=np.zeros((n, len(TOUCH), 3)), has=np.zeros((n, len(TOUCH)), bool), under=np.array([0.0 if b[1] is None else 1.0 for b in begins]), effort=np.zeros(n), why=np.zeros((n, 5), np.int64),
                       wall=np.zeros((n, 3)), going=np.zeros((n, 3)), grounded=np.zeros(n, np.int64), rock=np.zeros(n))
         self.s["q"][:] = (HIP + np.stack([SIDE * .8, 0 * SIDE - .3, 0 * SIDE], 1) * LEG[:, None])[None] * self.L[:, None, None]
+        laid = np.radians([[74.0, -40.0], [74.0, -40.0], [138.0, -32.0], [138.0, -32.0]])       # one that begins lying begins with its legs laid as `_live` lays them (mend, 25 Dec:
+        ext = np.array([.74, .74, .86, .86]) * LEG                                              # its feet began a third of a leg under the hip, in the wood, and eased out over seconds)
+        for i, m in enumerate(self.minds):
+            if m.urge == "lie":
+                th, el = laid[:, 0], laid[:, 1]
+                self.s["q"][i] = (HIP + np.stack([SIDE * np.sin(th) * np.cos(el), np.sin(el), -np.cos(th) * np.cos(el)], 1) * ext[:, None]) * self.L[i]
         self.firm, self.sole, self.ankle = np.zeros(z4), np.zeros(z43), self.s["q"].copy()
         self.toe, self.palm = np.tile([0.0, -.3, -1.0], (n, 4, 1)), np.tile([0.0, -1.0, 0.0], (n, 4, 1))
         self.push, self.wets = np.zeros((n * PER, 3)), np.ones(n * PER)
@@ -1304,6 +1342,8 @@ class Turtles:
         self.dries = float(urges.get("dries_s", 400.0))
         self.dice = np.random.default_rng([seed, 23])
         self.lids, self.shuts, self.opens = np.zeros(n), self.dice.uniform(2, 15, n), np.zeros(n)          # how far its eyes are shut 0..1; when it shuts them next, and opens them again
+        geos, s = tuple(q.geo for q in self.pools), self.s                                     # the drawn feet as they lie at the start, not eased in from nowhere
+        _feet(1.0, self.awake, self.swim.X, self.swim.R, self.L, self.room, geos, s["state"], s["q"], s["az"], s["nH"], self.firm, self.sole, self.ankle, self.toe, self.palm)
 
     def _numbers(self):
         """What each piece weighs and how it meets the water, all of it under (N_STA stations of the shell, the head, four feet, the stand-ins: nothing)."""
@@ -1348,7 +1388,7 @@ class Turtles:
         sw, s, m = self.swim, self.s, self.minds[i]
         R, X = sw.R[i], sw.X[i]
         yaw, pitch, roll = np.arctan2(-R[0, 2], R[2, 2]), np.arcsin(clip(-R[1, 2], -1, 1)), np.arcsin(clip(R[1, 0], -1, 1))
-        m.right = R[:, 0]
+        m.right = R[:, 0].copy()                                  # a copy: a view of the shell's axes is not brought back as one by pickle (kept.py)
         m.flipped = m.flipped + dt if R[1, 1] < .2 and s["under"][i] < .7 else 0.0
         others = [sw.X[j] for j in range(self.n) if j != i and self.room[j] == self.room[i]]
         m.think(dt, X, yaw, pitch, roll, -self.rates[i, 1], sw.xi[i], s["under"][i], int((s["state"][i] == HOLD).sum()), self.mean[i], s["wall"][i], others)

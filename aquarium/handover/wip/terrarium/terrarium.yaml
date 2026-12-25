@@ -1,0 +1,37 @@
+# BETA (owner, 25 Dec 20:40: "publish them as BETA while you're actively working on them"). Still being built: wip/terrarium/.
+# The terrarium: two enclosures, one behind each TV (aquarium/handover/terrarium.md). The screen is the front glass; each TV looks into its own:
+# left (south) the river turtles' pool, bank and log under the lamp, and the emerald tree boa on its branch; right (north) turtles, silver dollars,
+# tetras and two dart frogs. Copied to aquarium/exhibits/terrarium.yaml by whoever publishes it (the reef's lead).
+#
+# Its world reads only the repo's own scene file (aquarium/scene/terrarium.json): it has no files of its own in the slot, so `files` is left out.
+#
+# Published, exactly (publish --only, by the lead): Content/Aquarium/Terrarium Content/Aquarium/TankShell
+#   Content/Aquarium/Terrarium: the level Terrarium.umap, every mesh, map, material and instance below, and Shell/ (the enclosures' instances of the
+#   shell's materials). Content/Aquarium/TankShell: the shell's shared parent materials and MPC_TankShell; live has an older build of it, and the
+#   terrarium's Shell/ instances were made against the project's (rebuilt 25 Dec 20:23 by the shell's job), so it goes too.
+#   Checked in Unreal by run 6 (25 Dec, wip/terrarium/engine.md): bring, materials, both TVs' levels and stills, live. Looked at for breakage only.
+#
+# What has to be published for this scene, in detail:
+#   the world (the service's side, in the repo):
+#     aquarium/scene/terrarium.json
+#     aquarium/service/world/terrarium.py, terrarium_set.py, terrarium_small.py, terrarium_turtle.py
+#     (and the platform's own, already published: base.py, fins.py, flow.py, life.py, solids.py, swim.py, tank_shell.py, tanks.py)
+#   the engine's side (Unreal, /Game/Aquarium/Terrarium/, made by aquarium/unreal/Python/aq_terrarium.py: bring, materials, level):
+#     the level /Game/Aquarium/Terrarium/Terrarium
+#     meshes SM_Terrarium_Turtle, _Frog (and _Frog_v1), _Boa, _SilverDollar (_v1), _Tetra (_v1), _Log, _Ground_South, _Ground_North, _Litter_South,
+#       _Litter_North, _Limbs_South, _Limbs_North, _Rocks_South, _Rocks_North, _Wall_South, _Wall_North, _Plants_South, _Plants_North, _Moss_South, _Moss_North
+#     maps T_Terrarium_<Log, Ground_South, Ground_North, Litter, Bark, Stone, Wall_South, Wall_North, Leaves, Moss, Turtle, Boa>_<C, N, R>,
+#       T_Terrarium_SilverDollar_*, T_Terrarium_Tetra_* (fish-rows.json), T_TerrariumPoints (the plug-in's points: the boa's line), T_TerrariumPointsStill: 46 maps in the import (the frog has none: its colours are on its points)
+#     materials M_Terrarium_Set, _SetThin, _Turtle, _Frog, _Boa, _FishClear and their instances MI_Terrarium_*, MPC none; the shell's MI_TerrariumSolid_* etc.
+#     shaders aquarium/unreal/Shaders/terrarium_turtle.hlsl, terrarium_turtle_skin.hlsl, terrarium_frog.hlsl, terrarium_boa.hlsl, terrarium_set.hlsl
+#       (and the platform's fins_move.hlsl, fish_skin.hlsl, fins_tank_water.hlsl, tank_shell*.hlsl; scene_still needs --shaders fish_skin.hlsl)
+#   the files Unreal reads, in <workspace>/assets/terrarium/: terrarium.json (the import), tank_shell.json, view.json, moments.json, points.exr, the glbs and pngs above
+map: /Game/Aquarium/Terrarium/Terrarium
+label: the terrarium
+world: aquarium.service.world.terrarium:World
+cast: aquarium.service.world.terrarium:Cast
+events: aquarium.service.world.terrarium:EVENTS
+scale: 1.0
+eye_back: 1.5
+eye_drop: 0.065
+eye_strength: 0.0

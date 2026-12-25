@@ -328,12 +328,17 @@ SIT, PUSH, FLY = 0, 1, 2
 LEGS, TALL = .026, .012                         # metres a push lasts over; the middle of a sitting frog over what it sits on
 SOFT, HOLD = 55.0, 6.0                          # radians a second: the legs' spring on landing; toes' hold, in weights
 FSUBS = 8
+BELLY = .19                                     # body lengths: the belly's lowest under the frog's middle (terrarium_frog.py: _H .16 at its fullest, 1.18 fuller below)
+SHOVE = 120.0                                   # radians a second: a turtle's shell against a frog moves it as one body moves another (a stiff, dead touch)
 
 
 @fast
-def _frogs(X, V, R, W, state, aim, run, face, under, room, wl, S, dt, idle):
+def _frogs(X, V, R, W, state, aim, run, face, under, room, wl, S, dt, idle, ground, belly):
     """One tick of all frogs. aim (n, 3): the push's speed at its end; run (n,): how far the push has got; face (n, 3) the way it means to look;
-    under (n, 3): the ground's way out where it is; -> state in place."""
+    under (n, 3): the ground's way out where it is; `ground`: the set without the turtles (its legs stand only on that); belly (n,): how far its legs
+    fold before its belly meets the ground, metres; -> state in place.
+    (Mend, 25 Dec: the legs pushed off whatever was nearest, and a turtle's shell close over a frog pushed it 9.3 mm into the ground. Now the legs
+    stand on the set, a shell shoves the frog as a body would, and the belly takes what is left of a hard landing.)"""
     h = dt / FSUBS
     for i in range(len(X)):
         # one that sits still, facing the way it means to, stays as it is
@@ -343,8 +348,15 @@ def _frogs(X, V, R, W, state, aim, run, face, under, room, wl, S, dt, idle):
         if idle[i] > .5:
             continue
         for _ in range(FSUBS):
-            gap, nx, ny, nz, _, _ = SO.nearest_of(X[i, 0], X[i, 1], X[i, 2], room, S, True)
+            gap, nx, ny, nz, _, _ = SO.nearest_of(X[i, 0], X[i, 1], X[i, 2], room, ground, True)
             fx, fy, fz = 0.0, -G, 0.0
+            tg, tx, ty, tz, tk, tj = SO.nearest_of(X[i, 0], X[i, 1], X[i, 2], room, S, True)
+            if tk == SO.STEM and tg < .6 * TALL:                    # a turtle's shell against it: pushed out of the way with the shell's own speed
+                ux = V[i, 0] - S.m_v[tj, 0]
+                uy = V[i, 1] - S.m_v[tj, 1]
+                uz = V[i, 2] - S.m_v[tj, 2]
+                k = SHOVE * SHOVE * (.6 * TALL - tg) - 2 * SHOVE * min(ux * tx + uy * ty + uz * tz, 0.0)
+                fx, fy, fz = fx + k * tx, fy + k * ty, fz + k * tz
             wet = min(max((wl - X[i, 1]) / .012 + .5, 0.0), 1.0)
             if wet > 0:                                            # afloat: it weighs next to nothing, and the water slows it
                 fy += G * 1.04 * wet
@@ -367,6 +379,11 @@ def _frogs(X, V, R, W, state, aim, run, face, under, room, wl, S, dt, idle):
             elif gap < TALL + .004:                                # its legs are on something
                 deep = TALL - gap
                 vn = V[i, 0] * nx + V[i, 1] * ny + V[i, 2] * nz
+                if deep > belly[i] and vn < 0:                     # folded right up, its belly is on the ground: that takes the rest of the fall, dead
+                    V[i, 0] -= vn * nx
+                    V[i, 1] -= vn * ny
+                    V[i, 2] -= vn * nz
+                    vn = 0.0
                 firm = 1.0 + min((max(deep, 0.0) / .006) ** 2, 9.0)   # folded past half its stance the legs are bent right up and hold (world round 5: a hard landing put it 10 mm into the ground)
                 push = SOFT * SOFT * deep * firm - 2 * SOFT * math.sqrt(firm) * vn          # the legs' spring; the toes hold on as well
                 grip = HOLD * G * max(1 - 2 * wet, 0.0)            # toes hold on land; under water it floats up off the bottom (24 Dec: two frogs sat down there for good)
@@ -379,6 +396,10 @@ def _frogs(X, V, R, W, state, aim, run, face, under, room, wl, S, dt, idle):
                 m = math.sqrt(ax * ax + ay * ay + az * az)
                 k = min(1.0, (.9 * max(push, 0.0) + grip) / (m + 1e-9))
                 fx, fy, fz = fx + k * ax, fy + k * ay, fz + k * az
+                if deep > belly[i]:                                # and bears whatever still presses it in (a shell on top of it)
+                    gn = fx * nx + fy * ny + fz * nz
+                    if gn < 0:
+                        fx, fy, fz = fx - gn * nx, fy - gn * ny, fz - gn * nz
                 tx, ty, tz = nx, ny, nz
                 hard, slow = 700.0, 45.0
                 if state[i] == FLY and wet < .5 and V[i, 0] ** 2 + V[i, 1] ** 2 + V[i, 2] ** 2 < .04:
@@ -439,6 +460,8 @@ class Frogs:
 
     def __init__(self, row: dict, L, room: int, S, box, rng, seats=None):
         self.u, self.L, self.room, self.S, self.wl, self.rng, self.box = row["urges"], np.asarray(L, float), room, S, box[3], rng, box
+        self.ground = S._replace(m_a=S.m_a[:0], m_b=S.m_b[:0], m_r=S.m_r[:0], m_v=S.m_v[:0], m_room=S.m_room[:0])      # what its legs stand on: the set, not the turtles
+        self.belly = TALL - BELLY * self.L
         n = self.n = len(self.L)
         self.places, self.ways = self._seats(row["lives"])
         low = np.flatnonzero((self.places[:, 1] < self.wl + .07) & (self.ways[:, 1] > .85))
@@ -467,14 +490,14 @@ class Frogs:
         P = np.stack([rng.uniform(b[0] + .05, b[1] - .05, n), rng.uniform(self.wl + lo, self.wl + hi, n), rng.uniform(b[4] + .05, b[5] - .04, n)], 1)
         room = np.full(n, self.room)
         for _ in range(4):                                         # onto the nearest skin
-            gap, way, kind, _ = SO.nearest_many(np.ascontiguousarray(P), room, self.S, True)
+            gap, way, kind, _ = SO.nearest_many(np.ascontiguousarray(P), room, self.ground, True)
             P = P - gap[:, None] * way
-        gap, way, kind, _ = SO.nearest_many(np.ascontiguousarray(P), room, self.S, True)
-        over = SO.nearest_many(np.ascontiguousarray(P + way * .05), room, self.S, True)[0]
+        gap, way, kind, _ = SO.nearest_many(np.ascontiguousarray(P), room, self.ground, True)
+        over = SO.nearest_many(np.ascontiguousarray(P + way * .05), room, self.ground, True)[0]
         ok = (np.abs(gap) < .002) & (way[:, 1] > lives["flat"]) & (P[:, 1] > self.wl + lo) & (P[:, 1] < self.wl + hi) & (over > .035)
         for a in np.arange(4) * np.pi / 2:                          # broad enough to land on: the ground goes on round it
             Q = P + way * .004 + .016 * np.array([math.cos(a), 0, math.sin(a)])
-            ok &= SO.nearest_many(np.ascontiguousarray(Q), room, self.S, True)[0] < .010
+            ok &= SO.nearest_many(np.ascontiguousarray(Q), room, self.ground, True)[0] < .010
         ok &= (P[:, 0] > b[0] + .04) & (P[:, 0] < b[1] - .04) & (P[:, 2] > b[4] + .04) & (P[:, 2] < b[5] - .03)
         return P[ok][:1200], way[ok][:1200]
 
@@ -580,7 +603,7 @@ class Frogs:
                     if self.left[i] > 0:
                         self.left[i] -= 1
                         self.next[i] = self.t + r.uniform(.8, 2.5)
-        _frogs(self.X, self.V, self.R, self.W, self.state, self.aim, self.run, self.face, self.under, self.room, self.wl, self.S, dt, self.idle)
+        _frogs(self.X, self.V, self.R, self.W, self.state, self.aim, self.run, self.face, self.under, self.room, self.wl, self.S, dt, self.idle, self.ground, self.belly)
         if (self.idle < .5).any() or self.reach.max() > 1e-3 or self.crouch.max() > 1e-3 or any(g is not None for g in self.goal):
             out = np.where(self.state == PUSH, 1.0, np.where(self.state == FLY, .75, 0.0))
             self.reach += (out - self.reach) * np.where(out > self.reach, min(dt / .025, 1), min(dt / .10, 1))

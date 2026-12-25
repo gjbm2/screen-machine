@@ -358,10 +358,30 @@ def sheet(out):
                    out, [520, 520, 420], ["side, a photograph", "the second look, a photograph", "from above, in front, in the air, a photograph"]))
 
 
+def outward(P, F):
+    """Faces of every closed piece wound so that it faces out (the eyeballs were made wound inside out: scene_glb's check, 25 Dec)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    F = np.array(F, np.int64)
+    at, same = np.unique(np.round(P, 6), axis=0, return_inverse=True)
+    G_ = same.ravel()[F]
+    a, b = G_.ravel(), np.roll(G_, -1, 1).ravel()
+    _, part = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(at), len(at))), directed=False)
+    k = part[G_[:, 0]]
+    mid = np.stack([np.bincount(k, at[G_].mean(1)[:, d], k.max() + 1) for d in range(3)], 1) / np.maximum(np.bincount(k), 1)[:, None]
+    p0, p1, p2 = (at[G_[:, c]] - mid[k] for c in range(3))
+    vol = np.bincount(k, np.einsum("ij,ij->i", p0, np.cross(p1, p2)), k.max() + 1)
+    flip = vol[k] < 0
+    F[flip] = F[flip][:, ::-1]
+    return F, int(flip.sum())
+
+
 def export():
     from aquarium.tools import scene_glb as G
-    m = build()
+    m = dict(build())
     P = pose(m)
+    m["faces"], n = outward(P, m["faces"])
+    print("faces turned to face out:", n)
     a, b = colours(m, 0), colours(m, 1)
     from aquarium.tools.assets_gltf import linear_to_srgb
     for k, (c, r) in enumerate((a, b)):
