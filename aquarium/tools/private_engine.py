@@ -7,7 +7,7 @@ reach the shared project yet. A job of the queue (unreal_jobs.py), which keeps t
 views are drawn in the same frames, so the same `seq` is the same moment in both. Written to <workspace>/renders/private/<name>/: <view>.h265, <view>.json (the
 engine's hello, and seq, size and key of every picture), result.json (frame rate, card time and memory, errors in the log), engine.log. --shots 3,8: stills then.
 --gain VIEW=0.5@6: that view's brightness from second 6. --cvar NAME=VALUE. --still: no animals, and the sea stands still.
---play REC.pkl (aquarium/handover/wip/hdr/record.py): a recorded moment in place of the living world, its last state held, and the sea still: the same picture for two builds.
+--play REC.pkl (aquarium/handover/wip/hdr/moment.py): a recorded moment in place of the living world, its last state held, and the sea still: the same picture for two builds.
 
 It never starts while a screen shows a live picture or an aquarium is watched, and ends its engine at once if that begins: only the child that asks
 (--watch) says it is a tool of the house, and it only reads two status pages.
