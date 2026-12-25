@@ -4,7 +4,7 @@
 //   Org   the shell's origin in Unreal's world, cm              Box   the front glass's width and height, the depth, the water's level (m)
 //   Bed   substrate at the front, at the back, ruffle, flow      Wet   what a metre of water takes (rgb), the waves' change from end to end
 //   Veil  light a metre of water throws to the eye (rgb), the dripper's period     Ends  left and right end a mirror (1) or not, air in the picture, the lamps' light on the water together
-//   Mist  the dripper x, z, a drop's height (m), the lamps' light in the air             Mark  stain, meniscus (m), -, -
+//   Mist  the dripper x, z, a drop's height (m), the lamps' light in the air             Mark  stain, meniscus (m), the mirrors' steps (0: 56), -
 //   Lamp0..3  a lamp: x, height above the water, z (m), power    Src0..3  what glows: along, across (m), half the row's length, makes a net
 //   Col0..3   its colour, the sine of its cone
 // The shell's frame, metres: x to the viewer's right, y up, z towards the viewer; the origin is the middle of the picture's bottom edge, on
@@ -60,10 +60,10 @@ struct TANKSHELL {
 		}
 	}
 
-	// The surface at q: its slopes, and its height
-	float2 slope(float2 q, out float y) {
+	// The surface at q: its slopes, and its height. B: how much of it one pixel covers (m, x and z), whose mean it is: finer ripples would only sparkle
+	float2 slope(float2 q, out float y, float2 B = 0) {
 		float2 g, gr; float3 h; float yr;
-		waves(q, float2(0, 0), g, h, y);
+		waves(q, B, g, h, y);
 		rings(q, gr, yr);
 		y += yr;
 		return g + gr;
@@ -75,13 +75,13 @@ struct TANKSHELL {
 	// Lamp j's net of light on the true place p under water, as a share of what a still surface would give it (mean about 1): the light that
 	// lands at p came through the surface at q; where the surface leans it lands aside, uphill, and how thick it lands is one over how
 	// much that map stretches. The lamp's size smears the net (Src: along, across)
-	float caustic(int j, float3 p) {
+	float caustic(int j, float3 p, float wide = 0.0) {
 		float depth = max(Box.w - p.y, 0.0);
 		float up = @TS_N@ * max(L[j].y, 0.03);
 		float share = depth / (depth + up);
 		float2 q = p.xz + (L[j].xz - p.xz) * share;
 		float lean = depth * (1.0 - 1.0 / @TS_N@) * (1.0 - share);
-		float2 B = S[j].xy * (depth / up), g; float3 h; float y;
+		float2 B = S[j].xy * (depth / up) + wide, g; float3 h; float y;
 		waves(q, B, g, h, y);
 		q -= lean * g;
 		waves(q, B, g, h, y);
@@ -100,7 +100,8 @@ struct TANKSHELL {
 	// The lamps' light that passes a true place p under water, times each one's colour (a white card held up to it would show it): for the
 	// haze. A long lamp is summed along its length by the formula for a line, so that a bar gives one even sheet of light; its cone and its
 	// slant are those of its nearest point. The same as tank_shell_motion.passing
-	float3 passing(float3 p) {
+	// net: how much more or less of each lamp comes this way through the ripples (1: the mean)
+	float3 passing(float3 p, float4 net = 1.0) {
 		float3 e = 0;
 		for (int j = 0; j < 4; j++) {
 			if (L[j].w <= 0.0) continue;
@@ -111,7 +112,7 @@ struct TANKSHELL {
 			if (up <= 0.0) continue;
 			float s = a > 0.02 ? (atan((L[j].x + a - p.x) / h) - atan((L[j].x - a - p.x) / h)) / (2.0 * a * h) : 1.0 / r2;
 			s = min(s, 50.0) * (0.9 * up + 0.1) * cone(j, @TS_N@ * sqrt(max(1.0 - up * up, 0.0)));
-			e += C[j].rgb * (s * L[j].w * @TS_CARD@ * 1.776889);
+			e += C[j].rgb * (s * L[j].w * net[j] * @TS_CARD@ * 1.776889);
 		}
 		return e;
 	}

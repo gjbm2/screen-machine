@@ -19,6 +19,7 @@ float v = ts.cone(j, under ? @TS_N@ * sn : sn);
 if (under) {
 	float3 d = float3(l.xy, l.z / @TS_K@);                                 // the same line as drawn
 	v *= 1.776889 * dot(d, d) / r2;
-	if (ts.S[j].w > 0.5) v *= ts.caustic(j, float3(p.xy, p.z * side));
+	// down the back wall the light runs so steeply that the net is drawn out into bright strands, like weed; in the films a back wall shows only soft shafts
+	if (ts.S[j].w > 0.5) v *= ts.caustic(j, float3(p.xy, p.z * side), 0.07 * saturate((0.015 - p.z - ts.Box.z) / 0.010));
 }
 return saturate(v * Level / @TS_GAIN@).xxx;

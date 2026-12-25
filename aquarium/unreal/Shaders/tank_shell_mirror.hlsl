@@ -8,12 +8,15 @@
 // Where the line meets another of the tank's mirrors on its way it is thrown back there too: the corner, where the surface shows a mirrored end.
 // The line is followed in the shell's frame as drawn (squashed under the water); only at the surface is it unsquashed, thrown back off the
 // leaning water and squashed again. A flat mirror across the tank needs no such thought.
-// Inputs: WP, Cam, Kind, Here (the scene's colour at this pixel), Dither (0..1, a pixel's own), Time, Level, and the shell's.
+// Inputs: WP, Cam, Kind, Here (the scene's colour at this pixel), Dither (0..1, a pixel's own, new each frame: the flat mirrors stand still and the engine
+// makes one picture of many frames), Steady (the same, never changing: moving water gets no such help, and would sparkle), Px (a pixel, as a share of the picture's
+// width), Time, Level, and the shell's.
 struct BOUNCE {
 	// d, a direction as drawn, thrown back off the water at p (as drawn), whose surface leans; k: the squash there
+	float2 B;                                                                    // how much of the water one pixel covers
 	float3 off(TANKSHELL ts, float3 p, float3 d, float k) {
 		float y;
-		float2 g = ts.slope(float2(p.x, p.z * k), y);
+		float2 g = ts.slope(float2(p.x, p.z * k), y, B);
 		float3 t = normalize(d * float3(1.0, 1.0, k));
 		float side = t.y > 0.0 ? -1.0 : 1.0;
 		float3 r = reflect(t, normalize(float3(-g.x, 1.0, -g.y)) * side);
@@ -23,7 +26,7 @@ struct BOUNCE {
 	// what a line of sight d (as drawn) sees through the water at p, over it: rgb, and how much of the picture there that is
 	float4 window(TANKSHELL ts, float3 p, float3 d, float k, float Level) {
 		float y;
-		float2 g = ts.slope(float2(p.x, p.z * k), y);
+		float2 g = ts.slope(float2(p.x, p.z * k), y, B);
 		float3 t = normalize(d * float3(1.0, 1.0, k)), n = normalize(float3(-g.x, 1.0, -g.y));
 		float c = dot(t, n), s2 = 1.776889 * (1.0 - c * c);
 		if (c <= 0.0 || s2 >= 1.0) return 0;
@@ -47,13 +50,16 @@ BOUNCE bounce;
 float3 q = ts.drawn(WP), d = ts.dir(normalize(WP - Cam)), r = d;
 float k = Kind < 1.5 ? @TS_K@ : 1.0, half_w = 0.5 * ts.Box.x, top = ts.Box.w;
 bool full = ts.Ends.z < 0.5 && Kind < 1.5;
+float own = Kind < 0.5 ? Dither : Steady, eye_z = ts.drawn(Cam).z;
+float cover = 1.5 * Px * ts.Box.x * (eye_z - q.z) / max(eye_z, 0.1);
+bounce.B = float2(cover, cover * k * clamp(abs(d.z) / max(abs(d.y), 1e-3), 1.0, 12.0));
 if (full && Kind > 0.5) {
 	// the plane lies under the deepest trough; the water is met a little further on, at the first crest that stands in the way. A line that comes to
 	// the back wall first sees the wall: the surface's far edge is as wavy as the water
 	float to = min((ts.Box.w + @TS_DIP@ - q.y) / max(d.y, 1e-3), (q.z + ts.Box.z / k) / max(-d.z, 1e-3)), a = 0.0, b = 0.0;
 	bool met = false;
 	for (int s = 1; s <= 8 && !met; s++) {
-		b = to * (s - 0.5 * Dither) / 8.0;
+		b = to * (s - 0.5 * own) / 8.0;
 		if (s == 8) b = to;
 		float3 at_b = q + d * b;
 		met = at_b.y > ts.Box.w + ts.rise(float2(at_b.x, at_b.z * k));
@@ -72,29 +78,27 @@ float4 lim = ResolvedView.BufferBilinearUVMinMax;
 float3 p = q + r * 0.0005;
 if (Kind < 0.5) p.x = clamp(p.x, -half_w + 0.0002, half_w - 0.0002);
 float w;
-float back_z = ts.Box.z / k, far;                                           // where this line comes to the back wall, if nothing is in its way
-float3 end = p + r * ((-back_z - p.z) / min(r.z, -1e-3));
-end = float3(clamp(end.x, -half_w + 0.03, half_w - 0.03), clamp(end.y, 0.02, Kind < 1.5 ? ts.Box.w - 0.004 : 9.0), -back_z);
-float2 at = 0, clear = bounce.screen(ts, end, Cam, far), before = clear;     // `clear`: where the line last ran in front of everything, a step before it went behind
-for (int j = 0; j < 4 && CalcSceneDepth(clear) < far - 3.0; j++) {            // something stands before that place: the wall beside it will do
-	end.x -= 0.07 * sign(end.x);
-	clear = bounce.screen(ts, end, Cam, far);
-	before = clear;
-}
+float back_z = ts.Box.z / k, was = 1e9;                                     // `was`: how deep the picture is where the line last was
+float2 at = 0;
+float3 since = p;                                                             // where this stretch of the line began
+float thick = 1.1;                                                          // cm that a thing is taken to be deep at the least: more on a floor or a wall met aslant, where the picture's depth is coarse, than at an outline
 float edge = -1.0, z0 = 0.0, go = 0.0;                                      // `edge`: how deep the outline is of the thing that the line now runs behind
 bool found = false;
-for (int i = 1; i <= 36 && !found; i++) {
-	float to = reach * pow((i - 0.9 * Dither) / 36.0, 1.25), ds = to - go;     // each pixel's steps fall elsewhere: no bands
+int steps = ts.Mark.z > 0.5 ? int(ts.Mark.z) : 56;                           // the enclosure's own count (Shell.steps); a record made before it: 56
+[loop] for (int i = 1; i <= steps && !found; i++) {
+	float to = reach * pow((i - 0.9 * own) / float(steps), 1.25), ds = to - go;     // each pixel's steps fall elsewhere: no bands
 	go = to;
 	float3 n = p + r * ds;
 	if (Kind < 0.5 && r.y > 0.0 && n.y > top) {                          // from an end pane up to the surface
 		p += r * ((top - p.y) / r.y);
 		r = bounce.off(ts, p, r, k);
+		since = p;
 		n = p + r * ds;
 	}
 	if (Kind > 0.5 && ((n.x > half_w && ts.Ends.y > 0.5) || (n.x < -half_w && ts.Ends.x > 0.5)) && Kind < 1.5) {      // from the surface to an end pane
 		p += r * max(((r.x > 0.0 ? half_w : -half_w) - p.x) / r.x, 0.0);
 		r.x = -r.x;
+		since = p;
 		share *= float3(@TS_END@);
 		n = p + r * ds;
 	}
@@ -103,35 +107,36 @@ for (int i = 1; i <= 36 && !found; i++) {
 	float2 uv = bounce.screen(ts, n, Cam, w);
 	if (w <= 1.0 || uv.x < lim.x || uv.y < lim.y || uv.x > lim.z || uv.y > lim.w) break;
 	float z = CalcSceneDepth(uv);
-	if (w <= z) { edge = -1.0; if (z < far + 3.0) { clear = before; before = uv; } }
+	if (w <= z) edge = -1.0;
 	else {
 		float lo = 0.0, hi = ds, mid;
 		float2 um;
 		if (edge < 0.0) {                                                      // it came behind something in this step: through its front, or past its outline?
-			float zm = z, wm = w, zh;
+			float zm = z, wm = w, zf = was, zh;
 			at = uv;
 			for (int m = 0; m < 6; m++) {
 				mid = 0.5 * (lo + hi);
 				um = bounce.screen(ts, p + r * mid, Cam, w);
 				zh = CalcSceneDepth(um);
-				if (w > zh) { hi = mid; at = um; zm = zh; wm = w; } else lo = mid;
+				if (w > zh) { hi = mid; at = um; zm = zh; wm = w; } else { lo = mid; zf = zh; }
 			}
-			if (wm - zm < 0.8) { found = true; gone += hi; }                     // through its front: that is the thing the mirror shows
+			if (wm - zm < (zf - zm < 3.0 ? 0.8 : 0.05)) { found = true; gone += hi; }    // through its front: that is the thing the mirror shows (at an outline the picture's depth jumps)
 			edge = zm;
+			thick = zf - zm < 3.0 ? 1.1 : 0.6;
 			lo = hi;
 			hi = ds;
-		} else if (abs(z - z0) > 6.0) edge = z;                                // now behind another thing
+		} else if (abs(z - z0) > 6.0) { edge = z; thick = 0.6; }                                // now behind another thing
 		if (!found) {
 			// what is behind a thing's front is not in the picture. It is taken to be as deep behind its outline as its front stands before it, so a
 			// stone or a fish is round, and what is flat is a card; a line that misses that runs on behind it. It wears its front's colours there
 			um = bounce.screen(ts, n, Cam, w);
-			if (w - z < 0.8 + 1.4 * max(edge - z, 0.0)) {
+			if (w - z < thick + 1.4 * max(edge - z, 0.0)) {
 				at = um;
 				for (int m = 0; m < 4; m++) {
 					mid = 0.5 * (lo + hi);
 					um = bounce.screen(ts, p + r * mid, Cam, w);
 					float zh = CalcSceneDepth(um);
-					if (w > zh && w - zh < 0.8 + 1.4 * max(edge - zh, 0.0)) { hi = mid; at = um; } else lo = mid;
+					if (w > zh && w - zh < thick + 1.4 * max(edge - zh, 0.0)) { hi = mid; at = um; } else lo = mid;
 				}
 				found = true;
 				gone += hi;
@@ -139,18 +144,40 @@ for (int i = 1; i <= 36 && !found; i++) {
 		}
 		z0 = z;
 	}
+	was = z;
 	if (!found) gone += ds;
 	p = n;
 	if (last) break;
 }
-// what the line never met is taken from where it last ran clear: the wall behind, mostly
-float2 size = (ResolvedView.ViewSizeAndInvSize.xy - 1.0) / (lim.zw - lim.xy), from = found ? at : clear;   // at a pixel's middle, or the thing next to it bleeds in along its outline
-float3 seen = DecodeSceneColorForMaterialNode((floor(from * size) + 0.5) / size);
+if (!found) {
+	// what it never met is the bed or the back wall, whichever it comes to first; if something stands before that place, the same thing nearer the end, at the same
+	// height: the wall is brighter higher up, and a thing's outline would show on it
+	float rise_ = (ts.Bed.y - ts.Bed.x) / back_z, slide = 0.03 * (0.5 + own);
+	float to_wall = (-back_z - since.z) / min(r.z, -1e-3), fall = r.y + rise_ * r.z;
+	float to_bed = fall < -1e-4 ? max((ts.Bed.x - rise_ * since.z - since.y) / fall, 0.0) : 1e9;
+	float3 end = since + r * min(to_wall, to_bed);
+	end = float3(clamp(end.x, -half_w + 0.03, half_w - 0.03), clamp(end.y, 0.02, Kind < 1.5 ? ts.Box.w - 0.004 : 9.0), clamp(end.z, -back_z, -0.01));
+	at = bounce.screen(ts, end, Cam, w);
+	bool hidden = CalcSceneDepth(at) < w - 3.0, clear = !hidden;
+	for (int j = 0; j < 10 && hidden; j++) {                                    // and one step further, off that thing's soft outline
+		hidden = !clear;
+		float side = end.x + slide * sign(end.x);
+		if (abs(side) < half_w - 0.02) end.x = side;
+		else if (to_bed < to_wall) { float nearer = min(end.z + 2.0 * slide, -0.02); end.y -= rise_ * (nearer - end.z); end.z = nearer; }      // no room there: along the bed to the glass
+		else { end.x -= 2.0 * slide * sign(end.x); end.y = min(end.y + 2.0 * slide, Kind < 1.5 ? ts.Box.w - 0.004 : 9.0); }      // or up the wall and inwards
+		float2 next = bounce.screen(ts, end, Cam, w);
+		bool free = CalcSceneDepth(next) >= w - 3.0;
+		if (free || !clear) at = next;                                        // the step further may meet the next thing: then the place before it stays
+		clear = clear || free;
+	}
+}
+float2 size = (ResolvedView.ViewSizeAndInvSize.xy - 1.0) / (lim.zw - lim.xy);     // at a pixel's middle, or the thing next to it bleeds in along its outline
+float3 seen = DecodeSceneColorForMaterialNode((floor(at * size) + 0.5) / size);
 seen *= Kind < 1.5 ? share * exp(-ts.Wet.rgb * (gone * @TS_K@)) : 1.0;        // under water: the thrown-back stretch is water too
 if (Kind < 0.5) return seen;
 if (Kind < 1.5) { float4 over = bounce.window(ts, q, d, k, Level); return lerp(seen, over.rgb, over.w); }
 float y;
-float2 g = ts.slope(q.xz, y);
+float2 g = ts.slope(q.xz, y, bounce.B);
 float cs = saturate(abs(dot(d, normalize(float3(-g.x, 1.0, -g.y)))));
 float back = 0.02 + 0.98 * pow(1.0 - cs, 5.0);                               // Fresnel, for water seen from the air
 return lerp(Here.rgb * exp(-ts.Wet.rgb * 0.25), seen, back);
