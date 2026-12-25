@@ -19,9 +19,9 @@ The TVs are back on `kiosk.service`. HDR is off in `~/kiosk-hdr/kiosk-hdr.env`. 
 | ocean-hdr, 1440 lines | 52.4, 52.5 | 58.5 |
 | art, 4K | 44.9 (hdr) | 60.0 (sdr) |
 
-So it is the new stack, not the HDR clip. Not measured: the new stack with HDR off. The graphics clock was at its most (1200 MHz) in all three looks. **Do not leave it on until this is mended.**
+So it is the new stack, not the HDR clip. (The new stack with HDR off was measured later: no drops.) The graphics clock was at its most (1200 MHz) in all three looks. **Mended since: see the trial at 04:54, below, and what is still open there.**
 
-## Why it drops, and the mends to try (25 Dec, 05:00; off the TVs only, the TVs have not seen the mends)
+## Why it dropped (25 Dec, 05:00; found off the TVs)
 
 The mini-PC's planes take *compressed* buffers only in 8 bit (read from the driver). For HDR, Chrome drew in compressed half float, so nothing it
 drew could go straight to the screen, and sway copied every 4K frame.
@@ -36,6 +36,32 @@ Graphics engine used at 4K60, clip ocean-sdr, two runs each where the clip playe
 | **HDR in plain 10 bit, straight to the screen** | **0%** | **52-54%** | **52-54%** |
 
 - The mend is in wlroots (`build/wlroots-client-formats.patch`, `KIOSK_HIDE_F16`, `KIOSK_HIDE_CCS`; on by default): sway no longer offers Chrome the formats the screen can't take.
-- `tv_trial.py` tries it on the north TV against HDR off and the first version, and reads the real signal from the driver. It ends on `kiosk.service`.
-- 10 bit at 4K60: the 6.8 driver drops RGB to 8 bit before it thinks of 4:2:0. `edid_420.py` makes the TV offer 4K60 in 4:2:0 only, and then 10 bit fits. By the source; not tried.
+- `tv_trial.py` tries versions on the north TV and reads the real signal from the driver. It ends on `kiosk.service`.
 - In the headless bench Chrome's hardware decoder sometimes stops for good (`DECODER_UNDERFLOW`), on both stacks. Cause not known; those runs are marked and don't count.
+
+## The trial on the TVs (25 Dec, 04:54 to 04:59; `tv_trial.py`, north, 8 s a clip; nobody watching)
+
+Shown a second, and the graphics engine's time for sway:
+
+| | ocean-hdr | ocean-sdr | art, 4K | sway |
+|---|---|---|---|---|
+| old kiosk | 58 | 59.4 | 60 (sdr) | 0% |
+| new stack, HDR off | 60 | 60 | 60 (sdr) | 0% |
+| HDR as first tried, twice | 52.5, 52.5 | 52.5, 52.5 | 45, 44.9 | 65-70% |
+| **HDR mended, twice** | **60, 60** | **56.5, 60** | **59.9, 60** | **0%** |
+| mended, 4:2:0 asked for but not in force | 60 | 60 | 60 | 0% |
+| mended, `KIOSK_VIDEO=copy` | 52.4 | 60 | 11.4 | 0% |
+
+- **The mend works and is the default now**: HDR on north, off on south. South's Chrome is no longer told about HDR.
+- **10 bit was not tested**: in `mended-420` there was no mode set. The driver works out format and depth only when something about the signal
+  changes, and the marks left by the try before were the same. Both mode sets that the log has with HDR on were 8-bit RGB, 594 MHz.
+- **It left north marked as HDR.** The old kiosk's sway doesn't know the HDR10 and BT.2020 marks, so it left them, and north was sent SDR art flagged as
+  HDR after each try, until 05:02. By wlroots' source these two are all the new sway sets that the old one doesn't. Now the unit's stop step clears them
+  on every way out (`kiosk-hdr-signal`), and 25 s later the whole driver state is compared with the clean kiosk's and logged in `/var/log/kiosk.log`.
+
+**True 10 bit** (`KIOSK_10BIT_NORTH=on`; not yet tried on the TVs): the driver is given the TV's EDID with 4K60 in 4:2:0 only, so that 10 bit fits (371 MHz).
+It makes 4:2:0 with the BT.709 matrix though the TV is told BT.2020: greys stay, but a strong red loses about 25 in 1000 of its signal. A matrix in the display
+pipe undoes that, exactly on paper. Without 10 bit: 8 bit, limited range, 219 steps for the whole HDR range, so banding is to be expected in dark
+and smooth areas. The driver dithers only to 6 bit and sway not at all; whether Chrome can dither video is not known.
+
+**Still open before it stays on:** the 10-bit tries, and somebody looking at it (`tv_trial.py --show`).
