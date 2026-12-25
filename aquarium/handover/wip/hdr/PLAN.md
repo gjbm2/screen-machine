@@ -14,6 +14,9 @@ of route in any frame, with no black. SDR to HDR is a change inside the running 
 | | |
 |---|---|
 | Beside an SDR window of the same frames | at a high rate (190 Mbit/s, 1080 lines) mid-tones within 0.2 % and the same colours by eye; at 40 (26 sent, 1440 lines) average light within 0.5 %, mid-tones within 0.7 %; peaks 454 to 539 nits, 0.3 to 0.4 % of a frame over white |
+| The new look of 08:12 (1440 lines, 80 Mbit/s asked for) | peaks 513 to 554 nits, 0.1 to 0.4 % of a frame over white; mid-tones 1 % darker by mean, 0.5 % by median |
+| An SDR window, original plug-in and patched | the stream's headers the same to the byte; a still differs as much as two stills of one build do (68 and 70 % of pixels equal, 99 % within 1 code) |
+| One window SDR, HDR, SDR in a running engine | each a good stream; the new encoder opens in 0.1 s |
 | 4K, SDR / HDR in turns, twice | card 16.3, 15.9 / 16.6, 17.4 ms; encoder 8.0, 8.2 / 12.2, 12.5 ms (preset P4 instead of P1); memory 2.68 / 2.83 GB |
 | Two HDR windows, 1080 lines, one family | work; 42 pictures a second each |
 | Decode with the way back to SDR | 5.0 ms a picture at 1440 lines, SDR alone 5.4; 0.5 to 0.9 of an 8 bit code from the engine's own SDR on average |
@@ -22,7 +25,7 @@ of route in any frame, with no black. SDR to HDR is a change inside the running 
 
 The encoder ignores a finer step for the colours (`pps_cb_qp_offset` stays 0 on the P4000), so rate is all there is. The TVs' PC is on powerline, 170 to 190 Mbit/s for both TVs: hence 80 for all HDR windows together.
 
-**Not tried:** the RTX 4060, which draws the live scenes; `changeType` in the kiosk's Chrome; 80 Mbit/s over the powerline for hours; 60 a second through the replay. That an SDR window is byte for byte as before is read in the patch, not measured.
+**Not tried:** the RTX 4060, which draws the live scenes; `changeType` in the kiosk's Chrome; 80 Mbit/s over the powerline for hours; 60 a second through the replay.
 
 ## Step 0: a screen that shows it
 The TVs are driven by the kiosk (an N95 PC; from our notes: sway 1.9, Chrome 136), and that desktop has **no HDR output**. Chrome there turns any PQ
