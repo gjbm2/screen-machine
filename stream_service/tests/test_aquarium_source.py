@@ -435,3 +435,13 @@ def test_the_picture_comes_through_true_at_its_own_size_and_larger():
                        f(1), f(0), f(0), f(0), f(1), f(aq.SHARPEN), f(1)))
             got = cp.asnumpy(out)[..., :3].reshape(h, k, w, k, 3).mean((1, 3))
         assert np.abs(got[4:-4, 4:-4] - rgb[4:-4, 4:-4]).mean() < 1.2
+
+
+def test_a_stall_while_its_own_stream_is_sent_on_ends_without_a_crossfade():
+    f = aq.Fade()
+    f.show()
+    f.tick(1 / 60, aq.STALE_S + 0.1, False)
+    assert f.state == "holding" and f.mix == 1.0
+    assert f.tick(1 / 60, 0.0, True) and f.mix < 1.0             # a crossfade ...
+    f.cut()
+    assert f.state == "live" and f.mix == 1.0                    # ... which only we could draw, in SDR

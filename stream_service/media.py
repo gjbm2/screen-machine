@@ -5,9 +5,9 @@ from the next keyframe on, and ``{"type": "eos"}`` when the session ends.  A sec
 back to ffmpeg mid-session) is announced again to everyone, who then waits for its first keyframe; ``want_key`` (the
 session's engine.request_keyframe) is called for each announced player, so the GPU encoder sends an IDR at once.
 A config with ``follows`` (the stream changes between SDR and HDR, direct.py) goes in its place among the frames instead: the
-timeline runs on through it, and nothing is dropped.  Such a change is made only while every player here has said that it
-can show HDR (``{"type": "caps", "hdr": true}``, ``takes_hdr``). One HDR screen is enough:
-everyone gets the HDR stream then, and a browser on an SDR screen converts it itself (owner, 25 Dec).
+timeline runs on through it, and nothing is dropped.  The stream is HDR while
+a player here has said that its screen is (``{"type": "caps", "hdr": true}``, ``takes_hdr``).  Everyone gets it then: a browser on
+an SDR screen converts it itself (owner, 25 Dec).
 A client that falls 0.5 s of frames behind (frames queued here plus one stuck in the transport; 2 s in its first
 2 s, while a new viewer's decoder warms up, which is exactly when a transition starts) is dropped to the next keyframe.
 Small kernel send buffers keep the backlog in the asyncio transport, where it is visible (lab finding: otherwise the

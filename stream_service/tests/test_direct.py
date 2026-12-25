@@ -53,13 +53,14 @@ def test_no_time_is_lost_or_covered_twice_whatever_the_playout_does():
     assert d.end() * 1500 == out[-1].start + out[-1].ticks and not d.on
 
 
-def test_a_gap_or_another_stream_ends_the_run():
+def test_a_gap_is_carried_over_and_another_stream_ends_the_run():
     d, q = Direct(1500), deque(pics(1, 5, keys=(1,)) + pics(9, 12, keys=(9,), run=2))
     d.begin(q, 0, 0)
-    assert len(d.slot(q, 12, 0)) == 5 and not d.whole(q)        # never past the gap
-    d.end()
-    assert d.begin(q, 9, 1) and d.whole(q)
-    q = deque(pics(13, 14, keys=(13,), run=2, fmt=HDR._replace(epoch=2)))
+    assert len(d.slot(q, 5, 0)) == 5 and d.whole(q)
+    assert d.slot(q, 8, 1) == []                                # the last picture stays up: nothing is sent
+    got = d.slot(q, 9, 2)                                       # and the key frame covers the time since
+    assert [(s.packet.no, s.start, s.ticks) for s in got] == [(9, 1 * 1500, 2 * 1500)] and d.on
+    q = deque(pics(13, 14, keys=(13,), run=3, fmt=HDR._replace(epoch=2)))
     assert not d.whole(q)
 
 

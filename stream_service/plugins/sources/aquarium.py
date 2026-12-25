@@ -306,6 +306,11 @@ class Fade:
                 self.state, self.light = "loading", 1.0
         return taken
 
+    def cut(self) -> None:
+        """No crossfade from a held picture back to the live one."""
+        if self.state == "live" and self.over == FADE_BACK_S:
+            self.mix = 1.0
+
     def show(self) -> None:
         """Live from the first frame."""
         self.state, self.mix = "live", 1.0
@@ -507,6 +512,7 @@ class Aquarium(Source):
         self.t += dt * float(p["speed"])
         master = self.modulation.scale_dt(1.0) if self.modulation is not None else 1.0
         self._follow(dt / master if master > 1e-3 else 1.0 / self.ctx.fps)
+        self.fade.cut()                              # after a held picture, straight on: the crossfade could only be drawn in SDR
         if self.fade.mix >= 1.0 and self.front is not None:
             self.back = None
         self.reader.commit(self.ctx.cp.cuda.get_current_stream(), (self.front, self.back))

@@ -37,7 +37,10 @@ class Direct:
         return True
 
     def whole(self, queue: deque) -> bool:
-        """The next picture there is follows the last one sent."""
+        """The next picture there is can follow the last one sent. After a gap it can too, for a run begins with a key frame:
+        the last picture stays up until that one is due, instead of a turn to SDR and back."""
+        if queue and queue[0].key and queue[0].fmt == self.fmt:
+            self.run = queue[0].run
         return not queue or (queue[0].run == self.run and queue[0].fmt == self.fmt)
 
     def slot(self, queue: deque, shown: int, n: int, step: int = 1) -> list[Sample]:

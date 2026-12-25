@@ -80,8 +80,8 @@ A room's scene clock (docs/ENSEMBLE.md §8.9): a StartTransition may carry ``clo
 this engine's CLOCK_MONOTONIC (render time); the scene's layer then runs its time from there on the frame's own time
 (``FrameCtx.mono``; layers.SourceLayer), so every screen in the room draws the same scene time at the same photon time.
 
-A scene's own video sent on (direct.py; docs/AQUARIUM.md, "HDR"): while ``direct_ok`` (the screen's live block has hdr, and every
-player here can show it), the scene alone is on screen (no transition, effect, panel or lyric band) and it says that its own
+A scene's own video sent on (direct.py; docs/AQUARIUM.md, "HDR"): while ``direct_ok`` (the screen's live block has hdr, and an
+HDR screen is watching), the scene alone is on screen (no transition, effect, panel or lyric band) and it says that its own
 HDR stream is the whole picture (``direct_ready``), a slot sends the scene's access units on instead of drawing.  The first slot
 with anything over it is drawn again, from an IDR of ours, on the same timeline.  The scene keeps decoding, so there is always
 a picture to draw.
@@ -391,7 +391,7 @@ class Engine:
         self.reconfigure_ms: Optional[float] = None
         self.reconfigure_error: Optional[str] = None
         # -- the scene's own video sent on (module doc) --
-        self.direct_ok = False                        # loop thread: this screen shows HDR now, and so does everyone who watches
+        self.direct_ok = False                        # loop thread: an HDR screen is watching (media.takes_hdr)
         self.direct = Direct(self.frame_dur)          # render thread
         self.direct_frames = self.direct_runs = 0     # pictures sent on; times it began
         self._direct_key_at = 0.0
@@ -1240,7 +1240,7 @@ class Engine:
             if queue is not None:
                 now = pace_clock()
                 if d.on and not d.whole(queue):
-                    self._leave_direct(n)             # a gap, or another stream: again from a key frame
+                    self._leave_direct(n, "another stream")       # again from a key frame
                 if self._direct_idr != self._idr_req or now >= self._direct_key_at:
                     self._direct_idr, self._direct_key_at = self._idr_req, now + max(2.0, self.profile.gop_s)
                     src.direct_key()                  # to begin with, for a player that joins, and for the players' buffers
@@ -1250,7 +1250,7 @@ class Engine:
                     log.info("[%s] the scene's own HDR stream from frame %d", self.name, n)
             if queue is None or not d.on:
                 if d.on:
-                    self._leave_direct(n)
+                    self._leave_direct(n, "it is not the whole picture now, or late")
                 return False
             sent = True
             tw = pace_clock()
@@ -1266,7 +1266,7 @@ class Engine:
             log.exception("[%s] sending the scene's own stream failed: drawing it from here on", self.name)
             self.direct_ok = False
             if d.on:
-                self._leave_direct(n)
+                self._leave_direct(n, "an error")
             if sent:
                 self._last_drawn_n = None
             return False
@@ -1284,9 +1284,9 @@ class Engine:
                 self._cv.notify_all()
         return True
 
-    def _leave_direct(self, n: int) -> None:
+    def _leave_direct(self, n: int, why: str) -> None:
         self._starts[n] = self.direct.end()
-        log.info("[%s] drawing the scene again from frame %d", self.name, n)
+        log.info("[%s] drawing the scene again from frame %d: %s", self.name, n, why)
 
     def _write_sent(self, n: int, job: _Sent) -> None:
         """Writer thread: the pictures as one message, in the players' order after everything drawn before them."""
