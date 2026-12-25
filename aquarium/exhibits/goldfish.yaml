@@ -1,0 +1,29 @@
+# Two fancy goldfish tanks (aquarium/handover/goldfish.md). The screen is the front glass; each TV looks into its own tank: the castle tank behind the left TV
+# (south-screen), the stone tank behind the right (north-screen). First version of the record, kept here until the view is fit to be seen: the keeper moves it to
+# aquarium/exhibits/goldfish.yaml. Its world reads the repo's own scene file (aquarium/scene/goldfish.json), so it has no files of its own in the slot.
+#
+# Fit for the app as BETA (owner, 25 Dec 20:40: publish while still being built): brought, materials built, both TVs' levels, `live` ready,
+# a still of each TV checked for breakage only (none). Map /Game/Aquarium/Goldfish/Goldfish, built 25 Dec 20:29 (job 25-154630), last saved plain (south-screen, no animals) 25 Dec 20:44 by job 25-203206.
+#
+# Published, exactly (publish --only, by the lead): Content/Aquarium/Goldfish
+#   (one folder: Goldfish.umap, Seq_Goldfish, the fish's five meshes and their maps and materials M_Goldfish_FishClear + MI_Goldfish_FishClear_Ryukin(_v1.._v4),
+#   the set's meshes, M_Goldfish_Set/_Gravel/_Leaf + MI_Goldfish_Set_*, and Shell/: both tanks' shell instances and lamps).
+#   Its Shell/ instances are of the tank shell's own materials in Content/Aquarium/TankShell (Solid, Mirror, Water, Haze, Line, L_TankShellLamp, MPC_TankShell):
+#   all are already live (24 Dec). The project's M_TankShellSolid and M_TankShellMirror are newer (25 Dec 20:14, the tank shell's work) and were what the
+#   stills were drawn with; publishing them as well is the lead's call with the tank shell's owner (they are shared). The flat bed is used: not M_TankShellBed.
+# Repo files it runs on (the slot carries them): the world aquarium/service/world/goldfish.py, goldfish_body.py, goldfish_set.py; aquarium/scene/goldfish.json
+#   (and the shared base.py, life.py, fins.py, solids.py, flow.py, bubbles.py, swim.py, tank_shell.py); Unreal aquarium/unreal/Python/aq_goldfish.py
+#   (with aq_scene.py, aq_scene_fish.py, aq_tank_shell.py), Shaders/goldfish_move.hlsl (with fins_move, fins_tank_water, fish_skin and the shell's tank_shell_*.hlsl).
+# Assets in <workspace>/assets/goldfish/ (imported by bring(), already in the project): SM_Goldfish_Ryukin(.glb, _L1, _L2), made/SM_Goldfish_Ryukin_v1.._v4,
+#   T_Goldfish_Ryukin(_v1.._v4)_BC/_N/_ORM, the castle tank's and the stone tank's set .glb, T_Goldfish_Gravel_BC/_N/_ORM, goldfish.json, tank_shell.json,
+#   shapes.json, moments.json (moments a and b, and the tape, are for stills only).
+# Not done here: the renderer's exhibit choice and a preset (stream_service; the lead), and moving this record to aquarium/exhibits/ (the keeper).
+map: /Game/Aquarium/Goldfish/Goldfish
+label: the goldfish tanks
+world: aquarium.service.world.goldfish:World
+cast: aquarium.service.world.goldfish:Cast
+events: aquarium.service.world.goldfish:EVENTS
+scale: 1.0
+eye_back: 1.5
+eye_drop: 0.065
+eye_strength: 0.0

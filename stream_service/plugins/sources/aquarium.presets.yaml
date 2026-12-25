@@ -97,3 +97,15 @@ aquarium-deep-sea:
   tags:
     auto: false
     modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). Two fancy goldfish tanks, the castle tank behind the left screen and the stone tank behind
+# the right, each screen its tank's front glass (aquarium/handover/goldfish.md). Where you stand is its one setting.
+aquarium-goldfish:
+  label: Aquarium, goldfish (beta)
+  source: aquarium
+  params: {exhibit: goldfish, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
