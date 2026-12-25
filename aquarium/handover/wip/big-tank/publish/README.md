@@ -29,5 +29,18 @@ The trevally swim on their own bodies from this publish on (`propel` "shark,trev
 
 **That publish went live at 20:26. This folder now collects the next one: its 15 rocks are the new set (`SM_BigTankCrag2_*`).**
 
+## The next publish (25 Dec, 00:45): ledges, the grouper, the towed manta tail, the turtle on its own body
+
+Ready once the reef's lead has the build project's level (Unreal job 25-003658-big-tank, done 00:41, ended with `--steps live`).
+
+- `big-tank.json`: the rock boxes are the 20 ledges along both side walls (`SM_BigTankLedge_*`; the middle crags are gone from the level, so the live file's boxes no longer match it).
+- A new kind, the grouper (id 4). The trevallies move from 4 to 5 and the fusiliers from 5 to 6: the level's fish must come from this same build.
+- The manta: `wpo_cm` 209 and `extra` 24 (its tail is towed by the water as six arcs; the new material reads them, the old one ignores them).
+- `propel` "shark,trevally,turtle": the turtle swims by its flippers.
+- `big-tank.yaml` and `preset-line.txt` are unchanged.
+
+Look afterwards (beside 1-6 above): the grouper hovers near the ledges with its fins open; a manta's tail trails behind it in a curve and never flicks on its own.
+
+
 Tested on the scene file of 20:26 (24 Dec, evening): `BIGTANK_SCENE=.../publish/big-tank.json pytest aquarium/service/tests/test_bigtank.py`, 10 of 10; the old scene too.
 Eight other seeds: nothing past the glass, but one shark's side by 3.7 cm for a moment, 12 m off to the side where no TV looks.

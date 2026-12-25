@@ -3,36 +3,190 @@
  "tank": {
   "about": "metres; x along the glass from the middle of the TVs, z into the water (negative), y from the TVs' middle. The floor is the room's own floor, from the room's record.",
   "surface": 3.35,
-  "glass": [-6.0, 6.0],
-  "propel": "shark,trevally",
+  "glass": [
+   -6.0,
+   6.0
+  ],
+  "propel": "shark,trevally,turtle",
   "propel_about": "the kinds that move only by what their own bodies do to the water (aquarium/service/world/swim.py), by name with commas, or \"body\" for every kind that can. The others still follow their paths.",
   "room": {
-   "x": [-10.5, 10.5],
+   "x": [
+    -10.5,
+    10.5
+   ],
    "z": -15.0
   },
   "roomiest": {
-   "x": [-13.0, 13.0],
+   "x": [
+    -13.0,
+    13.0
+   ],
    "z": -30.0
   },
   "size": 0.5,
   "size_about": "how deep the tank is, 0 to 1 between `room` and `roomiest`: 0.5 is 22.5 m from the glass (owner, 24 Dec: deeper, away from the viewer)",
   "rocks_about": "the rocks in the level, as boxes [x0, x1, y0, y1, z0, z1]: what the animals see and go round (from the level's own rocks.json; they change together)",
   "rocks": [
-   [-0.72, 1.35, -1.67, -0.9, -11.66, -8.74],
-   [-2.0, -0.26, -1.67, -1.14, -12.5, -11.3],
-   [1.36, 1.97, -1.67, -1.31, -9.53, -8.82],
-   [-6.85, -4.17, -1.67, -0.86, -8.54, -6.66],
-   [-7.52, -6.29, -1.67, -1.1, -9.13, -8.03],
-   [-4.58, -4.11, -1.67, -1.43, -6.91, -6.5],
-   [5.46, 7.59, -1.67, -1.04, -9.65, -7.61],
-   [4.53, 5.54, -1.67, -1.34, -10.11, -9.26],
-   [4.81, 5.37, -1.67, -1.4, -7.89, -7.44],
-   [-7.22, -4.07, -1.67, -0.75, -16.61, -14.28],
-   [-9.02, -7.53, -1.67, -0.92, -17.2, -15.83],
-   [-4.56, -3.32, -1.67, -1.24, -14.88, -13.99],
-   [7.49, 9.25, -1.67, -0.79, -17.46, -14.2],
-   [5.13, 6.93, -1.67, -1.04, -18.13, -15.86],
-   [4.37, 5.04, -1.67, -1.3, -16.25, -15.46]
+   [
+    -7.5,
+    -5.8,
+    -1.67,
+    -0.51,
+    -8.5,
+    -4.8
+   ],
+   [
+    -5.8,
+    -5.3,
+    -1.67,
+    -1.05,
+    -6.2,
+    -5.8
+   ],
+   [
+    -5.8,
+    -3.6,
+    -1.67,
+    -0.34,
+    -10.0,
+    -6.2
+   ],
+   [
+    -6.1,
+    -5.8,
+    -1.67,
+    -0.52,
+    -9.3,
+    -8.5
+   ],
+   [
+    -5.6,
+    -3.4,
+    -1.67,
+    -1.0,
+    -11.6,
+    -10.0
+   ],
+   [
+    -7.7,
+    -6.2,
+    -1.67,
+    -0.59,
+    -14.9,
+    -14.0
+   ],
+   [
+    -7.8,
+    -5.4,
+    -1.67,
+    0.07,
+    -17.9,
+    -14.9
+   ],
+   [
+    -8.6,
+    -7.8,
+    -1.67,
+    -0.81,
+    -17.8,
+    -15.2
+   ],
+   [
+    -5.4,
+    -3.3,
+    -1.67,
+    -0.37,
+    -19.2,
+    -15.8
+   ],
+   [
+    -3.3,
+    -2.4,
+    -1.67,
+    -0.8,
+    -18.9,
+    -16.9
+   ],
+   [
+    -6.7,
+    -5.4,
+    -1.67,
+    -1.09,
+    -18.6,
+    -17.9
+   ],
+   [
+    4.8,
+    5.6,
+    -1.67,
+    -0.99,
+    -6.0,
+    -5.1
+   ],
+   [
+    4.4,
+    7.1,
+    -1.67,
+    -0.87,
+    -9.1,
+    -6.0
+   ],
+   [
+    3.5,
+    6.3,
+    -1.67,
+    -0.77,
+    -11.7,
+    -9.1
+   ],
+   [
+    7.9,
+    8.7,
+    -1.67,
+    -0.77,
+    -16.5,
+    -14.8
+   ],
+   [
+    6.3,
+    7.9,
+    -1.67,
+    -0.9,
+    -15.5,
+    -14.8
+   ],
+   [
+    5.2,
+    7.9,
+    -1.67,
+    -0.24,
+    -18.7,
+    -15.5
+   ],
+   [
+    3.4,
+    5.2,
+    -1.67,
+    -0.68,
+    -19.2,
+    -17.0
+   ],
+   [
+    2.7,
+    3.4,
+    -1.67,
+    -1.02,
+    -18.8,
+    -18.0
+   ],
+   [
+    1.7,
+    2.5,
+    -1.67,
+    -1.31,
+    -15.2,
+    -14.5
+   ]
   ]
  },
  "species": [
@@ -44,33 +198,70 @@
    "capacity": 4,
    "count": 2,
    "make": "manta",
-   "length": [1.59, 1.27],
+   "length": [
+    1.59,
+    1.27
+   ],
    "variants": [
     "reef",
     "oceanic"
    ],
-   "variant": [0, 1],
-   "wpo_cm": 173,
-   "speed": [0.78, 0.7],
-   "level": [0.35, 0.75],
-   "sense": [1, -1],
-   "rank": [4.0, 3.9],
-   "levels": [-0.6, 1.8],
+   "variant": [
+    0,
+    1
+   ],
+   "wpo_cm": 209,
+   "speed": [
+    0.78,
+    0.7
+   ],
+   "level": [
+    0.35,
+    0.75
+   ],
+   "sense": [
+    1,
+    -1
+   ],
+   "rank": [
+    4.0,
+    3.9
+   ],
+   "levels": [
+    -0.6,
+    1.8
+   ],
    "wander": {
-    "shift": [-1.5, 1.5],
-    "back": [-0.4, 2.5],
-    "ring": [0.75, 1.05],
-    "level": [-0.2, 1.2],
+    "shift": [
+     -1.5,
+     1.5
+    ],
+    "back": [
+     -0.4,
+     2.5
+    ],
+    "ring": [
+     0.75,
+     1.05
+    ],
+    "level": [
+     -0.2,
+     1.2
+    ],
     "tau_s": 80
    },
    "act": {
-    "gap_s": [35, 90],
+    "gap_s": [
+     35,
+     90
+    ],
     "do": {
      "sweep": 0.45,
      "bank": 0.3,
      "climb": 0.25
     }
-   }
+   },
+   "extra": 24
   },
   {
    "id": 1,
@@ -102,20 +293,41 @@
    "rank": [
     2.0
    ],
-   "levels": [-1.15, 0.6],
+   "levels": [
+    -1.15,
+    0.6
+   ],
    "wander": {
-    "shift": [-1.0, 1.0],
-    "back": [-0.2, 2.0],
-    "ring": [0.8, 1.05],
-    "level": [-1.0, -0.2],
+    "shift": [
+     -1.0,
+     1.0
+    ],
+    "back": [
+     -0.2,
+     2.0
+    ],
+    "ring": [
+     0.8,
+     1.05
+    ],
+    "level": [
+     -1.0,
+     -0.2
+    ],
     "tau_s": 120
    },
    "act": {
-    "gap_s": [50, 120],
+    "gap_s": [
+     50,
+     120
+    ],
     "do": {
      "pass": 1.0
     },
-    "pass_height": [-0.3, -0.12]
+    "pass_height": [
+     -0.3,
+     -0.12
+    ]
    }
   },
   {
@@ -126,30 +338,69 @@
    "capacity": 4,
    "count": 2,
    "make": "shark",
-   "length": [1.4, 1.4],
+   "length": [
+    1.4,
+    1.4
+   ],
    "variants": [
     "blacktip"
    ],
-   "variant": [0, 0],
+   "variant": [
+    0,
+    0
+   ],
    "wpo_cm": 58,
-   "level": [0.55, 0.85],
-   "sense": [1, 1],
-   "ring": [0.92, 0.84],
-   "rank": [1.0, 0.9],
-   "levels": [-0.9, 2.9],
+   "level": [
+    0.55,
+    0.85
+   ],
+   "sense": [
+    1,
+    1
+   ],
+   "ring": [
+    0.92,
+    0.84
+   ],
+   "rank": [
+    1.0,
+    0.9
+   ],
+   "levels": [
+    -0.9,
+    2.9
+   ],
    "wander": {
-    "shift": [-1.5, 1.5],
-    "back": [-0.3, 2.5],
-    "ring": [0.7, 1.0],
-    "level": [-0.3, 1.6],
+    "shift": [
+     -1.5,
+     1.5
+    ],
+    "back": [
+     -0.3,
+     2.5
+    ],
+    "ring": [
+     0.7,
+     1.0
+    ],
+    "level": [
+     -0.3,
+     1.6
+    ],
     "tau_s": 60
    },
    "act": {
-    "gap_s": [60, 150],
+    "gap_s": [
+     60,
+     150
+    ],
     "do": {
      "pass": 1.0
     },
-    "pass_height": [0.12, 0.25]
+    "pass_height": [
+     0.12,
+     0.25
+    ]
    }
   },
   {
@@ -179,37 +430,124 @@
    "rank": [
     3.0
    ],
-   "levels": [-0.9, 2.2],
+   "levels": [
+    -0.9,
+    2.2
+   ],
    "wander": {
-    "shift": [-2.0, 2.0],
-    "back": [-0.5, 2.0],
-    "ring": [0.6, 1.1],
-    "level": [-0.8, 1.5],
+    "shift": [
+     -2.0,
+     2.0
+    ],
+    "back": [
+     -0.5,
+     2.0
+    ],
+    "ring": [
+     0.6,
+     1.1
+    ],
+    "level": [
+     -0.8,
+     1.5
+    ],
     "tau_s": 90
    },
    "act": {
-    "gap_s": [45, 120],
+    "gap_s": [
+     45,
+     120
+    ],
     "do": {
      "breathe": 0.45,
      "glass": 0.35,
      "rest": 0.2
     },
     "rest": {
-     "x": [-5.0, 5.0],
-     "z": [-7.0, -2.6],
-     "seconds": [15, 40]
+     "x": [
+      -5.0,
+      5.0
+     ],
+     "z": [
+      -7.0,
+      -2.6
+     ],
+     "seconds": [
+      15,
+      40
+     ]
     }
    }
   },
   {
    "id": 4,
+   "id_about": "a school's row must come after every big animal's (bigtank.Cast refuses it otherwise), so at the publish that adds it the trevallies move from 4 to 5 and the fusiliers from 5 to 6 (publish/big-tank.json as it was on 24 Dec, 21:00)",
+   "name": "grouper",
+   "latin": "Epinephelus lanceolatus",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankGrouper",
+   "capacity": 2,
+   "count": 1,
+   "make": "grouper",
+   "length": [
+    1.6
+   ],
+   "variants": [
+    "grouper"
+   ],
+   "variant": [
+    0
+   ],
+   "wpo_cm": 58,
+   "rank": [
+    5.0
+   ],
+   "rank_about": "the highest: it is big and slow, so the others go round it",
+   "act_about": "the grouper has its own wishes and needs no clock: gap_s and do are only what the panel may ask of it. hang_s: seconds it hangs in one place; go_m: metres it goes then; height: metres above the sand it likes; look_s: seconds between two looks round; yawn_s: seconds between two yawns, about; front, low, whim: how strongly it likes the lit front water and the water low over the sand, beside plain whim",
+   "act": {
+    "gap_s": [
+     40,
+     110
+    ],
+    "do": {
+     "cruise": 1,
+     "glass": 1,
+     "rise": 1,
+     "yawn": 1
+    },
+    "hang_s": [
+     45,
+     120
+    ],
+    "go_m": [
+     1.5,
+     5.0
+    ],
+    "height": [
+     0.55,
+     1.9
+    ],
+    "look_s": [
+     10,
+     35
+    ],
+    "yawn_s": 240,
+    "front": 0.8,
+    "low": 0.5,
+    "whim": 0.6
+   }
+  },
+  {
+   "id": 5,
    "name": "trevally",
    "latin": "Caranx sexfasciatus, Gnathanodon speciosus",
    "mesh": "/Game/Aquarium/BigTank/SM_BigTankJack",
    "capacity": 160,
    "count": 48,
    "make": "school",
-   "length": [0.46, 0.6],
+   "length": [
+    0.46,
+    0.6
+   ],
    "variants": [
     "bigeye",
     "golden"
@@ -217,7 +555,10 @@
    "golden": 0.1,
    "wpo_cm": 23,
    "sense": 1,
-   "speed": [0.45, 0.62],
+   "speed": [
+    0.45,
+    0.62
+   ],
    "burst": 1.8,
    "turn": 2.2,
    "quick": 3.0,
@@ -255,21 +596,41 @@
     "fusilier": 0.0
    },
    "walls": {
-    "x": [-9.5, 9.5],
-    "z": [-12.5, -0.5],
+    "x": [
+     -9.5,
+     9.5
+    ],
+    "z": [
+     -12.5,
+     -0.5
+    ],
     "turn_m": 1.3,
     "sand": 0.5,
     "top": 0.35,
     "glass": 0.1
    },
-   "ring": [0.0, -5.2, 7.0, 4.2],
-   "ring_scale": [0.5, 1.0],
-   "level": [0.5, 2.3],
+   "ring": [
+    0.0,
+    -5.2,
+    7.0,
+    4.2
+   ],
+   "ring_scale": [
+    0.5,
+    1.0
+   ],
+   "level": [
+    0.5,
+    2.3
+   ],
    "tau_s": 40,
    "pilot": {
     "variant": 1,
     "weight": 0.5,
-    "stay_s": [20, 60],
+    "stay_s": [
+     20,
+     60
+    ],
     "reach": 6.0,
     "ahead": 0.8,
     "beside": 0.35,
@@ -282,23 +643,32 @@
    "drawn_swing": 1.4
   },
   {
-   "id": 5,
+   "id": 6,
    "name": "fusilier",
    "latin": "Caesio xanthonota, Caesio caerulaurea",
    "mesh": "/Game/Aquarium/BigTank/SM_BigTankFusilier",
    "capacity": 300,
    "count": 120,
    "make": "school",
-   "length": [0.22, 0.3],
+   "length": [
+    0.22,
+    0.3
+   ],
    "variants": [
     "yellowback",
     "bluegold"
    ],
    "golden": 0.25,
    "wpo_cm": 13,
-   "body": [0.114, 0.26],
+   "body": [
+    0.114,
+    0.26
+   ],
    "sense": 1,
-   "speed": [0.6, 0.8],
+   "speed": [
+    0.6,
+    0.8
+   ],
    "burst": 2.2,
    "turn": 3.2,
    "quick": 4.5,
@@ -336,16 +706,33 @@
     "other": 0.4
    },
    "walls": {
-    "x": [-9.5, 9.5],
-    "z": [-12.5, -0.5],
+    "x": [
+     -9.5,
+     9.5
+    ],
+    "z": [
+     -12.5,
+     -0.5
+    ],
     "turn_m": 1.0,
     "sand": 1.2,
     "top": 0.3,
     "glass": 0.1
    },
-   "ring": [0.0, -4.2, 3.6, 2.3],
-   "ring_scale": [0.4, 1.0],
-   "level": [0.2, 2.2],
+   "ring": [
+    0.0,
+    -4.2,
+    3.6,
+    2.3
+   ],
+   "ring_scale": [
+    0.4,
+    1.0
+   ],
+   "level": [
+    0.2,
+    2.2
+   ],
    "tau_s": 25,
    "loose_m": 3.5,
    "left_out": 6.0,
