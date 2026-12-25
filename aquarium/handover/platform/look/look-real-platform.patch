@@ -1,0 +1,202 @@
+--- a/aquarium/unreal/Python/aq_quality.py
++++ b/aquarium/unreal/Python/aq_quality.py
+@@ -12,6 +12,15 @@
+     "r.TSR.History.ScreenPercentage": 100, "r.MotionBlurQuality": 0, "r.DepthOfFieldQuality": 0,
+     "r.Lumen.Reflections.Allow": 0,                    # water on wet flesh hardly reflects, and the surface makes its own mirror
+ }
++# The tone every level's shared post volume starts with (aq_level.post); a scene's own grade goes over it (aquarium/handover/platform/look/tone.md).
++# Post-process values, not console variables: they live in the level, so they never leak to the next scene and need no PUT_BACK. HDR (wip/hdr/PLAN.md)
++# takes its picture after them and before the film curve, so they carry into it. Not here, on purpose: the film curve (the engine's own; a change must
++# reach the lead's grade.py), local exposure (off by default: no pass runs), film grain (0: the plug-in dithers before NV12; banding not measured).
++TONE = {
++    "bloom_threshold": 1.0,             # only light over 1 blooms (lamp shards in the surface, glints); at -1 every pixel did, a veil over the darks
++}
++# Exposure bias that puts the middle water near 0.12 linear on the shared sun and sky (reef and open ocean measured, 25 Dec); a scene with its own light sets its own
++EXPOSURE = -0.75
+ QUALITY = {
+     "laptop": {"sg.ShadowQuality": 2, "sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 1, **COMMON,
+                "r.VolumetricFog.GridPixelSize": 12, "r.VolumetricFog.GridSizeZ": 96},
+--- a/aquarium/unreal/Python/aq_level.py
++++ b/aquarium/unreal/Python/aq_level.py
+@@ -3,11 +3,26 @@
+ import math
+ 
+ import unreal
++import aq_quality
+ import aq_sea
+ from aq_lib import MAT, ROOT, TEX, eal, log, setp
+ 
+ LEVEL = ROOT + "/Reef"
+ SUN_LUX = math.pi          # a white card facing the sun at the reef's crest is 1.0 in the picture's light
++# Light from above, dark undersides (docs/AQUARIUM_PLATFORM.md, "Light and tone"; aquarium/handover/platform/look/light.md). Shared: open water and the tank shell use them too
++FILL = 0.30                # the reef's light from all round (was 0.65): with it, shaded coral 0.011 -> 0.0056 linear (p5), open water 0.32 -> 0.26 (25 Dec, measured)
++FILL_BELOW = (0.045, 0.042, 0.035)     # the sky light's lower half: sand-coloured, about 3% of what comes from above
++SUN_BOUNCE = 0.5           # the sun's light back off the sand (Lumen): wet sand gives back about half of what the dry albedo of the material says
++# The reef's own exposure, not the shared aq_quality.EXPOSURE (-0.75): FILL and SUN_BOUNCE above already take its water down a third of a stop and its
++# shaded coral a stop, and at -0.75 on top the coral's undersides went black (darkest 1% 0.0015, 2% of the window under 0.002 linear). At -0.25 the water is
++# deeper than before (middle sRGB 38,151,195 -> 0,119,170) and the coral modelled with colour in its shade; at -0.5 the coral starts to go muddy
++# (aquarium/handover/platform/look/README.md, 25 Dec, measured)
++REEF_EXPOSURE = -0.25
++
++
++def below(sc, colour=FILL_BELOW):
++    """A sky light's lower half: nothing of the map's own, only `colour` (sand at a few percent; black in open sea)."""
++    setp(sc, lower_hemisphere_is_black=True, lower_hemisphere_color=unreal.LinearColor(*colour, 1.0))
+ 
+ 
+ def rot(r):
+@@ -77,7 +92,7 @@
+     log("placed", n, "instances of", len(sc["groups"]), "meshes")
+     water(st, sc["surface_y"])
+     light(st, sc["sun"])
+-    post(st)
++    post(st, REEF_EXPOSURE)
+     camera(st, sc["camera"])
+     if not les.save_current_level():
+         log("FAILED to save the level: is another engine holding it open?")
+@@ -110,23 +125,32 @@
+     # the light function is carried at a quarter, so the light is four times as strong
+     setp(lc, intensity=SUN_LUX * 2.3 * 4.0, mobility=unreal.ComponentMobility.MOVABLE, light_source_angle=1.2,
+          light_function_material=eal.load_asset(MAT + "/L_Sun"), light_function_scale=unreal.Vector(1, 1, 1),
+-         light_function_fade_distance=1e7, atmosphere_sun_light=False, volumetric_scattering_intensity=3.4, cast_volumetric_shadow=True)
++         light_function_fade_distance=1e7, atmosphere_sun_light=False, volumetric_scattering_intensity=3.4, cast_volumetric_shadow=True,
++         indirect_lighting_intensity=SUN_BOUNCE)
+     lc.set_light_color(unreal.LinearColor(*sun["colour"], 1), False)
+     sc = st.actor(unreal.SkyLight, "ambient", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
+     setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP,
+-         cubemap=eal.load_asset(TEX + "/T_Sky"), intensity=0.65, volumetric_scattering_intensity=0.0, real_time_capture=False, lower_hemisphere_is_black=False)
++         cubemap=eal.load_asset(TEX + "/T_Sky"), intensity=FILL, volumetric_scattering_intensity=0.0, real_time_capture=False)     # scene/day.yaml built.sky.intensity is the same number
++    below(sc)
+     sc.recapture_sky()
+ 
+ 
+-def post(st):
++# Local contrast for every scene (look-real, 25 Dec; aquarium/handover/platform/look/local.md): the engine's own local exposure with its contrast
++# scales left at 1, so only detail is lifted: in the tonemap pass, on scene-linear light before the film curve, so the HDR picture has it too.
++# Blend 0: the base is the bilateral grid alone; the engine's blurred luminance (about 111 px at 2560) is a plain Gaussian and leaves halos.
++LOCAL = dict(local_exposure_method=unreal.LocalExposureMethod.BILATERAL, local_exposure_detail_strength=1.5, local_exposure_blurred_luminance_blend=0.0)
++
++
++def post(st, exposure=None):
++    """The shared post volume. exposure: this level's own bias, if not the shared aq_quality.EXPOSURE."""
+     pp = st.actor(unreal.PostProcessVolume, "grade")
+     pp.set_editor_property("unbound", True)
+     s = pp.get_editor_property("settings")
+-    for k, v in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL, auto_exposure_bias=0.0,
++    for k, v in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL, auto_exposure_bias=aq_quality.EXPOSURE if exposure is None else float(exposure),
+                      auto_exposure_apply_physical_camera_exposure=False, bloom_intensity=0.25, vignette_intensity=0.0,
+                      motion_blur_amount=0.0, expand_gamut=0.0, blue_correction=0.0, film_grain_intensity=0.0, scene_fringe_intensity=0.0,
+                      dynamic_global_illumination_method=unreal.DynamicGlobalIlluminationMethod.LUMEN,
+-                     reflection_method=unreal.ReflectionMethod.NONE).items():
++                     reflection_method=unreal.ReflectionMethod.NONE, **aq_quality.TONE, **LOCAL).items():
+         s.set_editor_property("override_" + k, True)
+         s.set_editor_property(k, v)
+     pp.set_editor_property("settings", s)
+--- a/aquarium/unreal/Python/aq_open_water.py
++++ b/aquarium/unreal/Python/aq_open_water.py
+@@ -18,6 +18,7 @@
+ 
+ import unreal
+ import aq_level
++import aq_quality
+ import aq_scene
+ import aq_sea
+ from aq_lib import MPC, PROJECT, ROOT, eal, log, setp
+@@ -38,7 +39,10 @@
+     "caustics": {"much": 1.0, "fade_m": 25.0},
+     "shafts": {"colour": [0.08, 0.60, 0.95], "from": 1.0, "gain": 1.6, "fine_m": 0.09, "strength": 3.4, "forward": 0.55},
+     "specks": {"box": [4.0, 4.0, 5.0], "at": [2.05, 0.0, 0.6], "size_mm": [0.22, 0.67], "few": 3.0, "sink_mm_s": 10.0, "stray_mm_s": 10.0, "colour": [0.76, 0.85, 0.9]},
+-    "ambient": 0.65, "far": 45.0, "exposure": 0.0, "bloom": 0.25, "sea": {},
++    "ambient": 0.30, "far": 45.0, "exposure": aq_quality.EXPOSURE, "bloom": 0.25, "sea": {},
++    # the sky light's lower half instead of the map's own: black in open sea, the bed's colour at a few percent over sand (aq_level.FILL_BELOW);
++    # and the sun's light back off the bed (Lumen) (aquarium/handover/platform/look/light.md)
++    "below": [0.0, 0.0, 0.0], "bounce": 0.5,
+ }
+ FINE = "r.VolumetricFog.LightFunction.DirectionalLightSupersampleScale"      # the sheet on which the engine draws the shafts' pattern: at 4 a dot of it is a third of a metre wide
+ SEA = {"wind": "sm.Sea.Wind", "direction": "sm.Sea.Direction", "fetch": "sm.Sea.Fetch", "chop": "sm.Sea.Chop", "gust": "sm.Sea.Gust", "swell": "sm.Sea.Swell", "wander": "sm.Sea.Wander"}
+@@ -265,7 +269,8 @@
+         lc = st.actor(unreal.DirectionalLight, "sun", (0, 0, 1000), turn).get_component_by_class(unreal.DirectionalLightComponent)
+         setp(lc, intensity=aq_level.SUN_LUX * w["sun"]["strength"] * 4.0, mobility=unreal.ComponentMobility.MOVABLE, light_source_angle=1.2,          # its light function is carried at a quarter
+              light_function_material=eal.load_asset(S.path(S.called("L_%s_Sun" % S.name))), light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7,
+-             atmosphere_sun_light=False, volumetric_scattering_intensity=w["shafts"]["strength"] / THIN, cast_volumetric_shadow=True)
++             atmosphere_sun_light=False, volumetric_scattering_intensity=w["shafts"]["strength"] / THIN, cast_volumetric_shadow=True,
++             indirect_lighting_intensity=float(w["bounce"]))
+         lc.set_light_color(unreal.LinearColor(*w["sun"]["colour"], 1), False)
+         sky = S.path(self.daylight_map)
+         if not eal.does_asset_exist(sky):
+@@ -273,7 +278,8 @@
+             sky = ROOT + "/Tex/T_Sky"
+         sc = st.actor(unreal.SkyLight, "ambient", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
+         setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(sky), intensity=w["ambient"],
+-             volumetric_scattering_intensity=0.0, real_time_capture=False, lower_hemisphere_is_black=False)
++             volumetric_scattering_intensity=0.0, real_time_capture=False)
++        aq_level.below(sc, w["below"])
+         sc.recapture_sky()
+         aq_level.post(st)
+         pp = next(a for a in st.acts.get_all_level_actors() if isinstance(a, unreal.PostProcessVolume))
+--- a/aquarium/unreal/Python/aq_tank_shell.py
++++ b/aquarium/unreal/Python/aq_tank_shell.py
+@@ -46,6 +46,10 @@
+ # it from bringing old frames back (r.TSR.Resurrection) and make it give up a pixel that changed sooner (mode 0). Laid beside a clip without them (24 Dec, 22:25) they
+ # made no difference one can see; what cured the sparkle is in the shaders (Steady, and slope()'s B). Harmless, and nobody needs them.
+ WATER_MOVES = {"r.TSR.Resurrection": 0, "r.TSR.ShadingRejection.Mode": 0}
++# The light from all round inside a tank (docs/AQUARIUM_PLATFORM.md, "Light and tone"; aquarium/handover/platform/look/light.md): weak, from above only.
++# Without it a rock's shade side has only Lumen's bounce. Cichlid, 25 Dec: at 0.25 the shaded rock (5th percentile) 0.0006 -> 0.0009 linear, lit tops +0.13 stops,
++# 11.15 -> 10.92 stops in all; at 0.6 the shade 0.0014 but the heap looks evenly lit. A record may give its own as "fill_light".
++FILL_LIGHT = 0.25
+ 
+ les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
+ 
+@@ -276,6 +280,16 @@
+     return made
+ 
+ 
++def fill(rec, st):
++    """The light from all round, once for the level (not once a TV): the reef's blue daylight map, nothing from below."""
++    sc = st.actor(unreal.SkyLight, "tank fill", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
++    setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(ROOT + "/Tex/T_Sky"),
++         intensity=float(rec.get("fill_light", FILL_LIGHT)), volumetric_scattering_intensity=0.0, real_time_capture=False)
++    aq_level.below(sc, (0.0, 0.0, 0.0))
++    sc.recapture_sky()
++    return sc
++
++
+ # ---------------------------------------------------------------- the shell's own level, and a picture of it
+ 
+ def bring(only=()):
+@@ -312,6 +326,7 @@
+     st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
+     for sc in rec["screens"]:
+         shell(rec, sc, st, standins=True)
++    fill(rec, st)
+     aq_level.post(st)
+     aq_level.camera(st, cam)
+     if not les().save_current_level():
+--- a/aquarium/unreal/Python/aq_scene.py
++++ b/aquarium/unreal/Python/aq_scene.py
+@@ -414,7 +414,9 @@
+ 
+     def shells(self, st):
+         """The inside of each TV's tank: a tank's dress() begins with this."""
+-        return {tv: aq_tank_shell.shell(self.tank, tv, st) for tv in self.tank["screens"]}
++        made = {tv: aq_tank_shell.shell(self.tank, tv, st) for tv in self.tank["screens"]}
++        aq_tank_shell.fill(self.tank, st)
++        return made
+ 
+     def _posed(self, animals):
+         """[(mesh, rows)] of the poses named, joined by +; "moment": the scene's own world at one second."""
+--- a/aquarium/scene/day.yaml
++++ b/aquarium/scene/day.yaml
+@@ -40,10 +40,10 @@
+   sun.shafts: 3.4
+   sun.color: [1.0, 0.9301, 0.8469]
+   sun.dir: [0.4997, 0.86603, 0.01745]
+-  sky.intensity: 0.65
++  sky.intensity: 0.30                     # = aq_level.FILL (was 0.65; look/light.md)
+   sky.color: [1.0, 1.0, 1.0]
+   water.color: [1.0, 1.0, 1.0]
+-  exposure.bias: 0.0
++  exposure.bias: -0.25                    # = aq_level.REEF_EXPOSURE (was 0.0; look/README.md): an engine that does not say its own gets this sent back
+   mpc.Caustics: 1.0
+   mpc.Rays: 1.0
+ 

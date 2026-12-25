@@ -12,6 +12,10 @@ still() creates its executor, the factory puts the real class back at once, adds
 disable_tone_curve: the HDR_LinearNoToneCurve picture, the one the HDR plan takes live) if asked, and registers a tick that sets the given
 post-process values on every PostProcessVolume of the PIE world (the copy MRQ renders), never on the editor's level. Nothing is saved;
 the PIE world goes away with the render. What was set is written to <here>/out/<NAME>.json.
+
+Enum values may be given by name (auto_exposure_method "AEM_MANUAL", local_exposure_method "BILATERAL"). sky_lower=(r, g, b): every sky light of the PIE
+world gets its lower half black but for that colour, once, and is captured again (the light part's `below`, for a driver whose level and still are one
+step, as the big tank's; look/README.md). Used together with OUT as arm(NAME, values, exr, OUT, sky_lower).
 """
 import json
 import os
@@ -21,6 +25,19 @@ import unreal
 
 OUT = None                                  # set by arm()
 WINDOW_S = 300.0
+
+
+SKY_LOWER = None                            # (r, g, b): every sky light's lower half in the PIE world, once (look-real combined)
+ENUMS = {"auto_exposure_method": "AutoExposureMethod", "local_exposure_method": "LocalExposureMethod"}
+
+
+def _comps(world, cls):
+    out = []
+    for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor):
+        c = a.get_component_by_class(cls)
+        if c:
+            out.append(c)
+    return out
 
 
 def _real():
@@ -40,7 +57,7 @@ def disarm():
 
 
 def _patch_pie(name, values, report):
-    state = {"seen": False, "done": False, "t0": time.time()}
+    state = {"seen": False, "done": False, "seen_light": False, "t0": time.time()}
 
     def tick(dt):
         try:
@@ -54,6 +71,16 @@ def _patch_pie(name, values, report):
                         json.dump(report, f, indent=1, default=str)
                 return
             state["seen"] = True
+            if not state["seen_light"] and SKY_LOWER is not None:
+                state["seen_light"] = True
+                said = []
+                for c in _comps(world, unreal.SkyLightComponent):
+                    c.set_editor_property("lower_hemisphere_is_black", True)
+                    c.set_editor_property("lower_hemisphere_color", unreal.LinearColor(*SKY_LOWER, 1.0))
+                    c.recapture_sky()
+                    said.append({"sky": c.get_path_name(), "intensity": c.get_editor_property("intensity"),
+                                 "lower_black": c.get_editor_property("lower_hemisphere_is_black"), "lower": str(c.get_editor_property("lower_hemisphere_color"))})
+                report["sky_lower"] = said
             vols = unreal.GameplayStatics.get_all_actors_of_class(world, unreal.PostProcessVolume)
             for v in vols:
                 s = v.get_editor_property("settings")
@@ -74,7 +101,7 @@ def _patch_pie(name, values, report):
                                  "film_toe": s.get_editor_property("film_toe"), "film_slope": s.get_editor_property("film_slope"),
                                  "auto_exposure_method": str(s.get_editor_property("auto_exposure_method")),
                                  "overridden": [k for k in ("auto_exposure_method", "auto_exposure_bias", "bloom_intensity", "bloom_threshold",
-                                                            "film_toe", "film_slope", "color_saturation", "color_contrast")
+                                                            "film_toe", "film_slope", "color_saturation", "color_contrast", "local_exposure_detail_strength")
                                                 if s.get_editor_property("override_" + k)],
                                  "unbound": v.get_editor_property("unbound")})
                 report["pie_world"] = world.get_name()
@@ -89,15 +116,17 @@ def _patch_pie(name, values, report):
     unreal._look_tick = unreal.register_slate_post_tick_callback(tick)
 
 
-def arm(name, values, exr=False, out=None):
-    global OUT
+def arm(name, values, exr=False, out=None, sky_lower=None):
+    global OUT, SKY_LOWER
     OUT = out or os.environ.get("TEMP", ".")
+    SKY_LOWER = sky_lower
+    values = {k: (getattr(getattr(unreal, ENUMS[k]), v) if k in ENUMS and isinstance(v, str) else v) for k, v in values.items()}
     os.makedirs(OUT, exist_ok=True)
     disarm()
     real = unreal.MoviePipelinePIEExecutor
     unreal._look_real_executor = real
     armed_at = time.time()
-    report = {"name": name, "values": values, "exr": exr, "armed": armed_at}
+    report = {"name": name, "values": values, "exr": exr, "armed": armed_at, "sky_lower_asked": sky_lower}
 
     def factory(*a, **k):
         unreal.MoviePipelinePIEExecutor = real                   # one shot
@@ -114,7 +143,7 @@ def arm(name, values, exr=False, out=None):
                 e.set_editor_property("multilayer", False)
                 cfg.find_or_add_setting_by_class(unreal.MoviePipelineColorSetting).set_editor_property("disable_tone_curve", True)
             report["exr_jobs"] = len(q.get_jobs())
-        if values:
+        if values or SKY_LOWER is not None:
             _patch_pie(name, values, report)
         else:
             with open(os.path.join(OUT, name + ".json"), "w") as f:
