@@ -5,8 +5,12 @@ PREFIX=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
 set -a   # the launcher (a child of sway) needs them too
 KIOSK_HDR_NORTH=on KIOSK_HDR_SOUTH=on KIOSK_MODE_NORTH=3840x2160@60Hz KIOSK_MODE_SOUTH=3840x2160@60Hz
 KIOSK_SDR_WHITE_NITS=203 KIOSK_VIDEO=zerocopy
+# What sway offers Chrome to draw in (wlroots-client-formats.patch). Left to itself Chrome takes compressed half float for
+# HDR, which this Intel chip can't put on the screen: sway then has to copy every 4K frame, two thirds of the GPU's time.
+KIOSK_HIDE_F16=1 KIOSK_HIDE_CCS=1
 [[ -r /etc/default/kiosk-hdr ]] && . /etc/default/kiosk-hdr
 [[ -r $HOME/kiosk-hdr/kiosk-hdr.env ]] && . "$HOME/kiosk-hdr/kiosk-hdr.env"
+[[ -r /run/kiosk-hdr-trial.env ]] && . /run/kiosk-hdr-trial.env   # trial/tv_trial.py, gone when it ends
 KIOSK_HDR_PREFIX=$PREFIX
 PATH=$PREFIX/bin:$PATH
 WLR_RENDERER=vulkan      # HDR and wp_color_manager_v1 exist only with the Vulkan renderer
@@ -20,4 +24,5 @@ config() {
 [[ ${1:-} == --print-config ]] && { config; exit; }
 conf=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/kiosk-hdr-sway.conf
 config > "$conf"
+[[ -n ${KIOSK_SWAY_LOG:-} ]] && exec "$PREFIX/bin/sway" -d --config "$conf" > "$KIOSK_SWAY_LOG" 2>&1
 exec "$PREFIX/bin/sway" --config "$conf"

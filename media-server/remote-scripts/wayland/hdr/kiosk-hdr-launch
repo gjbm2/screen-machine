@@ -45,13 +45,17 @@ CHROME="$KIOSK_HDR_PREFIX/chrome/chrome --ozone-platform=wayland ${LOCAL:+--ip-a
 echo "$(date '+%F %T')  video path: $KIOSK_VIDEO"
 
 declare -A PID
+# Chrome answers "is this an HDR screen?" for the first TV until its window is up, so a TV without HDR gets a Chrome that is
+# never told about HDR at all. (KIOSK_TELL_ALL=1: tell it, as the first version did.)
+tell() { if [[ $1 == on || -n ${KIOSK_TELL_ALL:-} ]]; then echo "$CHROME"; else echo "${CHROME/=DBusDaemon/=DBusDaemon,WaylandWpColorManagerV1}"; fi; }
+declare -A CMD=([north]=$(tell "$KIOSK_HDR_NORTH") [south]=$(tell "$KIOSK_HDR_SOUTH"))
 launch() {  # launch <name> <workspace> <port> <dir> <url>
     local name=$1 ws=$2 port=$3 dir=$4 url=$5
     swaymsg -q "workspace $ws"
     # Two --user-data-dir on purpose. Chrome uses the last one. The first is only a label: output_watchdog.py and the
     # nightly kiosk_cycle.py find a TV's Chrome by exactly that text (the cycle fades the page to black first, so a
     # Chrome it can't find would leave the TV black).
-    $CHROME --user-data-dir=/tmp/chrome-$name --remote-debugging-port=$port --user-data-dir="$dir" "$url" > "$dir/chrome_console.log" 2>&1 &
+    ${CMD[$name]} --user-data-dir=/tmp/chrome-$name --remote-debugging-port=$port --user-data-dir="$dir" "$url" > "$dir/chrome_console.log" 2>&1 &
     PID[$name]=$!
     # wait for its window, then pin it to its TV's workspace (new windows open on the focused workspace, but a
     # slow start could race the next launch)

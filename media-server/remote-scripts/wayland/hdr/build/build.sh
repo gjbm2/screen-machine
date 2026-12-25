@@ -30,7 +30,7 @@ for f in /dl/*.tar.*; do [[ $f == *.sig || $f == *sum || $f == *.sha512 ]] || ta
 clone() { git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "$1" "$4"; [[ $(git -C "$4" rev-parse HEAD) == "$3" ]]; }
 clone https://github.com/xkbcommon/libxkbcommon.git xkbcommon-1.13.3 0d62b9dd1598fae61c7432501ee038446a4f9cf8 libxkbcommon
 clone https://gitlab.freedesktop.org/libinput/libinput.git 1.30.4 7ad8b37ffcc71aceb8eb4d079d22490e87168f49 libinput
-patch -d wlroots-0.20.3 -p1 < /build/wlroots-sdr-white.patch
+for p in sdr-white client-formats; do patch -d wlroots-0.20.3 -p1 < /build/wlroots-$p.patch; done   # wlroots-headless-test.patch: only for trial/headless_bench.py
 
 b() {  # b <dir> [meson options]
     local d=$1; shift
@@ -60,13 +60,13 @@ test "$(stat -c %a $P/chrome/chrome-sandbox)" = 4755
 
 # No development files; binaries find their libraries relative to themselves
 rm -rf $P/include $P/lib/pkgconfig $P/share/{pkgconfig,wayland-protocols,aclocal,wayland,man/man3,wayland-sessions} $P/lib/*.a $P/bin/wayland-scanner
-for f in $P/bin/* $P/lib/*.so.*.* $P/libexec/libinput/*; do
+for f in $P/bin/* $P/lib/*.so* $P/libexec/libinput/*; do
     [[ -L $f || $(head -c4 "$f" | tail -c3) != ELF ]] && continue
     case $f in */bin/*) r='$ORIGIN/../lib';; */libexec/*) r='$ORIGIN/../../lib';; *) r='$ORIGIN';; esac
     patchelf --force-rpath --set-rpath "$r" "$f"; strip --strip-unneeded "$f"
 done
 unset LD_LIBRARY_PATH
-{ echo "built $(date -u +%F) in ubuntu:24.04"; $P/bin/sway --version; echo "wlroots 0.20.3 + wlroots-sdr-white.patch"
+{ echo "built $(date -u +%F) in ubuntu:24.04"; $P/bin/sway --version; echo "wlroots 0.20.3 + wlroots-sdr-white.patch, wlroots-client-formats.patch"
   echo "wayland 1.26.0, wayland-protocols 1.50, libdrm 2.4.134, pixman 0.46.4, libdisplay-info 0.4.0, libliftoff 0.5.0"
   echo "libxkbcommon 1.13.3, libinput 1.30.4, wayland-utils 1.3.0"; echo "Google Chrome 159.0.8154.112"; } | tee $P/VERSIONS
 tar -C /opt --owner=0 --group=0 --numeric-owner -I 'zstd -10 -T6' -cf /out/kiosk-hdr.tar.zst kiosk-hdr

@@ -1,8 +1,7 @@
 # /etc/default/kiosk-hdr: options of the HDR kiosk (kiosk-hdr.service). Read when it starts. The kiosk user can override
 # any line, without sudo, in ~/kiosk-hdr/kiosk-hdr.env. The live kiosk (kiosk.service) doesn't read this.
 
-# HDR10 output per TV: on or off. Also changes while running, one TV at a time (a second or two of black):
-#   SWAYSOCK=$(ls /run/user/1000/sway-ipc.*.sock) /opt/kiosk-hdr/bin/swaymsg output HDMI-A-1 hdr on
+# HDR10 output per TV: on or off. Chrome only sees it if it is on when Chrome starts: after a change, restart the unit.
 KIOSK_HDR_NORTH=on
 KIOSK_HDR_SOUTH=on
 
@@ -17,4 +16,9 @@ KIOSK_SDR_WHITE_NITS=203
 
 # As /etc/default/kiosk-wayland: zerocopy or copy
 KIOSK_VIDEO=zerocopy
+
+# What Chrome may draw in for HDR. 1 = don't offer half float / don't offer compressed 10 bit. Both must stay 1 for its
+# picture to go straight to the screen (Intel, Linux 6.8); otherwise sway copies every frame.
+#KIOSK_HIDE_F16=1
+#KIOSK_HIDE_CCS=1
 #CHROME_EXTRA=
