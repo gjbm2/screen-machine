@@ -112,3 +112,14 @@ A preset tagged `auto: false`, `modes: [aquarium]` joins the Lab's rotation by i
 2. Kelp and the living-room reef gave most of the code: they move over when the parts are ready, with the same counts (touches, visits, share of time doing what) over several seeds, then delete their copies.
 3. Movement is judged beside the film again after the move. Tanks must not begin to behave alike: each kind keeps its own numbers, and a scene may replace any habit with its own.
 4. The reef, jellies and big tank move by their own sessions' hand, when it pays.
+
+## Light and tone: a real black, measured (keeper, 25 Dec)
+
+The owner, reading the big tank's study (aquarium/handover/big-tank-rendering.md): flat pictures, 1.3 to 1.6 stops from darkest to brightest against 3.3 to 5.2 in photographs of real tanks; local contrast under half. Every view's Unreal stage meets this, not only the big tank:
+- **Light from above, in pools:** narrow lamps or sun pools at the front, dim blue behind; animals brighten as they come to the glass. No even light over everything.
+- **Fill that is top-heavy and weak:** the sky light's lower half black or sand-coloured at a few percent; bellies and crevices near the glass go nearly black.
+- **Backs that fall into darkness:** far walls dark, matt, unlit; what is behind an animal is the water's own light.
+- **Expose and tone for a real black:** manual exposure (lamp images on the surface just clip, middle water near 0.12 linear), a steeper toe (`FilmToe` above 0.55, `FilmSlope` above 0.88), local exposure off.
+- **Wet albedos:** rock 0.06-0.12, sand 0.35-0.45, backs 0.08-0.2, bellies 0.6-0.8. Keep some red near the glass.
+- **Bloom only on what is truly bright** (`BloomThreshold` 1), a little film grain against banding in 8-bit video.
+**The check, on a still of each window as it goes out:** 1st to 99th percentile 3.5 stops or more, local contrast (rms) 0.45 stops or more, darkest 1% under 0.06 linear. The study's section 1 says how it was measured. A view that fails it does not go to the keeper as ready.
