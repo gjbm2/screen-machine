@@ -121,3 +121,15 @@ aquarium-planted:
   tags:
     auto: false
     modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). A rainforest terrarium: turtles basking on a log and swimming in its pool, a green tree
+# boa in the branches, dart frogs and small fish, each screen its tank's front glass (aquarium/handover/terrarium.md).
+aquarium-terrarium:
+  label: Aquarium, terrarium (beta)
+  source: aquarium
+  params: {exhibit: terrarium, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
