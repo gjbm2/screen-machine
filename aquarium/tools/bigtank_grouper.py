@@ -60,13 +60,19 @@ TAIL = (.815, .052, .185, .122)               # the tail fin, a rounded paddle: 
 
 # The side fins: broad rounded fans. `base`: where the root's middle is (along, up as a share of the body's half height there, out as a share of its
 # width at that height); `long`: its longest ray; `root`: half the root's height; `fan`: how far the outer rays lean from the middle one.
-PECT = {"base": (.335, -.42, .96), "long": .175, "root": .036, "fan": .66}
-PELVIC = {"base": (.350, -.90, .45), "long": .110, "root": .018, "fan": .44, "out": .30, "down": .55}
-# How the side fins are held and moved (radians). `hover`, `fold`: the fin's (angle out from the flank, angle up) when it sculls and when it is
-# swept back flat for travelling, a plane to steer its height with (`plane`: how far that plane tilts either way); `swing`: the stroke's half sweep at full strength; `lag`: how many beats the tip is behind the root; `feather`: how far
-# the blade turns either way from 45 degrees; `flutter`: the rays' own ripple when it does nothing.
-# (held 65 degrees out the strokes go fore and aft and turn it on the spot; at 40 degrees, as first drawn, they mostly pushed it sideways)
-SCULL = {"hover": (1.14, -.17), "fold": (.55, -.12), "swing": .85, "lag": .10, "feather": .78, "flutter": .12, "plane": .80}
+PECT = {"base": (.335, -.30, .96), "long": .175, "root": .036, "fan": .66}
+# The belly fins are held half spread, their front edge out and down, so that a broad blade shows from the side. `turn`: how far that is, 0 lying flat.
+PELVIC = {"base": (.350, -.90, .45), "long": .118, "root": .024, "fan": .62, "out": .24, "down": .46, "turn": .85}
+# How the side fins are held and moved (radians). Each pose is (the fin's angle out from the flank, its angle up, how far the blade is turned: 0 the
+# open fan upright, its face to the side; a quarter turn: lying flat). `rest`: doing nothing, a broad open fan carried back along the flank and
+# a little down (film of a Malabar rockcod hovering, UShaka: about 15 degrees below level, never hanging). `hover`: the middle of its stroke when it
+# works hard: it rows OUT from the flank, for held 65 degrees out the strokes go fore and aft and turn it on the spot; at 40 degrees they mostly
+# pushed it sideways. The harder it works, the further it goes from the one to the other. `fold`: travelling, still open, nearer the flank (the same
+# film); upright, the two only press the water aside, each against the other. Tilted, front edge up or down, they are planes that lift or sink it (`plane`: how far they
+# tilt either way at the most, and how far out they go for it, clear of the flank).
+# `swing`: the stroke's half sweep at full strength; `lag`: how many beats the tip is behind the root; `feather`: how far the blade turns either way from
+# the middle of its stroke; `flutter`: the rays' own ripple when it does nothing.
+SCULL = {"rest": (.60, -.22, -.15), "hover": (1.14, -.17, np.pi / 4), "fold": (.42, .0, .0), "swing": .85, "lag": .10, "feather": .78, "flutter": .12, "plane": (.55, .30)}
 # Each fin's number (bigtank_grouper_fins.py has its rays, its edge and its marks).
 FINS = {"dorsal": 2, "anal": 3, "right": 4, "left": 4, "belly right": 5, "belly left": 5, "tail": 6}
 # A side fin is not flat: its upper and lower rays curl to one face, and its tips droop to it (body lengths). The belly fins by half as much.
@@ -75,7 +81,7 @@ CUP, DROOP = .016, .012
 # through them, out at the edge and nought at the root, once to each beat of the side fins; less when it travels. It is only seen: it is far too
 # small to push, and the water knows nothing of it. (half the sway at the edge, waves to a body length, how much of it is left when travelling)
 RIPPLE = (.011, 5.0, .4)
-BELLY_WAY = (.45, .89)                        # the belly fins sway this way: outward and up
+BELLY_WAY = (.75, .66)                        # the belly fins sway this way, off their own face: outward and up
 
 
 class Form:
@@ -175,18 +181,20 @@ def fin_frame(side, u, pect, row, heave, fold):
     """A side fin's own axes where it is `u` of the way from root to tip: (e along its rays, c across the blade, n the blade's face), each (..., 3),
     body frame. `pect`: the sculling beat, in turns; `row`: this fin's rowing, -1..1 (forward thrust positive); `heave`: both fins' flapping, -1..1
     (lifting positive; travelling, the tilt of the fins as planes: up positive); `fold`: 0 held out to scull .. 1 swept back flat for travelling
-    (the tail's beat, `amp`).
-    The fin sweeps (forward and out, or up) by a sine, as far as it is asked to work whichever way; its blade stands 45 degrees between broadside
-    and edge on, and turns toward broadside on the half of the sweep that pushes the wanted way and toward edge on for the other half: which half
-    is which is the sign of what is asked. Asked nothing, it does not sweep."""
+    (the tail's beat, `amp`). The two fins are each other's mirror image.
+    Asked nothing it is a fan lying back at `rest`, and does not sweep. Asked to work it moves out toward `hover` and sweeps (forward and out, or
+    up) by a sine, as far as it is asked to work whichever way; its blade turns toward broadside on the half of the sweep that pushes the wanted
+    way and toward edge on for the other half: which half is which is the sign of what is asked."""
     u, k = np.asarray(u, float), SCULL
     ph = 2 * np.pi * (pect - k["lag"] * u)
-    held = 1 - fold
+    held, work = 1 - fold, np.clip(np.abs(row) + np.abs(heave), 0, 1)
+    out = work * (2 - work)                                            # how far it has gone from rest to its working place: most of the way for a small stroke
     reach = (.55 + .45 * u) * k["swing"] * held
-    phi = k["hover"][0] + (k["fold"][0] - k["hover"][0]) * fold + reach * np.abs(row) * np.sin(ph)
-    th = k["hover"][1] + (k["fold"][1] - k["hover"][1]) * fold + reach * np.abs(heave) * np.sin(ph)
-    twist = k["plane"] * heave * fold + side * (np.pi / 4 * held + np.pi / 2 * fold        # swept back, both tilt the same way: lift, not a roll
-                    + (k["feather"] * np.clip(row - heave, -1, 1) * np.tanh(3 * np.cos(ph)) + k["flutter"] * u * np.sin(2 * ph + 1.3)) * held)
+    phi, th, turned = ((a + (b - a) * out) * held + c * fold for a, b, c in zip(k["rest"], k["hover"], k["fold"]))
+    phi = phi + reach * np.abs(row) * np.sin(ph) + k["plane"][1] * np.abs(heave) * fold
+    th = th + reach * np.abs(heave) * np.sin(ph)
+    twist = turned - k["plane"][0] * heave * fold + (k["feather"] * np.clip(row - heave, -1, 1) * (2 - work) * np.tanh(3 * np.cos(ph))
+                                                  + k["flutter"] * u * np.sin(2 * ph + 1.3)) * held
     sp, cp, st, ct = np.sin(phi), np.cos(phi), np.sin(th), np.cos(th)
     e = np.stack([side * sp * ct, st, cp * ct], -1)
     f = np.stack([side * cp, 0 * sp, -sp], -1)                         # the way the tip goes when the fin sweeps forward
@@ -195,7 +203,7 @@ def fin_frame(side, u, pect, row, heave, fold):
     return e, -sn * f + cn * g, cn * f + sn * g
 
 
-REST = {side: fin_frame(side, 0.0, 0.0, 0.0, 0.0, 0.0) for side in (1, -1)}     # as the mesh holds them: out to scull, the blade at 45 degrees
+REST = {side: fin_frame(side, 0.0, 0.0, 0.0, 0.0, 0.0) for side in (1, -1)}     # as the mesh holds them: at rest
 
 
 def pose(m, phase=0.0, amp=0.0, bend=0.0, pect=0.0, rows=(0.0, 0.0), heave=0.0, pamp=0.0):
@@ -433,7 +441,7 @@ def shape(ns=300, na=22, fine=1.0, solid=False):
     stalk = float(form.wide(END)) * np.maximum(1 - np.abs(w) ** n_end, 0) ** (1 / n_end) * step(.60, .03, t) ** 1.3
     thick = np.maximum(np.maximum(.0070 * (1 - t) ** .9 * (1 - .5 * np.abs(w)), stalk) * np.ones_like(ms), 2.0e-4)
     sheet(np.stack([0 * ms, my + float(form.mid(END)), ms - PIVOT], -1), np.array([1.0, 0, 0]), thick, "tail", t, w * .5 + .5)
-    # the side fins, as they are held to scull (REST): the blade's axes carry the fan. Cupped to its hind face
+    # the side fins, as they are held at rest (REST): the blade's axes carry the fan. Cupped to its hind face
     for side, part, name in ((1, 1, "right"), (-1, 2, "left")):
         le, lc, cup, u, v = _fan(PECT, name, grid(36), grid(112))
         e0, c0, n0 = REST[side]
@@ -441,7 +449,7 @@ def shape(ns=300, na=22, fine=1.0, solid=False):
         p = fin_base(side) + le[..., None] * e0 + lc[..., None] * c0 - (away * cup)[..., None] * n0
         thick = np.maximum((.0034 * (1 - .94 * u) + .0115 * step(.38, 0, u) ** 1.4) * (1 - .75 * np.abs(1 - 2 * v) ** 4), 1.8e-4)      # a fleshy root
         sheet(p, n0, thick, name, u, v, part)
-    # the belly fins: small, under the body behind the side fins' roots, trailing back and down; they do not move by themselves
+    # the belly fins: under the body behind the side fins' roots, trailing back and down; they do not move by themselves
     for side, name in ((1, "belly right"), (-1, "belly left")):
         le, lc, cup, u, v = _fan(PELVIC, name, grid(26), grid(46))
         at, up, out = PELVIC["base"]
@@ -450,7 +458,9 @@ def shape(ns=300, na=22, fine=1.0, solid=False):
         e0 = np.array([side * PELVIC["out"], -PELVIC["down"], 1.0])
         e0 /= np.linalg.norm(e0)
         c0 = np.cross(e0, [0, 1.0, 0])
-        c0 = c0 / np.linalg.norm(c0) * side
+        c0 = c0 / np.linalg.norm(c0) * side                              # outward, level
+        flat = np.cross(e0, c0) * -side                                  # off its face when it lies flat: up
+        c0 = np.cos(PELVIC["turn"]) * c0 - np.sin(PELVIC["turn"]) * flat
         n0 = np.cross(e0, c0)
         sheet(b + le[..., None] * e0 + lc[..., None] * c0 + (.5 * cup)[..., None] * n0, n0,
               np.maximum((.0030 * (1 - .93 * u) + .0070 * step(.38, 0, u) ** 1.4) * (1 - .75 * np.abs(1 - 2 * v) ** 4), 1.8e-4), name, u, v, sway=side, soft=u ** 1.4)

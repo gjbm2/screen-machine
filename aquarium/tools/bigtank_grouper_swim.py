@@ -32,7 +32,7 @@ TAIL_FROM = 0.80                               # from here back the body is the 
 SWING = 0.82                                   # the tail's swing as a share of the drawn one (bigtank_grouper.AMP)
 DRAG = .012                                    # skin friction on the wetted area: a rough, mucous skin and big fins
 EDGE = .8                                      # the theory's pull at the tail's edge, discounted (a rounded fan, not a blade)
-METACENTRE = .020                              # body lengths: how far the swim bladder's lift sits above the weight
+METACENTRE = .010                              # body lengths: how far the swim bladder's lift sits above the weight
 FIN_U = np.array([1 / 6, .5, 5 / 6])           # where along the side fin its three strips are
 FIN_CHORD = np.array([.085, .125, .130])       # how wide the blade is there, body lengths
 FIN_LONG = G.PECT["long"] * .85                # the fan's mean reach
@@ -46,12 +46,15 @@ EASE, WISH = .20, .80                          # seconds: the spine's own inerti
 LEAD, AHEAD = 2.0, 3.0                         # seconds ahead that it feels its own turn, on the spot and travelling: it begins to stop before it is there, or it would swing past
 SETTLE, STEER = .35, .30                       # radians a second it turns at for each radian still to go, on the spot and travelling
 SWITCH = .5                                    # seconds to change between rowing and flapping
+TRIM = 2.5                                     # how much of that curl for each radian it is off the way it means to face
+UNEVEN = .10                                   # its two fins never work quite alike as it hangs: this much more on one, then on the other (GUESS)
 CURL = .75                                     # radians from snout to tail while it turns on the spot: the tail curled to the inside
 TURN = .20                                     # radians a second it means to turn at there, at most (about 11 degrees: its fins hard over manage .22; a GUESS)
 TOUCH, OFF = .05, .12                          # another's skin nearer than this many metres is contact; how fast (m/s) it then lets itself be moved off
 BRAKE = .035                                   # m/s2: what its fins can take off its speed (measured: checks in test_bigtank_grouper.py); it begins to stop in time
 HOLD = .12                                     # metres off its place that it does not mind
 SNOUT, STERN = G.PIVOT, 1 - G.PIVOT            # body lengths from its middle (what it turns about) to its snout and to its tail's edge
+ROCK, UNDER = .12, .24                         # metres it keeps from a rock beside it; body lengths from its middle to under its belly fins, and a hand more
 WALL = .15                                     # metres it keeps its snout and its tail from the glass and the walls
 YAWN = (1.3, 1.4, 1.5)                         # seconds: opening, held, closing
 BREATH = .2                                    # the share of the record's pamp that is breathing (bigtank_grouper.pose); the rest is the yawn
@@ -89,7 +92,7 @@ def pelvic():
     """The belly fins as lifting plates: (along, out from the middle, up, area, lift slope), body lengths."""
     at, up, out = G.PELVIC["base"]
     form = G.Form()
-    area = .55 * G.PELVIC["long"] * G.PELVIC["long"] * .8
+    area = G.PELVIC["fan"] * G.PELVIC["long"] ** 2 * np.cos(G.PELVIC["turn"]) ** 2      # (as much of it as lies flat)
     return [(at + .03, float(form.wide(at)) * out + .02, float(form.mid(at) + up * form.high(at)) - .02, area, 1.8)]
 
 
@@ -108,6 +111,7 @@ class Body:
         self.motor = W.Motor(self.spine, G.HERTZ, G.SPEED, arch_most=.06)
         self.motor.trim = (-.03, .03)                                   # weightless: it has no need to swim tilted
         self.motor.ease[:] = EASE
+        self.motor.lean_most = 0.0                                      # weightless and slow, it climbs on its tilted side fins; leaning its tail pressed the whole fish the wrong way
         self.motor.least = -10.0                                        # asked a speed below nought, its tail lies still: it hovers on its fins
         self.mass = float(self.spine.mass[0])
         self.fin = np.arange(first + NS, first + PER)                   # right fin's three strips, then the left's
@@ -120,31 +124,33 @@ class Body:
         p.ln[self.fin] = .5 * W.RHO * FIN_LIFT * area
         p.kt[self.fin] = .5 * W.RHO * .02 * 2 * area
         self.bases = np.stack([G.fin_base(1), G.fin_base(-1)])            # the right fin's root, the left's
-        self.hover, self.fold = np.array(G.SCULL["hover"], float), np.array(G.SCULL["fold"], float)
+        self.rest, self.hover, self.fold = (np.array(G.SCULL[q], float) for q in ("rest", "hover", "fold"))
         self.scull(0.0, (0.0, 0.0), 0.0)
 
     def scull(self, pect, rows, flap):
         """Write the side fins' strips as they are now: `rows` (left, right) and `flap` as bigtank_grouper.fin_frame has them."""
         p, k = self.p, G.SCULL
         _strips(float(pect), float(rows[1]), float(rows[0]), float(flap), float(min(max(self.spine.amp[0], 0.0), 1.0)), FIN_U, FIN_LONG, self.bases, float(self.L),
-                self.hover, self.fold, k["swing"], k["lag"], k["feather"], k["flutter"], k["plane"], int(self.fin[0]), p.r, p.t, p.n, p.b)
+                self.rest, self.hover, self.fold, k["swing"], k["lag"], k["feather"], k["flutter"], *k["plane"], int(self.fin[0]), p.r, p.t, p.n, p.b)
 
 
 @njit(cache=True)
-def _strips(pect, row_r, row_l, flap, fold, us, long, base, L, hover, fold_at, swing, lag, feather, flutter, plane, at, r, t, n, b):
+def _strips(pect, row_r, row_l, flap, fold, us, long, base, L, rest, hover, fold_at, swing, lag, feather, flutter, plane, aside, at, r, t, n, b):
     """The side fins' strips now: bigtank_grouper.fin_frame for each, as plain loops (the test holds the two together)."""
     held = 1.0 - fold
     for k in range(2):
         side = 1.0 if k == 0 else -1.0
         row = row_r if k == 0 else row_l
-        gear = min(max(row - flap, -1.0), 1.0)
+        work = min(abs(row) + abs(flap), 1.0)
+        out, gear = work * (2 - work), min(max(row - flap, -1.0), 1.0) * (2 - work)
+        phi0, th0, tw0 = [(rest[i] + (hover[i] - rest[i]) * out) * held + fold_at[i] * fold for i in range(3)]
         for j in range(us.shape[0]):
             u = us[j]
             ph = 2 * np.pi * (pect - lag * u)
             reach = (.55 + .45 * u) * swing * held
-            phi = hover[0] + (fold_at[0] - hover[0]) * fold + reach * abs(row) * np.sin(ph)
-            th = hover[1] + (fold_at[1] - hover[1]) * fold + reach * abs(flap) * np.sin(ph)
-            tw = plane * flap * fold + side * (np.pi / 4 * held + np.pi / 2 * fold + (feather * gear * np.tanh(3 * np.cos(ph)) + flutter * u * np.sin(2 * ph + 1.3)) * held)
+            phi = phi0 + reach * abs(row) * np.sin(ph) + aside * abs(flap) * fold
+            th = th0 + reach * abs(flap) * np.sin(ph)
+            tw = tw0 - plane * flap * fold + (feather * gear * np.tanh(3 * np.cos(ph)) + flutter * u * np.sin(2 * ph + 1.3)) * held
             sp, cp, st, ct, sn, cn = np.sin(phi), np.cos(phi), np.sin(th), np.cos(th), np.sin(tw), np.cos(tw)
             ex, ey, ez = side * sp * ct, st, cp * ct
             fx, fy, fz = side * cp, 0.0, -sp
@@ -256,7 +262,7 @@ class SwimGrouper:
         self.u = self.vy = self.w = self.pitch = self.bank = self.phase = self.bend = self.amp = 0.0
         self.turning, self.climbing, self.rising, self.going = ([0.0, 0.0] for _ in range(4))      # what it wants of each now, and how fast that is changing
         self.speed, self.steering, self.met, self.told, self.wary = 0.0, (0.0, 0.0), None, 0.0, 0.0
-        self.bed, self.top = -1e9, 1e9
+        self.bed, self.top, self.lowest, self.felt = -1e9, 1e9, -1e9, 0.0
         self.leave = float(self.rng.uniform(5, self.act["hang_s"][1]))      # it begins somewhere in the middle of a stay
         self.look = float(self.rng.uniform(*self.act["look_s"]))
         self.gape = float(self.rng.exponential(self.act["yawn_s"]))
@@ -315,6 +321,27 @@ class SwimGrouper:
         return self.body(_coarse())
 
     # --------------------------------------------------------------------------------------------------------- what it sees
+    def _rocky(self, p, near):
+        """Has each of these places (n, 3) a rock within `near` metres to the side that stands higher than its belly there? (The rocks are the
+        look-ahead's: boxes x0, x1, y0, y1, z0, z1.)"""
+        r = getattr(self.ahead, "rocks", None)
+        if r is None or not len(r):
+            return np.zeros(len(p), bool)
+        x, y, z = p[:, 0, None], p[:, 1, None], p[:, 2, None]
+        off = np.hypot(np.maximum(np.maximum(r[:, 0] - x, x - r[:, 1]), 0), np.maximum(np.maximum(r[:, 4] - z, z - r[:, 5]), 0))
+        return ((off < near) & (y - UNDER * self.bl < r[:, 3])).any(1)
+
+    def _lowest(self):
+        """How low it may sink where it is: over a rock that its snout or its tail could come above as it turns, no lower than clear of that."""
+        r = getattr(self.ahead, "rocks", None)
+        if r is None or not len(r):
+            return -1e9
+        x, _, z = self.pos
+        off = np.hypot(np.maximum(np.maximum(r[:, 0] - x, x - r[:, 1]), 0), np.maximum(np.maximum(r[:, 4] - z, z - r[:, 5]), 0))
+        # a rock it is already beside, and lower than the top of, is one it hangs next to: it keeps off that by not turning into it
+        under = (off < STERN * self.bl + ROCK) & (self.pos[1] - .8 * UNDER * self.bl > r[:, 3])
+        return float(r[under, 3].max() + UNDER * self.bl) if under.any() else -1e9
+
     def _fits(self, yaw, pos=None) -> bool:
         """Is there water for its snout and its tail, facing that way here?"""
         x, _, z = self.pos if pos is None else pos
@@ -323,6 +350,9 @@ class SwimGrouper:
         nose, tail = SNOUT * self.bl, -STERN * self.bl
         ends = [(x + s * q, z + c * q) for q in (nose, tail)]
         side_x, side_z = WALL + thick * abs(c), WALL + thick * abs(s)
+        y = self.pos[1] if pos is None else pos[1]
+        if self._rocky(np.array([[ex, y, ez] for ex, ez in ends + [(x, z)]]), thick + ROCK).any():
+            return False
         return all(x0 + side_x < ex < x1 - side_x and back + side_z < ez < -side_z for ex, ez in ends)
 
     def _swing(self, to):
@@ -378,7 +408,8 @@ class SwimGrouper:
         if not inside.any():                                              # outside its walls (the tank was made smaller), or in a corner: inwards
             p[:, 0], p[:, 2] = np.clip(p[:, 0], x0 + rim, x1 - rim), np.clip(p[:, 2], back + rim, -near)
             inside[:] = True
-        return p[np.argmax(self._likes(p, others) - 1e3 * ~inside)]
+        rocky = self._rocky(p, STERN * self.bl + ROCK)                    # there it could not turn
+        return p[np.argmax(self._likes(p, others) - 1e3 * ~inside - 5e2 * rocky)]
 
     def _coming(self, others) -> float:
         """0..1: is something about to pass close ahead of its snout?"""
@@ -470,7 +501,9 @@ class SwimGrouper:
             if self.stage == "hang" and self.wary > .3 and self._fits(self.yaw, self.pos - .3 * fwd) and (self.at - self.pos) @ fwd > -.25:
                 self.at = self.at - fwd * .06 * self.wary * dt            # somebody passes close ahead: it backs a little
             gap = self.at - self.pos
-            gap[1] = (self.goal if self.stage == "turn" else self.at)[1] - self.pos[1]
+            if self.t > self.felt:
+                self.lowest, self.felt = self._lowest(), self.t + .25
+            gap[1] = max((self.goal if self.stage == "turn" else self.at)[1], self.lowest) - self.pos[1]
             ahead = float(gap @ fwd)
             if self.stage == "hang" and abs(self.u) < .03 and np.hypot(gap[0], gap[2]) > .5:      # drifted off: here is as good
                 self.at[[0, 2]] = self.pos[[0, 2]]
@@ -483,11 +516,11 @@ class SwimGrouper:
             w_want = _come(self.turning, 0.0 if quiet else TURN * float(np.tanh(SETTLE * (off - LEAD * self.w) / TURN)), dt)
             idle = .16 * np.sin(2 * np.pi * self.t / 6.3) * _ease(.10, .02, abs(self.u))      # it sculls as it hangs, a little forward, a little back
             S = float(_clip((u_want - self.u) / .06 + idle, -1, 1))
-            N = float(_clip((w_want - self.w) / .10, -1, 1))
+            N = float(_clip((w_want - self.w) / .10 + UNEVEN * np.sin(2 * np.pi * self.t / 8.7 + 1.0) * _ease(.10, .02, abs(self.u)), -1, 1))
             _come(self.climbing, 0.0, dt)
             v_want = _come(self.rising, float(_clip(.6 * gap[1], -.08, .08)) if abs(gap[1]) > .06 else 0.0, dt)
             H = float(_clip((v_want - self.vy) / .05, -1, 1)) if abs(gap[1]) > .06 or abs(self.vy) > .02 else 0.0
-            curling = float(_clip(2.5 * (off - .5 * LEAD * self.w), -1, 1)) if not quiet and abs(off) > .12 else 0.0
+            curling = float(_clip(TRIM * (off - .5 * LEAD * self.w), -1, 1))      # hanging, the tail trims what the fins, never quite in step, turn it by
             self.want, self.curl = (.2 * _sign(curling), -1.0, 0.0), max(CURL * abs(curling), 1e-3)      # the tail does not beat: it is curled to the inside
             self.steering = self.w, 0.0
         # the fins: rowing (the same way: forward or back; against each other: a turn) or flapping (up or down), one at a time

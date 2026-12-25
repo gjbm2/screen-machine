@@ -23,13 +23,15 @@ struct GROUPER {
 	// a side fin's own axes where it is u of the way from root to tip: fe along its rays, fc across the blade, fn the blade's face
 	float3 fe, fc, fn;
 	void fin(float side, float u, float pect, float row, float heave, float fold) {
-		float2 hover = float2(@BT_GR_HOVER@), back = float2(@BT_GR_FOLD@);
+		float3 idle = float3(@BT_GR_REST@), hover = float3(@BT_GR_HOVER@), back = float3(@BT_GR_FOLD@);      // out from the flank, up, the blade's turn
 		float ph = 6.2831853 * (pect - @BT_GR_LAG@ * u), held = 1.0 - fold;
 		float reach = (0.55 + 0.45 * u) * @BT_GR_SWING@ * held;
-		float phi = (hover.x + (back.x - hover.x) * fold) + reach * abs(row) * sin(ph);
-		float th = (hover.y + (back.y - hover.y) * fold) + reach * abs(heave) * sin(ph);
-		float twist = @BT_GR_PLANE@ * heave * fold + side * (0.78539816 * held + 1.5707963 * fold
-			+ (@BT_GR_FEATHER@ * min(max(row - heave, -1.0), 1.0) * tanh(3.0 * cos(ph)) + @BT_GR_FLUTTER@ * u * sin(2.0 * ph + 1.3)) * held);
+		float work = min(abs(row) + abs(heave), 1.0);
+		float3 at = (idle + (hover - idle) * work * (2.0 - work)) * held + back * fold;      // at rest a fan lying back; working, further out
+		float phi = at.x + reach * abs(row) * sin(ph) + @BT_GR_ASIDE@ * abs(heave) * fold;
+		float th = at.y + reach * abs(heave) * sin(ph);
+		float twist = at.z - @BT_GR_PLANE@ * heave * fold + (@BT_GR_FEATHER@ * min(max(row - heave, -1.0), 1.0) * (2.0 - work) * tanh(3.0 * cos(ph))
+			+ @BT_GR_FLUTTER@ * u * sin(2.0 * ph + 1.3)) * held;
 		float sp = sin(phi), cp = cos(phi), st = sin(th), ct = cos(th), sn = sin(twist), cn = cos(twist);
 		fe = float3(side * sp * ct, st, cp * ct);
 		float3 fw = float3(side * cp, 0.0, -sp), up = float3(-side * sp * st, ct, -cp * st);

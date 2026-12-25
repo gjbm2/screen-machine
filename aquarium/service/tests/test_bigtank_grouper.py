@@ -85,6 +85,22 @@ def test_the_compiled_fin_strips_are_the_fins_of_the_mesh():
                 k += 1
 
 
+def test_at_rest_its_side_fins_are_open_fans_laid_back():
+    """Beside film: carried back along the flank, a little below level, the open face to the side; never hanging. The two mirror each other, whatever they do."""
+    e, _, n = G.fin_frame(1, .5, .2, 0.0, 0.0, 0.0)
+    assert 8 < -np.degrees(np.arctan2(e[1], e[2])) < 22 and n[0] > .7, (e, n)
+    for pect, row, flap, fold in ((.2, 0, 0, 0), (.3, .6, 0, 0), (.7, -1, 0, 0), (.1, 0, .8, 0), (.4, 0, -.7, 1), (.9, .3, 0, .5)):
+        right, left = G.fin_frame(1, .7, pect, row, flap, fold), G.fin_frame(-1, .7, pect, row, flap, fold)
+        for a, b in zip(right, left):
+            assert np.allclose(a * [-1, 1, 1], b), (pect, row, flap, fold)
+
+
+@pytest.mark.parametrize("up", [1, -1])
+def test_travelling_its_tilted_fins_lift_it_and_sink_it(up):
+    o, _ = alone(20, lambda t: (0.0, G.SPEED, 0.0, (0, 0), float(up)))
+    assert up * (o[-1, 2] - o[0, 2]) > .5, o[-1, 2]
+
+
 def scratch(tmp_path, only_the_grouper, room=None, **act):
     scene = json.loads(B.SCENE.read_text())
     row = json.loads(ROW.read_text())
@@ -124,7 +140,7 @@ def test_it_hangs_turns_on_the_spot_and_stays_in_the_tank(tmp_path):
     share, side, rate, out = watched(w, w.animals[0], 240)
     assert share["hang"] > .75 and .01 < share["go"] < .2, share
     assert side < .2 and out == 0, (side, out)
-    assert 5 < np.median(rate) < 20, np.median(rate)
+    assert np.median(rate) > 2.5 and 5 < np.percentile(rate, 90) < 15, np.percentile(rate, [50, 90])      # a slow heavy fish: it begins and ends gently (owner, 24 Dec)
 
 
 def test_it_keeps_its_place_where_it_hangs(tmp_path):
@@ -189,3 +205,24 @@ def test_the_others_see_it_and_nobody_shoves_it(tmp_path):
         if wide > .9 and not g.busy():
             break
     assert wide > .9 and not g.busy()
+
+
+def test_it_keeps_off_the_rocks(tmp_path):
+    """Rocks as high as the ledges stand round it. It hangs, turns and goes among them for two minutes, and its skin is never in one."""
+    f = scratch(tmp_path, True, hang_s=[3, 6], look_s=[5, 9])
+    scene = json.loads(f.read_text())
+    scene["tank"]["rocks"] = rocks = [[-4.5, -2.0, -1.67, -.3, -7.0, -4.0], [2.2, 4.5, -1.67, -.1, -6.5, -4.5], [-1.0, 1.5, -1.67, -.6, -10.0, -8.0]]
+    f.write_text(json.dumps(scene))
+    w = B.World(None, 6, VIEWS, scene=f)
+    g, r = w.animals[0], np.array(rocks)
+    g.pos = next(x for x in w.waters if g in x.animals).swim.X[0] = np.array([0.0, -.6, -3.5])
+    g.at = g.goal = g.pos.copy()
+    went = 0
+    for n in range(120 * 60):
+        w.step()
+        went += g.stage == "go"
+        if n % 15 == 0:
+            P = g.hull()[:, None, :3]
+            inside = ((P > r[:, [0, 2, 4]]) & (P < r[:, [1, 3, 5]])).all(2)
+            assert not inside.any(), (w.t, g.pos, r[inside.any(0)])
+    assert went > 600

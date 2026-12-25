@@ -21,14 +21,14 @@ PER = 2250.0                                  # texels to a metre of fin
 WEB = np.array([.0118, .0086, .0062])         # the side fins' dark: as dark as the flank under them (linear)
 # name: its size in metres out and across, its rays, how much lighter than a side fin it is, its seed
 FINS = {"right": (.280, .200, 19, 1.0, 4), "left": (.280, .200, 19, 1.0, 14), "tail": (.280, .300, 17, 4.6, 6), "dorsal": (.130, .750, 26, 4.6, 2),
-        "anal": (.115, .280, 11, 4.2, 3), "belly right": (.176, .090, 7, 2.2, 5), "belly left": (.176, .090, 7, 2.2, 15)}
+        "anal": (.115, .280, 11, 4.2, 3), "belly right": (.189, .130, 7, 2.2, 5), "belly left": (.189, .130, 7, 2.2, 15)}
 MIDDLE = ("tail", "dorsal", "anal")           # upright, so the lamps graze them; a side fin held out has them square on: its dark is a quarter of theirs
 SPINY = (11, .564)                            # the back fin: its spines, and how far along it they reach; soft rays behind them
 ROOT = np.array([.062, .051, .040])           # the body's dark, that the tail and the fins of its middle line begin as
 MARK = np.array([5.6, 6.3, 6.3])              # a mark, as a multiple of the web it is on
 GUTTER = 16
 # where each fin's map lies on the sheet, in texels from the free strip's first (bigtank_export_grouper: right of the body's bands)
-PLACE = {"right": (0, 0), "left": (0, 466), "tail": (0, 932), "dorsal": (0, 1624), "anal": (326, 1624), "belly right": (0, 3350), "belly left": (0, 3588)}
+PLACE = {"right": (0, 0), "left": (0, 466), "tail": (0, 932), "dorsal": (0, 1624), "anal": (326, 1624), "belly right": (0, 3350), "belly left": (0, 3690)}
 
 
 def size(name):

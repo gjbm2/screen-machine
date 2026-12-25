@@ -67,8 +67,8 @@ def numbers() -> dict:
     return {"BT_GR_A0": S.AMP[0], "BT_GR_A1": S.AMP[1], "BT_GR_A2": S.AMP[2], "BT_GR_PIVOT": S.PIVOT, "BT_GR_BEND": S.BEND, "BT_GR_WAVE": S.WAVE,
             "BT_GR_GRAIN": [GRAIN, GRAIN], "BT_GR_SHEET": (px - 2 * bands(px)[0]) / px,
             "BT_GR_HINGE": [S.HINGE[1], S.HINGE[0] - S.PIVOT], "BT_GR_GAPE": S.GAPE,
-            "BT_GR_BASE": [float(v) for v in base], "BT_GR_HOVER": list(k["hover"]), "BT_GR_FOLD": list(k["fold"]),
-            "BT_GR_SWING": k["swing"], "BT_GR_LAG": k["lag"], "BT_GR_FEATHER": k["feather"], "BT_GR_FLUTTER": k["flutter"], "BT_GR_PLANE": k["plane"],
+            "BT_GR_BASE": [float(v) for v in base], "BT_GR_REST": list(k["rest"]), "BT_GR_HOVER": list(k["hover"]), "BT_GR_FOLD": list(k["fold"]),
+            "BT_GR_SWING": k["swing"], "BT_GR_LAG": k["lag"], "BT_GR_FEATHER": k["feather"], "BT_GR_FLUTTER": k["flutter"], "BT_GR_PLANE": k["plane"][0], "BT_GR_ASIDE": k["plane"][1],
             "BT_GR_BREATH": S.BREATH, "BT_GR_AJAR": S.AJAR, "BT_GR_FLARE": S.FLARE, "BT_GR_COVER": S.COVER[0], "BT_GR_COVERK": S.COVER[1], "BT_GR_COVERY": S.COVER[2],
             "BT_GR_SWAY": list(S.RIPPLE), "BT_GR_BELLY": list(S.BELLY_WAY),
             "BT_GR_FINPER": 100 * px / R.PER / S.METRES}                  # a step of 1 on the sheet, in cm of fin on a fish 1 m long
@@ -219,8 +219,9 @@ def spec():
         meshes["SM_BigTankGrouper"] = {"folder": "BigTank", "file": win(OUT / "SM_BigTankGrouper.glb"), "stamp": ur.stamp(OUT / "SM_BigTankGrouper.glb"), "nanite": True}
     m = S.METRES
     along = lambda yaw=0.0, pitch=0.0: B.turn(np.pi / 2 + yaw, pitch, 0) * m      # noqa: E731: heading right, along the glass
-    # through the south TV: side on at the glass, hovering (the photographs' view); its head, three quarters; a yawn; travelling, in a turn
-    poses = {"side": [*ur.placed(along(), through(0, -.02, -.62)), *floats(pect=.20, rows=(.25, .25))],
+    # through the south TV: side on at the glass, hovering (the photographs' view); hovering, from the front quarter, all of it; its head, three quarters; a yawn; travelling, in a turn
+    poses = {"side": [*ur.placed(along(), through(0, -.02, -.62)), *floats(pect=.20, rows=(.12, .12))],
+             "front": [*ur.placed(along(.95), through(.04, -.02, -1.35)), *floats(pect=.55, rows=(.12, .12))],
              "head": [*ur.placed(along(.95), through(.10, -.02, -.80)), *floats(pect=.30, rows=(.6, -.6))],
              "yawn": [*ur.placed(along(.60), through(.05, -.02, -.85)), *floats(pect=.10, pamp=1.0)],
              "swim": [*ur.placed(along(.25), through(0, 0, -1.3)), *floats(.20, 1.0, .5, flap=.4)],
