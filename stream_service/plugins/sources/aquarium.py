@@ -372,7 +372,7 @@ class Aquarium(Source):
     heavy = True            # between the aquarium and a fire: through black, never both at once (layers.DarkSwitchLayer)
     params = {
         **standard_scene_params(palette=None, render_scale=1.0),
-        "exhibit": hidden(enum(["reef", "big-tank", "jellies", "open-ocean", "cichlid"], "reef", "Exhibit")),     # (the scene is the choice)
+        "exhibit": hidden(enum(["reef", "big-tank", "jellies", "open-ocean", "cichlid", "penguins", "deep-sea"], "reef", "Exhibit")),     # (the scene is the choice)
         "daylight": num(0.0, 1.0, 0.7, "Daylight", basic=True),
         "time": enum(["set", "auto"], "set", "Time of day", tier="regional", basic=True),
         "breeze": num(0.0, 1.0, 0.5, "Wind", basic=True),

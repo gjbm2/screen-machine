@@ -69,3 +69,31 @@ aquarium-cichlid:
   tags:
     auto: false
     modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). Humboldt penguins seen through a round window, a porthole for each screen
+# (aquarium/handover/penguins.md). Where you stand is its one setting.
+aquarium-penguins:
+  label: Aquarium, penguins (beta)
+  source: aquarium
+  params: {exhibit: penguins, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). The porthole of a deep-sea sphere: comb jellies, siphonophores, lanternfish and
+# now and then an anglerfish, lit only by the sphere's lamps (aquarium/handover/deep-sea.md). `lamps` is its light's (world/deep_sea_lamps.py).
+aquarium-deep-sea:
+  label: Aquarium, deep sea (beta)
+  source: aquarium
+  params: {exhibit: deep-sea}
+  settings:
+    lamps:
+      label: The sphere's lamps
+      choices: [now and then, always on]
+      labels: {now and then: Go down now and then, always on: Always on}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]

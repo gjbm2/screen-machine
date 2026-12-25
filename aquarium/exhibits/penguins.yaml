@@ -1,0 +1,21 @@
+# BETA (owner, 25 Dec 20:40: "publish them as BETA while you're actively working on them"). Still being built: wip/penguins/.
+# Humboldt penguins in their pool, seen through a round window in each TV (aquarium/handover/penguins.md). The screen is the window's wall;
+# each TV looks through its own porthole into the one shared pool. Its world reads the repo's own scene file (aquarium/scene/penguins.json),
+# so it has no files of its own in the slot.
+#
+# Published, exactly (publish --only, by the lead): Content/Aquarium/Penguins
+#   (one folder: the level Penguins.umap, the birds' and the set's meshes, maps and materials, the water's and the bubbles' materials made
+#   for this scene by aq_open_water / aq_bubbles; nothing of this scene lives anywhere else in the project).
+#   Checked in Unreal by the engine stage (25 Dec, wip/penguins/engine.md): bring, materials, both TVs' levels and stills. The level's own poses
+#   ('hero', 'moment', 'strip') are for stills only; live, the plug-in moves the world's birds. The water block carries its own exposure (-0.25), so no `render`
+#   line is needed; the level keeps its tone curve, so `hdr` stays as the default (its headroom: engine.md). `lines` left to the default (half): not yet seen moving.
+map: /Game/Aquarium/Penguins/Penguins
+label: the penguins
+world: aquarium.service.world.penguins:World
+cast: aquarium.service.world.penguins:Cast
+events: aquarium.service.world.penguins:EVENTS
+scale: 1.0
+# As in aquarium/scene/penguins.json's `eye` (owner 24 Dec, 09:35): a person standing in front of each screen, the same for both TVs.
+eye_back: 1.5
+eye_drop: 0.065
+eye_strength: 0.0
