@@ -7,6 +7,7 @@ reach the shared project yet. A job of the queue (unreal_jobs.py), which keeps t
 views are drawn in the same frames, so the same `seq` is the same moment in both. Written to <workspace>/renders/private/<name>/: <view>.h265, <view>.json (the
 engine's hello, and seq, size and key of every picture), result.json (frame rate, card time and memory, errors in the log), engine.log. --shots 3,8: stills then.
 --gain VIEW=0.5@6: that view's brightness from second 6. --cvar NAME=VALUE. --still: no animals, and the sea stands still.
+--play REC.pkl (aquarium/handover/wip/hdr/record.py): a recorded moment in place of the living world, its last state held, and the sea still: the same picture for two builds.
 
 It never starts while a screen shows a live picture or an aquarium is watched, and ends its engine at once if that begins: only the child that asks
 (--watch) says it is a tool of the house, and it only reads two status pages.
@@ -17,6 +18,7 @@ import argparse
 import asyncio
 import json
 import os
+import pickle
 import re
 import subprocess
 import sys
@@ -77,6 +79,8 @@ class Run:
         self.later: list = []
         self.waiting, self.next, self.says, self.quiet, self.most = {}, 0, [], "not asked yet", 0
         self.linked, self.begun = asyncio.Event(), None
+        self.rec = pickle.loads(Path(a.play).read_bytes()) if a.play else None
+        assert self.rec is None or self.rec["scene"] == a.scene, "a recording of another scene"
 
     async def ask(self, op, timeout=180, **fields):
         self.next += 1
@@ -145,6 +149,24 @@ class Run:
         self.world.on_state(lambda msg: loop.call_soon_threadsafe(send, msg))
         return self.world.species()
 
+    async def play(self):
+        """The recording once from the moment the pictures are kept, its last state from then on; its first until then."""
+        from aquarium.service import protocol as P
+        msgs, n, began = self.rec["msgs"], 0, time.monotonic()
+        while self.state is None:
+            await asyncio.sleep(0.05)
+        self.state.write(self.rec["roster"])
+        while not self.state.is_closing():
+            at = 0 if self.begun is None else min(len(msgs) - 1, int((time.monotonic() - self.begun) * 60))
+            msg, out, i = msgs[at], b"", 0
+            while i < len(msg):
+                h = P.unpack_header(msg[i:i + P.HEADER_BYTES])
+                out += P.pack_header(h.type, h.size, flags=h.flags, seq=n, time=100 + n / 60, index=h.index, epoch=1) + msg[i + P.HEADER_BYTES:i + P.HEADER_BYTES + h.size]
+                i += P.HEADER_BYTES + h.size
+            self.state.write(out)
+            n += 1
+            await asyncio.sleep(max(0.0, began + n / 60 - time.monotonic()))
+
     def end(self):
         subprocess.run(["powershell.exe", "-NoProfile", "-Command", f"Get-CimInstance Win32_Process -Filter \"Name='UnrealEditor-Cmd.exe'\" | Where-Object "
                         f"{{ $_.CommandLine -like '*-SMRun={self.run}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"], cwd="/mnt/c", capture_output=True)
@@ -167,7 +189,7 @@ class Run:
     async def main(self):
         from aquarium.service.supervisor import _environment
         from aquarium.tools.common import win
-        a, res, self.loop = self.a, {}, asyncio.get_running_loop()
+        a, res, self.loop, playing = self.a, {}, asyncio.get_running_loop(), None
         assert a.project not in LIVE and (self.project / "Aquarium.uproject").exists(), f"not a private project: {a.project}"
         watcher = await asyncio.create_subprocess_exec(sys.executable, "-m", "aquarium.tools.private_engine", "--watch", stdout=asyncio.subprocess.PIPE)
         listening = asyncio.create_task(self.listen(watcher))
@@ -186,18 +208,19 @@ class Run:
             argv = [str(self.config._paths()[0]), win(self.project / "Aquarium.uproject"), self.exhibit.map, "-game", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound",
                     "-NoVerifyGC", "-NoLiveCoding", "-NoP4", "-AssetGatherAll=false", f"-SMLink={host}:{port}", f"-SMRun={self.run}", "-ExecCmds=DisableAllScreenMessages",
                     "-graphicsadapter=1", "-csvGpuStats", "-dpcvars=r.AllowOcclusionQueries=0,r.RDG.Validation=0", f"-AbsLog={win(self.out)}\\engine.log"]
-            species = [] if a.still else await asyncio.to_thread(self.animals)
+            species = self.rec["species"] if self.rec else [] if a.still else await asyncio.to_thread(self.animals)
             self.proc = subprocess.Popen(argv, cwd=self.project, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=_environment(), start_new_session=True)
             linked = asyncio.create_task(self.linked.wait())
             while not linked.done():
                 await asyncio.sleep(0.2)
                 if self.proc.poll() is not None:
                     raise RuntimeError("the engine ended before it called")
-            for name, value in {**self.config.quality()["laptop"], **self.exhibit.render, **dict(c.split("=", 1) for c in a.cvar), **({"sm.Sea.Time": 40} if a.still else {})}.items():
+            for name, value in {**self.config.quality()["laptop"], **self.exhibit.render, **dict(c.split("=", 1) for c in a.cvar), **({"sm.Sea.Time": 40} if a.still or self.rec else {})}.items():
                 await self.ask("cvar", name=name, value=str(value))
             await self.ask("species", list=species)
             if self.world:
                 self.world.start()
+            playing = asyncio.create_task(self.play()) if self.rec else None
             for i, v in enumerate(self.views):
                 v["reply"] = await self.ask("view_open", view=i, **v["open"])
             await asyncio.sleep(a.settle)
@@ -229,6 +252,8 @@ class Run:
         except Exception as e:
             res["failed"] = repr(e)
         finally:
+            if playing:
+                playing.cancel()
             if self.world:
                 await asyncio.to_thread(self.world.stop)
             if self.proc:
@@ -271,6 +296,7 @@ def main() -> None:
     ap.add_argument("--again", action="append", default=[], help="VIEW,hdr=0@SECONDS: the window opened again with other fields, as the service does it")
     ap.add_argument("--cvar", action="append", default=[])
     ap.add_argument("--still", action="store_true")
+    ap.add_argument("--play", metavar="REC.pkl")
     ap.add_argument("--room", type=int, default=5200, help="MiB that may be in use on the card before it starts")
     a = ap.parse_args()
     if a.watch:

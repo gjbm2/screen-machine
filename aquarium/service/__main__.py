@@ -329,7 +329,7 @@ class Service:
             for s in self._to_open():               # a view that is open already goes on without a break, seen from its new place
                 w, h = size
                 stand, view = self._strength(), self.hub.view(s)
-                hdr, gain = self.hub.hdr(view), self.hub.gain(view)
+                hdr, gain = self._hdr(s), self.hub.gain(view)
                 if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=self.opts.fps,
                                    resolution=self._resolution(h), bitrate=self._bitrate(hdr),
                                    **self._windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
@@ -346,11 +346,15 @@ class Service:
         self.changed |= set(self.exhibit.render)
         return {**config.quality()[self.opts.quality], **back, **self.exhibit.render}
 
+    def _hdr(self, screen: str) -> bool:
+        """Is this screen's view to be drawn in HDR: its viewers take it, and the scene has some."""
+        return self.exhibit.hdr and self.hub.hdr(self.hub.view(screen))
+
     def _bitrate(self, hdr: bool) -> int:
         """Bits a second for a view. One in HDR may go to its TV as it is, so they share what the house's network has room for."""
         if not hdr:
             return round(self.opts.bitrate_mbps * 1e6)
-        return round(self.opts.bitrate_hdr_mbps * 1e6 / max(1, sum(self.hub.hdr(self.hub.view(s)) for s in self.hub.watched())))
+        return round(self.opts.bitrate_hdr_mbps * 1e6 / max(1, sum(self._hdr(s) for s in self.hub.watched())))
 
     def _resolution(self, h: int) -> float:
         """The share of a view's height that is drawn; the upscaler makes the rest."""
@@ -361,7 +365,7 @@ class Service:
         """The watched screens with no view open, or one seen from where nobody stands any more, or in SDR where HDR is wanted, or the other way."""
         stand = self._strength()
         return {s for s in self.hub.watched() if s not in self.open or self.seen_from.get(s) != stand
-                or self.in_hdr.get(s, False) != self.hub.hdr(self.hub.view(s))}
+                or self.in_hdr.get(s, False) != self._hdr(s)}
 
     def _strength(self, exhibit=None) -> float:
         if self.viewpoint is not None:

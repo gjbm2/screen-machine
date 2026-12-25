@@ -11,3 +11,5 @@ eye_strength: 0.0
 # within each frame (1). The usual smoothing over several frames (4) made fog of them as soon as they moved. Black water has no fog to draw.
 lines: 1440
 render: {r.AntiAliasingMethod: 1, r.VolumetricFog: 0}
+# Its level has the tone curve off (aq_jellies.py): no light passes white, so an HDR screen gets the same picture as any other.
+hdr: false

@@ -44,6 +44,7 @@ class Exhibit:
     eye_strength: float | None = None               # 0: each screen seen by somebody in front of it; 1: all from the room's one eye; None: --eye-strength
     around: dict | None = field(default=None, hash=False)     # {at: [x, y, z], turn: 90}: a room's screens look at one place (world metres) from sides so many degrees apart; None: along the wall
     lines: int | None = None                        # the picture's height as it is drawn, before the upscaler; None: --resolution of the view's
+    hdr: bool = True                                # may be drawn in HDR for a screen that asks; False: a level with its tone curve off, which has no light past white to show
     render: dict = field(default_factory=dict, hash=False)      # its own values for settings in aq_quality.py; the next scene puts them back
 
 
@@ -97,6 +98,8 @@ def load_exhibit(path: Path) -> Exhibit:
     for k in ("label", "world", "cast", "day"):
         if d.get(k) is not None and not isinstance(d[k], str):
             raise ValueError(f"{k} must be text")
+    if not isinstance(d.get("hdr", True), bool):
+        raise ValueError("hdr is true or false")
     if not all(isinstance(x, str) for x in (*d["events"], *d["files"])):
         raise ValueError("events and files must be names")
     if d.get("around") is not None:
