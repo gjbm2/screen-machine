@@ -130,6 +130,14 @@ Tried by `aquarium/service/tests/test_fins.py` on the four kinds; strips and a f
   carries a mbuna .18 lengths and not .76, a clownfish .36 and not .83, and takes 2.2 and 2.8 seconds and not 1.5 and 1.7. A ryukin gains little (.64 and not .80): its tail is its own.
 - "On the spot" is not quite: a quarter turn asked all at once carries a clownfish or a mbuna .8 lengths, a ryukin .7, a discus .15.
 - A mbuna rolls up to 27 degrees in a hard turn. A dart covers half a length in a fifth of a second; the film's small one covers 1.3.
+- **A rowing fish does not lie on its side for a moment, as the film's clownfish do, and a number that lets its fins give way would not make it** (tried 25 Dec, run 5; not built).
+  The reflex rights its roll by the side fins (`roll`, `rolling`) and the fixed fins (`wings`), as a tail-swimmer's already does outside a small dead band. A kind number `give`
+  (radians of roll the fins let be while it rows) was tried on six clownfish holding a place, turning every 3 s, for 20 s. Still water: the roll stays under 1.3 degrees whatever
+  `give` is (nothing rolls a hovering fish). A gusty cross current of 0.04 m/s: 95 in 100 under 2.5 degrees with `give` 0, 4.2 with .3 or .5; the most 7 and 10. Of 0.1 m/s: the
+  most 31 degrees with `give` 0, 26 with .5, 22 with .8, 2 % of the time over 15 degrees either way. So the water rolls it a little whether its fins give way or not, and the fins
+  are not what keeps it from lying over. A real fish lies over because it means to (to nestle, to show its side, to scull in a corner). In this model that is a want, as `tip`
+  is for its nose: an asked roll (`Asked.roll`, the side fins' `lev` aiming at it in place of nought). That is clean, and off unless a mind asks, but it is the mind saying so,
+  not the fins and the water; it is left for a scene that wants it to ask for (one more field in `Asked`, one line in `_reflex`, a test).
 - The record holds no arch, no lean of the tail fin and no fixed fins (`wings`): they work in the water and are not drawn. They are small.
 - Lengths in one kind may differ by a third or so: `quick` scales its rates. For animals of quite another size make another kind.
 - Two steps of 1/120 s a tick. Fewer shake.
