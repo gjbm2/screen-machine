@@ -11,8 +11,8 @@ import functools
 import numpy as np
 
 from aquarium.tools import bigtank_manta as M
+from aquarium.tools import bigtank_tail
 
-ROOT_Z = M.TAIL_Z                                  # where the tail leaves the body, in body lengths behind its middle
 RING = (0.0, -6.3, 8.0, 3.4)                  # the laps: middle x and z, half axes
 CLIMB_R = 0.95                                # metres: the radius of the loop up the glass
 
@@ -52,7 +52,7 @@ class Manta:
         self.pace, self.dpace, self.dheld, self.deffort = 1.0, 0.0, 0.0, 0.0        # the beat's rate as a share of its tempo, and how fast each is changing
         self.strokes, self.rest = int(self.rng.integers(2, 7)), 0.0                 # strokes until it next feels like gliding, and seconds of glide left
         self.steering = (0.0, 0.0)
-        self.trail, self.tail_k = [], np.zeros(2)
+        self.tow, self.tail_x, self.tail_k = None, np.zeros((M.TAIL_SEGS, 2)), np.zeros(2)      # its tail (bigtank_tail.py): it is only ever dragged along
 
     # ------------------------------------------------------------------------------------------------ what it wants
 
@@ -171,9 +171,10 @@ class Manta:
     def record(self) -> dict:
         """What the wire record carries of it (docs/AQUARIUM.md section 3; the material reads them as it likes): the stroke's phase in turns;
         amp: its strength, 1 = 1.3 of a full stroke; bend: how much more the left wing beats than the right, 1 = 0.3; pamp: 0 beating .. 1 gliding;
-        k: the tail's curve to its right and upwards, 1 = M.TAIL_K a body length (_towed)."""
+        x: the towed tail's arcs (bigtank_tail.wire); k: the same tail as one
+        arc, for a material from before the arcs (bigtank_tail.py)."""
         return {"phase": self.phase, "amp": self.effort / 1.3, "bend": np.clip(self.w / .42, -1, 1) * .26 / .3, "pamp": self.held,
-                "k": (self.tail_k[0], self.tail_k[1], 0.0)}
+                "k": (self.tail_k[0], self.tail_k[1], 0.0), "x": bigtank_tail.wire(self.tail_x)}
 
     # ------------------------------------------------------------------------------------------------ what it does
 
@@ -219,38 +220,13 @@ class Manta:
         self.pos[2] -= self.off * dt
         self.A = A @ turn(0, np.radians(3) * down * (1 - self.held), 0)
         self.heave = -.030 * M._swing(self.phase - .10)[0] * (1 - self.held) * self.bl
-        # where the tail's root has been: the tail lies along it
-        self.trail.append(self.pos + self.A[:, 2] * (ROOT_Z * self.bl) + self.A[:, 1] * self.heave)
-        if len(self.trail) > 420:
-            del self.trail[:60]
-        if len(self.trail) % 4 == 0:                                    # the tail's curve changes slowly, and the engine blends between records
-            self.tail_k = self._towed()
-
-    def _towed(self):
-        """The tail's curve. It is towed: a whip lies along the way its root came, it does not swing out behind a turning body, so it goes nowhere
-        the body has not been. One arc from the root whose tip points to where the tip would lie along that path: the curvature to the animal's
-        right and upwards, 1 = M.TAIL_K a body length, in the wire record's own steps (the films and Unreal then draw the same tail)."""
-        if len(self.trail) < 2:
-            return np.zeros(2)
-        path = np.array(self.trail[::-3])                               # newest first: the root now, then where it was
-        seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
-        keep = np.r_[True, seg > 1e-6]
-        path, run = path[keep], np.r_[0.0, np.cumsum(seg[seg > 1e-6])]
-        want = M.TAIL_LEN * self.bl
-        if len(path) < 2:
-            return np.zeros(2)
-        end = (path[-1] - path[-2]) / max(np.linalg.norm(path[-1] - path[-2]), 1e-9)
-        tip = np.array([np.interp(want, run, path[:, k]) for k in range(3)]) + max(want - run[-1], 0.0) * end
-        x, y, z = (tip - path[0]) @ self.A
-        r = np.hypot(x, y)
-        if r < 1e-6:
-            return np.zeros(2)
-        k = min(2 * np.arctan2(r, z), M.TAIL_MOST) / M.TAIL_LEN / M.TAIL_K * np.array([x, y]) / r
-        return np.rint(k * 127) / 127
+        if self.tow is None:
+            self.tow = bigtank_tail.Towed([self])
+        self.tow.step(dt)
 
     def body(self, P):
         lean = np.clip(self.w / .42, -1, 1) * .26                    # the outer wing sweeps 1.7 times the inner
-        Q = M.tail(M.stroke(P, self.phase, self.effort + lean, self.effort - lean, self.held), P, self.tail_k) * self.bl
+        Q = M.tail(M.stroke(P, self.phase, self.effort + lean, self.effort - lean, self.held), P, self.tail_x) * self.bl
         W = Q @ self.A.T + self.pos + self.A[:, 1] * self.heave
         return W
 

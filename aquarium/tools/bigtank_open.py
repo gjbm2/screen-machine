@@ -27,10 +27,10 @@ def _effort(k):
 
 
 @njit(cache=True)
-def _answer(r, to, dt, lag):
+def _answer(r, to, dt, lag, undo=UNDO):
     """How fast it is turning a moment later. Out of a turn into the other way it must first roll back level: that goes at UNDO, whatever it asks."""
     if r * to < 0 and abs(r) > .01:
-        return r - np.sign(r) * min(UNDO * dt, abs(r))
+        return r - np.sign(r) * min(undo * dt, abs(r))
     return r + (to - r) * min(dt / lag, 1.0)
 
 
@@ -73,15 +73,15 @@ def way(x, z, yaw, speed, now, wander, sharpest, clear, sight, keen, x0, x1, bac
 
 
 @njit(cache=True)
-def last(x, z, yaw, speed, w, hard, lag, long, wing, x0, x1, back, first=0.0, hold=0.0):
+def last(x, z, yaw, speed, w, hard, lag, long, wing, x0, x1, back, first=0.0, hold=0.0, undo=UNDO):
     """(left, right): the least water, metres, it would have between itself and the walls it is making for, if it turned as hard as it can to
     that side from now until it makes for them no more. Below nothing it would touch. With `hold`: if it first did what it means to, the turn
     `first`, for that many seconds, and only then turned away: whether it could still get out of what it is about to do. `long`: from its middle to its nose; `wing`: across, to
-    its wing's end."""
+    its wing's end. `undo`: how fast it undoes a turn, if not as UNDO says."""
     a = b = near = 9.0
     t = 0.0
     while t < hold:
-        w = _answer(w, first, .35, lag)
+        w = _answer(w, first, .35, lag, undo)
         yaw += w * .35
         sn, cs = np.sin(yaw), np.cos(yaw)
         x, z, t = x + sn * speed * .35, z - cs * speed * .35, t + .35
@@ -100,7 +100,7 @@ def last(x, z, yaw, speed, w, hard, lag, long, wing, x0, x1, back, first=0.0, ho
         px, pz, h, t, r, least = x, z, yaw, 0.0, w, near
         f, e, g, l = front, rear, right, left
         while t < 14.0 and (f or e or g or l):
-            r = _answer(r, side * hard, .35, lag)
+            r = _answer(r, side * hard, .35, lag, undo)
             h += r * .35
             sn, cs = np.sin(h), np.cos(h)
             px, pz, t = px + sn * speed * .35, pz - cs * speed * .35, t + .35

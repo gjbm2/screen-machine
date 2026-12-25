@@ -130,7 +130,7 @@ class Cast:
         return r
 
     def control_list(self) -> list[dict]:
-        return [{k: s[k] for k in ("id", "name", "mesh", "capacity", "wpo_cm")} for s in self.species]
+        return [{k: s[k] for k in ("id", "name", "mesh", "capacity", "wpo_cm", "extra") if k in s} for s in self.species]
 
 
 @njit(cache=True)
@@ -524,7 +524,17 @@ class World:
             school.write(rec[at:at + school.n], self.teleported[at:at + school.n])
         self.teleported[:] = False
         first = self.cast.first
-        groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
+        groups = []
+        for s in self.cast.species:
+            at = first[s["id"]]
+            one = rec[at:at + s["count"]]
+            if s.get("extra"):                                         # with numbers of its own after them: the manta's tail (record()'s x)
+                own = np.zeros(len(one), P.rec_with(s["extra"]))
+                for name in P.REC.names:
+                    own[name] = one[name]
+                own["x"] = np.rint(np.clip([kept[at + j]["x"] for j in range(len(one))], -1, 1) * 127)
+                one = own
+            groups.append((s["id"], at, one))
         return P.pack_state(groups, (0.0,) * 8, seq=seq, time=time, epoch=epoch)
 
     def report(self) -> dict:

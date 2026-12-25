@@ -26,7 +26,9 @@ THICK = PchipInterpolator([0, .06, .13, .20, .30, .45, .65, .85, HALF], [.105, .
 CENTRE = 0.42                                 # the origin, aft of the snout
 TAIL_Z = 0.53                                 # where the tail leaves the body, behind the origin
 TAIL_LEN = 1.05                               # the tail, root to tip
-TAIL_K = 3.0                                  # the tail's curvature, rad a body length, that fills the wire record's byte
+TAIL_K = 8.0                                  # the tail's curvature, rad a body length, that fills the wire record's number
+TAIL_SEGS = 6                                 # the arcs it is drawn as, root to tip (bigtank_tail.py)
+TAIL_FAR = 1.30                               # the furthest a point of it is ever from its place at rest (measured in the climb over backwards: 1.26)
 TAIL_MOST = 2.4                               # rad: the furthest its tip is ever turned round from straight behind
 
 
@@ -237,17 +239,26 @@ def shape(nu=301, nv=100, kind="reef"):
 
 
 def tail(Q, P, k):
-    """The towed tail as one arc from its root. P: rest points, Q: the same points now (changed and returned); k: its curvature to the animal's right
-    and upwards, 1 = TAIL_K a body length. aquarium/unreal/Shaders/bigtank_manta_move.hlsl does the same (bigtank_move_check.py compares them)."""
-    kx, ky = float(k[0]) * TAIL_K, float(k[1]) * TAIL_K
-    c = float(np.hypot(kx, ky))
+    """The towed tail as TAIL_SEGS equal arcs, one after the other from its root, each going on in the frame the last one ended in. P: rest points, Q: the
+    same points now (changed and returned); k (TAIL_SEGS, 2): each arc's curvature to its right and upwards, 1 = TAIL_K a body length; or two
+    numbers, the same for all: one arc. aquarium/unreal/Shaders/bigtank_manta_move.hlsl does the same (bigtank_move_check.py compares them)."""
+    k = np.broadcast_to(np.asarray(k, float), (TAIL_SEGS, 2)) * TAIL_K
     far = (P[:, 2] > TAIL_Z) & (np.abs(P[:, 0]) < .03)
-    if c < 1e-5 or not far.any():
+    if not k.any() or not far.any():
         return Q
-    e = np.array([kx, ky]) / c
-    th = c * (P[far, 2] - TAIL_Z)
-    oe = Q[far, :2] @ e                                  # each point's place across the tail, in the plane of the bend: it turns with the tail
-    lift = (1 - np.cos(th)) / c - oe * (1 - np.cos(th))
-    Q[far, :2] += lift[:, None] * e
-    Q[far, 2] = TAIL_Z + np.sin(th) / c - oe * np.sin(th)
+    s, h = P[far, 2] - TAIL_Z, TAIL_LEN / TAIL_SEGS
+    at = np.tile([0.0, 0.0, TAIL_Z], (len(s), 1))                               # where each point's section is, and its right, up and along
+    U, V, T = (np.tile(e, (len(s), 1)) for e in np.eye(3))
+    for j, (kx, ky) in enumerate(k):
+        run = np.clip(s - j * h, 0, h if j < TAIL_SEGS - 1 else None)[:, None]
+        c = float(np.hypot(kx, ky))
+        if c < 1e-5:
+            at = at + T * run
+            continue
+        ex, ey, sn, up = kx / c, ky / c, np.sin(c * run), 2 * np.sin(.5 * c * run) ** 2
+        D = U * ex + V * ey                                                     # the side it bends to
+        at = at + (D * up + T * sn) / c
+        turn = -D * up - T * sn
+        U, V, T = U + turn * ex, V + turn * ey, T * (1 - up) + D * sn
+    Q[far] = at + U * Q[far, :1] + V * Q[far, 1:2]
     return Q

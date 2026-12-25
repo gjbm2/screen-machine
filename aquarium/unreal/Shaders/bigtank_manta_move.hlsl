@@ -3,7 +3,7 @@
 // Inputs: LP (cm, the mesh's own place), Nl (its normal, in the world), Line (UV1: where the wing's axis lies along the body there, and its
 // slope across the span; body lengths), Ex Ey Ez (the instance's axes in the world, as long as its scale);
 // Phase (turns, 0 the top of the stroke), Amp, Bend (how much more the left wing beats than the right, 1 = 0.3), Held (0 beating .. 1 gliding),
-// TailX TailY (the towed tail's curvature to the animal's right and upwards, 1 = @BT_TAILK@ a body length), each by was(now, before);
+// Tail1 .. Tail6 (the towed tail's arcs from root to tip: each one's curvature to its right and upwards, 1 = @BT_TAILK@ a body length), each by was(now, before);
 // PitchTrim RollTrim (radians of steady twist at three quarters of the span, beating or gliding: both trailing edges up, and the right one up
 // with the left one down; they are how the animal steers itself: bigtank_manta_swim.py).
 // Returns the offset in the world, cm. Outputs for the skin: V0 the normal now, V1 and V2 what a slope of the relief across and along the body
@@ -67,17 +67,32 @@ v0.x *= side;
 float3 v1 = cx * side, v2 = cz;
 v1.x *= side;
 v2.x *= side;
-// the towed tail: one arc from its root (bigtank_manta.tail()); its skin turns with it
-float tk = sqrt(TailX * TailX + TailY * TailY) * @BT_TAILK@;
-if (p.z > @BT_TAILZ@ && s < 0.03 && tk > 1e-5) {
-	float ex = TailX * @BT_TAILK@ / tk, ey = TailY * @BT_TAILK@ / tk, th = tk * (p.z - @BT_TAILZ@), sn = sin(th), cs = cos(th);
-	float oe = now.x * ex + now.y * ey, lift = (1.0 - cs) / tk - oe * (1.0 - cs);
-	now = float3(now.x + ex * lift, now.y + ey * lift, @BT_TAILZ@ + sn / tk - oe * sn);
-#define SWING(v) { float a_ = v.x * ex + v.y * ey, b_ = v.z, c_ = a_ * (cs - 1.0) + b_ * sn; v = float3(v.x + ex * c_, v.y + ey * c_, b_ * cs - a_ * sn); }
-	SWING(v0)
-	SWING(v1)
-	SWING(v2)
-#undef SWING
+// the towed tail: @BT_TAILSEGS@ equal arcs from its root, each going on in the frame the last one ended in (bigtank_manta.tail()); its skin turns with it
+if (p.z > @BT_TAILZ@ && s < 0.03) {
+	float3 at = float3(0.0, 0.0, @BT_TAILZ@), U = float3(1.0, 0.0, 0.0), V = float3(0.0, 1.0, 0.0), T = float3(0.0, 0.0, 1.0);
+	float left = p.z - @BT_TAILZ@;
+#define ARC(K, most) { \
+	float run = min(left, most), bend_ = sqrt(K.x * K.x + K.y * K.y) * @BT_TAILK@; \
+	left = max(left - run, 0.0); \
+	if (bend_ > 1e-5) { \
+		float ex = K.x * @BT_TAILK@ / bend_, ey = K.y * @BT_TAILK@ / bend_, sn = sin(bend_ * run), hf = sin(0.5 * bend_ * run), up = 2.0 * hf * hf; \
+		float3 D = U * ex + V * ey, turn_ = D * (-up) - T * sn; \
+		at = at + (D * up + T * sn) / bend_; \
+		T = T * (1.0 - up) + D * sn; \
+		U = U + turn_ * ex; \
+		V = V + turn_ * ey; \
+	} else at = at + T * run; }
+	ARC(Tail1, @BT_TAILRUN@)
+	ARC(Tail2, @BT_TAILRUN@)
+	ARC(Tail3, @BT_TAILRUN@)
+	ARC(Tail4, @BT_TAILRUN@)
+	ARC(Tail5, @BT_TAILRUN@)
+	ARC(Tail6, 9.0)
+#undef ARC
+	now = at + U * now.x + V * now.y;
+	v0 = U * v0.x + V * v0.y + T * v0.z;
+	v1 = U * v1.x + V * v1.y + T * v1.z;
+	v2 = U * v2.x + V * v2.y + T * v2.z;
 }
 V0 = (Ey * v0.x + Ez * v0.y - Ex * v0.z) / size;
 V1 = (Ey * v1.x + Ez * v1.y - Ex * v1.z) / size;

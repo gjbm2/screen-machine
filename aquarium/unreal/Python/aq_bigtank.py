@@ -250,7 +250,8 @@ class Tank(Graph):
 
 def manta(sp):
     """Instance floats, as the plug-in lays them out: 0-1 phase, 2-3 amp (1 = `full` times the stroke), 4-5 bend (the left wing's more than the right's),
-    8-9 held (the record's pamp), 12-13 and 14-15 the towed tail's curve to its right and upwards (the record's k). The two steering twists of
+    8-9 held (the record's pamp), 18 to 41 the towed tail's six arcs from root to tip, each its curve to the right, then upwards, and 42 to 65 the
+    same again in 127ths (the record's own 24 numbers, the scene row's `extra`: bigtank_tail.wire; 12 to 15 carry the tail as one arc, which nothing here reads). The two steering twists of
     a manta that swims by its own wings (bigtank_manta_swim.SwimManta.record): 6-7 the roll twist, radians as turns (the record's pect; 0 is
     none, so the old motion's records mean none), 16-17 the pitch twist, 1 = half a radian (the record's third k)."""
     g = Tank("M_BigTankManta", shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
@@ -259,7 +260,9 @@ def manta(sp):
     move = g.custom("manta stroke", code(sp, "bigtank_manta_move"),
                     {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Line": g.node("TextureCoordinate", coordinate_index=1),
                      "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1), "Phase": g.pair(0), "Amp": amp,
-                     "Bend": g.pair(4), "Held": g.pair(8), "TailX": g.pair(12), "TailY": g.pair(14),
+                     "Bend": g.pair(4), "Held": g.pair(8),
+                     **{"Tail%d" % (j + 1): g.custom("tail %d" % (j + 1), "return float2(X + Xf / 127.0, Y + Yf / 127.0);",
+                                                 {"X": g.pair(18 + 4 * j), "Y": g.pair(20 + 4 * j), "Xf": g.pair(42 + 4 * j), "Yf": g.pair(44 + 4 * j)}, 2) for j in range(6)},
                      "PitchTrim": g.custom("pitch twist", "return K;", {"K": g.pair(16)}, 1),
                      "RollTrim": g.custom("roll twist", "float p = frac(P); return 2.0 * (p > 0.5 ? p - 1.0 : p);", {"P": g.pair(6)}, 1)},
                     3, [("V0", 3), ("V1", 3), ("V2", 3)])

@@ -63,14 +63,15 @@ def library(folder: Path):
     body = filled("bigtank_manta_move")
     code = SHIM + """
 static float3 vertex(float3 LP, float3 Nl, float2 Line, float3 Ex, float3 Ey, float3 Ez, float Phase, float Amp, float Bend, float Held,
-                     float TailX, float TailY, float PitchTrim, float RollTrim, float3 &V0, float3 &V1, float3 &V2) {
+                     float2 Tail1, float2 Tail2, float2 Tail3, float2 Tail4, float2 Tail5, float2 Tail6, float PitchTrim, float RollTrim, float3 &V0, float3 &V1, float3 &V2) {
 """ + body + """
 }
 extern "C" void run(int n, const float *lp, const float *nl, const float *line, const float *ax, const float *k, float *out) {
     float3 X(ax[0], ax[1], ax[2]), Y(ax[3], ax[4], ax[5]), Z(ax[6], ax[7], ax[8]);
     for (int i = 0; i < n; i++) {
         float3 a, b, c, o = vertex(float3(lp[3*i], lp[3*i+1], lp[3*i+2]), float3(nl[3*i], nl[3*i+1], nl[3*i+2]), float2(line[2*i], line[2*i+1]),
-                                   X, Y, Z, k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], a, b, c);
+                                   X, Y, Z, k[0], k[1], k[2], k[3], *(float2 *)(k + 6), *(float2 *)(k + 8), *(float2 *)(k + 10), *(float2 *)(k + 12), *(float2 *)(k + 14),
+                                   *(float2 *)(k + 16), k[4], k[5], a, b, c);
         float v[12] = {o.x, o.y, o.z, a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z};
         for (int j = 0; j < 12; j++) out[12 * i + j] = v[j];
     }
@@ -102,14 +103,16 @@ def move() -> bool:
     bl = SPAN / (2 * M.HALF)
     worst, typical, tilt, rows = 0.0, [], [], 0
     inner = (np.abs(P[:, 0]) < M.HALF * .985) & (np.abs(P[:, 0]) > 1e-3) & (np.abs(np.abs(P[:, 0]) / M.HALF - M.ROOT) > .02)
+    wavy, tight = rng.uniform(-1, 1, (M.TAIL_SEGS, 2)), np.outer(np.linspace(.2, 1, M.TAIL_SEGS), (.6, -.8))      # tails: every arc its own way; and curling up to the tip
     with tempfile.TemporaryDirectory() as d:
         run = library(Path(d))
         for phase in np.linspace(0, 1, 12, False) + .013:
-            for amp, bend, held, tx, ty, pt, rt in ((1, 0, 0, 0, 0, 0, 0), (1.3, .87, 0, .35, 0, .3, -.2), (1.1, -.6, .35, -.2, .3, -.4, .3), (.8, 0, .8, 0, -.76, .45, 0),
+            for amp, bend, held, tx, ty, pt, rt in ((1, 0, 0, 0, 0, 0, 0), (1.3, .87, 0, .35, 0, .3, -.2), (1.1, -.6, .35, wavy, 0, -.4, .3), (.8, 0, .8, tight, 0, .45, 0),
                                                    (1, 0, 1, .54, .54, -.25, .3)):
+                arcs = tx if isinstance(tx, np.ndarray) else np.tile([float(tx), float(ty)], (M.TAIL_SEGS, 1))
                 out = np.empty((len(P), 12), np.float32)
-                run(len(P), ptr(LP), ptr(Nl), ptr(Li), ptr(Ax), ptr(f32([phase, amp, bend, held, tx, ty, pt, rt])), ptr(out))
-                now = lambda q: M.tail(M.stroke(q, phase, amp + .3 * bend, amp - .3 * bend, held, pitch_trim=pt, roll_trim=rt), q, (tx, ty))
+                run(len(P), ptr(LP), ptr(Nl), ptr(Li), ptr(Ax), ptr(f32([phase, amp, bend, held, pt, rt, *arcs.ravel()])), ptr(out))
+                now = lambda q: M.tail(M.stroke(q, phase, amp + .3 * bend, amp - .3 * bend, held, pitch_trim=pt, roll_trim=rt), q, arcs)
                 true = now(P)
                 got = P + (out[:, :3] @ turn / SPAN)[:, [1, 2, 0]] * [1, 1, -1] * (2 * M.HALF / 100)
                 e = np.linalg.norm(got - true, axis=1) * bl * 1000
@@ -141,7 +144,7 @@ PLACE = "float3 WP, float3 Cam, float3 Fwd, float Near"
 TEX = lambda *n: ", ".join(f"Texture2D {t}, SamplerState {t}Sampler" for t in n)
 # shader -> (files, the inputs as the Custom node declares them, outputs), as wired in aq_bigtank.py
 NODES = {
-    "bigtank_manta_move": (("bigtank_manta_move",), "float3 LP, float3 Nl, float2 Line, float3 Ex, float3 Ey, float3 Ez, float Phase, float Amp, float Bend, float Held, float TailX, float TailY, float PitchTrim, float RollTrim",
+    "bigtank_manta_move": (("bigtank_manta_move",), "float3 LP, float3 Nl, float2 Line, float3 Ex, float3 Ey, float3 Ez, float Phase, float Amp, float Bend, float Held, float2 Tail1, float2 Tail2, float2 Tail3, float2 Tail4, float2 Tail5, float2 Tail6, float PitchTrim, float RollTrim",
                            "float3 V0, float3 V1, float3 V2"),
     "bigtank_manta_skin": (("bigtank", "bigtank_manta_skin"), f"{PLACE}, float2 UV, float4 VC, {TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float Span, float4 Skin",
                            "float3 Nrm, float Rough, float Spec, float Ao, float3 Sss"),
