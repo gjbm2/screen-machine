@@ -1,7 +1,8 @@
 """The open ocean: a very large school of sardines and a few sharks in water without a floor, on aquarium/service/world/base.py.
 
 The school (open_ocean_school.py) and the sharks (aquarium/tools/open_ocean_sharks.py) each live by their own rules; here they only meet: the fish see
-the sharks as bodies, the sharks see where the fish are. Nothing here knows where a window is, what the school's shape is or when anything happens.
+the sharks as bodies, the sharks see where the fish are. Behind each window's glass a cabin stands in the water (`cabins`): a thing to swim
+round, near by as likely as not. Nothing here knows what is seen from it, what the school's shape is or when anything happens.
 Numbers: aquarium/scene/open-ocean.json. What a fish's record means: aquarium/handover/platform/open-ocean-draw.md.
 """
 from __future__ import annotations
@@ -18,6 +19,22 @@ EVENTS = base.events(VIEW)
 SHADE = 24                                      # ticks between two looks at how much light the fish above keep off each one
 
 
+CABIN = 1.2                                     # m from a window's glass to the back of the cabin that somebody looks out of: the eye is in it
+
+
+def cabins(views) -> np.ndarray:
+    """(m, 8), a cabin behind each window's glass (open_ocean_school._off): they stand in this water, and whatever lives there swims round them."""
+    rows = set()
+    for v in views or ():
+        ll, lr, ul = (np.array(v[k], float) for k in ("ll", "lr", "ul"))
+        right, up, mid = lr - ll, ul - ll, (lr + ul) / 2
+        wide, tall = np.linalg.norm(right), np.linalg.norm(up)
+        c, s = right[0] / wide, -right[2] / wide
+        mid = mid + np.array([s, 0, c]) * CABIN / 2
+        rows.add(tuple(round(float(x), 4) for x in (*mid, c, s, wide / 2, tall / 2, CABIN / 2)))
+    return np.array(sorted(rows)).reshape(-1, 8)
+
+
 class Cast(base.Cast):
     view = VIEW
 
@@ -28,16 +45,17 @@ class World(base.World):
     def build(self):
         fish, w = self.cast.slots("sardine"), self.scene["water"]
         self.water = flow.Flow(w, self.seed)
+        self.cabins = cabins(self.views)
         self.school = School({**self.scene["school"], "count": fish.stop - fish.start}, np.random.default_rng([self.seed, 7]), surface=w["surface"],
-                             lengths=self.cast.length[fish])
+                             lengths=self.cast.length[fish], cabins=self.cabins)
         s = self.cast.slots("shark")
         self.sharks = Sharks(s.stop - s.start, np.random.default_rng([self.seed, 8]), surface=w["surface"], water=self.school.row["water"],
-                             seed=self.seed, **self.scene.get("sharks", {}))
+                             seed=self.seed, cabins=self.cabins, **self.scene.get("sharks", {}))
         self.sizes = self.school.L * self.scene["school"].get("drawn", 1) ** .5     # the light that a fish keeps off goes with its size squared; `drawn`: how many Unreal draws for each
         self.shade = overhead(self.school.p, self.sizes).astype(np.float32)
         self.shaded = self.shade.copy()
         self.about = self.school.middle[None]
-        self._met = self._rushes = 0
+        self._met = self._rushes = self._bumped = 0
 
     def live(self):
         self.sharks.step(self.dt, self.school, self.water.at_time(self.t))
@@ -49,6 +67,9 @@ class World(base.World):
             self.shaded += (self.shade - self.shaded) * .16
         self.touch("shark", self.school.touched - self._met)                       # fish times ticks that a shark's skin has met
         self._met = self.school.touched
+        now = self.sharks.touched + self.school.met
+        self.touch("cabin", now - self._bumped)                       # animals times ticks that their skin was against a cabin's
+        self._bumped = now
         rushes = sum(a.rushes for a in self.sharks.all)
         if rushes > self._rushes:
             who = next(k for k, a in enumerate(self.sharks.all) if a.rush and a.hunger > .9)

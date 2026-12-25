@@ -1,4 +1,6 @@
 """The school of the open ocean: that it swims as fish do, that nothing carries it, and that what spreads spreads from fish to fish."""
+import math
+
 import numpy as np
 import pytest
 
@@ -178,3 +180,52 @@ def test_there_is_room_beside_each_fish_for_one_more():
         s.step(DT)
     moved = np.linalg.norm(s.place - was, axis=1)
     assert np.median(moved) < .06                                               # m in a second
+
+
+# ---- the cabins that somebody looks out of: a pair of windows that stand in the open water, as a record's `around` puts them
+
+PAIR = [{"eye": [x * 5.0205, -.3, -.9795], "ll": [x * 4.2426 - .5834, -.464, -1.7574 - x * -.5834], "lr": [x * 4.2426 + .5834, -.464, -1.7574 + x * -.5834],
+         "ul": [x * 4.2426 - .5834, .464, -1.7574 - x * -.5834]} for x in (-1, 1)]
+
+
+def test_the_eye_and_the_glass_are_a_cabin():
+    from aquarium.service.world.open_ocean import cabins
+    from aquarium.service.world.open_ocean_school import _off
+    c = cabins([*PAIR, PAIR[0]])
+    assert c.shape == (2, 8) and (cabins([{**v, "eye": [0, 0, 9]} for v in PAIR[::-1]]) == c).all() and cabins(None).shape == (0, 8)       # the same glass is one cabin, whoever looks
+    for v in PAIR:
+        ll, lr, ul, eye = (np.array(v[k], float) for k in ("ll", "lr", "ul", "eye"))
+        mid, into = (lr + ul) / 2, np.cross(ul - ll, lr - ll) / np.linalg.norm(ul - ll) / np.linalg.norm(lr - ll)
+        near = [_off(*p, c[0 if v is PAIR[0] else 1]) for p in (mid, eye, mid + .5 * into, ul + .3 * into)]
+        assert np.allclose([n[0] for n in near[::2]] + [near[3][0]], [0, .5, .3], atol=2e-3) and near[1][0] < -.05 and np.allclose(near[2][1:], into, atol=2e-3)
+
+
+def test_no_shark_comes_through_a_glass_however_it_heads_for_it():
+    from aquarium.service.world.open_ocean import cabins
+    from aquarium.service.world.open_ocean_school import _off
+    from aquarium.tools.open_ocean_sharks import HULL, Sharks
+    rng, passed = np.random.default_rng(1), []
+    for k in range(16):
+        c = cabins(PAIR[:1])
+        hunt = Sharks(1, k, 2.2, (-3.7, 3.7, -9.0, -3.0), depth=(.8, 4.4), seed=k, cabins=c)
+        s, turn = hunt.all[0], rng.uniform(-math.pi, math.pi)
+        c[0, :5] = *(s.pos - s.A[:, 2] * rng.uniform(3.5, 6)), math.cos(turn), math.sin(turn)        # right ahead of it, seen from anywhere round it
+        if k % 3 == 0:                                                      # and some of them in a rush
+            s.hunger, s.rush, s.spends, s.keen = 1.1, 2.8, .25, True
+        assert (s.cabins == c).all()
+        passed.append(min(min(_off(*p, c[0])[0] for p in s.body(HULL)) for _ in range(420) if hunt.step(1 / 60) is None))
+    assert min(passed) > .03 and hunt.touched == 0 and min(passed) < 1.0, passed            # never in it, and near enough to be worth seeing
+
+
+def test_no_fish_swims_into_a_cabin():
+    from aquarium.service.world.open_ocean import cabins
+    from aquarium.service.world.open_ocean_school import _off
+    c = cabins(PAIR)
+    c[:, [0, 2]] = [[-1.5, -5.0], [1.5, -6.5]]                              # in the thick of their water, where they cannot but meet them
+    s = School({"count": 2500}, 4, cabins=c)
+    s.settle(8)                                                             # some may begin inside
+    inside = 0
+    for _ in range(600):
+        s.step(1 / 60)
+        inside += sum(_off(*p, k)[0] < 0 for k in c for p in s.p[np.linalg.norm(s.p - k[:3], axis=1) < 1.2].astype(float))
+    assert inside == 0

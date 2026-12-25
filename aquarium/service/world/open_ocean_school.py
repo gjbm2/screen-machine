@@ -55,6 +55,8 @@ AGAIN_S = 3.2               # and then it is tired of it: real waves come every 
 FAINT = 0.93                # what is left of a start each time it is copied
 ROUND = 0.5                 # rad/s: a neighbour's steady turn counts up to about this; a jerk of the head says no more than that
 WALL = 0.45                 # m from the house's wall that no fish wants to pass
+SIDE = 0.03                 # m: half as thick as a fish, for where its side meets a cabin
+NIGH = 0.45                 # m from a cabin's skin at which it goes round
 BOXES = 240_000
 SIGHT = 0.6                 # m: the boxes in which the crowd is counted
 BESIDE = 0.70               # lengths: no free place beside a fish is further off than this
@@ -64,6 +66,21 @@ WATCH = 3                   # a calm fish with fish all round it looks about for
 WARY, UNEASY, CALM = 0, 1, 2      # a body near: it looks at every turn; not calm, for whatever reason: at two turns of three (5 times a second)
 
 fast = njit(cache=True, nogil=True, error_model="numpy", fastmath=True)
+
+
+@fast
+def _off(x, y, z, cabin):
+    """(metres from a cabin's skin, the way out of it): `cabin`: its middle, the cosine and sine of its turn, half its width, height and depth. In it: below 0."""
+    dx, dy, dz, c, s = x - cabin[0], y - cabin[1], z - cabin[2], cabin[3], cabin[4]
+    a, e = c * dx - s * dz, s * dx + c * dz                              # across it, and towards its back
+    u, v, w = abs(a) - cabin[5], abs(dy) - cabin[6], abs(e) - cabin[7]
+    if u <= 0 and v <= 0 and w <= 0:
+        d, a, b, e = max(u, v, w), a if u >= max(v, w) else 0., dy if v > max(u, w) else 0., e if w > max(u, v) else 0.
+    else:
+        a, b, e = math.copysign(max(u, 0.), a), math.copysign(max(v, 0.), dy), math.copysign(max(w, 0.), e)
+        d = math.sqrt(a * a + b * b + e * e)
+    m = 1 / (math.sqrt(a * a + b * b + e * e) + 1e-9)
+    return d, (c * a + s * e) * m, b * m, (c * e - s * a) * m
 
 
 @fast
@@ -212,7 +229,7 @@ def _seven(q, start, lo, cell, dim, cols, k, x, y, z, hx, hy, hz, who, far):
 
 
 @fast
-def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd, corner, hunters, row, L, own, bold, luck, will, fear, rest, near,
+def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd, corner, hunters, cabins, row, L, own, bold, luck, will, fear, rest, near,
            want, pace, shy, h, mate, lean, calm_in, slot, p, rate, veer, seven, many, now):
     """What the fish of places `first` to `last` in the sorted list whose turn it is want next: a direction, a speed, and whether they start."""
     apart, close, align, wander, gather, follow, flee, high, low, x0, x1, z0, z1, turn_with, skin_of = row
@@ -367,6 +384,17 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
         # ---- the house's wall is a thing, not a liking
         s = min(max((z + .7 * hz * speed + WALL + .5) * 2., 0.), 3.)
         wz -= s
+        # ---- and so is a cabin that somebody looks out of: round it, by where the fish will be within the second. It may go by quite near
+        for n in range(len(cabins)):
+            dx, dy, dz = x - cabins[n, 0], y - cabins[n, 1], z - cabins[n, 2]
+            if dx * dx + dy * dy + dz * dz < 9.:
+                for m in (0., .25, .7):                                 # here, soon, later: the first that is too near. One in a fright may be past it by `later`
+                    s = m * speed
+                    d, dx, dy, dz = _off(x + s * hx, y + s * hy, z + s * hz, cabins[n])
+                    if d < NIGH:
+                        s = min((NIGH - d) * 8., 5.)
+                        wx, wy, wz, wary = wx + s * dx, wy + s * dy, wz + s * dz, True
+                        break
         flat = math.sqrt(wx * wx + wz * wz) + 1e-6
         wy = min(max(wy, -1.1 * flat), 1.1 * flat)
         s = 1 / math.sqrt(flat * flat + wy * wy)
@@ -475,6 +503,29 @@ def _move(first, last, tick, tock, turn, bolt, high, p, h, v, want, pace, L, res
 
 
 @fast
+def _meet(p, h, cabins):
+    """A fish whose side meets a cabin's skin all the same goes along it, not through: how many did now."""
+    n = 0
+    for c in range(len(cabins)):
+        for i in range(len(p)):
+            dx, dy, dz = p[i, 0] - cabins[c, 0], p[i, 1] - cabins[c, 1], p[i, 2] - cabins[c, 2]
+            if dx * dx + dy * dy + dz * dz > 2.:
+                continue
+            d, dx, dy, dz = _off(float(p[i, 0]), float(p[i, 1]), float(p[i, 2]), cabins[c])
+            if d >= SIDE:
+                continue
+            n += 1
+            d = SIDE - d
+            p[i, 0], p[i, 1], p[i, 2] = p[i, 0] + d * dx, p[i, 1] + d * dy, p[i, 2] + d * dz
+            into = min(h[i, 0] * dx + h[i, 1] * dy + h[i, 2] * dz, 0.)
+            hx, hy, hz = h[i, 0] - into * dx, h[i, 1] - into * dy, h[i, 2] - into * dz
+            m = math.sqrt(hx * hx + hy * hy + hz * hz)
+            if m > .05:
+                h[i, 0], h[i, 1], h[i, 2] = hx / m, hy / m, hz / m
+    return n
+
+
+@fast
 def _touch(p, fear, hunters, dt):
     """The last resort: a fish that a body has reached is pushed by its skin (a spindle, thin at both ends). How many were."""
     met = 0
@@ -531,8 +582,10 @@ NOBODY = np.zeros((0, 10))
 
 
 class School:
-    def __init__(self, row: dict | None = None, rng=0, surface: float = 2.2, threads: int = 1, every: int | None = None, lengths=None):
+    def __init__(self, row: dict | None = None, rng=0, surface: float = 2.2, threads: int = 1, every: int | None = None, lengths=None, cabins=None):
+        """cabins: (m, 8), what stands in the water besides the animals (`_off`)."""
         self.row = r = {**ROW, **(row or {})}
+        self.cabins = np.zeros((0, 8)) if cabins is None else np.ascontiguousarray(cabins, float).reshape(-1, 8)
         rng = self.rng = np.random.default_rng(rng)
         n = self.n = int(r["count"])
         f = np.float32
@@ -576,7 +629,7 @@ class School:
         self.crowd = np.zeros(np.ceil(self.span / SIGHT).astype(int) + 2, f)
         self._b, self._box = self.crowd.copy(), np.array([0, 0, 0, 0, 0, 0])
         self.usual = 1 / (1.35 * (r["apart"] * self.size) ** 3)
-        self.t, self.tick, self.started, self.touched, self.cell = 0.0, 0, 0, 0, 0.0      # touched: fish times ticks against a hunter's skin
+        self.t, self.tick, self.started, self.touched, self.met, self.cell = 0.0, 0, 0, 0, 0, 0.0      # touched: fish times ticks against a hunter's skin; met: against a cabin's
         self.threads = threads
         self._pool = ThreadPoolExecutor(threads) if threads > 1 else None
         self.ms = np.zeros(600)
@@ -623,7 +676,7 @@ class School:
             _crowd(self.p, self.lo, self.usual, self.crowd, self._b, self._box)
         row = (r["apart"] * 1.5, r["near"] * 1.5, r["align"], r["wander"], r["gather"], r["follow"], r["flee"], self.high, self.low, *map(float, r["water"]), r["turn_with"], r["skin"])
         self._all(_think, self.tick % self.every, self.every, self.every * dt, self.q, self.start, self.order, self.lo, self.cell, self.dim,
-                  self.crowd, self.lo, T, row, self.L, self.own, self.bold, self.luck, self.will, self.fear, self.rest, self.near,
+                  self.crowd, self.lo, T, self.cabins, row, self.L, self.own, self.bold, self.luck, self.will, self.fear, self.rest, self.near,
                   self.want, self.pace, self.shy, self.h, self.mate, self.lean, self.calm_in, self.slot, self.p, self.rate, self.veer, self.seven, self.many, self.tick // self.every)
         if self.rng.random() < r["shy"] * dt:                           # one of them shies at nothing. Most such starts die out near by
             self.startle(int(self.rng.integers(self.n)), float(np.clip(self.rng.gamma(4, .12), .3, 1)))
@@ -636,6 +689,7 @@ class School:
         drift = np.zeros(3) if water is None else np.asarray(water, float)
         self._all(_move, self.tick, dt, r["turn"], r["bolt"], self.surface - .12, self.p, self.h, self.v, self.want, self.pace, self.L, self.rest, self.side,
                   self.strong, self.will, self.bold, self.fear, self.rate, self.veer, self.roll, self.phase, self.amp, self.bend, drift)
+        self.met += _meet(self.p, self.h, self.cabins)
         if len(T):
             self.touched += _touch(self.p, self.fear, T, dt)
         if self.tick % 4 == 0:
