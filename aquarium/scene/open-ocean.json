@@ -158,10 +158,10 @@
    "id": 0,
    "name": "sardine",
    "latin": "Sardinops sagax",
-   "mesh": "/Game/Aquarium/OpenOcean/SM_OpenOcean_Shoal5",
+   "mesh": "/Game/Aquarium/OpenOcean/Trial/SM_OpenOcean_LeanE",
    "count": 9000,
    "capacity": 20000,
-   "wpo_cm": 64,
+   "wpo_cm": 0,
    "length_range": [
     0.17,
     0.21

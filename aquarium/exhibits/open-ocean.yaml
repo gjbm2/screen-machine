@@ -11,8 +11,7 @@ scale: 1.0
 eye_back: 1.1
 eye_drop: 0.3
 eye_strength: 0.15
-# Fish pass before fish everywhere here, and at half the height the newly uncovered ones broke up into specks: so more of the picture is drawn, and the
-# upscaler takes more care (24 Dec, engine.md). Anti-aliasing 2, not 1: fewer specks deep in the crowd, for 1.2 ms a window
-# (read on a shared machine, on the P4000).
-lines: 864
-render: {sg.AntiAliasingQuality: 2}
+# Fish pass before fish everywhere here, and an upscaler has nothing earlier to go by where one has just come clear of another: its edges broke up. So every
+# point is drawn, with the engine's simplest smoother (1: FXAA). Nearer the truth than TSR from 60 %, and it flickers less (24 Dec, engine.md).
+lines: 1440
+render: {r.AntiAliasingMethod: 1}
