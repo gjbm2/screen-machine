@@ -1,5 +1,5 @@
 # The HDR kiosk, side by side with kiosk.service: sway 1.12 (Vulkan renderer) and Chrome 159 from /opt/kiosk-hdr.
-# Never enabled: after a reboot the ordinary kiosk is back.
+# Never enabled. Since 25 Dec 2026 kiosk.service is itself the HDR kiosk (kiosk-hdr.conf); this unit is only for trials.
 #   Over:  sudo systemctl start kiosk-hdr.service        Back:  sudo systemctl start kiosk.service
 # Goes back to kiosk.service by itself if it fails (OnFailure) or if both Chromes aren't answering within 90 s
 # (kiosk-hdr-deadman.service). Options: /etc/default/kiosk-hdr.

@@ -34,6 +34,8 @@ install -m 644 "$HERE/sway-kiosk-hdr.conf" $P/etc/kiosk/
 for u in kiosk-hdr.service kiosk-hdr-deadman.service; do
     sed "s/@@KIOSK_USER@@/$KUSER/" "$HERE/$u" | install -m 644 /dev/stdin /etc/systemd/system/$u
 done
+# The kiosk itself is the HDR one since 25 Dec 2026. Back to the ordinary one: remove this file, daemon-reload, restart kiosk.service.
+install -D -m 644 "$HERE/kiosk-hdr.conf" /etc/systemd/system/kiosk.service.d/hdr.conf
 systemctl daemon-reload
 
 # 3. what the driver tells the TVs on a clean kiosk, to compare with after each visit
