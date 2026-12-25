@@ -741,7 +741,7 @@ class SwimTurtle:
         self.speed, self.work, self.pitch, self.bank, self.w, self.climb, self.phase, self.gliding = .30, .5, 0.0, 0.0, 0.0, 0.0, 0.0, False
         self.out, self.nose, self.met, self.down, self.want, self.rec = False, -1e9, None, False, None, None      # `nose`: how high its nostrils are
         self.asks = [[0.0, 0.0], [0.0, 0.0], [.30, 0.0]]                    # the turn, the climb and the speed it is asking of its body now, and how fast each is changing
-        self.way, self.clear = 0.0, False                                   # which way it is turning to find open water (OPEN), and whether it has found it
+        self.way, self.clear, self.left = 0.0, False, 0.0                   # which way it is turning to find open water (OPEN), whether it has found it, how much of it is left
         self.urge, self.veer, self.half = np.zeros(3), 0.0, (.75 * self.shell, .28 * self.shell, .68 * self.shell)
         self.level, self.shift, self.back, self.ring, self.rank = float(self.pos[1]), 0.0, 0.0, 1.0, 3.0           # the world writes these on every animal; this one reads none
 
@@ -872,8 +872,8 @@ class SwimTurtle:
         """How hard a wall of the room turns it now (0 not at all, 1 an easy turn, 1.8 all it has); `veer` says which way, and it keeps to that way
         until it is clear, so a corner does not catch it. Outside the room (it was made smaller) it heads for the middle, and swims back in."""
         L, (x0, x1, back) = self.shell, self.room
-        if x < x0 or x > x1 or z < back:
-            off = (math.atan2((x0 + x1) / 2 - x, z - back / 2) - yaw + math.pi) % (2 * math.pi) - math.pi
+        if x < x0 or x > x1 or z < back:                                    # both from straight into the tank: the way between them never faces the glass
+            off = math.atan2((x0 + x1) / 2 - x, z - back / 2) - ((yaw + math.pi) % (2 * math.pi) - math.pi)
             self.veer = 1.0 if off > 0 else -1.0
             return min(abs(off), 1.0)
         water, most, which = (-z, x1 - x, z - back, x - x0), 0.0, 0           # ahead of it when it heads pi, pi/2, 0, -pi/2
@@ -889,12 +889,13 @@ class SwimTurtle:
                     most, which = s, k
         if most <= 0:
             self.veer = 0.0
-        elif self.veer == 0:
+        else:
             rel = (yaw - math.pi * (1 - which / 2) + math.pi) % (2 * math.pi) - math.pi
             right, left = water[(which - 1) % 4], water[(which + 1) % 4]    # the water it would turn into
-            self.veer = 1.0 if rel > 0 else -1.0
-            if abs(rel) < .35 or abs(rel) < 1.1 and (right if rel > 0 else left) < 4 * L:
-                self.veer = 1.0 if right > left else -1.0
+            off = 1.0 if rel > 0 else -1.0                                  # on round, off the wall, the way it is already turned
+            either = abs(rel) < .35 or abs(rel) < 1.1 and (right if rel > 0 else left) < 4 * L       # square on, or that way shut: the side with more water
+            if self.veer == 0 or not either and self.veer != off:           # it keeps to its way while that still leads off the wall; turned the
+                self.veer = (1.0 if right > left else -1.0) if either else off      # other way since (by others, a rock), it goes on round that way
         return min(most, 1.8)
 
     def _water(self, yaw) -> float:
@@ -958,10 +959,14 @@ class SwimTurtle:
             climb, glide = (-.30, True if self.speed > .30 * L else None) if stage == 0 else (0.0, True) if still else (.30, False)
             if stage == 0 and (ground := self._ground(3.0, 1.2)) > self.floor:       # it lies on open sand: over a rock it swims on, and down beyond it
                 climb, glide = min(max((ground + .8 * L - y) * .4, -.30), .30), None
+        if do == "breathe" and stage == 0 and self.clear:                    # the open water it saw is used up as it goes: its heading wandered, and it is not ahead now
+            self.left -= max(self.speed, 0.0) * math.cos(self.pitch) * dt
+            if y < self.surface - 1.6 * L and self._water(yaw) < self.left:
+                self.clear = False
         if do == "breathe" and stage == 0 and not self.clear and self.air > .10:
             x0, x1, back = self.room
-            if self._water(yaw) > min(self.OPEN * L, .55 * math.hypot(x1 - x0, back)):
-                self.clear = True
+            if self._water(yaw) > (need := min(self.OPEN * L, .55 * math.hypot(x1 - x0, back))):
+                self.clear, self.left = True, need
             else:                                                           # to where there is open water ahead, and only then up
                 self.way = self.way or (1.0 if self._water(yaw + 1.0) > self._water(yaw - 1.0) else -1.0)
                 turn, climb = self.way * self.EASY, min(.3 * climb, .3 * (self.surface - 1.9 * L - y))
@@ -987,7 +992,7 @@ class SwimTurtle:
         if do != "breathe":
             climb = min(climb, max((self.surface - .55 * L - soon) / (1.2 * L), -.15))
         if do == "breathe" and y > self.surface - 1.6 * L and (stage < 2 or self.since < self.PLUNGE_S):
-            most = .27 * min(s, 1.0) if ahead < 0 and z > -3 * L else 0.0             # the glass close ahead comes first
+            most = .27 * min(s, 1.0)                                         # a wall close ahead comes first, the glass or the room's
             most = max(most, self.STEADY if stage < 2 else .04)
             turn = min(max(turn, -most), most)
         turn, climb = min(max(turn, -.62), .62), min(max(climb, -self.steepest), self.steepest)
@@ -1002,7 +1007,7 @@ class SwimTurtle:
         low = do != "rest" and y < self.floor + .5 * L and self.speed < .2 * L      # it has stopped by the sand and did not mean to
         turn, climb, speed = (self._come(s, goal, ease, dt) for s, goal, ease in zip(self.asks, (0.0 if calm else turn, climb, speed * (1.1 if glide is False else 0.0 if glide else 1.0)), self.MIND))
         self.want = {"turn": turn, "speed": speed,
-                     "climb": climb, "fold": (.8, .8) if still else (tuck, tuck), "settle": still, "breathe": up, "plunge": do == "breathe" and stage == 2 and self.since < self.PLUNGE_S and not (ahead < 0 and z > -2.5 * L), "calm": calm,
+                     "climb": climb, "fold": (.8, .8) if still else (tuck, tuck), "settle": still, "breathe": up, "plunge": do == "breathe" and stage == 2 and self.since < self.PLUNGE_S and s == 0, "calm": calm,
                      "gaze": (.35 * math.sin(self.t * .23), .06 + .05 * math.sin(self.t * .4)),
                      "lift": .5 if top or rising or low else 0.0,      # it leaves the sand by its lungs first, and floats up the last of the way to the air
                      "room": min(max((y - self.floor) / (.55 * L) - .33, (.1 if rising else 0.0) if do == "rest" else .3), max((self.surface - y) / (.5 * L) - .3, self.AFLOAT if top else self.UNDER if do == "breathe" else .2), 1.0)}
