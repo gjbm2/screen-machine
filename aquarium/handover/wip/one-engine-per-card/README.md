@@ -4,6 +4,22 @@ The owner, 25 Dec: "use the more powerful card for world simulation, and one gpu
 tried once with the real Unreal (25 Dec, 11:02), and the PC's graphics driver froze about 8 s after both pictures came.** The service part is in (75529e9ef), with one
 card, as before. No plug-in change, so no build.
 
+## Found, 25 Dec evening: the trigger was the desktop's 5K monitor, not the two engines
+The Dell UP2715K (`DISPLAY\DEL40B6`, on the RTX 4060) falls off the card some time after Windows turns the monitors off. Windows' own log
+(`Microsoft-Windows-Kernel-PnP/Device Management`, id 1010): its USB hub went at 11:02:40, the monitor at 11:02:43, back at 11:02:46; the driver stood still from 11:02:47.
+
+| The 5K dropped, 23 to 25 Dec (`gpu_watch.jsonl` running) | times | driver stalls over 14 s in the next half hour |
+|---|---|---|
+| while Windows had the monitors off (24 Dec 11:21, 11:35; 25 Dec 01:35, 11:02, 11:06) | 5, in 3 episodes | all 5; each episode's first stall came 9 to 25 s after the drop |
+| while the monitors were on | 16 | none (the gap after 24 Dec 19:10 is the PC restarting) |
+
+- The first two episodes had no second live engine. So the split is not needed for the fault.
+- It was a stall, not a dead driver: calls were answered at 11:04:43 (Linux: "did not find packet to complete"), 11:06:22, 11:11:39 (a monitor event at the same second) and 11:22:16, then it stuck again.
+- Our 12 s encoder rule and the renderer's 10 s rule ended the programs that were waiting.
+- **Not proved by experiment.** Why the driver holds both cards for this is not known. It is an inference from the times above.
+- The blue screen of 20:06 came from the rescue (the 4060 was removed and re-added by `pnputil` at 20:01), not from the freeze.
+- So: do not let the monitors sleep while the cards are in use. The memory guard below is not a fix for this.
+
 ## The freeze of 25 Dec, 11:02: what the logs say
 | Time | |
 |---|---|
