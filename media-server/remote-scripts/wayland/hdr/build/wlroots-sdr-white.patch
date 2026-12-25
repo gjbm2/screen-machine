@@ -1,0 +1,37 @@
+--- a/render/color.c
++++ b/render/color.c
+@@ -405,6 +405,25 @@
+ 	wlr_matrix_multiply(matrix, xyz_to_destination, source_to_xyz);
+ }
+ 
++// Local patch (Screen Machine kiosk): the brightness, in cd/m², at which SDR
++// white is shown on a PQ (HDR) output. wlroots fixes it at 203 (ITU-R BT.2408);
++// KIOSK_SDR_WHITE_NITS in sway's environment changes it. PQ (HDR) content is
++// absolute and passes through unchanged whatever this is.
++static float get_pq_reference_luminance(void) {
++	static float cached = 0;
++	if (cached == 0) {
++		cached = 203;
++		const char *env = getenv("KIOSK_SDR_WHITE_NITS");
++		if (env != NULL) {
++			float v = strtof(env, NULL);
++			if (v >= 40 && v <= 1000) {
++				cached = v;
++			}
++		}
++	}
++	return cached;
++}
++
+ void wlr_color_transfer_function_get_default_luminance(enum wlr_color_transfer_function tf,
+ 		struct wlr_color_luminances *lum) {
+ 	switch (tf) {
+@@ -412,7 +431,7 @@
+ 		*lum = (struct wlr_color_luminances){
+ 			.min = 0.005,
+ 			.max = 10000,
+-			.reference = 203,
++			.reference = get_pq_reference_luminance(),
+ 		};
+ 		break;
+ 	case WLR_COLOR_TRANSFER_FUNCTION_BT1886:

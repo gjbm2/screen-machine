@@ -1,0 +1,30 @@
+# The HDR kiosk, side by side with kiosk.service: sway 1.12 (Vulkan renderer) and Chrome 159 from /opt/kiosk-hdr.
+# Never enabled: after a reboot the ordinary kiosk is back.
+#   Over:  sudo systemctl start kiosk-hdr.service        Back:  sudo systemctl start kiosk.service
+# Goes back to kiosk.service by itself if it fails (OnFailure) or if both Chromes aren't answering within 90 s
+# (kiosk-hdr-deadman.service). Options: /etc/default/kiosk-hdr.
+[Unit]
+Description=HDR kiosk (sway 1.12, Vulkan, Chrome 159): one Chrome per TV
+Conflicts=kiosk.service kiosk-x11.service getty@tty1.service
+# With Conflicts, the ordering makes either one stop fully before the other starts
+After=systemd-user-sessions.service network.target snapd.seeded.service kiosk.service kiosk-x11.service getty@tty1.service
+Wants=kiosk-hdr-deadman.service
+OnFailure=kiosk.service
+
+[Service]
+User=@@KIOSK_USER@@
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+ExecStart=/opt/kiosk-hdr/libexec/kiosk/kiosk-hdr-start
+ExecStopPost=-+/opt/kiosk-hdr/libexec/kiosk/kiosk-hdr-cleanup
+Restart=no
+TimeoutStopSec=20

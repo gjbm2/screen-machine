@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# ExecStart of kiosk-hdr.service: options -> a sway config -> the prefix's sway.
+# "kiosk-hdr-start --print-config" only prints the config (for sway --validate).
+PREFIX=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+set -a   # the launcher (a child of sway) needs them too
+KIOSK_HDR_NORTH=on KIOSK_HDR_SOUTH=on KIOSK_MODE_NORTH=3840x2160@60Hz KIOSK_MODE_SOUTH=3840x2160@60Hz
+KIOSK_SDR_WHITE_NITS=203 KIOSK_VIDEO=zerocopy
+[[ -r /etc/default/kiosk-hdr ]] && . /etc/default/kiosk-hdr
+[[ -r $HOME/kiosk-hdr/kiosk-hdr.env ]] && . "$HOME/kiosk-hdr/kiosk-hdr.env"
+KIOSK_HDR_PREFIX=$PREFIX
+PATH=$PREFIX/bin:$PATH
+WLR_RENDERER=vulkan      # HDR and wp_color_manager_v1 exist only with the Vulkan renderer
+set +a
+config() {
+    echo "output HDMI-A-1 mode $KIOSK_MODE_NORTH hdr $KIOSK_HDR_NORTH"
+    echo "output HDMI-A-2 mode $KIOSK_MODE_SOUTH hdr $KIOSK_HDR_SOUTH"
+    echo "include $PREFIX/etc/kiosk/sway-kiosk-hdr.conf"
+    echo "exec $PREFIX/libexec/kiosk/kiosk-hdr-launch"
+}
+[[ ${1:-} == --print-config ]] && { config; exit; }
+conf=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/kiosk-hdr-sway.conf
+config > "$conf"
+exec "$PREFIX/bin/sway" --config "$conf"

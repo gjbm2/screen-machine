@@ -1,0 +1,9 @@
+# Started with kiosk-hdr.service, stopped with it. Exits by itself once both TVs' Chromes answer.
+[Unit]
+Description=HDR kiosk dead-man: back to kiosk.service if both Chromes don't answer within 90 s
+After=kiosk-hdr.service
+PartOf=kiosk-hdr.service
+
+[Service]
+Type=simple
+ExecStart=/opt/kiosk-hdr/libexec/kiosk/kiosk-hdr-deadman 90

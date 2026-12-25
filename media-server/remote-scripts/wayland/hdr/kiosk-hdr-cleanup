@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# ExecStopPost of kiosk-hdr.service: sway's children live in the login session, not the unit's cgroup. Ends the
+# launcher and every process whose program file is in the prefix, and waits, so kiosk.service finds the ports free.
+P=/opt/kiosk-hdr
+pids() {
+    local d
+    [[ -r /tmp/kiosk-hdr.pid ]] && read -r l < /tmp/kiosk-hdr.pid && [[ $l =~ ^[0-9]+$ ]] \
+        && grep -qa "$P/libexec/kiosk/kiosk-hdr-launch" "/proc/$l/cmdline" 2>/dev/null && echo "$l"
+    for d in /proc/[0-9]*; do
+        [[ $(readlink "$d/exe" 2>/dev/null) == "$P"/* ]] && echo "${d#/proc/}"
+    done
+}
+mapfile -t p < <(pids); ((${#p[@]})) && kill "${p[@]}" 2>/dev/null
+for _ in $(seq 1 25); do [[ -z $(pids) ]] && exit 0; sleep 0.2; done
+mapfile -t p < <(pids); ((${#p[@]})) && kill -9 "${p[@]}" 2>/dev/null
+exit 0

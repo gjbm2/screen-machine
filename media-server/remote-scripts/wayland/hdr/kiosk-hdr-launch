@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Launcher of the HDR kiosk (kiosk-hdr.service -> kiosk-hdr-start -> sway -> this): /usr/local/bin/kiosk-wayland.sh
+# with these changes only: Chrome and swaymsg from the prefix, profiles of its own, the page addresses read from the
+# live launcher, and a wait for the old Chromes to let go of the DevTools ports. Options: kiosk-hdr.default.
+LOG=/var/log/kiosk.log
+exec >>"$LOG" 2>&1
+echo "$(date '+%F %T')  --- kiosk-hdr start (sway $(sway --version | awk '{print $3}'), hdr north=$KIOSK_HDR_NORTH south=$KIOSK_HDR_SOUTH, SDR white $KIOSK_SDR_WHITE_NITS)"
+PIDF=/tmp/kiosk-hdr.pid
+if [[ -f $PIDF ]] && old=$(<"$PIDF") && [[ $old != "$$" ]] && kill -0 "$old" 2>/dev/null; then
+    echo "$(date '+%F %T')  stopping older launcher $old"; kill "$old"
+fi
+echo $$ > "$PIDF"
+
+# The live launcher's own URL_NORTH= and URL_SOUTH= lines: one place for the addresses, and they never change here
+eval "$(grep -E '^URL_(NORTH|SOUTH)="[^"$`]*"$' /usr/local/bin/kiosk-wayland.sh)"
+[[ -n $URL_NORTH && -n $URL_SOUTH ]] || { echo "$(date '+%F %T')  no page addresses in kiosk-wayland.sh"; exit 1; }
+# Own profiles: Chrome 136 can't go back to a profile a newer Chrome has used
+DIR_NORTH=/tmp/chrome-hdr-north DIR_SOUTH=/tmp/chrome-hdr-south
+DBG_NORTH=9222 DBG_SOUTH=9223
+mkdir -p "$DIR_NORTH" "$DIR_SOUTH"; chmod 700 "$DIR_NORTH" "$DIR_SOUTH"
+
+# Stopping kiosk.service signals its Chromes but doesn't wait for them; a Chrome that finds its DevTools port taken
+# runs without one, which would look like a failed start.
+for _ in $(seq 1 40); do
+    ss -Hltn "( sport = :$DBG_NORTH or sport = :$DBG_SOUTH )" | grep -q . || break
+    sleep 0.5
+done
+
+# Keep ALL features in ONE --enable-features switch (a second one replaces the first). Same for --disable-features.
+case "$KIOSK_VIDEO" in
+  copy)     VIDEO="--enable-features=AcceleratedVideoDecodeLinuxGL"
+            DISABLE="--disable-features=DBusDaemon,AcceleratedVideoDecodeLinuxZeroCopyGL" ;;
+  *)        VIDEO="--use-gl=angle --use-angle=gl-egl --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL"
+            DISABLE="--disable-features=DBusDaemon" ;;
+esac
+CHROME="$KIOSK_HDR_PREFIX/chrome/chrome --ozone-platform=wayland \
+        --no-first-run --no-default-browser-check --noerrdialogs \
+        --kiosk $DISABLE $VIDEO \
+        --kiosk-mode-no-dialogs --kiosk-mode-no-prompts \
+        --disable-session-crashed-bubble --disable-infobars \
+        --force-dark-mode --password-store=basic ${CHROME_EXTRA:-}"
+echo "$(date '+%F %T')  video path: $KIOSK_VIDEO"
+
+declare -A PID
+launch() {  # launch <name> <workspace> <port> <dir> <url>
+    local name=$1 ws=$2 port=$3 dir=$4 url=$5
+    swaymsg -q "workspace $ws"
+    # Two --user-data-dir on purpose. Chrome uses the last one. The first is only a label: output_watchdog.py and the
+    # nightly kiosk_cycle.py find a TV's Chrome by exactly that text (the cycle fades the page to black first, so a
+    # Chrome it can't find would leave the TV black).
+    $CHROME --user-data-dir=/tmp/chrome-$name --remote-debugging-port=$port --user-data-dir="$dir" "$url" > "$dir/chrome_console.log" 2>&1 &
+    PID[$name]=$!
+    # wait for its window, then pin it to its TV's workspace (new windows open on the focused workspace, but a
+    # slow start could race the next launch)
+    for _ in $(seq 1 60); do
+        swaymsg -t get_tree | grep -q "\"pid\": ${PID[$name]}," && break
+        sleep 0.5
+    done
+    swaymsg -q "[pid=${PID[$name]}] move container to workspace $ws, fullscreen enable"
+    echo "$(date '+%F %T')  spawn $name (pid ${PID[$name]}) on workspace $ws"
+}
+# North TV shows workspace 1. With the south TV missing, sway keeps workspace 2 on the north TV too; focusing 1
+# last (and re-checking in the loop) keeps north on north. Focusing 2 then 1 shows each on its own TV when both exist.
+north_on_north() {
+    [[ $(swaymsg -p -t get_outputs | awk '/^Output HDMI-A-1/{f=1} f && /^  Workspace:/{print $2; exit}') == 1 ]] && return
+    swaymsg -q "workspace 2"; swaymsg -q "workspace 1"
+    echo "$(date '+%F %T')  re-showed workspace 1 (north) on HDMI-A-1"
+}
+launch north 1 $DBG_NORTH "$DIR_NORTH" "$URL_NORTH"
+launch south 2 $DBG_SOUTH "$DIR_SOUTH" "$URL_SOUTH"
+north_on_north
+while sleep 5; do
+    # our sway is gone (service stopped or restarted): exit instead of relaunching into nothing
+    [[ -S $SWAYSOCK ]] || { echo "$(date '+%F %T')  sway gone, launcher exiting"; exit 0; }
+    kill -0 "${PID[north]}" 2>/dev/null || launch north 1 $DBG_NORTH "$DIR_NORTH" "$URL_NORTH"
+    kill -0 "${PID[south]}" 2>/dev/null || launch south 2 $DBG_SOUTH "$DIR_SOUTH" "$URL_SOUTH"
+    north_on_north
+done

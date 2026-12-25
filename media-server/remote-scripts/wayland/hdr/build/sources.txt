@@ -1,0 +1,14 @@
+# sha256  url    (signatures checked 25 Dec 2026: Simon Ser 34FF9526CFEF0E97A340E2E40FDE7BE0E88F5E48 for
+# sway, wlroots, libdisplay-info, libliftoff, wayland, wayland-utils, libdrm; Daniel Stone A66D805F7C9329B4C5D82767CCC4F07FAC641EFF for
+# wayland-protocols; pixman against the sha512 its project publishes)
+a7b1becc217433c11c6284d36bcea0687b87b77b0ed26a384565292ec321f2b1 https://github.com/swaywm/sway/releases/download/1.12/sway-1.12.tar.gz
+461111b1642392c274d09b661147ed53e71e557c096ff63c9ff1ee1831b9fb62 https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.3/downloads/wlroots-0.20.3.tar.gz
+43b180baa143e2035654759d84e2b2f5ee77d5fe817c423838c7fe59c0d68459 https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/0.4.0/downloads/libdisplay-info-0.4.0.tar.xz
+e29af0c9dc765916c1f192f118efffc947af6600178b04d5bccca1901246f83b https://gitlab.freedesktop.org/emersion/libliftoff/-/releases/v0.5.0/downloads/libliftoff-0.5.0.tar.gz
+64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3 https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.26.0/downloads/wayland-1.26.0.tar.xz
+4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5 https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.50/downloads/wayland-protocols-1.50.tar.xz
+a39d0e65617c6ae186d768c223f57060a3a435f6f9f02d03074f945313bfcf0d https://gitlab.freedesktop.org/wayland/wayland-utils/-/releases/1.3.0/downloads/wayland-utils-1.3.0.tar.xz
+ac5e74d157830eb8bee44c6a6bf3ad49774ef0dd2a72bdad74a8f20308b52a95 https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz
+d09c44ebc3bd5bee7021c79f922fe8fb2fb57f7320f55e97ff9914d2346a591c https://www.cairographics.org/releases/pixman-0.46.4.tar.gz
+732bf2282e1ac61a96ba36e539ea11bb3784b25839490e78741287e931964906 https://github.com/mesonbuild/meson/releases/download/1.13.1/meson.pyz
+41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84 https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_amd64.deb
