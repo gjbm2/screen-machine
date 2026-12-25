@@ -42,5 +42,9 @@ float glow = 0.35 + 0.65 * smoothstep(0.10, 0.34, tip);
 // Snell's window: within 48.6 degrees of straight up (lean over 0.66) the room above shows through, bright; outside it the skin is a mirror. From
 // in front of the screen, 3.4 m down and 8 m from the nearest surface in view, a sight line is 70 degrees off it: only a steep ripple gets there
 float window = smoothstep(0.60, 0.70, lean);
-float3 lit = lerp(float3(0.20, 0.62, 1.0), float3(0.42, 0.86, 1.0), zone) * ((lamps * (0.9 * glow + 3.4 * through) + 0.6 * through * dim + 3.0 * window) * keep);
+// the lamps through a leaning ripple and Snell's window are light over white: four times what they were and a little whiter, so that HDR has a surface
+// to open (about 2.5x SDR white at the shared exposure -0.75; platform/look/hdr-big-tank-jellies.md, 25 Dec). The dim glow between them stays as it was
+float3 tint = lerp(float3(0.20, 0.62, 1.0), float3(0.42, 0.86, 1.0), zone);
+float3 hot = lerp(tint, float3(0.80, 0.95, 1.0), 0.5);
+float3 lit = (tint * (lamps * 0.9 * glow + 0.6 * through * dim) + hot * 4.0 * (lamps * 3.4 * through + 3.0 * window)) * keep;
 return (mirror + lit) * bt.tint(path);
