@@ -16,10 +16,10 @@ from aquarium.service.world.streams import KINDS, Pass, planning
 
 GAPS_MIN = {                # minutes between, shortest and longest; big_school and near_school have none of their own: they are there to be asked for
     "fusiliers": (1.5, 3.5), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
-    "cleaning": (2.5, 7), "startle": (10, 22),
+    "cleaning": (2.5, 7), "startle": (10, 22), "boat": (90, 240),
 }
 FIRST_MIN = {"fusiliers": (0.1, 0.4), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
-             "cleaning": (0.8, 3), "startle": (6, 14)}
+             "cleaning": (0.8, 3), "startle": (6, 14), "boat": (30, 120)}
 SIZES = {"fusiliers": (250, 1000), "drift": (60, 220), "trevally": (16, 80)}   # fewest and most: as many of 250 to 500 as of 500 to 1,000
 DRIFT_SHARE = 0.35          # of the schools' visits, how many are a smaller one that feeds in the open water close behind the glass
 RIVER, FAR, FAR_SHARE = 120, 200, 0.35                      # fish from which they come as a river; as a far school, and how often
@@ -103,7 +103,7 @@ class Ways:
 class Programme:
     def __init__(self, world):
         self.w, self.rng = world, world.rng
-        self.next = {k: 60 * self.rng.uniform(*FIRST_MIN[k]) for k in GAPS_MIN}
+        self.next = {k: 60 * self.rng.uniform(*FIRST_MIN[k]) for k in GAPS_MIN if k != "boat" or world.boat.there}      # no boat: no dice for it
         self.quiet_from, self.at = -QUIET_S, world.t
         self.history: list[tuple[float, str]] = []
         self.ways = Ways(world, self.next)
@@ -114,12 +114,12 @@ class Programme:
         if dark:                                            # the clocks run faster or slower than by day
             for name in self.next:
                 self.next[name] += dt * dark * (1 - w.night.visits[name])
-        if any(not p.going(w) for p in w.passes if p.kind not in ALWAYS_ABOUT):
+        if any(not p.going(w) for p in w.passes if p.kind not in ALWAYS_ABOUT) or w.boat.headline:
             self.quiet_from = w.t
         for name in self.next:
             if w.t < self.next[name]:
                 continue
-            if name in KINDS and name not in ALWAYS_ABOUT and w.t < self.quiet_from + QUIET_S:
+            if (name in KINDS and name not in ALWAYS_ABOUT or name == "boat") and w.t < self.quiet_from + QUIET_S:
                 self.next[name] = self.quiet_from + QUIET_S + self.rng.uniform(1, 60)
             elif not self.start(name):
                 self.next[name] = w.t + self.rng.uniform(5, 30)
@@ -130,6 +130,8 @@ class Programme:
             done = self.w.brain.call_client()
         elif name == "startle":
             done = self._startle()
+        elif name == "boat":
+            done = self.w.boat.call(self.w)
         else:
             kind = "drift" if name == "near_school" or name == "fusiliers" and self.rng.random() < DRIFT_SHARE else name
             count = SIZES["fusiliers"][1] if name == "big_school" else self._size(kind)

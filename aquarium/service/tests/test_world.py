@@ -136,7 +136,7 @@ def long_run(request, flat):
 
 def test_nothing_touches_rock_or_glass_and_nothing_pops(long_run):
     w, seen = long_run
-    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning"} and not w.passes
+    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning", "boat"} and not w.passes     # a boat comes only where there is a boat.json
     assert seen["rock"] > 0
     assert seen["glass"] <= -0.3 + 1e-6
     assert seen["top"] < w.terrain.surface_y
@@ -413,6 +413,7 @@ class FakeWorld:
     def __init__(self, seed):
         self.t, self.rng, self.passes, self.log = 0.0, np.random.default_rng(seed), [], []
         self.night = SimpleNamespace(level=0.0, visits=dict.fromkeys(EVENTS, 1))
+        self.boat = SimpleNamespace(there=False, headline=False)
 
 
 @pytest.mark.parametrize("kind", list(KINDS))

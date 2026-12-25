@@ -16,6 +16,7 @@ import numpy as np
 from aquarium.service import protocol as P
 from aquarium.service.world import compiled
 from aquarium.service.world.anemones import Anemones
+from aquarium.service.world.boat import Boat
 from aquarium.service.world.firegoby import FireGobies
 from aquarium.service.world.moray import Moray
 from aquarium.service.world.treeworm import Treeworms
@@ -96,12 +97,14 @@ def load(scene_dir, seed: int, night: float = 0.0, windows=None, w=None) -> list
     taken = spots([moray, worms])
     watchmen = Watchmen.load(scene_dir, seed, night, windows if w else None, ground, taken)
     gobies = FireGobies.load(scene_dir, seed, night, w, np.concatenate([taken, watchmen.spots()]))
-    return [anemones, Half(gobies, 0), Half(moray, 1), worms, Half(watchmen, 1)]
+    boat = Boat.load(scene_dir, seed, ground.surface_y if ground else 0.0)
+    return [anemones, Half(gobies, 0), Half(moray, 1), worms, Half(watchmen, 1), boat]
 
 
 def nobody(seed: int) -> list:
     """The same list for a scene that has none of them."""
-    return [Anemones([], seed), FireGobies([], seed, pairs=0), Moray([], seed), Treeworms.load("", seed), Watchmen([], seed, there=False)]
+    return [Anemones([], seed), FireGobies([], seed, pairs=0), Moray([], seed), Treeworms.load("", seed), Watchmen([], seed, there=False),
+            Boat(seed)]
 
 
 def spots(settled: list) -> np.ndarray:

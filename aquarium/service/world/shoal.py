@@ -193,13 +193,13 @@ class Shoal:
         h = np.flatnonzero(a.active & (w.school.menace > 0) & ~a.flown)
         near = [j for j in h if w.school.menace[j] >= 0.3 and a.L[j] > 2 * self.size]
         if not near:
-            return np.zeros((0, 9))
+            return w.boat.threat()
         near = np.array(near)
         c = np.cos(a.pitch[near])
         nose = np.c_[np.sin(a.yaw[near]) * c, np.sin(a.pitch[near]), -np.cos(a.yaw[near]) * c]
         much = np.clip(w.school.menace[near], 0.3, 1)
-        return np.c_[a.pos[near], nose, 0.45 * a.L[near], FLEE_M * np.sqrt(much) * np.clip(a.L[near] / 1.45, 0.5, 1) ** 0.5,
-                     np.clip(a.v[near] - 0.6, 0, 1.5)]
+        return np.r_[w.boat.threat(), np.c_[a.pos[near], nose, 0.45 * a.L[near], FLEE_M * np.sqrt(much) * np.clip(a.L[near] / 1.45, 0.5, 1) ** 0.5,
+                                             np.clip(a.v[near] - 0.6, 0, 1.5)]]
 
 
 def warm(w) -> None:

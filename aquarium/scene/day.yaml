@@ -65,4 +65,4 @@ animals:
   snapper:   {from: 0.35, to: 0.85, as: {controller: resident, height: [0.15, 0.9], range: 2.6, bout: 0.9, cruise: 1.1, rest: [1, 6], p_rest: 0.35, p_graze: 0.12, together: 0.08}}
   sweetlips: {from: 0.40, to: 0.80, as: {height: [0.15, 0.6], range: 2.0, bout: 0.9, rest: [4, 18], p_rest: 0.6, p_graze: 0.12, together: 0.1}}
 # How often each thing happens at dusk and night, times the day's.
-visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, near_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4}
+visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, near_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4, boat: 0}

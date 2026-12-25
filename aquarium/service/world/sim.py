@@ -43,7 +43,7 @@ class World:
         self.passes: list = []
         self.school = School(self)
         self.settled = settled.load(scene_dir, seed, night, self.windows, self)
-        self.anemones, self.gobies, self.moray, self.treeworms, self.watchmen = self.settled
+        self.anemones, self.gobies, self.moray, self.treeworms, self.watchmen, self.boat = self.settled
         self.spots = settled.spots(self.settled[1:])        # taken, besides the anemones' places
         self.guests = self.cast.column("controller") == "anemone"
         self.sharks = self.cast.slots("reef_shark")
@@ -108,7 +108,8 @@ class World:
     def report(self) -> dict:
         a = self.animals
         return {"in_view": int((a.active & self.windows.sees(a.pos, 0.0)).sum()), "active": int(a.active.sum()),
-                "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else []),
+                "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else [])
+                + (["boat"] if self.boat.state else []),
                 "night": self.night.level, "asleep": int(a.asleep.sum()),
                 "anemones_open": [round(float(o), 2) for o in self.anemones.open],
                 "tree_worms": [self.treeworms.n, int((self.treeworms.hid > 0.5).sum())], "watchmen": self.watchmen.report(),

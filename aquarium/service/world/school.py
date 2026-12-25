@@ -70,6 +70,7 @@ class School:
             return
         company.nearest(m, live[np.argsort(a.pos[live, 0])], a.pos, w.near, w.near_d)
         self._look_out(m)
+        self._overhead(m)
         self._copy(m)
         self._space(m[~a.steered[m]])
 
@@ -84,6 +85,18 @@ class School:
         company.look_out(m, h, a.pos, a.yaw, a.pitch, a.L, self.react, self.menace, self.mild, FAR_OFF, a.alarm,
                          self.hunter, self.close, self.gap, self.away, bolt)
         self.start(m[bolt])
+
+    def _overhead(self, m) -> None:
+        """A boat above: those near enough for its size, or later its noise, are uneasy; the nearest bolt, away from it and down."""
+        boat = self.w.boat
+        if not boat.loud:
+            return
+        a = self.w.animals
+        gap = boat.off(a.pos[m])
+        near = np.sqrt((gap ** 2).sum(1)) / np.maximum(self.react[m] * boat.loud, 1e-6)
+        a.alarm[m] = np.maximum(a.alarm[m], np.where(near < FAR_OFF, 0.8 * boat.loud * np.exp(-near), 0))
+        k = near < 1
+        self.start(m[k], np.arctan2(gap[k, 0], -gap[k, 2]))
 
     def _copy(self, m) -> None:
         """A mate that has just bolted: the nearer, the more it counts; each has its own nerve (Rosenthal 2015)."""

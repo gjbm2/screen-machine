@@ -120,7 +120,8 @@ def test_a_whole_day_at_speed(flat):
 
 def test_the_shark_comes_more_often_at_night_and_the_rest_less():
     def visits(level):
-        w = SimpleNamespace(t=0.0, rng=np.random.default_rng(1), passes=[], night=SimpleNamespace(level=level, visits=SPEC["visits"]))
+        w = SimpleNamespace(t=0.0, rng=np.random.default_rng(1), passes=[], night=SimpleNamespace(level=level, visits=SPEC["visits"]),
+                            boat=SimpleNamespace(there=False, headline=False))
         p, count = Programme(w), dict.fromkeys(EVENTS, 0)
 
         def start(name):

@@ -36,7 +36,7 @@ def gap(a, b):
 
 def test_a_scene_without_them_has_none():
     for s in (settled.load("", 1), settled.nobody(1)):
-        assert len(s) == 5 and not len(settled.rows(s, 9)) and not settled.groups(s, 9) and not len(settled.spots(s))
+        assert len(s) == 6 and not len(settled.rows(s, 9)) and not settled.groups(s, 9) and not len(settled.spots(s))
         assert not [row for k in s for row in k.who() + k.control_list()]
 
 
