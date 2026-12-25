@@ -383,6 +383,7 @@ class Aquarium(Source):
         self.kernel = raw_module(_SRC).get_function("aquarium_draw")
         self.playout = af.Playout()
         self.portal: Optional[Portal] = None
+        self.outdoor = params["exhibit"] in OUTDOOR
         self.framed, self.closed, self.first = 0.0, False, True      # how much of the window's edge is there; closed; no frame drawn yet
         self.front: Optional[af.Slot] = None         # the live picture on screen
         self.back: Optional[af.Slot] = None          # the poster, or a held picture (None: open water)
@@ -409,7 +410,7 @@ class Aquarium(Source):
             until = time.monotonic() + SETUP_WAIT_S
             self.write = raw_module(_SRC).get_function("aquarium_label")
             threading.Thread(target=self._bake, args=(exhibit,), name=f"aq-words-{screen}", daemon=True).start()
-        if params["exhibit"] in OUTDOOR:
+        if self.outdoor:
             window = threading.Thread(target=self._build_window, args=(cp, ctx.gpu), name="aq-window", daemon=True)
             window.start()
             if not url:                              # a still: nothing waits for it, and its one picture has the edge
@@ -474,7 +475,8 @@ class Aquarium(Source):
     # -- its own video sent on in place of a drawn picture (stream_service/direct.py) --
     def want_hdr(self, on: bool) -> None:
         if self.feed is not None:
-            self.feed.set_hdr(on)
+            edge = self.outdoor and float(self.easer.values()["window"]) > 0.0      # ours, over the picture: HDR would only be turned back
+            self.feed.set_hdr(on and not edge)
 
     def hdr_level(self, level: float) -> None:
         if self.feed is not None:

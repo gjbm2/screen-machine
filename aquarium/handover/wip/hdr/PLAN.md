@@ -4,8 +4,11 @@
 published measurements; "assumed" = nobody has tried it. How the recorded clips beside this are made: the first lines of `record.py`, `film.py`, `grade.py`, `encode.py`.
 
 ## Built (25 Dec, morning): way 3, off everywhere
-How it works and its words on the wire: `docs/AQUARIUM.md`, "HDR". Service, stream_service, room_service and page are in the repo. **The plug-in is not**: it is `plugin/hdr.patch`,
-against `aquarium/unreal` of a5bb4e716, built and tried in the private project `AquariumHdr`. To switch it on: patch, build, publish, restart, and `"hdr": true` in one screen's `live` block.
+How it works and its words on the wire: `docs/AQUARIUM.md`, "HDR". All of it is in the repo, the plug-in since 4b83694c3, and that is built in the shared
+project (25 Dec 09:03), not published. The plug-in as it was live before: `<workspace>/unreal/plugin-before-hdr/`. To switch it on: publish, restart, and `"hdr": true` in one screen's `live` block.
+A level with its tone curve off (the jellies) is never drawn in HDR: its record says `hdr: false`; and the pass itself keeps to the view's `ToneCurveAmount`, so it is not tone-mapped twice either.
+Nor is the cichlid tank, for now: its level leaves the engine's blue correction and expand gamut on, which our pass does not have, so its colours would be others. Turn both off there (as `aq_level.post` does) and its `hdr: false` can go.
+The reef is not asked for in HDR while its window's edge is drawn (`want_hdr` in `plugins/sources/aquarium.py`): it would only be turned back to SDR, and beside an SDR window that costs pictures (below).
 
 It differs from the plan in this: the scene goes on decoding and turns each picture back to SDR, so there is always one to draw on. That costs the decode that way 3 was to save, and buys a change
 of route in any frame, with no black. SDR to HDR is a change inside the running stream (`changeType`), not a new session.
@@ -23,9 +26,46 @@ of route in any frame, with no black. SDR to HDR is a change inside the running 
 | Replay through the real renderer and encoder | three changes to HDR and three back, 501 samples with no gap and no overlap, every stretch plays; at 12 a second, for the queue's processor cores are full |
 | Rate at 4K | colours beside a 458 Mbit/s original, 99 % of them within 0.117 at 40, 0.106 at 60, 0.099 at 80, 0.080 at 120 Mbit/s; by eye blotched at 40, slightly at 80 |
 
+**The shared build beside the live slot (Live_b, 25 Dec 09:00), HDR off**, P4000, both Lab windows, the same recorded animals, the reef with the boat starting its engine (`moment.py`, `private_engine --play`;
+old plug-in, new, old again). In all five scenes the stream's headers are the same to the byte, and the new plug-in's still is no further from an old one than two old ones are from each other:
+| | average difference old to new, in 8 bit codes | old to old | average light old / new |
+|---|---|---|---|
+| reef, both windows | 0.80, 1.18 | 2.76, 2.64 | 83.05 / 83.00, 104.91 / 104.85 |
+| open ocean | 3.98, 1.26 | 5.28, 2.12 | 56.68 / 56.70, 67.18 / 67.18 |
+| big tank (one window) | 0.70 | 0.85 | 82.93 / 82.93 |
+| jellies | 0.12, 0.12 | 0.12, 0.12 | 23.72 / 23.72, 25.16 / 25.16 |
+| cichlid | 1.22, 1.23 | 1.40, 1.25 | 47.45 / 47.44, 47.43 / 47.42 |
+
+Card time a picture is within 1.3 % of the old plug-in's in every scene. Memory is the same in four; the reef's one new run showed 3676 MB against 3544 in both old ones (not looked into).
+
+**HDR on, the other scenes** beside an SDR window of the same frames:
+| | peak, nits | of the picture over white | mid-tones to SDR's, by mean |
+|---|---|---|---|
+| big tank | 533 to 549 | 1.7 to 2.2 % | +0.7 to +0.8 % |
+| open ocean, its look of 09:00 | 483 to 618 | 1.0 to 5.1 % | -0.1 to -0.6 % |
+| reef (its edge is stream_service's, so not in this) | 466 to 520 | 0.4 to 0.5 % | +0.5 to +0.6 % |
+| jellies, HDR forced on them | 264 to 267, thread ends only | 0.03 % | -0.4 % |
+
+By eye only the lit surface opens, and in the reef the sun's ripples on the sand; animals and water are SDR's; the jellies are as they are today. Nothing broke that open ocean had not shown, but for the cichlid's colours (above).
+
+**One window in HDR and one in SDR costs pictures.** Two windows are drawn as one family (`sm.OneFamily`), and only alike ones can share it. Cichlid tank, 720 lines, in turns, twice: both SDR 56.9, 57.4
+pictures a second; one of each 49.8, 50.5 (the render thread 13.2 ms instead of 8.9); both HDR 55.0, 55.9. So turn both TVs over together, or accept that both drop by an eighth.
+
 The encoder ignores a finer step for the colours (`pps_cb_qp_offset` stays 0 on the P4000), so rate is all there is. The TVs' PC is on powerline, 170 to 190 Mbit/s for both TVs: hence 80 for all HDR windows together.
 
-**Not tried:** the RTX 4060, which draws the live scenes; `changeType` in the kiosk's Chrome; 80 Mbit/s over the powerline for hours; 60 a second through the replay.
+**With a wire** (not to be had now: the infrastructure notes call a cable to the drawing room impossible): the kiosk's port is a gigabit one, some 900 Mbit/s of use against 188 over the mains, so the
+rate would be a matter of the picture alone. `--bitrate-hdr-mbps 240` gives each of two windows the 120 at which 99 % of the colours are within 0.080, and a single one 240. What would then be the limit is
+the kiosk's decoder, which has been given no more than today's rates (not tried above them). The same holds for a faster powerline pair or Wi-Fi: only this one number changes.
+
+**The window's edge** keeps the reef in SDR. It is on by default: the preset sets no `window`, and `Aquarium`'s own default is 1.0. To have it in HDR the engine must draw it, for a picture that is sent on untouched
+passes nobody else. That is `_lib/portal.py`'s four kernels as compute passes on the HDR view's target, before `SMAddP010Pass`: PQ to light, the same sums (they are in linear light already, 1 = white, and need
+only lose their clamp at 1), light to PQ. They touch 4.3 % of the picture; the layers are 33 MB on the card at 4K; the eased light of 36 patches is kept from frame to frame, a set for each view. Files: a new
+`SMPortal.cpp/.usf` (some 250 lines, most of them a translation), `portal.npz` written once more as a plain file the plug-in can read, `view_open`'s `edge` and an op for the slider and the fade-in, a word in the
+hello line that the edge is in the picture, and in stream_service `direct_ready` and the draw step going by that word (the way back to SDR must not draw it twice). The room's brightness has to reach the edge
+too: `view_gain` acts before it. Card time well under 1 ms (assumed: a twentieth of the pixels). The alternative, blending it in stream_service, means a decode, a P010 kernel and a second Main10 encode a
+picture (5 + 12 ms on the P4000, measured) and a second loss; it is worth that only when other things are to lie over HDR as well. Without any work: `window: 0` shows the reef in HDR with no edge.
+
+**Not tried:** a scene's change of map in a running engine with an HDR window open; the RTX 4060, which draws the live scenes; `changeType` in the kiosk's Chrome; 80 Mbit/s over the powerline for hours; 60 a second through the replay.
 
 ## Step 0: a screen that shows it
 The TVs are driven by the kiosk (an N95 PC; from our notes: sway 1.9, Chrome 136), and that desktop has **no HDR output**. Chrome there turns any PQ

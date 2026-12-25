@@ -9,3 +9,5 @@ scale: 1.0
 eye_back: 1.5
 eye_drop: 0.065
 eye_strength: 0.0
+# Its level leaves the engine's blue correction and expand gamut on (aq_level.post turns both off); the HDR picture does without them, so its colours would not be these.
+hdr: false

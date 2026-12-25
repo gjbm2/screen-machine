@@ -146,6 +146,16 @@ def test_the_service_is_asked_only_when_something_changes():
     assert f.sent == [{"op": "hdr", "on": True}, {"op": "gain", "at": 0.5}, {"op": "hdr", "on": False}]
 
 
+@pytest.mark.parametrize("outdoor, window, asked", [(True, 1.0, False), (True, 0.0, True), (False, 1.0, True)])
+def test_a_scene_with_our_edge_round_it_is_not_drawn_in_hdr(outdoor, window, asked):
+    from stream_service.plugins.sources.aquarium import Aquarium
+    said = []
+    s = SimpleNamespace(feed=SimpleNamespace(set_hdr=said.append), outdoor=outdoor, easer=SimpleNamespace(values=lambda: {"window": window}))
+    Aquarium.want_hdr(s, True)
+    Aquarium.want_hdr(s, False)
+    assert said == [asked, False]
+
+
 # -- the players ---------------------------------------------------------------------------------------------------------
 
 def client(hub, hdr_too=False):
