@@ -165,7 +165,10 @@ def paint(look):
         low_down = step(.06, -.16, y + .10 * (.5 - x) + .05 * f.soft) if q["all"] else step(.30, .60, x) * step(-.05, -.15, y)
         low_down = low_down * q["holed"]
         m = at(mz["body"], x, y) * (1 - low_down) + at(mz["holes"], x, y) * low_down            # lines above, and below them a light ground with dark dots
-        lit = step(-.25, .35, m + 1.1 * rough + q.get("fuller", 0) * rim_low) * where
+        p = np.stack([x, y, 0 * x], -1)
+        vary = q.get("vary", 0.0) * N.perlin(p * 7, 31)                                          # no line keeps its width: broad here, thin there (031)
+        gaps = q.get("breaks", 0.0) * step(.28, .58, N.perlin(p * 21, 32) + .35 * N.perlin(p * 57, 34))      # and they break
+        lit = step(-.25, .35, m + 1.1 * rough + q.get("fuller", 0) * rim_low + vary) * where * (1 - gaps)
         rimmed = mix(fill(f, q["mark"]), q["mark2"], step(-.35, .45, f.soft + .8 * (f.each - .5))) * (1 - .46 * f.rim)[..., None] * (.78 + .30 * f.spot + .30 * f.each)[..., None]
         c = c * (1 - lit[..., None]) + rimmed * lit[..., None]
         red = step(.30, .85, at(mz["dots"], x, y) + rough) * np.clip(np.maximum(low * step(.46, .60, x), q["dotted"] * step(.33, .10, np.abs(np.hypot((x - .40) / .9, y + .06)))) * q["reds"], 0, 1) * (1 - head)
@@ -173,7 +176,6 @@ def paint(look):
         dark = step(.35, -.55, m + rough) * np.maximum(back * q["over"], .8 * low * q["under"]) * (1 - head)      # between the light lines, reddish brown
         c = mix(c, q["red"], dark * .55)
         # the head: its own finer lines, a gill cover edged in light
-        p = np.stack([x, y, 0 * x], -1)
         wx, wy = x + .0050 * N.perlin(p * 38, 21), y + .0050 * N.perlin(p * 38, 22)                                  # drawn by a living hand: no line keeps its width
         some = np.maximum(q["lined"], np.maximum(step(.10, .16, y) * .9, .9 * step(.050, .075, x - EYE[0]) * step(.09, .0, np.abs(y + .01))))      # a plain face still has them on the brow and behind the eye
         lines = step(-.05, .65, at(mz["face"], wx, wy) + .5 * N.perlin(p * 60, 24) + .12 * f.fine) * step(.004, .035, np.hypot(x, y + .076)) * head * some
@@ -196,10 +198,10 @@ def paint(look):
         c = mix(c, q["lips"], .6 * lips_)
         slot = np.exp(-((distance(x, y, GAPE) / .0022) ** 2)) * (1 - step(.034, .040, x))
         c = c * (1 - .75 * slot)[..., None]
-        silver = .10 + .42 * lit + .16 * step(.30, .60, t) * f.spot * (1 - head)
+        silver = q.get("pearl", .34) + .48 * lit + .16 * step(.30, .60, t) * f.spot * (1 - head)      # a discus's whole flank is pearled; its light lines are silvered most
         height = .0030 * np.exp(-(((distance(x, y, GAPE) - .0085) / .0060) ** 2)) * (1 - step(.028, .042, x)) - .0018 * slot
         brow = np.exp(-(((ring - 1.34) / .20) ** 2)) * step(-.4, .8, (y - EYE[1]) / EYE[2])
-        return Skin(c, rough=.40 + .10 * f.rim - .06 * lit, metal=np.clip(silver * q.get("shine", .6), 0, .6) * (1 - .8 * on) * (1 - .9 * k * q["mask"]), height=height + .0022 * brow)
+        return Skin(c, rough=.40 + .10 * f.rim - .06 * lit, metal=np.clip(silver * q.get("shine", 1.0), 0, .9) * (1 - .8 * on) * (1 - .9 * k * q["mask"]), height=height + .0022 * brow)
 
     def fin(part, f):
         """Top and bottom fins. a: 0 in front .. 1 behind, along the foot (the tool hands it on as `spot`); t: 0 at the foot .. 1 at the edge; off: 0 on a ray .. 1 between."""
@@ -224,12 +226,16 @@ def paint(look):
         band = (1 - step(wide * .80, wide * 1.10 + .02, t + .05 * f.soft + .05 * (odd[..., 2] - .5))) * step(.26, .42, a)
         c = mix(c, q["dark"], band * q["banded"])
         c = mix(c, q["mark"], band * streak * .05 * front * q["streaked"])
+        lines = 0.0
+        if q.get("finlines"):                                                                    # the body's lines run on into the fin's foot (031)
+            lines = step(-.15, .45, at(mz["body"], f.x, f.y) + .9 * (f.each - .5) - .5 * step(.25, .60, t)) * step(.03, .08, t) * (1 - step(.38, .62, t + .1 * f.soft)) * q["finlines"]
+            c = mix(c, q["mark"], lines * (.55 + .4 * front) * .9)
         # the edge
         rim = step(.80, .93, t + .03 * f.soft) * step(.12, .30, a) * (1 - step(.62, .82, a))
         c = mix(c, q["hem"], rim * q["hemmed"] * (1.0 if up else .5))
         foot = 1 - step(.02, .20, t)
         c = mix(c, q["back"] if up else q["belly"], foot * (1 - band) * .8)
-        return Skin(live(c, f, .5), rough=.42, metal=.18 * streak * front)
+        return Skin(live(c, f, .5), rough=.42, metal=.18 * streak * front + .45 * lines)
 
     def colour(part, f):
         if part == "body":
@@ -271,7 +277,7 @@ BROWN = dict(COMMON, back="#8A5424", flank="#B87434", belly="#B9602A", breast="#
              reds=.35, bars=(.6, .8, .9, .85, .8, .6), fin="#7E6A38", finlight="#B49A5E", finred=.30, spot="#A86A34", hem="#B23A1A", hemmed=.8, tail="#A88A50", thread="#C2401E", streaked=.45, edged=.75, lined=.45,
              light=-.2, broad=.27)
 BLUE = dict(COMMON, back="#6E3A1E", flank="#7E4622", belly="#8A4E22", breast="#A8702A", face="#86582A", net="#4A2A14", glint="#A8743E", mark="#7FC2AE", mark2="#B4BE8C", red="#7E2A14", over=1.0, under=1.0, all=.92, dotted=.8,
-            reds=.75, bars=(.5, .8, .9, .9, .8, .5), fuller=.7, scale=.031, broad=.36, fin="#7A4A24", finlight="#B0793A", finred=.7, spot="#C8C49A", hem="#A83E1A", hemmed=.9, tail="#8A8440", thread="#B87A34", light=.12)
+            reds=.75, bars=(.5, .8, .9, .9, .8, .5), fuller=.7, scale=.029, broad=.36, vary=.55, breaks=.5, finlines=1.0, fin="#7A4A24", finlight="#B0793A", finred=.7, spot="#C8C49A", hem="#A83E1A", hemmed=.9, tail="#8A8440", thread="#B87A34", light=.12)
 BARRED = dict(COMMON, back="#7C6468", flank="#A48C94", belly="#A89AA0", breast="#A68478", face="#B08A5C", net="#6E545C", glint="#D2C2CC", mark="#A9C4C6", mark2="#C6BCC4", red="#8E5230", over=0.0, under=.55, all=.55, dotted=0.0,
               reds=0.0, banded=.75, bars=(.75, .75, .9, .75, .75, .7), bold=.8, scale=.025, long=1.7, broad=.20, how="level", light=.10, holed=0.0, fin="#8A7446", finlight="#C2A24C", finred=.55, spot="#E4DFC4", hem="#B4922E", hemmed=.4, tail="#B0A47C",
               thread="#8A2C1A", lined=.8, streaked=.7, fine=.9)

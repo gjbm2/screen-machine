@@ -8,9 +8,11 @@ stopped it, in under a second (Calovi 2018); then it sits, its small side fins f
   the skin     at Reynolds numbers of 300 to 3000 friction goes as speed to the 1.5 (Blasius), not as its square. That is what stops a glide. swim.py has
                no such drag, so it is given as a push along each piece;
   the kick     `_reflex`: tail and bend come up at once, fall quiet after it, and stay exactly still while it sits, so nothing chatters;
-  the choice   `_choose`: along the tank, the way it faces or the other; back to the others when it is far from them, or to cover; not at a wall, a root or a
-               big fish. A way is a heading and a slope: never a place, never a speed;
+  the choice   `_choose`: along the tank, the way most of its mates face (by chance `follow`), else the way it faces or the other; back to the middle
+               of its mates when it is far from them, or to cover; not at a wall, a root or a big fish. So the shoal bunches, drifts and thins by itself. A way is a heading and a slope: never a place, never a speed;
   the touch    `_contact`: springs at its snout, middle and tail against the set, the glass, the big fish and each other. What is left when choosing failed.
+               Each piece feels every solid it is in, not only the nearest: in the crook of a bent root a body is pushed out of both pieces at once
+               (run 5: with the nearest alone a neon's tail was driven 18 mm into a knee, pushed out of one piece into the other).
 
 An alarm (a big fish close by, or a shadow) makes it kick soon, hard and often and want the others nearer; it fades by itself.
 """
@@ -45,6 +47,8 @@ class Ways(NamedTuple):          # a kind's numbers, a value a fish: what a choi
     about: np.ndarray            # the chance that it turns round
     stray: np.ndarray
     fear: np.ndarray
+    follow: np.ndarray           # the chance that a kick goes the way most of its mates face (a shoal bunches and drifts by this, and thins between)
+    mates: np.ndarray            # metres: who counts as its mates
 
 
 class Mind(NamedTuple):
@@ -87,26 +91,38 @@ def _choose(who, dice, t, X, yaw, room, L, V, M, S, big):
         i = who[a]
         d = dice[a]
         up = (d[0] + d[1] + d[2] - 1.5) * 2 * V.stray[i]                                        # about even round its middle, never far out
-        right = 1.0 if math.sin(yaw[i]) >= 0 else -1.0                                          # along the tank, the way it faces; now and then the other
-        head = (right if d[3] > V.about[i] else -right) * math.pi / 2 + up
         hard = .3 + .7 * d[4] * d[4]
         x, y, z, k = X[i, 0], X[i, 1], X[i, 2], room[i]
-        # its three nearest: are they far?
+        # its three nearest: are they far? And its mates: where they are, and which way they face
         f0, f1, f2, j0, j1, j2 = 9.0, 9.0, 9.0, -1, -1, -1
+        face, many, cx, cy, cz = 0.0, 0, 0.0, 0.0, 0.0
         for j in range(n):
             if j == i or room[j] != k:
                 continue
             q = math.sqrt((X[j, 0] - x) ** 2 + (X[j, 1] - y) ** 2 + (X[j, 2] - z) ** 2)
+            if q < V.mates[i]:
+                face += 1.0 if math.sin(yaw[j]) >= 0 else -1.0
+                many += 1
+                cx, cy, cz = cx + X[j, 0], cy + X[j, 1], cz + X[j, 2]
             if q < f0:
                 f0, f1, f2, j0, j1, j2 = q, f0, f1, j, j0, j1
             elif q < f1:
                 f1, f2, j1, j2 = q, f1, j, j1
             elif q < f2:
                 f2, j2 = q, j
+        right = 1.0 if math.sin(yaw[i]) >= 0 else -1.0                                          # along the tank, the way it faces; now and then the other
+        if many > 0 and face != 0.0 and d[7] < V.follow[i]:                                    # with its mates: their way
+            right = 1.0 if face > 0 else -1.0
+        elif d[3] < V.about[i]:
+            right = -right
+        head = right * math.pi / 2 + up
         want_up = 0.0
         alone = V.alone[i] + (V.alone_alarmed[i] - V.alone[i]) * M.alarm[i]
-        if j2 >= 0 and f2 > alone:
-            mx, my, mz = (X[j0, 0] + X[j1, 0] + X[j2, 0]) / 3 - x, (X[j0, 1] + X[j1, 1] + X[j2, 1]) / 3 - y, (X[j0, 2] + X[j1, 2] + X[j2, 2]) / 3 - z
+        if j2 >= 0 and f2 > alone:                                                              # back to them: to the middle of its mates, or of its three nearest
+            if many >= 3:
+                mx, my, mz = cx / many - x, cy / many - y, cz / many - z
+            else:
+                mx, my, mz = (X[j0, 0] + X[j1, 0] + X[j2, 0]) / 3 - x, (X[j0, 1] + X[j1, 1] + X[j2, 1]) / 3 - y, (X[j0, 2] + X[j1, 2] + X[j2, 2]) / 3 - z
             head, want_up, hard = math.atan2(mx, -mz) + up, my, max(hard, .4)
         elif V.cover[i] > 0:
             g, gx, gy, gz, _, _ = SO.nearest_of(x, y, z, k, S, 1)
@@ -195,11 +211,14 @@ def _skin(first, per, ns, R, xi, pr, pt, lam, water, couple, turns, L, push):
 
 
 @fast
-def _contact(dt, first, per, X, R, xi, room, L, mass, wide, high, pr, S, big, bv, stiff, push, now, counts, deepest, safe, asked):
-    """Springs, stiff and damped, at a tetra's snout, middle and tail: against the set and the glass (0), a big fish (1), another tetra (2).
+def _contact(dt, first, per, X, R, xi, room, L, mass, wide, high, pr, S, big, bv, stiff, push, now, counts, deepest, safe, asked, slims):
+    """Springs, stiff and damped, at every station of a tetra's body, each as thick as the body is there (slims): against the set and the glass (0), a big fish (1),
+    another tetra (2). Run 5: felt only at its snout, middle and tail (0.06, 0.44, 1.0 of its length), a root a centimetre thick lay through the body between
+    two of them with neither spring touched (test_planted: a cardinal's middle 2.8 mm in a thin root for a second).
     safe, asked: how far from the set it was when that was last asked, and where: until it has gone that far there is nothing to ask."""
     n = X.shape[0]
-    P, piece = np.empty((3, 3)), (0, 2, 5)
+    P, piece = np.empty((3, 3)), (0, 2, 5)                                                     # tetra against tetra: three pieces each
+    feel = np.zeros((6, 6))                                                                     # what one piece touches: set or fish, gap, the way out, which fish
     for i in range(n):
         hit0 = hit1 = False
         k = room[i]
@@ -209,22 +228,40 @@ def _contact(dt, first, per, X, R, xi, room, L, mass, wide, high, pr, S, big, bv
             safe[i], asked[i, 0], asked[i, 1], asked[i, 2] = gap, X[i, 0], X[i, 1], X[i, 2]
         gab, _, _, _, _, _ = SO.nearest_of(X[i, 0], X[i, 1], X[i, 2], k, big, 1)
         if min(gap, gab) < .85 * L[i]:
-            for a in range(3):
-                e = first + i * per + piece[a]
+            for a in range(per):
+                e = first + i * per + a
                 rx = R[i, 0, 0] * pr[e, 0] + R[i, 0, 1] * pr[e, 1] + R[i, 0, 2] * pr[e, 2]
                 ry = R[i, 1, 0] * pr[e, 0] + R[i, 1, 1] * pr[e, 1] + R[i, 1, 2] * pr[e, 2]
                 rz = R[i, 2, 0] * pr[e, 0] + R[i, 2, 1] * pr[e, 1] + R[i, 2, 2] * pr[e, 2]
-                slim = .5 if a == 0 else 1.0 if a == 1 else .6
-                for g in range(2):
-                    if g == 0:
-                        if gap > .85 * L[i]:
+                slim = slims[a]
+                px, py, pz = X[i, 0] + rx, X[i, 1] + ry, X[i, 2] + rz
+                m_ = 0
+                if gap <= .85 * L[i]:                                                           # the set: the nearest thing, and every other solid it is also in
+                    d, ax, ay, az, _, j0 = SO.nearest(px, py, pz, k, S)                         # (in a root's crook, the two pieces of a knee: one spring each)
+                    feel[m_, 0], feel[m_, 1], feel[m_, 2], feel[m_, 3], feel[m_, 4] = 0.0, d, ax, ay, az
+                    m_ += 1
+                    for j in range(S.c.shape[0]):
+                        if m_ >= feel.shape[0] - 1:
+                            break
+                        if j == j0 or S.room[j] != k:
                             continue
-                        d, ax, ay, az, _, _ = SO.nearest(X[i, 0] + rx, X[i, 1] + ry, X[i, 2] + rz, k, S)
+                        qx, qy, qz = px - S.c[j, 0], py - S.c[j, 1], pz - S.c[j, 2]
+                        if qx * qx + qy * qy + qz * qz > (S.big[j] + .3 * L[i]) ** 2:
+                            continue
+                        d, ax, ay, az = SO._shape(px, py, pz, j, S)
+                        if d < .3 * L[i]:
+                            feel[m_, 0], feel[m_, 1], feel[m_, 2], feel[m_, 3], feel[m_, 4] = 0.0, d, ax, ay, az
+                            m_ += 1
+                if gab <= .85 * L[i]:
+                    d, ax, ay, az, _, j = SO.nearest_of(px, py, pz, k, big, 1)
+                    feel[m_, 0], feel[m_, 1], feel[m_, 2], feel[m_, 3], feel[m_, 4], feel[m_, 5] = 1.0, d, ax, ay, az, j
+                    m_ += 1
+                for c_ in range(m_):
+                    g, d, ax, ay, az = int(feel[c_, 0]), feel[c_, 1], feel[c_, 2], feel[c_, 3], feel[c_, 4]
+                    if g == 0:
                         ux = uy = uz = 0.0
                     else:
-                        if gab > .85 * L[i]:
-                            continue
-                        d, ax, ay, az, _, j = SO.nearest_of(X[i, 0] + rx, X[i, 1] + ry, X[i, 2] + rz, k, big, 1)
+                        j = int(feel[c_, 5])
                         ux, uy, uz = bv[j, 0], bv[j, 1], bv[j, 2]
                     side, up = ax * R[i, 0, 0] + ay * R[i, 1, 0] + az * R[i, 2, 0], ax * R[i, 0, 1] + ay * R[i, 1, 1] + az * R[i, 2, 1]
                     past = slim * math.sqrt((side * wide[i]) ** 2 + (up * high[i]) ** 2) + .02 * L[i] - d
@@ -321,6 +358,8 @@ class Tetras:
         sp.amp[:] = 0.0
         sp.shape()
         self.high, self.wide = .5 * max(b["tall"]) * L, .5 * max(b["wide"]) * L
+        girth = np.maximum(np.array(b["wide"], float) / max(b["wide"]), np.array(b["tall"], float) / max(b["tall"]))
+        self.slims = np.maximum(girth, np.where(np.arange(ns) == ns - 1, .6, .5))      # what each station keeps off: its own girth; the snout and the tail tip as before
         self.bend_most = float(b["bend_most"])
         tall, wide, deep = (np.array(b[k], float) for k in ("tall", "wide", "depth"))
         wet = (np.pi * np.sqrt((tall ** 2 + wide ** 2) / 2) + 2 * np.maximum(deep - tall, 0)) * np.gradient(self.sta)
@@ -336,7 +375,8 @@ class Tetras:
         self.often = np.array([rows[q]["alarm"]["every_s"] for q in self.kind], float).reshape(-1, 2)
         self.V = Ways(self.day[:, 0].copy(), self.day[:, 1].copy(), each(lambda r: r["keeps"]["clear"]), each(lambda r: r["keeps"]["alone"]), each(lambda r: r["alarm"]["alone"]),
                       each(lambda r: r["keeps"].get("cover") or 0.0), np.full(n, float(k["about"])), np.full(n, float(k["stray"])),
-                      each(lambda r: max((v for k, v in r["fears"].items() if k != "_src"), default=0.0)))
+                      each(lambda r: max((v for k, v in r["fears"].items() if k != "_src"), default=0.0)), each(lambda r: r["keeps"].get("follow", 0.0)),
+                      each(lambda r: r["keeps"].get("mates", 0.0)))
         z = lambda: np.zeros(n)                                                                               # noqa: E731
         X, yaw = self.deal() if begins is None else begins
         self.M = Mind(yaw.copy(), z(), z(), z(), z(), self.rng.uniform(0, k["every_s"][1], n), z())
@@ -434,7 +474,7 @@ class Tetras:
             sp.shape()
             _skin(0, self.ns, self.ns, self.R, self.xi, self.p.r, self.p.t, self.lam, there, N.couple, self.turns, self.L, self.push)
             _contact(h, 0, self.ns, self.X, self.R, self.xi, self.room, self.L, sp.mass, self.wide, self.high, self.p.r, self.S, self.big, self.big_v, 90.0, self.push,
-                     self.now, self.counts, self.deepest, self._safe, self._asked)
+                     self.now, self.counts, self.deepest, self._safe, self._asked, self.slims)
             self.swim.step(h, water=lambda _: at, push=self.push)
 
     # -- for the wire, the films and the checks

@@ -64,6 +64,9 @@ class Must:
             add(f"{name}: nearest neighbour, lengths", np.median(d.min(1) / tt.L[m])), add(f"{name}: over a length in 1.5 s", (hop[m] > 1).mean())
             fw = -tt.R[m][:, :, 2]
             add(f"{name}: along the tank", (np.abs(fw[:, 0]) > .866).mean()), add(f"{name}: one way", abs((np.sign(fw[:, 0])).mean()))
+            q = tt.X[m] - w.origin[k]                                        # run 5: how bunched, as the glass shows them: counts in 8 x 4 cells of its face, their spread over
+            c, _, _ = np.histogram2d(q[:, 0], q[:, 1], bins=(8, 4), range=((-.8, .8), (0, .9)))      # what an even scatter of as many gives (1: even; a shoal that bunches and thins: 2 or more)
+            add(f"{name}: bunching", c.std() / max(np.sqrt(c.mean()), 1e-9))
         doing = w.doing()
         for s, ids in seen.items():
             v = np.zeros(w.cast.n, bool)

@@ -127,8 +127,29 @@ def poses(out) -> None:
 
 UE = np.array([[0., 0, -1], [1, 0, 0], [0, 1, 0]])                   # the tank's frame (right, up, to the viewer) -> Unreal's (into the tank, right, up)
 K = 1.36                                                             # water looks so much shallower than it is
-LAMP = dict(x=(-.47, .42), y=1.014, z=-.24)                           # the scene's one narrow bar over the discus tank
+LAMP = dict(x=(-.47, .42), y=1.014, z=-.24)                           # the scene's one narrow bar over the discus tank; use() sets the tank's own
+TANK_OF = {"south-screen": "discus", "north-screen": "green"}
+BACK = {"discus": (np.array([.030, .021, .012]), "painted"), "green": (np.array([.085, .105, .100]), "lit")}      # a back painted dark; a back lit from behind (Green Aqua)
+
+
+def use(key):
+    """The tank's own lamp, from the scene file: one View is drawn at a time."""
+    from aquarium.tools.planted_green import TANKS, WATER
+    l = TANKS[key]["shell"]["lamps"][0]
+    global WARM, ROOM
+    ROOM = ROOMS[key]
+    LAMP.update(x=(l["x"] - l["length"] / 2, l["x"] + l["length"] / 2), y=WATER + l["above"], z=l["z"], power=l["power"] / 2.6)       # 2.6: the discus tank's, which LIGHT was set by
+    WARM = np.array(l.get("colour", (1.0, .94, .82)), float)                                                                         # the lamp's own colour
+    if TANKS[key]["shell"].get("back") == "painted":
+        BACK[key] = (np.array(TANKS[key]["shell"]["paint"]) * .30, "painted")                                                   # the painted back as the shell has it, in the lamp's light far below it
+    else:
+        BACK[key] = (np.array((.78, .82, .84)) * 1.6 * LAMP["power"], "lit")      # a lit panel: the shell's (0.8 white, tank_shell_solid.hlsl, times the lamp's level), nearly
+                                                                                  # white in the middle as in the film (run 5, round 3: the shell's wall paint read flat grey)
+    return TANKS[key]
 LIGHT, WARM = 9.0, np.array([1.0, .94, .82])
+ROOM = (1.6, .25, .30, 5.0)                                          # what silver mirrors (aq_scene_fish.TANK["Room"]: surface, walls, bed, gain); use() sets the tank's own
+ROOMS = {"discus": (1.6, .20, .85, 5.0), "green": (1.6, .35, .60, 5.0)}      # run 5: under the bar the pale sand is the brightest thing below a fish, not .30: a flank turned a little
+                                                                     # down mirrors it, the film's moving pale sheen. planted_export gives each kind its tank's, for the engine
 SET_IN = {"Kind": 1, "UV": 2, "Id": 2, "VC": 4, "TBN": 9}
 
 
@@ -202,6 +223,8 @@ class View:
     def __init__(self, px=1280, window=None, ss=2, screen="south-screen"):
         from aquarium.tools.planted_sketch import panes
         p = panes()[screen]
+        self.key = TANK_OF[screen]
+        self.tank = use(self.key)
         self.eye = p["eye"] - (p["mid"] - np.array([0, p["height"] / 2, 0]))
         x0, x1, y0, y1 = window or (-p["width"] / 2, p["width"] / 2, 0, p["height"])
         self.box, self.k, self.ss = (x0, x1, y0, y1), px * ss / (x1 - x0), ss
@@ -233,9 +256,9 @@ class View:
                 self.things.append((f, shade, Q, dim))
 
     def picture(self, plain=None) -> Image.Image:
-        from aquarium.tools.planted_set import TANK
+        use(self.key)
         sun = Shade(self.casts) if self.casts else None
-        loss, veil = np.array(TANK["shell"]["loss"]), np.array(TANK["shell"]["veil"])
+        loss, veil = np.array(self.tank["shell"]["loss"]), np.array(self.tank["shell"]["veil"])
         out = self.water() if plain is None else np.broadcast_to(np.asarray(plain, float), (self.h, self.w, 3)).copy()
         for i, (F_, shade, Q, dim) in enumerate(self.things):
             y, x = np.nonzero(self.ids == i)
@@ -266,14 +289,24 @@ class View:
             top = np.where(d[..., 1] > 0, (WATER - self.eye[1]) / d[..., 1], 9)
         first = np.minimum(np.minimum(back, end), top)
         p = self.eye + d * first[..., None]
-        up = np.clip(p[..., 1] / WATER, 0, 1)
-        glow = np.exp(-((p[..., 0] + .02) / .62) ** 2)
-        c = np.array([.030, .021, .012]) * (.35 + (1.5 * up ** 2) * (.4 + .9 * glow))[..., None]
-        c = np.where((first == end)[..., None], c * .72, c)
+        # an end wall is a mirror of the tank (planted.md): it shows the back, round the corner, a little dimmer. Run 4 painted it flat at 0.72 of the back,
+        # and the back read as a hard rectangle (the keeper, 24 Dec, 22:00)
+        q = self.eye + d * back[..., None]
+        bx = np.where(q[..., 0] > WIDE / 2, WIDE - q[..., 0], np.where(q[..., 0] < -WIDE / 2, -WIDE - q[..., 0], q[..., 0]))
+        side = (first == end)
+        px_, py_ = np.where(side, bx, p[..., 0]), np.where(side, np.minimum(q[..., 1], WATER), p[..., 1])
+        up = np.clip(py_ / WATER, 0, 1)
+        glow = np.exp(-((px_ + .02) / .55) ** 2)
+        paint, how = BACK[self.key]
+        if how == "painted":
+            c = paint * (.22 + (1.3 * up ** 2) * (.25 + .95 * glow))[..., None]                       # dark, lit only high up and under the lamp
+        else:
+            c = paint * (.45 + .55 * glow + .55 * (1 - up) ** 2)[..., None]                              # a lit back: bright low, where it shows between the plants
+        c = np.where(side[..., None], c * .80, c)
         u, w = p[..., 0], p[..., 2] * K
         wave = np.sin(u * 61 + 2.1 * np.sin(w * 47)) + np.sin(w * 83 - u * 29 + 1.7 * np.sin(u * 37))
         under = np.exp(-(np.maximum(np.maximum(LAMP["x"][0] - u, u - LAMP["x"][1]), 0) / .10) ** 2 - ((w - LAMP["z"]) / .12) ** 2)
-        return np.where((first == top)[..., None], c * .7 + (under * (.05 + .8 * np.clip(wave - .9, 0, 1) ** 1.5))[..., None] * WARM, c)
+        return np.where((first == top)[..., None], c * .7 + (under * (.03 + .25 * np.clip(wave - .9, 0, 1) ** 1.5))[..., None] * WARM, c)
 
 
 def lit(c, n, v, P, rough, spec, ao, sun, glow=0.0, through=0.0):
@@ -286,7 +319,7 @@ def lit(c, n, v, P, rough, spec, ao, sun, glow=0.0, through=0.0):
     nl, nv, nh = np.clip((n * l).sum(1), 0, 1), np.clip((n * v).sum(1), .02, 1), np.clip((n * half).sum(1), 0, 1)
     a2 = np.clip(rough, .05, 1) ** 4
     gloss = a2 / (np.pi * (nh * nh * (a2 - 1) + 1) ** 2) * (.08 * spec) / (4 * np.maximum(nl * .5 + .5, .1) * np.maximum(nv, .1)) * nl
-    power = LIGHT * np.clip(.42 / far, .25, 1.5) * sun
+    power = LIGHT * LAMP.get("power", 1.0) * np.clip(.42 / far, .25, 1.5) * sun
     soft = (.10 + .42 * (n[:, 1] * .5 + .5) ** 1.5 + .14 * np.clip(n[:, 2], 0, 1)) * ao
     out = c * ((power * nl / np.pi)[:, None] * WARM + soft[:, None] * np.array([1.0, .93, .80])) + (power * gloss)[:, None] * WARM + glow
     return out + through * (power * np.clip(-(n * l).sum(1), 0, 1) / np.pi)[:, None]
@@ -308,21 +341,24 @@ def _set_skin():
 
 
 UNIT = lambda q: q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)      # noqa: E731
-OF = {"wood": (0, "wood"), "twigs": (0, "wood"), "leaves": (1, "leaf"), "sand": (2, "sand")}
+OF = {"wood": (0, "wood"), "twigs": (0, "wood"), "leaves": (1, "leaf"), "sand": (2, "sand"), "bed": (2, "sand"), "stones": (4, "sand")}
 
 
-def furnish(view: View, names=("wood", "leaves", "twigs", "sand"), fine=1.0, shift=(0, 0, 0)) -> None:
+def furnish(view: View, names=("wood", "leaves", "twigs", "sand"), fine=1.0, shift=(0, 0, 0), green=None) -> None:
+    """The set into the view: planted_set's meshes by `names`, and planted_green's by `green` (of the view's own tank)."""
+    from aquarium.tools import planted_green as G
     from aquarium.tools import planted_set as P
     run, maps_ = _set_skin()
-    for n, m in P.meshes(names, fine).items():
-        kind, skin = OF[n]
+    got = {**(P.meshes(names, fine) if names else {}), **(G.meshes(view.key, green) if green else {})}
+    for n, m in got.items():
+        kind, skin = OF.get(n, (G.KIND.get(n, 3), "leaf"))
         pts = m.points + shift
         N_, T, B = F._tangents({"points": m.points, "faces": m.faces, "uv0": m.uv0, "normals": m.normals})
 
         def shade(at, eye, sun, m=m, kind=kind, skin=skin, T=T, B=B, pts=pts):
             Q, nn = at(pts), UNIT(at(m.normals))
             v = UNIT(eye.eye - Q)
-            back = (nn * v).sum(1, keepdims=True) < 0 if kind == 1 else np.zeros((len(Q), 1), bool)
+            back = (nn * v).sum(1, keepdims=True) < 0 if kind in (1, 3) else np.zeros((len(Q), 1), bool)
             s = run(Kind=kind, UV=at(m.uv0), Id=at(m.uv1), VC=at(m.colours), TBN=np.stack([UNIT(at(T)), UNIT(at(B)), nn], 1).reshape(-1, 9), **dict(zip(("BaseTex", "NormalTex", "OrmTex"), maps_[skin])))
             nor = np.where(back, -s["Nrm"], s["Nrm"])
             away = np.where((nn * (np.array([0, LAMP["y"], LAMP["z"]]) - Q)).sum(1) > 0, 1.0, -1.0)[:, None]
@@ -355,7 +391,7 @@ def swim(view: View, fish, runs, metres, at, yaw, pitch=0.0, roll=0.0, state=STI
         lamp = (-LAMP["z"] * 100, np.mean(LAMP["x"]) * 100, LAMP["y"] * 100, np.ptp(LAMP["x"]) * 50)
         s = runs["skin"](TBN=np.stack([UNIT(at_(tan)), UNIT(at_(bit)), UNIT(at_(nor))], 1).reshape(-1, 9), Wide=.01, WP=Q @ UE.T * 100, Cam=UE @ eye.eye * 100, Fwd=(1.0, 0, 0), Near=0.0,
                          UV=at_(m["uv0"]), VC=at_(m["colours"][:, :3]), BaseTex=maps_["base"], NormalTex=maps_["normal"], OrmTex=maps_["orm"], UpTurn=at_(got["Turned"]),
-                         LP=at_(m["points"] @ F._UE.T * 100) * scale, Seed=seed, Sheen=fish.numbers["Sheen"], LampA=lamp, LampB=lamp, Room=(1.1, .05, .30, 5.0), Warm=(*WARM, 1.0))
+                         LP=at_(m["points"] @ F._UE.T * 100) * scale, Seed=seed, Sheen=fish.numbers["Sheen"], LampA=lamp, LampB=lamp, Room=ROOM, Warm=(*WARM, 1.0))
         v = UNIT(eye.eye - Q)
         n = s["Nrm"] @ UE
         n = np.where((n * v).sum(1, keepdims=True) < -.05, -n, n)
@@ -378,16 +414,27 @@ def tetras(n=30, seed=4):
     return out
 
 
-def tv(px=1280, window=None, ss=2, fine=1.0, fish=True, only=None, names=("wood", "leaves", "twigs", "sand")) -> Image.Image:
-    v = View(px, window, ss)
-    furnish(v, names, fine)
+def tv(px=1280, window=None, ss=2, fine=1.0, fish=True, only=None, names=("wood", "leaves", "twigs", "sand"), screen="south-screen") -> Image.Image:
+    v = View(px, window, ss, screen)
+    from aquarium.tools import planted_green as G
+    if v.key == "green":
+        furnish(v, (), fine, green=G.NAMES["green"])
+        if fish:
+            from aquarium.tools import planted_tetra as T
+            f, runs, rng = T.build("neon"), T.shaders(), np.random.default_rng(5)
+            for k in range(60):                                   # a loose shoal in two bunches: the world puts the real ones
+                c = (-.35, .55, -.30) if k % 3 else (.25, .62, -.22)
+                at = np.array(c) + rng.normal(0, 1, 3) * (.13, .06, .09)
+                swim(v, f, runs, rng.uniform(.027, .034), at, rng.choice((90, 270)) + rng.normal(0, 18), rng.normal(-2, 6), 0, (rng.uniform(), .2, 0, rng.uniform(), .3, (.1, .1, 0), (0, 0)), 1)
+        return v.picture()
+    furnish(v, names, fine, green=G.NAMES["discus"])
     if fish:
         for i, (n, metres, at, yaw, pitch, roll) in enumerate(CAST[:only]):
             f, runs = dress(n)
             swim(v, f, runs, metres, at, yaw, pitch, roll, ((i * .37) % 1, .10, .25 * np.sin(2.4 * i), (i * .29) % 1, .45, (.3 * np.sin(i), -.3 * np.sin(i), .1), (0, 0)), 0 if px > 900 else 1)
         from aquarium.tools import planted_tetra as T
         f = T.build("cardinal")
-        runs = {"move": F.mover(), "skin": F.skinner()}
+        runs = T.shaders()
         for metres, at, yaw, pitch, t, bend in tetras():
             swim(v, f, runs, metres, at, yaw, pitch, 0, (t, .3 * (abs(bend) > .2), bend, t, .3, (.1, .1, 0), (0, 0)), 1)
     return v.picture()
@@ -398,7 +445,7 @@ def life(out) -> None:
     from aquarium.tools import planted_tetra as T
     cell, rows = (620, 460), []
     wide = cell[0] / 3840 * 1.65
-    who = [(n, *dress(n), .165) for n in D.LOOKS] + [("cardinal", T.build("cardinal"), {"move": F.mover(), "skin": F.skinner()}, .032)]
+    who = [(n, *dress(n), .165) for n in D.LOOKS] + [("cardinal", T.build("cardinal"), T.shaders(), .032)]
     for z, words in ((-.07, "7 cm behind the glass"), (-.52, "52 cm behind it")):
         row = []
         for i, (n, f, runs, L) in enumerate(who):
@@ -417,7 +464,7 @@ def tetra(out) -> None:
     c = (700, 420)
     rows = [[(photo("tetra_038.jpg", (40, 180, 940, 600)), "photograph 038"), (photo("tetra_044.jpg", (40, 60, 960, 420)), "photograph 044"), (photo("tetra_033.jpg", (380, 60, 780, 560)), "photograph 033")]]
     for f, n in ((T.build("cardinal"), "cardinal"), (T.build("neon"), "neon")):
-        rows.append([(F.picture(f, c, view=v, state=(.1, .3, .1, .25, .3, (.1, .1, 0), (0, 0))), f"ours: {n}") for v in ((90, 0), (75, 12), (25, 6))])
+        rows.append([(F.picture(f, c, view=v, state=(.1, .3, .1, .25, .3, (.1, .1, 0), (0, 0)), runs=T.shaders()), f"ours: {n}") for v in ((90, 0), (75, 12), (25, 6))])
     sheet(rows, out, c)
 
 
@@ -461,7 +508,7 @@ def main() -> None:
         return globals()[a[0]](a[1])
     box = tuple(float(q) for q in o["window"].split(",")) if "window" in o else None
     px = int(o.get("px", 1280))
-    tv(px, box, int(o.get("ss", 2)), float(o.get("fine", 1)), "--bare" not in a, int(o["only"]) if "only" in o else None).save(a[1], quality=92)
+    tv(px, box, int(o.get("ss", 2)), float(o.get("fine", 1)), "--bare" not in a, int(o["only"]) if "only" in o else None, screen=o.get("screen", "south-screen")).save(a[1], quality=92)
     print("wrote", a[1], flush=True)
 
 

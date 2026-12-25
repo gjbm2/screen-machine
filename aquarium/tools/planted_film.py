@@ -43,7 +43,8 @@ def frame(w) -> dict:
             "dline": np.einsum("bij,bki->bkj", b.R, b.lines() - b.X[:, None])[:, :, 0] / b.L[:, None],
             "mode": np.array([1 if not life.hang[i] and MODE.get(o, 0) == 0 else MODE.get(o, 0) for i, o in enumerate(life.on)]),
             "asked": w.tip.copy(), "spread": w.fins_up.copy(), "dark": w.bars.copy(), "tX": tt.X.copy(), "tR": tt.R.copy(),
-            "tline": np.einsum("bij,bki->bkj", tt.R, tt.lines() - tt.X[:, None])[:, :, 0] / tt.L[:, None]}
+            "tline": np.einsum("bij,bki->bkj", tt.R, tt.lines() - tt.X[:, None])[:, :, 0] / tt.L[:, None],
+            "lX": w.leaves.X.copy() if w.leaves else np.zeros((0, 3)), "lR": w.leaves.R.copy() if w.leaves else np.zeros((0, 3, 3))}
 
 
 def tape(path, seconds, seed=1, after=20.0, night=0.0, scene=None):

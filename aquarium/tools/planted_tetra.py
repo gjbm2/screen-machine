@@ -77,7 +77,7 @@ def paint(q):
             spark = line(np.abs(y - lo + .004), .007, .005) * step(.14, .2, x) * (1 - step(.44, .56, x)) * step(.35, .7, f.each)
             c = mix(c, hx("#C9B8F0"), .75 * spark)                                                          # violet-white glints along its lower edge
             c = mix(c, hx("#1A0C08"), line(distance(x, y, [(.54, -.105), (.62, -.080), (.70, -.044)]), .0035, .003) * .55)
-            metal = np.maximum(np.maximum(.42 * stripe, .80 * np.maximum(silver, under * (1 - coming))), np.maximum(.8 * spark, .55 * face * step(.03, -.03, y)))
+            metal = np.maximum(np.maximum(.97 * stripe, .80 * np.maximum(silver, under * (1 - coming))), np.maximum(.8 * spark, .55 * face * step(.03, -.03, y)))      # the stripe at 0.97: planted_tetra_skin.hlsl knows it by that
             return Skin(live(c, f, .45), rough=.36 + .10 * f.rim, metal=metal)
         c = mix(fill(f, glass), hx("#B9BEB4"), .4 * f.rim)
         if part == "tail":
@@ -117,3 +117,23 @@ def build(name):
     from aquarium.tools.planted_discus import clearer
     from aquarium.tools.scene_fish import build as made
     return clearer(made(LOOKS[name]), .42, 7)
+
+
+STRIPE = (1.0, .4, .7, 0.0)                                        # planted_tetra_skin.hlsl: how much of the surface's light the stripe mirrors, its own gain, how blue (run 5 round 2: .55 and no blue left it blotchy and pale)
+
+
+def own_numbers(name):
+    """The vector of planted_tetra_skin.hlsl."""
+    return {"Stripe": STRIPE}
+
+
+def shaders(name=None):
+    """scene_fish.picture's `runs`: fins_move.hlsl, and fish_skin.hlsl with the stripe's own piece in it, run as they stand."""
+    from aquarium.tools import scene_fish as F
+    from aquarium.tools.shader_run import compiled, text
+    code = text("fins_tank_water", "fish_skin")
+    for a, b in (("max(fwidth(LP.x), fwidth(LP.z))", "Wide"), ("Parameters.TangentToWorld", "TBN"), ("Parameters.TwoSidedSign", "1.0"), ("float3 orm = ", text("planted_tetra_skin") + "\nfloat3 orm = ")):
+        assert a in code, a
+        code = code.replace(a, b, 1)
+    skin = compiled(code, {**F.SKIN_IN, "Stripe": 4}, F.SKIN_OUT, ["BaseTex", "NormalTex", "OrmTex"])
+    return {"move": F.mover(), "skin": lambda **k: skin(**k, Stripe=STRIPE)}

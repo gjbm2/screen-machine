@@ -126,7 +126,7 @@ thin crossing roots broke that up. In grey the stones on the right are still pla
 - **End walls that mirror the tank,** fish included: with the standing eye they are 8 % of the picture at each side. A plain wall there would be the largest fake in the frame.
 - The surface from below as a mirror with a slight ruffle: it reflects the real contents, and the lamp glints in it.
 - Depth: things behind the glass look nearer by 1/1.33 (the sketch bends each ray at the glass; no air is in the picture any more, so the squash alone will do).
-- Water colour for each: tea for the discus (start at 1.5 per metre at 440 nm), nearly clear for the green tank.
+- Water colour for each: for the discus nearly clear with a trace of tea (run 5: the film's back is dark navy and its bar cool white; 1.5 a metre of blue made the tank sepia), nearly clear for the green tank.
 - A place in the world for each tank, well apart, and one lamp clock for both.
 
 **For each instance, beyond the wire record** (position, attitude, stroke phase and strength):
@@ -153,14 +153,53 @@ thin crossing roots broke that up. In grey the stones on the right are still pla
 
 ## Next
 
-Run 2's motion, shapes and world stages are done (24 Dec). Their notes, each with what is still wrong: `aquarium/handover/wip/planted/motion.md`, `shapes.md`, `world.md`. The owner on the movement, 24 Dec, 17:41: yes.
-Next is the engine: the left tank's four meshes, the discus and the cardinals under its real lamp (`shapes.md`, "What the next stage does first").
-Still to make as shapes: the right tank's stones, wood, carpet, moss, stems, fern and path; a falling leaf. The layout and the animals of both tanks are in `aquarium/scene/planted.json` and live.
+Run 2's motion, shapes and world stages are done (24 Dec); run 5's mend and together (25 Dec); run 5's engine stage stopped at 14:30 with no Unreal picture: the build session stopped answering the job queue at 11:35 (`wip/planted/engine.md`). In it the green tank's wood was made again as Green Aqua's (`planted_green_wood.py`: 57 limbs arching across from both mounds, in the scene file, so the world's solids too) and its stems are four plants of different heights. Their notes, each with what is still wrong: `aquarium/handover/wip/planted/motion.md`,
+`shapes.md`, `world.md`, `mend.md`, `together.md`. The owner on the movement, 24 Dec, 17:41: yes. Both tanks' sets are made as shapes (run 5): the left tank's roots, litter,
+sand and Anubias; the right tank's bed and path, carpet, stones, wood, moss, mounds, stems and fern; and the falling leaf (`planted_leaf.py`, a species of the world).
+The scene's record for the switch is ready but not live: `aquarium/handover/wip/planted/planted.yaml` (it goes to `aquarium/exhibits/` when the level is made).
+
+## Next: in the engine
+
+Each is one Unreal job under five minutes, in this order, through the build session's queue (`aquarium/handover/WORKING_ON_PC22.md`). First, on the processor (no Unreal):
+
+```bash
+cd /home/gjbm2/dev/screen-machine; export PYTHONPATH=.; P=~/.venvs/sm-aquarium/bin/python
+aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_export                       # meshes, maps, shapes.json (after any shape change)
+aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_engine record                # tank_shell.json, planted.json (after any change to a tank's "shell")
+aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_engine moments --at 40,55 --seed 5      # the poses a, b
+aquarium/tools/builder_cpu.sh python -m aquarium.tools.unreal_dry aq_planted "bring()" "aq_tank_shell.collection()" "materials()" "level('south-screen','hand')" --compile
+aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_move_check                   # the shaders' movement beside the world's, every vertex (all good, 25 Dec)
+```
+
+(25 Dec, 09:31: the south dry run clean with every shader compiled; the north one clean but for 23 rows about variant meshes that do not exist, `_v2`.. of the tetras and the
+leaf and `_v4`.. of the discus: the dry run's stand-in says every asset exists, so its `live()` checks them. In the engine only real ones are asked.)
+
+Then the jobs:
+
+1. **bring** (the meshes and maps into `/Game/Aquarium/Planted/`), in three jobs by size (about 100 MB of meshes; the roots alone 922k triangles):
+   `$P -m aquarium.tools.unreal_jobs add planted --minutes 5 --who "Aquarium scenes" "scene_still --module aq_planted --name planted_bring_a --steps bring --call \"bring=bring(['Discus','Cardinal','Neon','Twigs','FallingLeaf','T_Planted'])\""`
+   (queued 25 Dec 12:46 as 25-124636-planted), then the same with `bring(['Planted_Wood','Leaves','Sand','DiscusAnubias'])`, then `bring(['Green'])`.
+2. **materials** (set, falling leaf, the discus and tetra materials and their instances):
+   `$P -m aquarium.tools.unreal_jobs add planted --minutes 5 --who "Aquarium scenes" "scene_still --module aq_planted --name planted_materials --steps materials"`
+3. **level** (both tanks, one enclosure for each TV, well apart; no animals):
+   `$P -m aquarium.tools.unreal_jobs add planted --minutes 5 --who "Aquarium scenes" "scene_still --module aq_planted --name planted_level --steps level --call \"level=level('south-screen','none')\""`
+4. **a 1280 x 720 still of each TV without animals**, for light and layout (the platform's check: 1-99 % over 3.5 stops, local contrast over 0.45, darkest 1 % under 0.06):
+   `$P -m aquarium.tools.unreal_jobs add planted --minutes 5 --who "Aquarium scenes" "scene_still --module aq_planted --name planted_r1_empty_south --size 1280x720 --steps level,still --call \"level=level('south-screen','none')\"" "scene_still --module aq_planted --name planted_r1_empty_north --size 1280x720 --steps level,still --call \"level=level('north-screen','none')\""`
+5. **a still with the hero posed** (the seven discus where the shapes stage put them; then the world's own moment `a`):
+   `$P -m aquarium.tools.unreal_jobs add planted --minutes 5 --who "Aquarium scenes" "scene_still --module aq_planted --name planted_r1_hand --size 1280x720 --steps level,still --call \"level=level('south-screen','hand')\"" "scene_still --module aq_planted --name planted_r1_a_north --size 1280x720 --steps level,still --call \"level=level('north-screen','a')\"" "scene_still --module aq_planted --name planted_live --steps live"`
+
+6. **the clip** (the world's own recording played in the engine; `aq_planted_play.py`):
+   `aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_engine tape --at 40 --seconds 10 --seed 5 --screen south-screen`, then
+   `$P -m aquarium.tools.unreal_jobs add planted --minutes 10 --who "Aquarium scenes" "scene_still --module aq_planted_play --view planted --name planted_clip --size 1920x1080 --steps level,still --call \"level=film('south-screen')\" --call \"still=clip({out}, {w}, {h}, frames=600, cost=True)\" --cost" "scene_still --module aq_planted --name planted_live --steps live"`
+
+The last step of the last job is always `live`: it leaves the level on disk as the service opens it. What to look at first in the stills: the discus' sheen under the real bar (their
+silver mirrors `Room`, per kind in `planted.json`), the navy back falling into the corners, the green tank's carpet and soil, and that each mesh stands where the processor's picture has it
+(the set is squashed by its instance, 1 / K deep, as the cichlid's stones are).
 
 ## Files
 
-- In the repo: `aquarium/scene/planted.json`, `aquarium/service/world/planted.py` and `planted_tetra.py`, `aquarium/service/tests/test_planted.py`, `aquarium/tools/planted_sketch.py`, `planted_motion.py`, `planted_film.py`, `planted_encounters.py`, `planted_discus.py`, `planted_set.py`, `planted_shapes.py`, `planted_export.py`, `aquarium/handover/wip/planted/`, this note.
-- Rounds of looking: `<workspace>/assets/planted/motion/`. The clip's card: `<workspace>/review/planted-2-clip/`.
+- In the repo: `aquarium/scene/planted.json`, `aquarium/service/world/planted.py` and `planted_tetra.py`, `aquarium/service/tests/test_planted.py`, `aquarium/tools/planted_sketch.py`, `planted_motion.py`, `planted_film.py`, `planted_encounters.py`, `planted_discus.py`, `planted_set.py`, `planted_shapes.py`, `planted_export.py`, `planted_green.py`, `planted_engine.py` (also `tape`), `planted_together.py`, `planted_move_check.py`, `planted_green_wood.py`, `planted_engine_sheet.py`, `aquarium/service/world/planted_leaf.py`, `aquarium/unreal/Python/aq_planted.py`, `aq_planted_play.py`, `aquarium/unreal/Shaders/planted_*.hlsl`, `aquarium/handover/wip/planted/`, this note.
+- Rounds of looking: `<workspace>/assets/planted/motion/`, run 5's `mend/` and `together/` (the world through both TVs with its real shapes and skins: `aquarium/tools/planted_together.py`). The clip's card: `<workspace>/review/planted-2-clip/`.
 - Out of git, in `<workspace>/assets/planted/references/`: the films, `planted_film_sheet.jpg`, `planted_tetra_sheet.jpg`, `planted_photos_animals.jpg`, `planted_photos_set.jpg`, `planted_photo_sources.txt`, and the gathered photographs in `photos/raw/`.
 - The meshes and their maps: `<workspace>/assets/planted/` (`shapes.json`: the import rows). For the keeper: `<workspace>/review/planted-shapes/shapes.jpg`, `<workspace>/review/planted-world/world.mp4`.
 - The card: `<workspace>/review/planted-1-film/`.

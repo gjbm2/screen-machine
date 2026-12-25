@@ -52,7 +52,7 @@ def lived():
     body = np.flatnonzero(b.half > 0)
     room = w.tank
     box = np.array([t.box for t in w.tanks])
-    out = {"w": w, "discus in the set": 0.0, "discus over a wall": 0.0, "discus middles, lengths": 9.0, "discus lean": 0.0, "tetra in the set": 0.0, "tetra over a wall": 0.0,
+    out = {"w": w, "discus in the set": 0.0, "discus over a wall": 0.0, "discus middles, lengths": 9.0, "discus lean": 0.0, "tetra in the set": 0.0, "tetra snout or tail in the set": 0.0, "tetra over a wall": 0.0,
            "tetra in a discus": 9.0, "tetra through tetra": 9.0, "discus lengths a second": 0.0, "tetra m/s": 0.0}
     for k in range(int(MINUTES * 3600)):
         w.step()
@@ -62,6 +62,9 @@ def lived():
         for name, X, r in (("discus", at[mid], room[w.d]), ("tetra", tt.X, tt.room)):
             gap = SO.nearest_many(np.ascontiguousarray(X), r, S)[0]
             out[name + " in the set"] = max(out[name + " in the set"], float(-gap.min()))
+        ends = tt.lines()[:, [0, -1]].reshape(-1, 3)                       # the snout and the tail's tip: the middle alone let a tail lie 18 mm in a root's crook (run 4)
+        gap = SO.nearest_many(np.ascontiguousarray(ends), np.repeat(tt.room, 2), S, True)[0]
+        out["tetra snout or tail in the set"] = max(out["tetra snout or tail in the set"], float(-gap.min()))
         for name, X, r in (("discus", at[body], room[w.d][own[body]]), ("tetra", tt.lines()[:, ::4].reshape(-1, 3), np.repeat(tt.room, 5))):
             out[name + " over a wall"] = max(out[name + " over a wall"], float(np.maximum(box[r][:, ::2] - X, X - box[r][:, 1::2]).max()))
         d = np.linalg.norm(at[mid][:, None] - at[mid][None], axis=2) + 9 * np.eye(b.n)
@@ -81,6 +84,7 @@ def lived():
 def test_nothing_goes_through_anything(lived):
     w = lived["w"]
     assert lived["discus in the set"] < .002 and lived["tetra in the set"] < .002, "the middle of a body is never inside wood, stone, a plant, the bed or the glass"
+    assert lived["tetra snout or tail in the set"] < .006, "nor a tetra's snout or tail more than a few millimetres in wood, stone or a plant"
     assert w.felt.deepest.max() < .012, "a discus's touch gives by millimetres"
     assert lived["discus over a wall"] < .008 and lived["tetra over a wall"] < .008, "nobody's nose or tail is out of the tank"
     assert lived["discus middles, lengths"] > .08, "two discus are never in one place"
@@ -123,6 +127,9 @@ def test_the_record_says_what_they_do():
     b, tt = w.b, w.tetras
     for species, first, rec in groups:
         p = rec["p"].astype(float) / 100
+        if w.cast.species[species]["name"] == "leaf":                  # a falling leaf: its place only
+            assert np.allclose(np.stack([p[:, 1], p[:, 2], -p[:, 0]], 1), w.leaves.X, atol=1e-3)
+            continue
         X, st = (b.X, b.state()) if species == 0 else (tt.X[first - w.t_.start:][:len(rec)], tt.state(slice(first - w.t_.start, first - w.t_.start + len(rec))))
         assert np.allclose(np.stack([p[:, 1], p[:, 2], -p[:, 0]], 1), X, atol=1e-3)
         assert np.allclose(rec["amp"] / 255, np.clip(st["amp"], 0, 1), atol=.01) and np.allclose(rec["bend"] / 127, np.clip(st["bend"], -1, 1), atol=.01)

@@ -28,6 +28,7 @@ from aquarium.service.world import base
 from aquarium.service.world import fins as FN
 from aquarium.service.world import flow
 from aquarium.service.world import life as LF
+from aquarium.service.world import planted_leaf as PL
 from aquarium.service.world import planted_tetra as PT
 from aquarium.service.world import solids as SO
 from aquarium.service.world import tank_shell as TS
@@ -40,6 +41,7 @@ WOOD, STONE, PLANT = 1, 2, 3                    # solids' `what`
 WHAT = {"wood": WOOD, "stone": STONE, "plant": PLANT}
 CELL = 0.05                                     # metres between the bed's heights
 STEP = 0.004                                    # metres: a limb that thins by more than this is given as more than one capsule
+MOSSED = {"green": 0.010}                       # metres of moss over the wood (planted_green.coat, run 6: up to 11 mm deep), met as wood
 
 
 # ---------------------------------------------------------------------------------------------------------------- the set
@@ -66,9 +68,10 @@ def heights(tank: dict, origin=(0.0, 0.0, 0.0), wide=1.65) -> dict:
 def solids(tank: dict, room: int, origin=(0.0, 0.0, 0.0)) -> list[dict]:
     """Its limbs as capsules and its balls as ellipsoids, as solids.make takes them. The leaves lie on the bed and stop nobody."""
     o, out = np.asarray(origin, float), []
+    moss = MOSSED.get(tank.get("key"), 0.0)
     for limb in tank["set"]["limbs"]:
         p = np.asarray(limb["at"], float) + o
-        r = np.linspace(limb["r"][0], limb["r"][1], len(p))
+        r = np.linspace(limb["r"][0], limb["r"][1], len(p)) + (moss if limb["what"] == "wood" else 0.0)
         for a, b, ra, rb in zip(p[:-1], p[1:], r[:-1], r[1:]):
             n = max(int(math.ceil(abs(ra - rb) / STEP)), 1)
             for q in range(n):
@@ -86,7 +89,9 @@ def solids(tank: dict, room: int, origin=(0.0, 0.0, 0.0)) -> list[dict]:
 
 class Shoal(LF.Life):
     """life.py's engine, but a place is taken only as a flat fish takes it: another may hang close before or behind it, not beside it. (life.py keeps every
-    two animals half their joint lengths apart from middle to middle, as if they were balls: these stack one in front of another, as in the film.)"""
+    two animals half their joint lengths apart from middle to middle, as if they were balls: these stack one in front of another, as in the film.)
+    Run 5 tried the berth in each fish's own frame, with `beside` asking for a place off a fish's flank first: "one before another" stayed at 8 % (run 4: 6 to 8),
+    and the discus looked round less than once a minute each (test_they_live), so it is back as run 4 had it (aquarium/handover/wip/planted/mend.md, round 3)."""
 
     def __init__(self, *a, berth=(.95, .42), **k):
         self.berth = berth
@@ -224,7 +229,8 @@ class World(base.World):
         self.water = flow.Flow([sc["water"]] * len(self.tanks), self.seed, origin=self.origin)
         d = c.by_name["discus"]
         rows = [d]
-        self.d, self.t_ = c.slots("discus"), slice(c.slots("discus").stop, c.n)
+        self.d = c.slots("discus")
+        self.t_ = slice(self.d.stop, c.slots("leaf").start if "leaf" in c.by_name else c.n)            # the tetras: after the discus, before the leaves
         L, tank = c.length[self.d], c.tank[self.d]
         wood = LF.on_stones(self.S, 0, per=26, clear=.02, what=(WOOD,))
         litter = LF.on_bed(self.S, 0, n=250, clear=.04)
@@ -238,6 +244,9 @@ class World(base.World):
         self._plates()
         who = [s for s in c.species if "kick" in s]
         self.tetras = PT.Tetras(who, c.length[self.t_], c.tank[self.t_], self.S, self.origin, self.seed, self.night, big=self.big)
+        f = c.by_name.get("leaf")
+        self.leaves = PL.Falling(f["falling"], self.S, f["in_tank"].index(f["count"]), self.origin[f["in_tank"].index(f["count"])],
+                                 self.origin[0][1] + sc["water"]["surface"], self.seed) if f else None
         self._night = self.night
         self.tip, self.tip_s, self.level = np.zeros(len(L)), float(d["keeps"]["tip_s"]), float(d["keeps"]["nose_goes"])
         self.nod, self.lead = np.zeros(len(L)), float(d["keeps"].get("nose_leads", 0.0))
@@ -278,6 +287,8 @@ class World(base.World):
         self._plates()
         met = tt.counts.copy()
         tt.step(self.dt, there[self.t_])
+        if self.leaves:
+            self.leaves.step(self.dt, self.water.velocity(self.leaves.X, self.t, np.zeros(self.leaves.n, int) + self.leaves.room))
         self.touched_by(self.felt)
         self.touch("tetra on the set", tt.counts[0] - met[0])
         self.touch("tetra on a discus", tt.counts[1] - met[1])
@@ -303,6 +314,8 @@ class World(base.World):
                 at = self.cast.slots(s["name"])
                 who = slice(at.start - self.t_.start, at.stop - self.t_.start)
                 base.write_bodies(records[s["name"]], self.tetras.X[who], self.tetras.R[who], **self.tetras.state(who))
+        if self.leaves:
+            base.write_bodies(records["leaf"], self.leaves.X, self.leaves.R)
 
     def ask(self, species, what):
         if species == "all":
