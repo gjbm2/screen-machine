@@ -59,7 +59,8 @@ def level(screen="south-screen"):
     for tv in rec["screens"]:
         aq_tank_shell.shell(rec, tv, st)                    # what is behind that TV's glass
         ...                                                 # the view's rock, wood, plants, animals, at their true places in the box
-    aq_level.post(st)
+    aq_tank_shell.fill(rec, st)                             # the weak light from all round, once a level (the record's "fill_light", else 0.25)
+    aq_tank_shell.post(st)                                  # the shared post volume at the tanks' own exposure (EXPOSURE, 0), never aq_level.post(st)'s -0.75
     aq_level.camera(st, rec["cameras"][screen])             # a still's camera; live, the plug-in brings its own from the same panes
 
 def rock(rec):                                              # every material of the view's that is seen under water:
@@ -68,6 +69,14 @@ def rock(rec):                                              # every material of 
 ```
 
 A scene that stands on `aq_scene.Scene` (`docs/AQUARIUM_PLATFORM.md`) does the same with `S.shells(st)`, and its materials take the squash in `g.moved(node, cm)`.
+Its `dress(st, screen)` begins `made = S.shells(st); aq_tank_shell.post(st)`.
+**The fill** (25 Dec; docs/AQUARIUM_PLATFORM.md "Light and tone"): one sky light a level, the reef's daylight map at 0.25, its lower half black, so that undersides near the glass go dark. `S.shells()` calls it
+(the look's platform patch, in since 25 Dec 08:06); a level of a view's own calls `aq_tank_shell.fill(rec, st)` once. Calling it twice is safe: it sets the one "tank fill" it made before, it never makes a second.
+**The exposure** (25 Dec): since the look's patch `aq_level.post(st)` gives every level without a number of its own -0.75 (`aq_quality.EXPOSURE`), set for the sun and sky of open water, and `aq_scene` adds
+that post volume to any level that has none. A tank is lit by its lamps: at -0.75 the bar tank's middle was 109,128,128 sRGB beside B1's 192,198,166 and the spots tank's 17,21,15 beside the
+film's 57,75,66; at 0, 150,167,168 and 30,36,27, nearer both from top to bottom (`wip/tank-shell/engine.md`, round 2). So the tanks have their own, `aq_tank_shell.EXPOSURE` (0), as the reef
+has `aq_level.REEF_EXPOSURE`: a view calls `aq_tank_shell.post(st)` once, after the shell (it adds nothing if the level has a post volume already, and then aq_scene adds none).
+A view that needs another number passes it, `post(st, -0.25)`, and says why in its note; it never changes the shared one.
 
 `aq_tank_shell.materials()` must have run once in the project; a view never rebuilds or edits the shell's materials. `shell()` gives back
 `{"solids", "mirrors", "water", "haze", "line", "lights", "squash", "materials"}`; it opens and saves nothing. A screen that stands in for a TV (`devtest-l`) gets that TV's enclosure.
@@ -86,7 +95,7 @@ The scene's record (`aquarium/exhibits/<view>.yaml`) takes `scale: 1.0`, `eye_ba
 The lamps' level for the day's clock is one live value, `mpc:TankShell.Lamp` (0 to 1, all lamps of all tank views).
 
 **The frame.** Metres at life size. The origin is the middle of the picture's bottom edge, on the inside of the front glass. x to the viewer's right, y up, z towards the viewer. The inside is x -0.825 .. 0.825, y 0 .. 0.928, z -depth .. 0;
-the water stands to `s.level`, the picture's top edge in a full tank. Unreal's place of a shell point p is `C @ (origin + p) * 100` cm with `C` of `tank_shell_export.py`.
+the water stands to `s.level` in the world (a full tank's 0.5 mm under the picture's top edge, `TS.TOP`), and Unreal draws it at `s.drawn`: a full tank's 4.5 mm higher (`TS.OVER`, 25 Dec), 4 mm over the picture's top edge as a real tank's stands behind its rim, so no waterline and no air are ever seen along the top (at 0.5 mm under it the engine's jitter showed a black row that came and went). Only the drawing moved: no world changed. The front-glass sheets stop at the picture; the walls and mirrors go up to the drawn water. Unreal's place of a shell point p is `C @ (origin + p) * 100` cm with `C` of `tank_shell_export.py`.
 **A view places its things at their true places.** Under the water the picture is drawn nearer the glass by 1/1.36 (that is what looking into water does), and `squash()` in the material does it; a thing that crosses the terrarium's waterline shows the break a real one
 shows (a mesh needs vertices near the line for that). The shell's own pieces are already written as drawn.
 
@@ -119,7 +128,8 @@ The wait for a turn was 2 to 110 minutes: put into one job everything one look c
 - **Use a pale bed under a strong lamp.** The engine's bounced light comes on top: sand of 0.42 is as light as it goes.
 - **Give a bar more than one `Lamp`,** or build its own lights: the shell cuts a bar into pieces (one long light casts a hard shadow from its middle) and mirrors its ends in the end panes.
 - **Change the shell's level, materials or shared collection from a view's script.**
-- **Pay for mirrors it does not have.** The surface mirror cost the cichlid tank 3 to 4 ms a window at 56 steps. A tank with painted ends sets `steps: 16` in its shell, writes its record again, and reads the time again on the P4000 (once the shell's mirror material has been built with the count in it, `engine.md`). A record made before `steps` existed means 56.
+- **Leave its post volume to `aq_scene` or call `aq_level.post(st)`:** that is open water's -0.75, and the tank goes dim. `aq_tank_shell.post(st)` (above).
+- **Pay for mirrors it does not have.** The surface mirror cost the cichlid tank 3 to 4 ms a window at 56 steps (the keeper, P4000). The count is in the built mirror since 25 Dec (`Mark.z`): a tank with painted ends sets `steps: 16` in its shell and writes its record again. What 16 saves on the P4000 is not read yet (25 Dec: the queue did not run the timing; `wip/tank-shell/engine.md`, "What the next stage does first", has the two jobs). A record made before `steps` existed means 56.
 
 **The settings:**
 
@@ -128,12 +138,14 @@ The wait for a turn was 2 to 110 minutes: put into one job everything one look c
 | `depth` | front to back: 0.5 to 0.6 reads as a home tank | 0.60 |
 | `water` | None: full, to the picture's top edge. A number: the level above the bottom edge, with air over it | None |
 | `up` | with air: how far the walls go on above the picture | 0.45 |
-| `ruffle`, `lively`, `flow` | the surface's slope: 0.05 is a still tank, 0.15 a filter's return, 0.24 a strong one (B1); how much livelier at the filter's end; which end that is (-1 left, 1 right) | 0.045, 0.45, -1 |
+| `ruffle`, `lively`, `flow` | the surface's slope (its waves are 4 to 30 cm long since 25 Dec, for every tank alike): 0.05 is a still tank, 0.15 a filter's return, 0.24 a strong one (B1); how much livelier at the filter's end; which end that is (-1 left, 1 right) | 0.045, 0.45, -1 |
 | `back` | `painted`, `black`, `lit` (a lit panel), `none` (the view draws its own at z = -depth) | painted |
 | `ends` | `glass` (from in front an end pane is a full mirror), `painted`, `black`, `none` | glass, glass |
 | `paint`, `seam` | a painted wall's colour; the silicone in the back corners: width, lightness (0.03 is black silicone) | blue-grey; 7 mm, pale |
 | `sand` | the plain bed's colour | pale sand; the terrarium's is brown |
 | `substrate` | the bed's depth at the front glass and at the back; the first is a thin section against the glass at the picture's foot | 1.4 cm, 7 cm |
+| `pebbles` | the share of the bed that is pebbles of 4 to 10 mm among the fine grains, each its own shade (gravel, B11, B12); 0 for sand or soil. Its top lies in low heaps either way, by its light only: `TS.bed()` stays the plane things stand on. A record written before 25 Dec has none | 0.3 |
+| `patina` | how far a painted or black wall shows its weeks in water: soft mottling, algae dots where the light falls, the mulm's greenish band along the bed. 0 is pristine paint, which reads as felt or board. A record written before 25 Dec has none | 0.5 |
 | `lamps` | each: `x`, `z`, `above` the water, `length` (None: a bar over 0.8 of the tank), `width`, `cone`, `colour`, `power`. Four at most | one open bar, half way back, 20 cm up |
 | `loss`, `veil` | what a metre of the water takes of red, green, blue; what it throws towards the eye (haze, and the shafts under spots) | clear, faintly green |
 | `mist`, `drip`, `stain`, `meniscus` | a dripper's place and seconds between drops; the mineral band over a line with air above; the line's height | none; 3 mm |
@@ -149,7 +161,7 @@ the glass (the view's things too), its haze and shafts, and the lamps' light as 
 It draws no glass, no surface, no lamp, and does not move the eye.
 
 **What is not there yet**
-- **The engine's built mirror, solid and lamp materials are one edit behind the files** (24 Dec, 23:00): the end mirrors show faint pale outlines low down, and a black back wall under spots shows faint strands. Both are put right in the files and proved on the processor; one job builds them (`engine.md`, "What the next stage does first").
+- **A view's record must be written again** (`tank_shell_export.write`, after 25 Dec) to get `pebbles`, `patina` and the full tank's water drawn over the picture's top edge; an older record draws the plain bed, pristine walls and its water 0.5 mm under the edge, where the engine's jitter shows a black row. All six shell materials were built again on 25 Dec with the longer waves (`engine.md`, Run 5); the mirror without the dark blots in a lively surface and the patina's second form (no spots out of the water, soft green patches under it) were built at 20:15 (job `25-115219-tank-shell`): a view's still made before then shows blots that are gone now.
 - The mirrors can only show what is in the picture. A thing's far side, which a real mirror would show, is taken from its near side.
 - Rings from an animal that breaks the surface: the world can read `Ripple`, but only the dripper's rings are in the shaders. A small table of live ring centres would do it.
 - The dripper's rings are in the surface and the line, not in the engine's net of light on the floor.
@@ -177,7 +189,7 @@ In the order they matter:
 1. **The light comes from above and falls off.** Glare near the lamp, pools on the bed, a wall that darkens downwards and into the upper corners.
 2. **The surface is a mirror that is never still:** level dashes, livelier at one end. It shows the back wall and tall things upside down; a post's reflection breaks into blobs.
 3. **The ends are mirrors,** a little darker and greener than what they show, with a pale upright line of silicone at each back corner.
-4. **The line where the water meets the glass is thin and dark, with short white glints** (the old bright band was wrong). Along the back wall it is a dark level line.
+4. **The line where the water meets the glass is thin and dark, with short white glints** (the old bright band was wrong), where there is air in the picture (the terrarium). A full tank's is above the picture, hidden as a real one's is behind the rim: along the top the surface from below goes to the edge. Along the back wall it is a dark level line.
 5. **The bed comes to the glass** and ends in a thin section of grains, darker than its top.
 6. Haze enough to see the beams.
 

@@ -4,10 +4,10 @@
  "tank": {
   "south-screen": {"depth": 0.60, "flow": -1, "ruffle": 0.240, "paint": [0.50, 0.55, 0.57], "sand": [0.30, 0.235, 0.165], "substrate": [0.036, 0.085], "veil": [0.030, 0.036, 0.036],
    "lamps": [{"above": 0.14, "z": -0.42, "length": 1.55, "power": 2.9}]},
-  "north-screen": {"depth": 0.60, "flow": 1, "ruffle": 0.140, "back": "black", "seam": [0.007, 0.06], "substrate": [0.036, 0.085], "veil": [0.021, 0.030, 0.028],
-   "lamps": [{"x": -0.56, "z": -0.30, "above": 0.40, "length": 0.02, "width": 0.02, "cone": 42, "power": 3.6},
-             {"x": 0.02, "z": -0.24, "above": 0.40, "length": 0.02, "width": 0.02, "cone": 42, "power": 4.2},
-             {"x": 0.54, "z": -0.34, "above": 0.40, "length": 0.02, "width": 0.02, "cone": 42, "power": 3.2}]}
+  "north-screen": {"depth": 0.60, "flow": 1, "ruffle": 0.140, "back": "black", "seam": [0.007, 0.06], "sand": [0.34, 0.25, 0.135], "substrate": [0.036, 0.085], "veil": [0.021, 0.030, 0.028],
+   "lamps": [{"x": -0.56, "z": -0.30, "above": 0.40, "length": 0.02, "width": 0.02, "cone": 42, "colour": [1.0, 0.86, 0.66], "power": 3.6},
+             {"x": 0.02, "z": -0.24, "above": 0.40, "length": 0.02, "width": 0.02, "cone": 42, "colour": [1.0, 0.86, 0.66], "power": 4.2},
+             {"x": 0.54, "z": -0.34, "above": 0.40, "length": 0.02, "width": 0.02, "cone": 42, "colour": [1.0, 0.86, 0.66], "power": 3.2}]}
  },
  "terrarium": {
   "south-screen": {"flow": -1, "mist": [0.18, -0.30], "loss": [0.95, 0.42, 0.80]},

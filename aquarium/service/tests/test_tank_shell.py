@@ -37,9 +37,12 @@ def test_nothing_is_drawn_in_front_of_or_beside_the_glass():
                 q = (E._corners(row) / 100) @ E.C - o                            # Unreal's place, back in the shell's frame
                 assert q[:, 2].max() <= 0.0                                       # behind the glass
                 assert np.abs(q[:, 0]).max() <= s.width / 2 + E.THICK + 1e-6      # and not past the end walls
-            for row in (e["line"], e["sheet"], e["haze"], *e["mirrors"]):
+            for row in (e["line"], e["sheet"], e["haze"]):                     # on the glass: within the picture
                 q = (E._corners(row, True) / 100) @ E.C - o
                 assert q[:, 2].max() <= 1e-9 and np.abs(q[:, 0]).max() <= s.width / 2 + 1e-6 and q[:, 1].max() <= s.height + 1e-6
+            for row in e["mirrors"]:                                              # inside: up to the water, which in a full tank stands over the picture's edge
+                q = (E._corners(row, True) / 100) @ E.C - o
+                assert q[:, 2].max() <= 1e-9 and np.abs(q[:, 0]).max() <= s.width / 2 + 1e-6 and q[:, 1].max() <= max(s.height, s.drawn) + 1e-6
 
 
 def test_squash_only_under_the_water_and_behind_the_glass():
@@ -59,7 +62,7 @@ def test_waves_are_real_water():
     k = np.hypot(TS.WAVES[:, 0], TS.WAVES[:, 1])
     assert np.allclose(TS.WAVES[:, 3], TS.omega(k, 0.4))                         # each wave at its own wavelength's rate
     lam, hz = 2 * np.pi / k, TS.WAVES[:, 3] / (2 * np.pi)
-    assert 0.02 < lam.min() and lam.max() < 0.20 and 2.5 < hz.min() and hz.max() < 11.0
+    assert 0.03 < lam.min() and lam.max() < 0.33 and 2.0 < hz.min() and hz.max() < 11.0           # 4 to 30 cm (25 Dec)
     assert np.isclose(np.sqrt(((TS.WAVES[:, 2] * k) ** 2).sum() / 2), 1.0)      # the table has slope 1; a shell's ruffle scales it
 
 
@@ -149,9 +152,9 @@ def test_export_rows_and_numbers():
             assert len(e["params"]) == 20 and all(len(v) == 4 for v in e["params"].values())
             pieces = [max(1, round(TS.glows(l, s)[0] / E.PIECE)) for l in s.lamps]                   # a bar goes on in the mirrored ends
             assert len(e["lights"]) == sum((2 if s.air else 1) * n + 1 + (s.ends.count("glass") if n > 1 else 0) for n in pieces)
-            assert np.allclose(e["params"]["Box"], (s.width, s.height, s.depth, s.level), atol=1e-6)
+            assert np.allclose(e["params"]["Box"], (s.width, s.height, s.depth, s.drawn), atol=1e-6)
             o = E.C @ TS.place(panes[sc]) * 100
-            assert np.allclose(e["params"]["Org"][:3], o, atol=1e-3) and np.isclose(e["squash"][1], o[2] + s.level * 100, atol=1e-2)
+            assert np.allclose(e["params"]["Org"][:3], o, atol=1e-3) and np.isclose(e["squash"][1], o[2] + s.drawn * 100, atol=1e-2)
             cam = rec["cameras"][sc]
             corners = np.array([E.C @ (np.array(e["origin"]) + p) * 100 for p in ([-s.width / 2, 0, 0], [s.width / 2, s.height, 0])])
             assert np.allclose(E._project(cam, corners, (3840, 2160)), [[0, 2160], [3840, 0]], atol=0.1)      # the front glass is the picture
@@ -164,3 +167,23 @@ def test_rotator_gives_the_axes_back():
         if np.linalg.det(q) < 0:
             q[:, 2] *= -1
         assert np.allclose(E._axes(E._rotator(q)), q, atol=1e-5)
+
+
+def test_the_beds_heaps_are_the_shaders_and_fit_in_its_box():
+    import re
+    text = (E.Path(E.__file__).resolve().parents[1] / "unreal" / "Shaders" / "tank_shell_bed.hlsl").read_text()
+    table = [tuple(float(v) for v in m.split(",")) for m in re.findall(r"float4\(([-\d.]+, [-\d.]+, [-\d.]+, [-\d.]+)\)", text)]
+    assert table == [tuple(h) for h in TS.HEAPS]
+    h = TS.heap(FULL, X, Z)
+    assert h.min() >= 0.0 and h.max() <= TS.HEAP and h.max() > 0.6 * TS.HEAP          # over the plane only, never under it
+    assert np.all(TS.heap(replace(FULL, heaps=0.0), X, Z) == 0) and np.all(TS.heap(replace(FULL, substrate=(0.0, 0.0)), X, Z) == 0)
+    shells, panes = M.tanks("tank")
+    rec = E.record("tank-shell", "TankShell", shells, panes)
+    for sc, e in rec["screens"].items():
+        s, o = shells[sc], np.array(e["origin"])
+        (row,) = e["bed"]
+        flat = [r for r in e["solids"] if r[-1] == E.GRAINS]
+        assert len(flat) == 1 and 2.0 < row[-1] <= 2.25
+        q = (E._corners(row) / 100) @ E.C - o                                        # its top stands the highest heap over the flat bed's, all the way back
+        f = (E._corners(flat[0]) / 100) @ E.C - o
+        assert q[:, 1].max() - f[:, 1].max() >= TS.HEAP * min(s.heaps, 1.0) and q[:, 2].max() <= 0.0

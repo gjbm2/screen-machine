@@ -21,7 +21,7 @@ picture's top edge (the line where the water meets the glass dips into the pictu
 (K = 1.36: research_notes/Aquarium views/gaps-and-answers.md, section 2). A world works in true places; the picture squashes (``squash``),
 the shell's own parts in its export and a view's things in their materials.
 
-**The ripple field** is a handful of capillary-gravity waves (3 to 16 cm long, each at the frequency water gives it) that run from the filter's
+**The ripple field** is a handful of capillary-gravity waves (4 to 30 cm long, each at the frequency water gives it) that run from the filter's
 return across the tank and come back off the glass, livelier near the return, plus the rings of drops where the settings name a dripper. The
 mirror under the surface, the line at the glass and the lamp's net on the bed all read this one field: the same table is compiled into the shaders.
 
@@ -41,7 +41,10 @@ N_WATER = 1.333
 K = 1.36                                # the depth squash under the water
 G, SURFACE_TENSION = 9.81, 7.2e-5       # m/s2; water's surface tension over its density, m3/s2
 SCREENS = ("south-screen", "north-screen")              # the left TV, the right TV
-TOP = 0.0005                            # a full tank's level under the picture's top edge
+TOP = 0.0005                            # a full tank's level under the picture's top edge, in the world
+OVER = 0.0045                           # a full tank's water as DRAWN stands this much over that: 4 mm over the picture's top edge, as a real one stands behind its rim.
+                                        # At 0.5 mm under it the engine's jitter looked into the air above in some frames, a black row along the top that came and went
+                                        # (25 Dec). Only the drawing moves (`Shell.drawn`, tank_shell_export.py): no view's world changes
 DIP = 0.012                             # how far a full tank's ripples may stand over or under their level where the surface is seen from below
 END_TINT = (0.84, 0.94, 0.91)           # what an end pane's mirror gives back: the light goes through the pane, off its outer face and through it again, aslant
 
@@ -85,10 +88,18 @@ class Shell:
     flow: float = -1.0                  # which end the filter's return is at: -1 the left, 1 the right. The ripples run away from it
     steps: int = 56                     # how many steps the mirrors follow a thrown-back line through the picture: the mirror's cost. 56 for glass ends; with painted ends
                                         # and stones close under the surface fewer will do (aquarium/handover/wip/tank-shell/engine.md, "The mirror's steps")
+    pebbles: float = 0.30               # the share of the bed's 11 mm cells that hold a pebble of 4 to 10 mm among its grains (gravel, as in B11); 0: an even fine bed (sand, soil)
+    patina: float = 0.5                 # how far a painted or black wall shows its weeks in water: soft mottling, algae dots where the light falls, mulm along the bed. 0: pristine
+    heaps: float = 1.0                  # how high the bed's top lies in heaps over the plane `bed` (1: up to HEAP, 2.6 cm; 0: a flat bed). Only ever over it: a thing set on the plane sits in the gravel
 
     @property
     def level(self) -> float:
         return self.height - TOP if self.water is None else self.water
+
+    @property
+    def drawn(self) -> float:
+        """The water's level as Unreal draws it: a full tank's OVER higher than its world's (TOP, OVER)."""
+        return self.level if self.water is not None else self.level + OVER
 
     @property
     def air(self) -> bool:
@@ -176,6 +187,24 @@ def bed(s: Shell, z):
     return s.substrate[0] + (s.substrate[1] - s.substrate[0]) * np.clip(-np.asarray(z, float) / s.depth, 0, 1)
 
 
+# The bed's top in low heaps, as gravel that fish dig and water stirs lies (the film's; 25 Dec, run 6): over the plane `bed`, never under it, so that a thing a view stands
+# on the plane sits a little in the gravel, as a real one does, and no gap shows under it. Height, length (m), its way across (radians from x towards z), phase; the same
+# table is in aquarium/unreal/Shaders/tank_shell_bed.hlsl, which draws it (the slopes 0.07 each, at most about 0.27)
+HEAPS = ((0.0055, 0.47, 0.94, 1.3), (0.0040, 0.33, -0.96, 4.1), (0.0022, 0.21, 1.31, 2.2), (0.0011, 0.12, -0.26, 5.0))
+HEAP = 2.0 * sum(h[0] for h in HEAPS)                               # the highest a heap can stand over the plane, m
+
+
+def heap(s: Shell, x, z):
+    """How far the bed's top stands over ``bed(s, z)`` at (x, z), shell frame, true places: 0 .. HEAP * s.heaps. A thing that rests on the bed
+    or digs in it may read ``bed(s, z) + heap(s, x, z)``; one set on the plane is in the gravel by this much."""
+    x, z = np.asarray(x, float), np.asarray(z, float)
+    out = np.zeros(np.broadcast(x, z).shape)
+    for a, length, way, ph in HEAPS:
+        k = 2.0 * math.pi / length
+        out = out + a * (1.0 + np.sin(k * (math.cos(way) * x + math.sin(way) * z) + ph))
+    return out * (min(max(s.heaps, 0.0), 1.0) if max(s.substrate) > 0 else 0.0)
+
+
 def room_for_animals(s: Shell, margin: float = 0.02) -> tuple[np.ndarray, np.ndarray]:
     """The box a world keeps its swimmers in, shell frame: off the glass, under the water, above the floor (the bed's slope is ``bed``)."""
     return (np.array([-s.width / 2 + margin, min(s.substrate), -s.depth + margin]),
@@ -209,7 +238,7 @@ def _golden(n):
 def _table(n: int = 11, seed: int = 20261224) -> np.ndarray:
     rng = np.random.default_rng(seed)
     rows = []
-    lam = np.exp(np.linspace(np.log(0.026), np.log(0.16), n)) * rng.uniform(0.94, 1.06, n)
+    lam = np.exp(np.linspace(np.log(0.04), np.log(0.30), n)) * rng.uniform(0.94, 1.06, n)      # 4 to 30 cm (2.6 to 16 until 25 Dec: small even blobs beside B1's long crests)
     for i, L in enumerate(lam):
         k = 2 * np.pi / L
         th = np.radians(rng.uniform(-62, 62))

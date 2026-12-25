@@ -15,7 +15,7 @@ are six, built once for every view (`materials()`), under /Game/Aquarium/TankShe
 kept in the view's own folder. The geometry is the engine's own cube, ball and plane, instanced: nothing is imported.
 
   bring(only)            nothing to import: it says so (the still driver calls it)
-  materials(only)        solid mirror line water haze lamp, and the collection MPC_TankShell (Lamp: 0..1, every lamp's level)
+  materials(only)        solid mirror line water haze lamp bed, and the collection MPC_TankShell (Lamp: 0..1, every lamp's level)
   shell(rec, screen, st) one enclosure into the open level
   level(screen, which)   the shell's own level /Game/Aquarium/TankShell/TankShell: both enclosures, grey stand-ins, that TV's camera
   still(out, w, h)       Movie Render Queue, one picture; writes done.txt
@@ -31,12 +31,15 @@ import aq_lib
 from aq_lib import PROJECT, ROOT, WORK, Graph, eal, log, mel, save, setp, tools
 from aq_quality import QUALITY
 
-OWN = ROOT + "/TankShell"           # the shell's six materials and its collection: shared by every tank view, built only here
+OWN = ROOT + "/TankShell"           # the shell's seven materials and its collection: shared by every tank view, built only here
 LEVEL = OWN + "/TankShell"          # the shell's own test level
 SEQ = "Seq_TankShell"
 SM = unreal.MaterialShadingModel
 PARAMS = ("Org", "Box", "Bed", "Wet", "Veil", "Ends", "Mist", "Mark", "Lamp0", "Lamp1", "Lamp2", "Lamp3", "Src0", "Src1", "Src2", "Src3", "Col0", "Col1", "Col2", "Col3")
 MATERIALS = {"solid": "M_TankShellSolid", "mirror": "M_TankShellMirror", "line": "M_TankShellLine", "water": "M_TankShellWater", "haze": "M_TankShellHaze", "lamp": "L_TankShellLamp"}
+# the bed with its top in heaps (25 Dec, run 6): drawn only where a record has `bed` rows AND this is built; else the flat bed in the solids, so that
+# a view's level never fails for want of it
+BED = "M_TankShellBed"
 # Lumen at a tank's size (research_notes/Aquarium views/gaps-and-answers.md, section 3): cells of 4 cm, small things kept. For a still here;
 # a view that goes live gives the same to the service's quality numbers.
 LUMEN = {"r.LumenScene.GlobalSDF.ClipmapExtent": 500, "r.LumenScene.SurfaceCache.MeshCardsMinSize": 2, "r.AOGlobalDistanceField.MinMeshSDFRadius": 4,
@@ -51,6 +54,11 @@ WATER_MOVES = {"r.TSR.Resurrection": 0, "r.TSR.ShadingRejection.Mode": 0}
 # 11.15 -> 10.92 stops in all; at 0.6 the shade 0.0014 but the heap looks evenly lit. A record may give its own as "fill_light".
 # The same as the look's platform patch (look-real-platform.patch) puts here, without its aq_level.below (not in aq_level yet, 25 Dec 06:00).
 FILL_LIGHT = 0.25
+# The tanks' exposure bias. aq_level.post's shared one (aq_quality.EXPOSURE, -0.75 since 25 Dec 08:06) is set for the sun and sky of open water; a tank
+# has its own light, its lamps, and at -0.75 the bar tank's middle was 109,128,128 sRGB beside B1's 192,198,166 and the spots tank's 17,21,15 beside the
+# film's 57,75,66 (r7, 25 Dec). At 0: 150,167,168 and 30,36,27; top to bottom both lie nearer the photograph and the film. The look's README asked for
+# a tank's own number, as the reef has REEF_EXPOSURE (aquarium/handover/platform/look/README.md). A view takes it with post() in its dress().
+EXPOSURE = 0.0
 
 les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
 
@@ -147,6 +155,27 @@ def solid(rec):
     return g.done()
 
 
+def bed(rec):
+    """The bed with its top in heaps (tank_shell_bed.hlsl, then the solid's grains): masked, each pixel moved to where its line of sight meets the heaps,
+    its depth too. In the shadow pass the box's top is left out and nothing is moved, so that the heaps under it are lit."""
+    g = Shell(BED, shading_model=SM.MSM_DEFAULT_LIT, blend_mode=unreal.BlendMode.BLEND_MASKED, tangent_space_normal=False, used_with_instanced_static_meshes=True)
+    ins = g.ins(WP=g.once("WorldPosition"), Data=g.own(4), N=g.once("VertexNormalWS"), Look=g.once("CameraVectorWS"), Fwd=FWD(g))
+    c = g.custom("bed", code(rec, "tank_shell", "tank_shell_stone", "tank_shell_bed", "tank_shell_solid"), ins, 3, [("Base", 3), ("Nrm", 3), ("Mask", 1), ("Depth", 1), ("Cast", 1)])
+    g.to(c, "return", "EMISSIVE_COLOR")
+    g.to(c, "Base", "BASE_COLOR")
+    g.to(c, "Nrm", "NORMAL")
+    g.to(g.node("Constant", r=0.85), "", "ROUGHNESS")
+    g.to(g.node("Constant", r=0.04), "", "SPECULAR")
+    mask, depth = g.node("ShadowReplace"), g.node("ShadowReplace")
+    g.wire(c, "Mask", mask, "Default")
+    g.wire(c, "Cast", mask, "Shadow")
+    g.wire(c, "Depth", depth, "Default")
+    g.wire(g.node("Constant", r=0.0), "", depth, "Shadow")
+    g.to(mask, "", "OPACITY_MASK")
+    g.to(depth, "", "PIXEL_DEPTH_OFFSET")
+    return g.done()
+
+
 def glass(name, shader, more, blend, outs=()):
     """The see-through materials: unlit, two-sided, one Custom node each."""
     def make(rec):
@@ -183,10 +212,10 @@ def lamp(rec):
 
 
 def materials(only=()):
-    """only: any of solid mirror line water haze lamp. Nothing named: all six. The numbers compiled in (the waves, the squash) are the same for every view."""
+    """only: any of solid mirror line water haze lamp bed. Nothing named: all seven. The numbers compiled in (the waves, the squash) are the same for every view."""
     rec = record("tank-shell")
     collection()
-    make = {"solid": solid, "mirror": mirror, "line": line, "water": water, "haze": haze, "lamp": lamp}
+    make = {"solid": solid, "mirror": mirror, "line": line, "water": water, "haze": haze, "lamp": lamp, "bed": bed}
     for n in only:
         if n not in make:
             log("FAILED tank shell: no material", n)
@@ -242,7 +271,7 @@ def bounds_scale(front, lo, hi):
 def shell(rec, screen, st=None, standins=False):
     """One enclosure of the record into the open level, behind that TV's glass (a screen that stands in for a TV gets that TV's). The caller has its
     own level open; nothing is saved here. standins: the grey blocks too, for a picture of the shell alone. Gives back what it made:
-    {"solids", "mirrors", "water", "haze", "line", "lights", "squash", "materials"}."""
+    {"solids", "mirrors", "water", "haze", "line", "lights", "squash", "materials"}, and "bed" when the bed in heaps is drawn."""
     screen = rec.get("stands_in", {}).get(screen, screen)
     e = rec["screens"][screen]
     st = st or aq_level.Stage()
@@ -258,7 +287,12 @@ def shell(rec, screen, st=None, standins=False):
     lit = dict(cast_shadow=True, affect_dynamic_indirect_lighting=True, affect_distance_field_lighting=True)
     flat = dict(cast_shadow=False, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
     cube, ball, plane, tube = ("/Engine/BasicShapes/" + m for m in ("Cube", "Sphere", "Plane", "Cylinder"))
-    made["solids"] = instanced(st, name + "solids", cube, inst["solid"], e["solids"], 4, **lit)
+    solids = e["solids"]
+    if e.get("bed") and eal.does_asset_exist(OWN + "/" + BED):               # the bed in heaps in the flat one's place
+        inst["bed"] = aq_lib.instance("MI_%sBed_%s" % (rec["folder"], tag), eal.load_asset(OWN + "/" + BED), vectors=params, path=folder + "/Shell")
+        solids = [r for r in solids if not 1.5 < r[-1] < 2.5]
+        made["bed"] = instanced(st, name + "bed", cube, inst["bed"], e["bed"], 4, **lit)
+    made["solids"] = instanced(st, name + "solids", cube, inst["solid"], solids, 4, **lit)
     if standins:
         made["standins"] = [instanced(st, name + "stand-ins", m, inst["solid"], e[k], 4, **lit, bounds_scale=bounds_scale(
                              e["squash"][0], min(r[0] - 50 * min(r[6:9]) for r in e[k]), max(r[0] + 50 * min(r[6:9]) for r in e[k]))) for m, k in ((cube, "boxes"), (ball, "balls"), (tube, "tubes")) if e.get(k)]
@@ -277,8 +311,17 @@ def shell(rec, screen, st=None, standins=False):
              light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7, volumetric_scattering_intensity=0.0)
         c.set_light_color(unreal.LinearColor(*l["colour"], 1), False)
         made["lights"].append(c)
-    log("tank shell:", rec["name"], screen, "built:", len(e["solids"]), "cubes,", len(e["mirrors"]), "mirrors, a line, two sheets,", len(e["lights"]), "lights")
+    log("tank shell:", rec["name"], screen, "built:", len(solids), "cubes,", "a bed in heaps," if "bed" in made else "a flat bed,", len(e["mirrors"]), "mirrors, a line, two sheets,", len(e["lights"]), "lights")
     return made
+
+
+def post(st, exposure=EXPOSURE):
+    """The shared post volume (aq_level.post: bloom over 1, local contrast) at the tanks' own exposure. A view's dress() calls it once, after
+    S.shells(st); aq_scene then adds none of its own (it adds one only to a level that has none)."""
+    if any(isinstance(a, unreal.PostProcessVolume) for a in st.acts.get_all_level_actors()):
+        log("tank shell: post: the level has a post volume already; none added")
+        return
+    aq_level.post(st, exposure)
 
 
 def fill(rec, st):
@@ -313,8 +356,9 @@ def enter():
         unreal._aq_tank_shell_before = is_open()
 
 
-def level(screen="south-screen", which="tank-shell"):
-    """The shell alone: both enclosures of the record `which` (tank-shell, or tank-shell-terrarium) with their grey stand-ins, and that TV's camera."""
+def level(screen="south-screen", which="tank-shell", exposure=EXPOSURE):
+    """The shell alone: both enclosures of the record `which` (tank-shell, or tank-shell-terrarium) with their grey stand-ins, and that TV's camera.
+    exposure: the post volume's bias, the tanks' own (EXPOSURE) unless given; None, the shared aq_quality.EXPOSURE (aq_level.post)."""
     rec = record(which)                                          # before anything is opened or cleared: a wrong name changes nothing
     cam = rec["cameras"][screen]
     enter()
@@ -330,11 +374,11 @@ def level(screen="south-screen", which="tank-shell"):
     for sc in rec["screens"]:
         shell(rec, sc, st, standins=True)
     fill(rec, st)
-    aq_level.post(st)
+    aq_level.post(st, exposure)                                 # a level of its own, cleared above: never one there already
     aq_level.camera(st, cam)
     if not les().save_current_level():
         log("FAILED to save the tank shell's level")
-    log("tank shell: level built for", screen, "from", which, "with", len(st.acts.get_all_level_actors()), "actors")
+    log("tank shell: level built for", screen, "from", which, "exposure", "shared" if exposure is None else exposure, "with", len(st.acts.get_all_level_actors()), "actors")
 
 
 def live(need=None, screen="south-screen"):

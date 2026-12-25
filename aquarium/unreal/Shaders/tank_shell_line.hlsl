@@ -1,7 +1,11 @@
 // The line where the water climbs the front glass, one see-through strip just inside it: along the picture's top edge in a full tank, across
 // the picture where there is air above. It rides the ripples. As in the film: a thin dark line (a small lens that looks into the dark air
 // above), with short white glints under it where a ripple tips it to the lamps; and, over a line with air above it, a pale mineral band.
+// In a full tank nothing: its line is at the picture's top edge, where a real tank's is hidden above the glass one sees, and drawn there it was a
+// black hair along the top like a frame (25 Dec).
 // Inputs: WP, Time, Level, and the shell's. Outputs: return (colour), Alpha.
+Alpha = 0.0;
+if (ts.Ends.z < 0.5) return float3(0, 0, 0);
 float3 q = ts.drawn(WP);
 float h;
 float2 g = ts.slope(float2(q.x, 0.0), h);

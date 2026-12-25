@@ -4,7 +4,7 @@
 //   Org   the shell's origin in Unreal's world, cm              Box   the front glass's width and height, the depth, the water's level (m)
 //   Bed   substrate at the front, at the back, ruffle, flow      Wet   what a metre of water takes (rgb), the waves' change from end to end
 //   Veil  light a metre of water throws to the eye (rgb), the dripper's period     Ends  left and right end a mirror (1) or not, air in the picture, the lamps' light on the water together
-//   Mist  the dripper x, z, a drop's height (m), the lamps' light in the air             Mark  stain, meniscus (m), the mirrors' steps (0: 56), -
+//   Mist  the dripper x, z, a drop's height (m), the lamps' light in the air             Mark  stain, meniscus (m), the mirrors' steps (0: 56), the bed's share of pebbles
 //   Lamp0..3  a lamp: x, height above the water, z (m), power    Src0..3  what glows: along, across (m), half the row's length, makes a net
 //   Col0..3   its colour, the sine of its cone
 // The shell's frame, metres: x to the viewer's right, y up, z towards the viewer; the origin is the middle of the picture's bottom edge, on

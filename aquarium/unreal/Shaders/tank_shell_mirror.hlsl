@@ -31,7 +31,7 @@ struct BOUNCE {
 		float c = dot(t, n), s2 = 1.776889 * (1.0 - c * c);
 		if (c <= 0.0 || s2 >= 1.0) return 0;
 		float3 o = 1.333 * t + (sqrt(1.0 - s2) - 1.333 * c) * n;                 // the line as it goes on in the air
-		float3 lit = 0.05 * ts.Mist.w * Level;
+		float3 lit = 0.20 * ts.Mist.w * Level;                                   // a lid's underside, lit by the lamps (at 0.05, a black room: a dark fleck in a bright mirror; 0.12 still grey blobs)
 		if (o.y > 0.02) for (int j = 0; j < 4; j++) {
 			if (ts.L[j].w <= 0.0) continue;
 			float2 e = float2(p.x, p.z * k) + o.xz * (ts.L[j].y / o.y) - ts.L[j].xz;       // where it passes the lamp's height, from the lamp
@@ -55,8 +55,10 @@ float cover = 1.5 * Px * ts.Box.x * (eye_z - q.z) / max(eye_z, 0.1);
 bounce.B = float2(cover, cover * k * clamp(abs(d.z) / max(abs(d.y), 1e-3), 1.0, 12.0));
 if (full && Kind > 0.5) {
 	// the plane lies under the deepest trough; the water is met a little further on, at the first crest that stands in the way. A line that comes to
-	// the back wall first sees the wall: the surface's far edge is as wavy as the water
-	float to = min((ts.Box.w + @TS_DIP@ - q.y) / max(d.y, 1e-3), (q.z + ts.Box.z / k) / max(-d.z, 1e-3)), a = 0.0, b = 0.0;
+	// the back wall first sees the wall: the surface's far edge is as wavy as the water. The search goes 2 mm past the highest crest drawn (rise() stops
+	// at DIP): at DIP itself a line under a crest that high was never "over" it, met nothing, and showed what is behind the surface, which over a
+	// full tank's walls is nothing; dark blots in the mirror once the waves of 4 to 30 cm made such crests common (25 Dec, r7)
+	float to = min((ts.Box.w + @TS_DIP@ + 0.002 - q.y) / max(d.y, 1e-3), (q.z + ts.Box.z / k) / max(-d.z, 1e-3)), a = 0.0, b = 0.0;
 	bool met = false;
 	for (int s = 1; s <= 8 && !met; s++) {
 		b = to * (s - 0.5 * own) / 8.0;
@@ -171,6 +173,11 @@ if (!found) {
 		clear = clear || free;
 	}
 }
+// nothing of the tank lies further from the eye than its back wall: past that the plain scene is empty (over a full tank's walls, behind the top of the
+// picture; beyond the end panes), and off the picture it is not there at all. A line that ends there takes the back wall instead, at its own x, just
+// under the water. A net only: off the engine (tank_shell_mirror_check with that band empty) no line came here once the search above was mended
+if (at.x < lim.x || at.y < lim.y || at.x > lim.z || at.y > lim.w || CalcSceneDepth(at) > 100.0 * (eye_z + back_z) + 40.0)
+	at = bounce.screen(ts, float3(clamp(since.x, -half_w + 0.03, half_w - 0.03), min(since.y, ts.Box.w - 0.03), -back_z), Cam, w);
 float2 size = (ResolvedView.ViewSizeAndInvSize.xy - 1.0) / (lim.zw - lim.xy);     // at a pixel's middle, or the thing next to it bleeds in along its outline
 float3 seen = DecodeSceneColorForMaterialNode((floor(at * size) + 0.5) / size);
 seen *= Kind < 1.5 ? share * exp(-ts.Wet.rgb * (gone * @TS_K@)) : 1.0;        // under water: the thrown-back stretch is water too

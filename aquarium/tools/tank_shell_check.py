@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +32,9 @@ PARAMS = ("Org", "Box", "Bed", "Wet", "Veil", "Ends", "Mist", "Mark", "Lamp0", "
 SHELL = "float Time, float Level, " + ", ".join("float4 " + p for p in PARAMS)
 # shader -> (files, the inputs as the Custom node declares them, the outputs it writes besides its answer), as wired in aq_tank_shell.py
 NODES = {
+    # before the solid's: its node holds the solid's whole text too, and unreal_dry takes the first table whose LAST file is in a node (ORDER: the true order)
+    "tank_shell_bed": (("tank_shell", "tank_shell_stone", "tank_shell_solid", "tank_shell_bed"), "float3 WP, float4 Data, float3 N, float3 Look, float3 Fwd, " + SHELL,
+                       "float3 Base, float3 Nrm, float Mask, float Depth, float Cast"),
     "tank_shell_solid": (("tank_shell", "tank_shell_stone", "tank_shell_solid"), "float3 WP, float4 Data, float3 N, " + SHELL, "float3 Base, float3 Nrm"),
     "tank_shell_mirror": (("tank_shell", "tank_shell_mirror"), "float3 WP, float3 Cam, float Kind, float4 Here, float Dither, float Steady, float Px, " + SHELL, ""),
     "tank_shell_line": (("tank_shell", "tank_shell_line"), "float3 WP, " + SHELL, "float Alpha"),
@@ -41,6 +44,7 @@ NODES = {
     "tank_shell_stone_move": (("tank_shell_stone", "tank_shell_stone_move"), "float3 P, float3 N, float Kind", ""),
     "tank_shell_squash": (("tank_shell_squash",), "float3 P, float3 Moved, float4 TankA, float4 TankB", ""),
 }
+ORDER = {"tank_shell_bed": ("tank_shell", "tank_shell_stone", "tank_shell_bed", "tank_shell_solid")}         # the files as aq_tank_shell joins them, where NODES lists them otherwise
 # what the engine supplies to a material's code, as far as these shaders use it (the names are the installed engine's: MaterialTemplate.ush, Common.ush)
 ENGINE = """
 struct VIEWS { float4x4 TranslatedWorldToClip; float4 ScreenPositionScaleBias; float4 BufferBilinearUVMinMax; float4 ViewSizeAndInvSize; float3 TranslatedWorldCameraOrigin; float3 ViewForward; };
@@ -80,7 +84,7 @@ def compile_all() -> bool:
     rec = records()["tank"][0]
     good = True
     for name, (files, ins, outs) in NODES.items():
-        body = filled(rec, *files)
+        body = filled(rec, *ORDER.get(name, files))
         got = [o.split() for o in outs.split(",") if o.strip()]
         sig = [f"{q.split()[0]} i{q.split()[1]} : A{i}" for i, q in enumerate(ins.split(","))]
         args = ["i" + q.split()[1] for q in ins.split(",")] + [n for _, n in got]
@@ -133,6 +137,15 @@ static float frac(float a) { return a - floorf(a); }
 #define atan atanf
 static float clamp(float a, float lo, float hi) { return a < lo ? lo : a > hi ? hi : a; }
 """
+
+
+def drawn(s):
+    """The shell as Unreal draws it: a full tank's water OVER higher than its world's (TS.OVER, Shell.drawn). The export draws walls, mirrors, the lamps'
+    net and light and the squash's limit there; the waves are the world's own, so they are checked against `s` itself."""
+    class Drawn(type(s)):
+        level = property(lambda self: s.drawn)
+        drawn = property(lambda self: s.drawn)
+    return Drawn(**{f.name: getattr(s, f.name) for f in fields(s)})
 
 
 def library(folder: Path, rec: dict):
@@ -196,7 +209,7 @@ def numbers() -> bool:
                 e = rec["screens"][sc]
                 v = f32([e["params"][k] for k in PARAMS])
                 rip = TS.Ripple(s)
-                still = TS.Ripple(replace(s, drip=0.0))                       # the engine's net of light does not carry the drops' rings
+                still = TS.Ripple(drawn(replace(s, drip=0.0)))                # the engine's net of light does not carry the drops' rings; it is drawn at the drawn level
                 n = 4000
                 P = np.stack([rng.uniform(-s.width / 2, s.width / 2, n), rng.uniform(0.0, s.level * 0.98, n), rng.uniform(-s.depth, 0, n)], 1)
                 worst = dict(height=0.0, slope=0.0, bend=0.0, net=0.0, place=0.0, light=0.0)
@@ -214,7 +227,7 @@ def numbers() -> bool:
                     worst["place"] = max(worst["place"], float(out[:, 10].max()))
                     if t < 1:                                                 # the lamps' light that passes a point: the haze's
                         for ch, o in ((7, 11), (9, 12)):
-                            want = [sum(M.passing(*q, j, L, s.level) * L[j, ch] for j in range(len(L))) for q in P[:400]]
+                            want = [sum(M.passing(*q, j, L, s.drawn) * L[j, ch] for j in range(len(L))) for q in P[:400]]
                             worst["light"] = max(worst["light"], float(np.abs(out[:400, o] - want).max()))
                 # the squash for a view's things: the shader's offset beside the world's own squash
                 o = np.asarray(e["origin"])
@@ -223,7 +236,7 @@ def numbers() -> bool:
                 got = np.empty((n, 3), np.float32)
                 a = f32(e["squash"])
                 lib.squashed(n, ptr(a), ptr(a), ptr(f32(U)), ptr(got))
-                want = (E.C @ (o + TS.squash(Q, s)).T).T * 100
+                want = (E.C @ (o + TS.squash(Q, drawn(s))).T).T * 100
                 worst["squash cm"] = float(np.abs(U + got - want).max())
                 # the net: 1 part in 100 of its brightest (about 4), for single precision moves the edge where the light comes together
                 good = worst["height"] < 2e-3 and worst["slope"] < 2e-3 and worst["bend"] < 2e-3 and worst["net"] < 4e-2 and worst["place"] < 2e-4 and worst["squash cm"] < 0.02 and worst["light"] < 1e-3
