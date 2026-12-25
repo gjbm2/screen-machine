@@ -27,7 +27,7 @@ from aquarium.tools import scene_film as F
 
 rgb = lambda *v: np.array(v, np.float32)
 SET = K.SCENE["set"]
-WALL = 1.71, .99                              # what of the wall is made: a little more than the TV shows
+WALL = 1.84, 1.07                             # what of the wall is made: a little more than the TV shows
 WALL_MAP, RIM_MAP, STONE_MAP = (2048, 4096), (1024, 4096), (2048, 2048)       # rows, columns
 STONE_SIDE, FLOOR_SIDE = 1.2, 3.0             # metres over which the stone's and the floor's maps repeat
 LIP = .036                                    # the band of rim that lies in the wall's face, round the opening
@@ -139,20 +139,20 @@ def wall(side):
     ridge = fbm(h, w, 9, 5, 5, .5, k + 2, True, 1.2)
     grit = fbm(h, w, 160, 96, 3, .6, k + 4, False, 0)
     pit = ss(.70, .80, fbm(h, w, 64, 38, 3, .5, k + 5, False, .5))
-    crack = ss(.030, .004, edge * (1 + .8 * (rough - .5))) * ss(.30, .55, fbm(h, w, 7, 4, 2, .5, k + 6, False, 0))
-    fine = ss(.022, .003, e2) * ss(.54, .68, fbm(h, w, 6, 4, 2, .5, k + 7, False, 0))
+    crack = ss(.030, .004, edge * (1 + .8 * (rough - .5))) * ss(.46, .66, fbm(h, w, 7, 4, 2, .5, k + 6, False, 0))
+    fine = ss(.020, .003, e2) * ss(.62, .76, fbm(h, w, 6, 4, 2, .5, k + 7, False, 0))
     slab = ss(.004, .012, np.abs(y - (.385 + .012 * (big - .5) + .010 * np.sin(3 * x + side * 2))))             # a course of stone lies along the top
-    deep = .012 + .026 * (1 - big) + .020 * own + .010 * (1 - ridge) + .016 * crack + .006 * fine + .0045 * (1 - rough) + .0022 * pit + .0009 * (1 - grit) + .010 * (1 - slab) - .006 * ss(.385, .40, y)
+    deep = .012 + .026 * (1 - big) + .020 * own + .010 * (1 - ridge) + .016 * crack + .006 * fine + .0085 * (1 - rough) + .0028 * pit + .0019 * (1 - grit) + .010 * (1 - slab) - .006 * ss(.385, .40, y)
     deep = np.clip(deep, .002, .07)
     cx, cy = centre()
     r = np.hypot(x - cx, y - cy)
     bed = ss(K.RING / 2 + LIP + .055, K.RING / 2 + LIP + .004, r + .010 * (rough - .5))                          # it is dressed back to the rim
     deep = deep * (1 - bed) + (.0085 + .003 * rough) * bed
-    c = rgb(.058, .031, .022) * (.55 + .9 * big)[..., None] * (.75 + .5 * own)[..., None]
-    c = _blend(c, rgb(.105, .062, .043), .75 * ss(.45, .8, ridge) * ss(.35, .7, rough))                          # worn crests are paler
+    c = rgb(.074, .031, .020) * (.55 + .9 * big)[..., None] * (.75 + .5 * own)[..., None]
+    c = _blend(c, rgb(.135, .062, .040), .75 * ss(.45, .8, ridge) * ss(.35, .7, rough))                          # worn crests are paler
     c = _blend(c, rgb(.030, .021, .019), .8 * ss(.55, .25, rough))
-    c = _blend(c, rgb(.060, .056, .050), .55 * ss(.52, .72, fbm(h, w, 6, 3, 4, .5, k + 12, False, 1.0)))       # grey, where the render shows
-    c = c * (.86 + .28 * grit)[..., None]
+    c = _blend(c, rgb(.060, .056, .050), .40 * ss(.56, .76, fbm(h, w, 6, 3, 4, .5, k + 12, False, 1.0)))       # grey, where the render shows
+    c = c * (.66 + .68 * grit)[..., None]
     c = c * (1 - .80 * np.maximum(crack, .7 * fine))[..., None] * (1 - .45 * pit)[..., None] * (1 - .5 * (1 - slab))[..., None]
     run = fbm(h, w, 60, 3, 4, .5, k + 14, False, .4)                           # water has run down it from the top and out of the cracks
     c = c * (1 - .45 * ss(.55, .75, run) * ss(-.45, .4, y))[..., None]
@@ -512,25 +512,25 @@ def export():
 
     def put(name, P, f, uv, col=None):
         n = G.smooth(P, f)
-        G.glb(out / f"SM_{name}.glb", f"SM_{name}", P, f, n, [uv], np.ones((len(P), 4)) if col is None else col)
+        G.glb(out / f"SM_Penguins_{name}.glb", f"SM_Penguins_{name}", P, f, n, [uv], np.ones((len(P), 4)) if col is None else col)
         print("   size", np.round(np.ptp(P, axis=0), 3))
     for side, name in ((0, "Left"), (1, "Right")):
         P, f, uv = wall_mesh(side)
         g = glow(P, G.smooth(P, f))
-        put(f"PenguinWall_{name}", P, f, uv, np.stack([g, g, g, 1 + 0 * g], 1))
+        put(f"Wall_{name}", P, f, uv, np.stack([g, g, g, 1 + 0 * g], 1))
     P, f, uv = rim_mesh()
     g = glow(P, G.smooth(P, f))
-    put("PenguinRim", P, f, uv, np.stack([np.clip(g / 2, 0, 1)] * 3 + [1 + 0 * g], 1))
-    put("PenguinFloor", *floor_mesh(pool))
+    put("Rim", P, f, uv, np.stack([np.clip(g / 2, 0, 1)] * 3 + [1 + 0 * g], 1))
+    put("Floor", *floor_mesh(pool))
     for name in ROCKS:
         for level, n in ((0, 44), (1, 18)):
             P, f = rock(name, n)
-            put(f"PenguinRock_{name}_L{level}", P, f, P[:, [0, 1]] / STONE_SIDE)
-    for name, (P, f) in (("PenguinGrille", grille()), ("PenguinInlet", pipe())):
+            put(f"Rock_{name}" + (f"_L{level}" if level else ""), P, f, P[:, [0, 1]] / STONE_SIDE)
+    for name, (P, f) in (("Grille", grille()), ("Inlet", pipe())):
         put(name, P, f, P[:, [0, 2]])
     P, f, uv, col = leaf()
-    put("PenguinLeaf", P, f, uv, np.concatenate([np.clip(col, 0, 1) ** (1 / 2.2), np.ones((len(P), 1))], 1))
-    names = {"wall0": "T_PenguinWall_Left", "wall1": "T_PenguinWall_Right", "rim": "T_PenguinRim", "stone": "T_PenguinStone", "floor": "T_PenguinFloor"}
+    put("Leaf", P, f, uv, np.concatenate([np.clip(col, 0, 1) ** (1 / 2.2), np.ones((len(P), 1))], 1))
+    names = {"wall0": "T_Penguins_WallLeft", "wall1": "T_Penguins_WallRight", "rim": "T_Penguins_Rim", "stone": "T_Penguins_Stone", "floor": "T_Penguins_Floor"}
     for k, a in maps().items():
         base, _, kind = k.partition("_")
         Image.fromarray(a).save(out / f"{names[base]}_{kind.upper() or 'C'}.png")

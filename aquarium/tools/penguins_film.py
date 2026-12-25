@@ -1,17 +1,18 @@
 """The penguins' pool filmed, plain and grey, from what the world sends: both windows, one of them, a strip of stills, or one bird followed closely.
 
     G=aquarium/tools/builder_cpu.sh
-    $G python -m aquarium.tools.penguins_film tape OUT.npz [seconds=20] [--at=60] [--seed=1] [--fps=30]     # live, and keep what is sent
+    $G python -m aquarium.tools.penguins_film tape OUT.npz [seconds=20] [--at=100] [--seed=1] [--fps=30]     # live, and keep what is sent
     SCENE_FILM_SS=1 $G python -m aquarium.tools.penguins_film both TAPE.npz OUT.mp4 [--width=640] [--fps=15] [--from=0] [--for=10]
     $G python -m aquarium.tools.penguins_film sheet TAPE.npz OUT.jpg [--every=1] [--from=0] [--count=12] [--tv=south-screen|north-screen|both]
     $G python -m aquarium.tools.penguins_film near TAPE.npz OUT.jpg|OUT.mp4 --bird=3 [--from=2] [--rate=8] [--count=12]     # as the film's camera would stand
     $G python -m aquarium.tools.penguins_film find TAPE.npz                                               # what happens in it, before which window
 
-A bird is drawn from its record alone (penguins_body.from_record), so what is wrong with the record shows. The air is drawn by the scenes' own bubble
+A bird is the view's own soft-skinned one (penguins_bird.py), drawn from its record alone (penguins_body.from_record), so what is wrong with the record shows. The air is drawn by the scenes' own bubble
 shader (bubbles_film.Lib), each point of a trail moved to where the dome shows it. The set is the sketch's.
 """
 from __future__ import annotations
 
+import functools
 import sys
 
 import numpy as np
@@ -22,6 +23,23 @@ from aquarium.service.world import base
 from aquarium.tools import kept
 from aquarium.tools import penguins_motion as M
 from aquarium.tools import penguins_sketch as K
+
+@functools.lru_cache(4)
+def bird(level=1):
+    """The view's own bird, its one soft skin and its markings (a colour a point): (penguins_bird.Bird, scene_film's skin)."""
+    from aquarium.tools import penguins_bird as B
+    from aquarium.tools import penguins_bird_skin as K_
+    from aquarium.tools import scene_film as F
+    b, m = B.Bird(level), K_.maps()
+    lin = lambda a: ((a[: a.shape[0] // 32 * 32].reshape(-1, 32, a.shape[1] // 32, 32, 3) / 255.0) ** 2.2).mean((1, 3))      # noqa: E731
+    col = np.zeros((b.n, 3))
+    for q, a in ((0, lin(m["body_a"])), (1, lin(m["limbs"]))):
+        on = b.sheet == q
+        h, w = a.shape[:2]
+        col[on] = a[np.clip((b.uv[on, 1] * h).astype(int), 0, h - 1), np.clip((b.uv[on, 0] * w).astype(int), 0, w - 1)]
+    col[b.band] = (.60, .06, .05)
+    return b, F.Plain(b.P, b.faces, col * .9 + .006)
+
 
 BIG = np.array(base.read("penguins")["species"][0]["length_range"]).mean() / M.LEN
 
@@ -63,6 +81,7 @@ def record(w, seconds, fps=30) -> Tape:
 class Draw:
     def __init__(self, tape: Tape, width=640, air=True):
         self.tape, self.win = tape, M.Windows(width)
+        self.bird, self.win.skin = bird(1)
         self.lib = None
         if air:
             from aquarium.tools import bubbles_film as BF
@@ -73,7 +92,7 @@ class Draw:
         """[(place, axes, how its points are made)] of frame f."""
         b, out = self.tape.b, []
         for i in np.flatnonzero(b.there[f]):
-            shape = lambda i=i: M.points(M.sent(b.bend[f, i], b.k[f, i], b.x[f, i])) * BIG      # noqa: E731
+            shape = lambda i=i: self.bird.posed(M.sent(b.bend[f, i], b.k[f, i], b.x[f, i])) * BIG      # noqa: E731
             out.append((b.X[f, i], b.R[f, i], shape))
         return out
 
@@ -139,11 +158,12 @@ class Near:
         at = b.X[first, i] + right * 1.5 * side + ahead * .7
         at[1] = min(b.X[first, i, 1] - .05, top - .18)
         self.cam = M.Camera(at, size, np.radians(field), top - 1.7, top)
+        self.bird, self.cam.skin = bird(0)
 
     def picture(self, f):
         b, who = self.tape.b, [self.i]
         who += [j for j in np.flatnonzero(b.there[f]) if j != self.i and np.linalg.norm(b.X[f, j] - b.X[f, self.i]) < 4 and np.linalg.norm(b.X[f, j] - self.cam.at) > .6]
-        state = {"X": b.X[f, who], "R": b.R[f, who], "P": [M.points(M.sent(b.bend[f, i], b.k[f, i], b.x[f, i])) * BIG for i in who]}
+        state = {"X": b.X[f, who], "R": b.R[f, who], "P": [self.bird.posed(M.sent(b.bend[f, i], b.k[f, i], b.x[f, i])) * BIG for i in who]}
         return self.cam.picture(state, float(self.tape.t[f]))
 
 

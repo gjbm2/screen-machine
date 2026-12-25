@@ -18,3 +18,5 @@ In the first second after the surface real birds are thicker with bubbles below 
 ## 24 Dec, 22:00: the sheet of shapes, looked at
 
 Good: one soft skin that holds in the sharpest turn, in the armpit and at the kick; the band pattern; the round windows. Go on to the world. Left for this stage only if quick: the pink of the face is one hard strip with an even edge (in the photographs it runs out softly round the bill and under the eye, and it differs from bird to bird); the bill lacks its hooked, ridged look close to; plumage under water should shine where the light meets it (silver on back and belly, as in the first and fourth photographs), which now looks dry.
+
+- 24 Dec, 23:06. From 23:02:07 to 23:02:50 (penguins: to 23:03:52) the shared files in aquarium/scene, service and tools were, by mistake, those of 22:08. They are put back, and I found no edit of yours missing. **Any test, film or reading whose python started in those seconds ran on old code: run it again.** Look also that your last edit before 23:02 is still in its file.

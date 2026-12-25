@@ -3,6 +3,7 @@
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_look study OUT.jpg [--only side,roll] [--scale .5]     # the bird as each photograph shows it, the photograph above
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_look grey OUT.jpg                     # the same with no maps, for the shape alone
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_look window OUT.jpg [--width 960] [--birds few|far|none] [--only south-screen]      # both TVs at life size
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_look joints OUT.jpg                    # the skin where it bends the most
     SCENE_FILM_SS=1 in front draws at single size, for judging.
 
 What it draws that aquarium/tools/scene_film.py does not (whose `cover` finds what is seen where): normal maps, maps read at the size they are seen at, wet highlights, the
@@ -733,6 +734,43 @@ def window(out, width=960, which="few", names=("south-screen", "north-screen"), 
 SET_PHOTO = "references/photos/raw/commons_031.jpg", "Manuelito2021consupadre, CC BY-SA 4.0"
 
 
+# where the skin has to bend: pose, the bird's axes, the camera's place and what it looks at (metres from the bird), degrees across
+JOINTS = {
+    "the sharpest turn, from above": (dict(curl=1.0, look=(.55, 0), wings=((-10, 15), (-28, 46)), twist=(0, 62), leg=(.3, .3), web=(1, 1)), (90, 0, 0), (0, 1.09, .25), (0, 0), 40),
+    "its belly": (dict(curl=1.0, look=(.55, 0), wings=((-60, 20), (-10, 15)), twist=(0, 62), leg=(.3, .3), web=(1, 1)), (90, 0, 60), (0, .1, 1.0), (0, 0), 40),
+    "the top of a stroke": (dict(phase=0.0, big=1.0), (90, 0, 0), (.06, .08, .55), (.06, .03), 45),
+    "its bottom": (dict(phase=.43, big=1.0), (90, 0, 0), (.06, .02, .55), (.06, -.03), 45),
+    "the armpit": (dict(phase=0.0, big=1.0), (90, 0, 50), (.06, .05, .55), (.06, 0), 45),
+    "wings laid back": (dict(wings=((-62, 80), (-62, 80))), (90, 0, 0), (0, .05, .6), (0, 0), 45),
+    "the kick": (dict(leg=(1.45, .6), web=(1, .4)), (35, 0, 10), (-.13, .07, .5), (-.13, -.05), 40),
+    "from the side": (dict(leg=(1.45, 1.45), web=(1, 1)), (90, -10, 0), (-.24, 0, .45), (-.24, -.05), 40),
+}
+
+
+def joint(name, size, kind="b", grey=False):
+    pose, R, at, (x, y), wide = JOINTS[name]
+    veil = np.array([.02, .33, .36])
+    back = np.ascontiguousarray(np.broadcast_to(veil, (size[1], size[0], 3)))
+    pic, _ = render([penguin(B.held(**dict(pose)), R=axes(*R), kind=kind, grey=grey)], camera(np.array(at, float), (x, y, 0), wide, size),
+                    light(veil, loss=(.10, .035, .035), sun=1.9, sky=1.0, floor=.6, side=.5, net=0), size, (back, back), t=1.0, top=.9)
+    return screen(pic)
+
+
+def joints(out, scale=1.0, cols=4, grey=False):
+    """The soft skin where it has to bend (the owner, 24 Dec): shoulders, thighs, neck."""
+    from PIL import Image, ImageDraw
+    w, h = int(640 * scale), int(480 * scale)
+    rows = -(-len(JOINTS) // cols)
+    sheet = Image.new("RGB", (cols * (w + 4), rows * (h + 4)), (14, 14, 14))
+    d = ImageDraw.Draw(sheet)
+    for k, n in enumerate(JOINTS):
+        x, y = (k % cols) * (w + 4), (k // cols) * (h + 4)
+        sheet.paste(Image.fromarray(joint(n, (w, h), grey=grey)), (x, y))
+        d.text((x + 6, y + 4), n, fill=(255, 255, 255))
+    sheet.save(out, quality=92)
+    print(out, sheet.size)
+
+
 def contact(out, wide=2540):
     """For the keeper: each side of the bird under its photograph, and the window by each TV beside a real window in rock."""
     import tempfile
@@ -748,7 +786,8 @@ def contact(out, wide=2540):
         both = Image.open(d + "/w.png").convert("RGB")
     ph = Image.open(assets() / "penguins" / SET_PHOTO[0]).convert("RGB")
     hw = round((wide - 2 * gap) / (2 * 16 / 9 + 12 / 720 + ph.width / ph.height))
-    sheet = Image.new("RGB", (wide, 2 * (2 * h + 30) + hw + 30), (14, 14, 14))
+    jh = round(w * .72)
+    sheet = Image.new("RGB", (wide, 2 * (2 * h + 30) + hw + 30 + 2 * (jh + 4) + 26), (14, 14, 14))
     d = ImageDraw.Draw(sheet)
     for k, n in enumerate(names):
         x, y = (k % 4) * (w + gap), (k // 4) * (2 * h + 30)
@@ -761,7 +800,13 @@ def contact(out, wide=2540):
     sheet.paste(b, (a.width + gap, y))
     d.text((6, y + hw + 6), f"a real window: {SET_PHOTO[1]}", fill=(220, 220, 220))
     d.text((a.width + gap + 6, y + hw + 6), "ours: left TV, right TV (the bird closest is 0.6 m behind the glass)", fill=(220, 220, 220))
-    sheet.save(out, quality=93)
+    y += hw + 30
+    for k, n in enumerate(JOINTS):
+        x0, y0 = (k % 4) * (w + gap), y + (k // 4) * (jh + 4)
+        sheet.paste(Image.fromarray(joint(n, (w, jh))), (x0, y0))
+        d.text((x0 + 6, y0 + 4), n, fill=(255, 255, 255))
+    d.text((6, y + 2 * (jh + 4) + 4), "one soft skin: the joints where they bend the most", fill=(220, 220, 220))
+    sheet.save(out, quality=88)
     print(out, sheet.size)
 
 
@@ -780,7 +825,7 @@ class Leaf(Body):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("study", "grey", "window", "contact"))
+    ap.add_argument("what", choices=("study", "grey", "window", "contact", "joints"))
     ap.add_argument("out")
     ap.add_argument("--only", default="")
     ap.add_argument("--scale", type=float, default=1.0)
@@ -792,6 +837,8 @@ def main():
         return window(a.out, a.width, a.birds, tuple(a.only.split(",")) if a.only else ("south-screen", "north-screen"))
     if a.what == "contact":
         return contact(a.out)
+    if a.what == "joints":
+        return joints(a.out, a.scale, a.cols if a.cols != 2 else 4)
     names = a.only.split(",") if a.only else list(VIEWS)
     study(a.out, names, a.scale, a.cols, a.what == "grey")
 

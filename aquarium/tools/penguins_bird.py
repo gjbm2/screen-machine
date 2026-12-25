@@ -21,12 +21,14 @@ straight, wings half out and swept (REST), legs trailing, webs open. Five parts,
 """
 from __future__ import annotations
 
+import functools
 import sys
 from types import SimpleNamespace
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
+from aquarium.tools import penguins_joints as J
 from aquarium.tools import penguins_motion as M
 
 LEN, PIVOT = M.LEN, M.PIVOT
@@ -37,21 +39,21 @@ HEAD_ENDS = .22                               # the head is stiff to here
 # along (0 bill tip .. 1 tail tip), height, width, middle above the axis (before the motion model's sag), how square: upper half, lower half; in lengths
 SECTIONS = np.array([
     (.000, .006, .005, -.0235, 2.0, 2.0), (.004, .0155, .010, -.0205, 2.0, 2.0), (.012, .0275, .0155, -.0152, 2.0, 2.1), (.028, .0410, .0205, -.0085, 1.9, 2.4),
-    (.050, .0485, .0245, -.0045, 1.85, 2.5), (.075, .0545, .030, -.0045, 1.9, 2.5), (.092, .0615, .037, -.0040, 2.0, 2.4), (.103, .0745, .051, -.0010, 2.05, 2.25),
-    (.115, .0910, .068, .0035, 2.1, 2.15), (.130, .1080, .083, .0065, 2.15, 2.1), (.150, .1250, .096, .0080, 2.15, 2.1), (.175, .1355, .104, .0062, 2.15, 2.1),
-    (.200, .1430, .112, .0030, 2.1, 2.1), (.225, .1490, .119, .0002, 2.05, 2.05), (.255, .1600, .131, -.0015, 2.0, 2.0), (.290, .1800, .150, -.0018, 2.0, 2.0),
+    (.050, .0495, .0250, -.0045, 1.85, 2.5), (.075, .0570, .032, -.0045, 1.9, 2.5), (.092, .0650, .040, -.0038, 2.0, 2.4), (.103, .0785, .055, -.0010, 2.05, 2.25),
+    (.115, .1010, .076, .0050, 2.1, 2.15), (.130, .1240, .094, .0092, 2.15, 2.1), (.150, .1440, .110, .0108, 2.15, 2.1), (.175, .1530, .120, .0080, 2.15, 2.1),
+    (.200, .1545, .125, .0030, 2.1, 2.1), (.225, .1550, .129, -.0015, 2.05, 2.05), (.255, .1625, .138, -.0035, 2.0, 2.0), (.290, .1815, .155, -.0030, 2.0, 2.0),
     (.330, .204, .176, -.003, 2.0, 2.05), (.380, .229, .204, .000, 2.05, 2.1), (.440, .253, .231, .000, 2.1, 2.1), (.510, .268, .246, .000, 2.1, 2.1),
     (.580, .272, .250, .000, 2.1, 2.1), (.650, .263, .243, .000, 2.1, 2.1), (.720, .243, .228, .000, 2.1, 2.1), (.780, .218, .208, .001, 2.1, 2.1),
-    (.830, .189, .184, .005, 2.1, 2.1), (.870, .157, .157, .011, 2.1, 2.1), (.900, .127, .134, .017, 2.1, 2.1), (.925, .098, .114, .023, 2.1, 2.1),
-    (.945, .072, .098, .028, 2.1, 2.1), (.962, .048, .082, .031, 2.1, 2.1), (.974, .026, .062, .033, 2.0, 2.0), (.980, .008, .040, .034, 2.0, 2.0)])
+    (.830, .189, .184, .005, 2.1, 2.1), (.870, .157, .157, .011, 2.1, 2.1), (.895, .129, .136, .0165, 2.1, 2.1), (.915, .102, .118, .0225, 2.1, 2.1),
+    (.932, .074, .100, .0300, 2.1, 2.1), (.946, .048, .084, .0370, 2.1, 2.1), (.956, .026, .068, .0420, 2.0, 2.0), (.961, .008, .046, .0450, 2.0, 2.0)])
 END = float(SECTIONS[-1, 0])
 GIRTH = 2048, 4096                            # the body map, across and along
 
-EYE = SimpleNamespace(s=.1700, y=.0170, r=.0064, out=.0018)      # along, above the head's middle (lengths); radius and bulge (metres)
+EYE = SimpleNamespace(s=.1655, y=.0185, r=.0066, out=.0020)      # along, above the head's middle (lengths); radius and bulge (metres)
 
 # the wing: along the span, leading edge ahead of the twist line, trailing edge behind it, thickness
 WING = np.array([
-    (.000, .0060, .0070, .0100), (.022, .0125, .0130, .0215), (.050, .0160, .0170, .0245), (.110, .0205, .0240, .0185), (.180, .0250, .0370, .0140), (.260, .0280, .0470, .0112), (.350, .0285, .0490, .0098),
+    (.000, .0060, .0070, .0100), (.022, .0125, .0130, .0215), (.050, .0160, .0170, .0245), (.110, .0212, .0300, .0185), (.180, .0252, .0392, .0142), (.260, .0280, .0465, .0112), (.350, .0285, .0490, .0098),
     (.460, .0270, .0475, .0088), (.580, .0238, .0450, .0078), (.700, .0188, .0435, .0068), (.800, .0120, .0420, .0058), (.880, .0036, .0405, .0048), (.930, -.0036, .0385, .0040),
     (.965, -.0105, .0355, .0030), (.988, -.0175, .0312, .0018), (1.000, -.0240, .0258, .0008)])
 CHORD_MAP = .042, .056                        # the wing map's reach ahead of and behind the twist line
@@ -153,8 +155,74 @@ def _uv(name, u, v):
     return np.stack([a[0] + pad + (a[2] - a[0] - 2 * pad) * np.clip(u, 0, 1), a[1] + pad + (a[3] - a[1] - 2 * pad) * np.clip(v, 0, 1)], -1)
 
 
-DETAIL = {0: dict(rings=(26, 44, 62), around=64, wing=26, across=9, toe=7, tails=16, eye=3), 1: dict(rings=(10, 17, 26), around=28, wing=12, across=5, toe=4, tails=9, eye=1),
-          2: dict(rings=(4, 7, 12), around=12, wing=6, across=3, toe=2, tails=1, eye=0)}
+DETAIL = {0: dict(rings=(26, 44, 62), around=64, wing=26, across=13, toe=7, tails=16, eye=3, loft=9), 1: dict(rings=(10, 17, 26), around=28, wing=12, across=6, toe=4, tails=9, eye=1, loft=5),
+          2: dict(rings=(4, 7, 12), around=12, wing=6, across=4, toe=2, tails=1, eye=0, loft=3)}
+
+
+along_ = along
+LEG_MAP = .002, .056                          # the leg map's reach, metres from the hip
+# the leg and the instep: along from the hip, half as wide, half as thick, its middle above the leg's line
+INSTEP = np.array([(.006, .0140, .0136, .0), (.014, .0124, .0118, .0), (.022, .0116, .0096, .0), (.030, .0140, .0086, .0), (.036, .0168, .0074, .0002), (.042, .0190, .0058, .0004),
+                   (.048, .0200, .0038, .0006), (.054, .0204, .0014, .0006)])
+
+
+def across(na):
+    """The places across a blade: from the leading edge (0) to the trailing (1), closer at the edges."""
+    t = np.linspace(0, 1, na)
+    return (1 - np.cos(t * np.pi)) / 2 * .6 + t * .4
+
+
+def thickness(t):
+    """A round leading edge, a thin trailing one."""
+    t = np.clip(t, 0, 1)
+    return np.sqrt(t) * (1 - t) ** .75 * 2.02 + .10 * (t * (1 - t)) ** .5
+
+
+def on_wing(q, sign, f0, f1, S, t0, t7):
+    """Points of a wing (e, c, h) for its angles: flap at the shoulder and the tip, sweep, twist at the shoulder and at .7 of the span. As the shader has it: inside the shoulder (e < 0) the
+    blade goes straight on."""
+    e = q[:, 0]
+    u = np.clip(e, 0, 1)
+    f = f0 + (f1 - f0) * u
+    m, d = (f0 + f) / 2, (f - f0) / 2
+    k = e * np.sinc(d / np.pi)
+    line = M.HINGE * [sign, 1, 1] + REACH * np.stack([sign * np.cos(S) * np.cos(m) * k, np.cos(S) * np.sin(m) * k, np.sin(S) * e], 1)
+    _, chord, nor = M.blade(sign, f, np.full(len(e), S), t0 + (t7 - t0) * np.minimum(u / .7, 1.15))
+    return line + chord * q[:, 1:2] + nor * q[:, 2:3]
+
+
+def wing_place(P):
+    """The place (e, c, h, 0) on the right wing at rest of points of the right side."""
+    span, chord, nor = (v[0] for v in M.blade(1.0, *(np.full(1, a) for a in REST)))
+    d = P - M.HINGE
+    return np.stack([d @ span / REACH, d @ chord, d @ nor, 0 * d[:, 0]], 1)
+
+
+@functools.lru_cache(None)
+def _maps():
+    import sys as _s
+    me = _s.modules[__name__]
+    shoulder = J.Map(me, M.HINGE, lambda x, y, a: (y - M.HINGE[1]) + 10 * (a < .9) + 10 * (a > 2.6))
+    thigh = J.Map(me, M.HIP, lambda x, y, a: (x - J.THIGH.x) + 10 * (a > 1.45))
+    return {"wing": shoulder, "leg": thigh}
+
+
+def joint(kind, d):
+    """The right side's shoulder or thigh: (its numbers, its flat map, the turn round the hole, the limb's first ring, the way it leads out)."""
+    m = _maps()[kind]
+    if kind == "wing":
+        na, e = d["across"], J.SHOULDER.starts
+        lead, trail, thick = (M._smooth(WING[:, 0], WING[:, k], np.array([e]))[0] for k in (1, 2, 3))
+        t, top = np.concatenate([across(na), across(na)[-2:0:-1]]), np.arange(2 * na - 2) < na
+        turn = np.pi * np.arange(2 * na - 2) / (na - 1)
+        h = .5 * thick * thickness(t) * np.where(top, 1.0, -.9)
+        q = np.stack([0 * t + e, -lead + (lead + trail) * t, h], 1)
+        span, chord, nor = M.blade(1.0, *(np.full(1, a) for a in REST))
+        return J.SHOULDER, m, turn, M.HINGE + span * (q[:, 0] * REACH)[:, None] + chord * q[:, 1:2] + nor * q[:, 2:3], span
+    n = 8 + 2 * d["toe"]
+    turn = 2 * np.pi * np.arange(n) / n
+    l, ra, rb, drop = INSTEP[0]
+    return J.THIGH, m, turn, M.HIP + np.stack([ra * np.sin(turn), -rb * np.cos(turn) + drop, 0 * turn + l], 1), np.array([[0, 0, 1.0]])
 
 
 class Bird:
@@ -164,6 +232,10 @@ class Bird:
         self.level, d = level, DETAIL[level]
         self.P, self.uv, self.sheet, self.part, self.q, self.hold, self.shade, self.faces, self.n = [], [], [], [], [], [], [], [], 0
         self._body(d)
+        self.joints = {}
+        for side in (0, 1):
+            self._joint(d, "wing", side)
+            self._joint(d, "leg", side)
         self._eyes(d)
         self._tail(d)
         for side in (0, 1):
@@ -175,7 +247,10 @@ class Bird:
         self.band = np.arange(self.n) >= first
         for k in ("P", "uv", "sheet", "part", "q", "hold", "shade", "faces"):
             setattr(self, k, np.concatenate(getattr(self, k)))
-        self.rows, self.row = np.unique(np.where(np.isin(self.part, (WING_L, WING_R)), self.q[:, 0], 0.0), return_inverse=True)
+        use, f = np.unique(self.faces, return_inverse=True)                    # the points that were under a shoulder or a thigh are nobody's now
+        self.faces, self.n = f.reshape(-1, 3), len(use)
+        for k in ("P", "uv", "sheet", "part", "q", "hold", "shade", "band"):
+            setattr(self, k, getattr(self, k)[use])
 
     def add(self, P, uv, sheet, part, q, faces, hold=0.0, shade=1.0):
         n = len(P)
@@ -196,12 +271,52 @@ class Bird:
         uv = np.stack([np.tile(u, len(s)), along(S.ravel())], 1)
         q = np.stack([S.ravel(), x, y, 0 * x], 1)
         self.add(P, uv, 0, BODY, q, _grid(len(s), na + 1, closed=False))
+        self.skin_sa = S.ravel(), A.ravel()
         for i, z in ((0, s[0] - .0012), (len(s) - 1, END + .002)):              # its two ends closed
             m = section(s[i])[2]
             f = np.array([[0, k + 1, k + 2] if i else [0, k + 2, k + 1] for k in range(na)])
             r = np.arange(i * (na + 1), (i + 1) * (na + 1))
             self.add(np.concatenate([[[0, m, (z - PIVOT) * LEN]], P[r]]), np.concatenate([[[.5, along(z)]], uv[r]]), 0, BODY,
                      np.concatenate([[[z, 0, m, 0]], q[r]]), f)
+
+    def _joint(self, d, kind, side):
+        """The shoulder or the thigh: the body's skin opened round the joint and led out into the limb (penguins_joints.py). The flesh near by goes a little way with the limb."""
+        sign, wing = (-1.0, 1.0)[side], kind == "wing"
+        spec, m, turn, ring, along = joint(kind, d)
+        part = (WING_L if wing else FOOT_L) + side
+        flip = np.array([sign, 1, 1])
+        own = (lambda P: wing_place(P * flip)) if wing else (lambda P: np.stack([P[:, 2] - M.HIP[2], P[:, 0] - M.HIP[0] * sign, P[:, 1] - M.HIP[1], P[:, 0] - M.HIP[0] * sign], 1))
+        rows, places, t = J.loft(m, spec, turn, ring, along, d["loft"])
+        n = len(turn)
+        # the flesh of the body
+        S, A = self.skin_sa
+        z, q = m.flat(S, sign * A)
+        near = (np.abs(z) < .2) & (np.abs(q) < .2)
+        k = np.where(near & (sign * A > 0), J.flesh(spec, z, q), 0.0)
+        body = self.P[0]
+        soft = k > .002
+        self.part[0][soft], self.hold[0][soft] = part, 1 - k[soft]
+        self.q[0][soft] = own(body[soft])
+        # the skin of the joint
+        P = rows.reshape(-1, 3) * flip
+        s, a, _ = m.skin(places[..., 0].ravel(), places[..., 1].ravel())
+        uv = np.stack([.5 + sign * a / (2 * np.pi), along_(s)], 1)
+        pull = J.flesh(spec, *J.edge(spec, turn))
+        hold = (1 - pull)[None] * J.held(spec, spec.begins + t * (spec.starts - spec.begins))[:, None]
+        g = _grid(len(t), n, closed=True)
+        fn = np.cross(P[g[0, 1]] - P[g[0, 0]], P[g[0, 2]] - P[g[0, 0]])
+        z0, q0 = J.edge(spec, turn[:1])
+        if fn @ (m.out(z0, q0)[0] * flip) < 0:
+            g = g[:, ::-1]
+        first = self.n
+        self.add(P, uv, 0, part, own(P), g, hold=hold.ravel(), shade=(1 - .22 * np.sin(np.pi * np.repeat(t, n)) ** 2))
+        if d["loft"] > 3:                                                      # (far off, the coarse mesh lets the edge lie on the body)
+            flat = np.full((self.n, 2), np.nan)
+            flat[:len(z)][near] = np.stack([z, q], 1)[near]
+            zq = np.stack(J.edge(spec, turn), 1)
+            f = self.faces[0]
+            self.faces[0] = J.stitch(f, flat, first + np.arange(n), zq, sign)
+        self.joints[kind] = pull
 
     def _eyes(self, d):
         n, na = d["eye"], 20 if d["eye"] > 1 else 10
@@ -229,20 +344,22 @@ class Bird:
         n = d["tails"]
         if n == 1:
             f = np.array([[0, 1, 3], [0, 3, 2]])
-            z, x = np.array([.93, .93, 1.0, 1.0]), np.array([-.028, .028, -.030, .030])
-            P = np.stack([x, np.where(z < .95, .020, .021), (z - PIVOT) * LEN], 1)
+            z, x = np.array([.93, .93, .999, .999]), np.array([-.026, .026, -.030, .030])
+            P = np.stack([x, np.where(z < .95, .040, .024), (z - PIVOT) * LEN], 1)
             return self.add(P, _uv("tail", x * 16 + .5, (z - .93) / .07), 1, BODY, np.stack([z, P[:, 0], P[:, 1], 0 * z], 1), f)
         rng = np.random.default_rng(5)
-        m = .030 * LEN + .001
+        top = lambda s: section(s)[2] + section(s)[0]                          # the fan goes on in the line of the back
+        z0, m = .922, float(top(.922)) - .0060
+        fall = (float(top(.950)) - .0030 - m) / (.028 * LEN)
         for k in np.argsort(-np.abs(np.arange(n) - (n - 1) / 2), kind="stable"):                        # outer feathers under, the middle ones on top
             t = (k - (n - 1) / 2) / ((n - 1) / 2)                              # -1..1 across the fan
-            long = (.0560 - .021 * t ** 2 + rng.uniform(-.0025, .0025))
+            long = (.0600 - .025 * t ** 2 + rng.uniform(-.0022, .0022))
             v = np.array([0, .3, .6, .82, .94, 1.0]) if n > 9 else np.array([0, .5, 1.0])
             half = .0064 * np.interp(v, [0, .3, .82, .94, 1], [.8, 1, .95, .78, .34])
-            out = np.radians(31) * t
-            base = np.array([.0165 * t, m - .0050 * t ** 2 - .0010, (.930 - PIVOT) * LEN])
+            out = np.radians(25) * t
+            base = np.array([.0165 * t, m - .0062 * t ** 2 - .0010, (z0 - PIVOT) * LEN])
             sag = -.0030 * abs(t) - .0010 * (k % 2)
-            line = base + (long * v)[:, None] * np.array([np.sin(out), 0, np.cos(out)]) + np.stack([0 * v, sag * v - .006 * v ** 2, 0 * v], 1)
+            line = base + (long * v)[:, None] * np.array([np.sin(out), 0, np.cos(out)]) + np.stack([0 * v, sag * v + long * v * fall * (1 - .30 * v), 0 * v], 1)
             cross = np.array([np.cos(out), -.32 * t, -np.sin(out)])
             P = np.concatenate([line - half[:, None] * cross + [0, -.0007, 0], line + [0, .0005, 0], line + half[:, None] * cross + [0, -.0007, 0]])
             nv = len(v)
@@ -253,34 +370,35 @@ class Bird:
     def _wing(self, d, side):
         sign = (-1.0, 1.0)[side]
         ne, na = d["wing"], d["across"]
-        e = np.unique(np.concatenate([[0], np.sin(np.linspace(0, 1, ne) * np.pi / 2) ** 1.15, [1.0]]))
+        e0, pull = J.SHOULDER.starts, self.joints["wing"]                      # its first tenth is the shoulder's
+        e = e0 + (1 - e0) * np.sin(np.linspace(0, 1, ne) * np.pi / 2) ** 1.10
         lead, trail, thick = (M._smooth(WING[:, 0], WING[:, k], e) for k in (1, 2, 3))
-        t = np.linspace(0, 1, na)
-        t = (1 - np.cos(t * np.pi)) / 2 * .6 + t * .4                          # from the leading edge (0) to the trailing (1), closer at the edges
-        sec = lambda t: np.sqrt(np.clip(t, 0, 1)) * (1 - t) ** .75 * 2.02 + .10 * (t * (1 - t)) ** .5            # a round leading edge, a thin trailing one
+        t = across(na)
         for face in (1.0, -1.0):
             E, T = np.meshgrid(e, t, indexing="ij")
             c = (-lead[:, None] + (lead + trail)[:, None] * T).ravel()
-            h = (face * .5 * thick[:, None] * sec(T) * np.where(face > 0, 1.0, .9)).ravel()
+            h = (face * .5 * thick[:, None] * thickness(T) * np.where(face > 0, 1.0, .9)).ravel()
             h = h - .0022 * ss(.2, 1.0, E.ravel()) * (2 * T.ravel() - 1) ** 2   # the blade is a little cupped, hollow below
+            mine = pull[:na] if face > 0 else np.concatenate([pull[:1], pull[:na - 1:-1], pull[na - 1:na]])
+            hold = ((1 - mine)[None] * J.held(J.SHOULDER, E)).ravel()
             q = np.stack([E.ravel(), c, h, 0 * c], 1)
             uv = _uv("wing_top" if face > 0 else "wing_under", (c + CHORD_MAP[0]) / sum(CHORD_MAP), E.ravel())
             f = _grid(len(e), na, closed=False, flip=(face * sign) < 0)
-            self.add(self._wing_rest(q, side), uv, 1, WING_L + side, q, f, hold=1 - ss(.0, .15, E.ravel()), shade=.45 + .55 * ss(.0, .16, E.ravel()))
+            self.add(self._wing_rest(q, side), uv, 1, WING_L + side, q, f, hold=hold)
 
     def _band(self, d):
         """The keepers' band: a loose loop of plastic round the root of the left wing, 7 mm wide, its colour the bird's own."""
         na = {26: 30, 12: 14, 6: 7}[d["wing"]]
         a = np.linspace(0, 2 * np.pi, na + 1)
         cs = lambda x, n: np.sign(x) * np.abs(x) ** n
-        c, h = .0030 + .0232 * cs(np.cos(a), .9), .0098 * cs(np.sin(a), .8) - .0015
+        c, h = .0060 + .0318 * cs(np.cos(a), .9), .0102 * cs(np.sin(a), .8) - .0010
         prof = np.array([(-.0034, .0), (-.0031, .0006), (.0031, .0006), (.0034, .0), (.0031, -.0003), (-.0031, -.0003), (-.0034, .0)])     # across the strip: along the span, and out
-        mid = .120 * REACH + .0060 * np.cos(a)                                  # it hangs a little askew
-        L = np.hypot(c / .0232 ** 2, h / .0110 ** 2)
+        mid = .150 * REACH + .0050 * np.cos(a)                                  # it hangs a little askew
+        L = np.hypot(c / .0318 ** 2, h / .0110 ** 2)
         A, K = np.meshgrid(np.arange(na + 1), np.arange(len(prof)), indexing="ij")
         A, K = A.ravel(), K.ravel()
-        q = np.stack([(mid[A] + prof[K, 0]) / REACH, c[A] + prof[K, 1] * (c / .0232 ** 2 / L)[A], h[A] + prof[K, 1] * (h / .0098 ** 2 / L)[A], 0.0 * A], 1)
-        self.add(self._wing_rest(q, 0), _uv("band", A / na, K / (len(prof) - 1)), 1, WING_L, q, _grid(na + 1, len(prof), closed=False, flip=True), hold=1 - ss(.0, .15, q[:, 0]))
+        q = np.stack([(mid[A] + prof[K, 0]) / REACH, c[A] + prof[K, 1] * (c / .0318 ** 2 / L)[A], h[A] + prof[K, 1] * (h / .0098 ** 2 / L)[A], 0.0 * A], 1)
+        self.add(self._wing_rest(q, 0), _uv("band", A / na, K / (len(prof) - 1)), 1, WING_L, q, _grid(na + 1, len(prof), closed=False, flip=True), hold=.80 * J.held(J.SHOULDER, q[:, 0]))
 
     def _wing_rest(self, q, side):
         sign = (-1.0, 1.0)[side]
@@ -291,16 +409,17 @@ class Bird:
         """The leg from inside the thigh to the ankle, three webbed toes with claws and a small hind one; l along from the hip, a across, h to the sole's side."""
         sign, n = (-1.0, 1.0)[side], d["toe"]
         rest = lambda q: M.HIP * [sign, 1, 1] + np.stack([q[:, 1], q[:, 2], q[:, 0]], 1)
-        # the leg: feathered at the top, bare and scaly below
-        l = np.linspace(-.036, .034, 3 + 2 * n)
-        na = 6 + 2 * n
-        r = np.interp(l, [-.036, -.018, .000, .014, .026, .034], [.0150, .0175, .0150, .0108, .0096, .0106])
-        rise = .024 * (1 - ss(-.036, .008, l))                                 # its top curves up into the body: no gap, no cuff
-        L, A = np.meshgrid(l, np.linspace(0, 2 * np.pi, na + 1), indexing="ij")
-        wide = np.interp(L, [0, .034], [1.0, 1.25])
-        q = np.stack([L.ravel(), (r[:, None] * wide * np.cos(A)).ravel(), (r[:, None] / wide * np.sin(A) + rise[:, None]).ravel()], 1)
-        self.add(rest(q), _uv("leg", np.tile(np.linspace(0, 1, na + 1), len(l)), (L.ravel() + .036) / .07), 1, FOOT_L + side, np.concatenate([q, 0 * q[:, :1]], 1),
-                 _grid(len(l), na + 1, closed=False), hold=1 - ss(-.018, .016, L.ravel()), shade=.55 + .45 * ss(-.01, .02, L.ravel()))
+        # the leg from below the thigh, and the instep it spreads into: that sinks into the toes' roots
+        turn, pull = joint("leg", d)[2], self.joints["leg"]
+        l = np.concatenate([np.linspace(J.THIGH.starts, .030, 2 + n), np.linspace(.030, INSTEP[-1, 0], 2 + n)[1:]])
+        ra, rb, drop = (np.interp(l, INSTEP[:, 0], INSTEP[:, k]) for k in (1, 2, 3))
+        th = np.append(turn, 2 * np.pi)
+        L, A = np.meshgrid(l, th, indexing="ij")
+        a = ra[:, None] * np.sin(A) * sign
+        q = np.stack([L.ravel(), a.ravel(), (-rb[:, None] * np.cos(A) + drop[:, None]).ravel(), (a * (1 - .30 * ss(.026, .046, L))).ravel()], 1)
+        hold = ((1 - np.append(pull, pull[0]))[None] * J.held(J.THIGH, L)).ravel()
+        self.add(rest(q), _uv("leg", np.tile(th / (2 * np.pi), len(l)), (L.ravel() - LEG_MAP[0]) / (LEG_MAP[1] - LEG_MAP[0])), 1, FOOT_L + side, q,
+                 _grid(len(l), len(th), closed=False, flip=sign < 0), hold=hold)
         # the toes, open: (angle out of the leg's line, length with the claw, start across); folded they lie side by side
         toes = ((-.42, .060, -.0078), (.02, .075, .0), (.44, .063, .0078))
         root = .026
@@ -311,7 +430,7 @@ class Bird:
             opened = np.stack([root + long * v * np.cos(ang), across + long * v * np.sin(ang)], 1)
             folded = np.stack([root + long * v * np.cos(closed), across * .85 + long * v * np.sin(closed)], 1)
             lines.append((v, opened, folded, long, ang))
-            rad = np.interp(v, [0, .12, .30, .45, .58, .70, .80, .86, .93, 1.0], [.0086, .0094, .0084, .0088, .0076, .0080, .0066, .0046, .0026, .0004])
+            rad = np.interp(v, [0, .12, .30, .45, .58, .70, .80, .86, .93, 1.0], [.0030, .0072, .0082, .0088, .0076, .0080, .0066, .0046, .0026, .0004])
             bend = np.interp(v, [0, .8, 1.0], [0, 0, .0052]) - .0012 * np.sin(np.pi * v)                    # the claw curves to the sole's side
             na = 4 + 2 * n
             V, B = np.meshgrid(v, np.linspace(0, 2 * np.pi, na + 1), indexing="ij")
@@ -354,28 +473,27 @@ class Bird:
     # -- moving it
     def posed(self, pose: dict, i=0, gains=None):
         """Its points in the body's axes: from a pose (penguins_body.Birds.pose(); `i`: which bird), or from penguins_motion.angles() or .sent() (the numbers Unreal
-        gets). The reference for the shader."""
+        gets). The reference for the shader: every point has a place on the body, and those of a limb and of the flesh round its joint one on the limb too."""
         a = pose if "wing" in pose else M.angles(pose, i)
         g = gains or M.GAINS
-        s = np.where(self.part == BODY, self.q[:, 0], self.P[:, 2] / LEN + PIVOT)
+        s = self.P[:, 2] / LEN + PIVOT
         P, T, N, U = M.BODY.middle(s, a["side"], a["up"], a["curl"], a["arch"], g)
         P = P + T * ((s - np.clip(s, 0, 1)) * LEN)[:, None]                    # past either end the line goes straight on (the tail feathers' tips)
         on_body = P + N * self.P[:, :1] + U * self.P[:, 1:2]
         out = on_body.copy()
         for side, sign in ((0, -1.0), (1, 1.0)):
             on = self.part == WING_L + side
-            q, r, e = self.q[on], self.row[on], self.rows
-            span, chord, nor = M.blade(sign, *(np.interp(e, M.EDGE, a["wing"][side][:, k]) for k in range(3)))
-            step = np.diff(e, prepend=0.0)[:, None] * REACH                    # the blade is one bent line from root to tip
-            line = M.HINGE * [sign, 1, 1] + np.cumsum((span + np.concatenate([span[:1], span[:-1]])) / 2 * step, 0)
-            P = line[r] + chord[r] * q[:, 1:2] + nor[r] * q[:, 2:3]
+            q, w = self.q[on], a["wing"][side]
+            at = lambda k, e: float(np.interp(e, M.EDGE, w[:, k]))
+            f0, f1, S, t0, t7 = at(0, 0), at(0, 1), at(1, .5), at(2, 0), at(2, .7)
+            P = on_wing(q, sign, f0, f1, S, t0, t7)
             k = self.hold[on][:, None]
             out[on] = P * (1 - k) + on_body[on] * k
             on = self.part == FOOT_L + side
             q, t, web = self.q[on], float(a["leg"][side]), float(np.clip(a["web"][side], 0, 1))
             dn, up = np.array([0, -np.sin(t), np.cos(t)]), np.array([0, np.cos(t), np.sin(t)])
-            across = np.where(q[:, 0] < .0261, q[:, 1], q[:, 1] * web + q[:, 3] * (1 - web))
-            P = M.HIP * [sign, 1, 1] + q[:, :1] * dn + up * q[:, 2:3] + across[:, None] * np.array([1.0, 0, 0])
+            x = np.where(q[:, 0] < .0261, q[:, 1], q[:, 1] * web + q[:, 3] * (1 - web))
+            P = M.HIP * [sign, 1, 1] + q[:, :1] * dn + up * q[:, 2:3] + x[:, None] * np.array([1.0, 0, 0])
             k = self.hold[on][:, None]
             out[on] = P * (1 - k) + on_body[on] * k
         return out
@@ -383,7 +501,8 @@ class Bird:
     def data(self):
         """What the shader needs of each point, as mesh channels: ([uv0, uv1, uv2], colours). uv1 and uv2 hold the point's place on its part, in metres and
         shares: body (s, x) (y, 0); wing (e, c) (h, hold); foot (l, a) (h, folded a). Colour: red the part (0, .25, .5, .75, 1), green `hold`,
-        blue which map (0 body, .5 limbs, 1 the band: the limbs' map times the bird's band colour), alpha the soft shade where a limb joins."""
+        blue which map (0 body, .5 limbs, 1 the band: the limbs' map times the bird's band colour), alpha the soft shade where a limb joins. A point of the body's own
+        skin near a joint has its limb's part, the limb's place and a high `hold`; its place on the body is its own position in the mesh, as every point's is."""
         q = self.q.copy()
         wing = np.isin(self.part, (WING_L, WING_R))
         q[wing, 3] = self.hold[wing]

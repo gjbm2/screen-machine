@@ -45,10 +45,11 @@ class Own:
 
     def __init__(self):
         self.share, self.many, self.n, self.was, self.runs = defaultdict(int), defaultdict(int), 0, defaultdict(set), defaultdict(list)
-        self.pace, self.beat = [], []
+        self.pace, self.beat, self.wet = [], [], []
 
     def __call__(self, w, seen, tally):
         self.n += 1
+        self.wet.append(len(w.who))
         mode, f = w.will.mode, w.reflex.at
         u = np.linalg.norm(w.V, axis=1)
         under = (mode == ST.UNDER) | (mode == ST.UP) | (mode == ST.LEAP)
@@ -88,6 +89,10 @@ class Own:
     def table(self, minutes):
         out = {f"share of the time, {k}": round(v / max(self.n, 1), 3) for k, v in sorted(self.share.items())}
         out |= {f"times an hour, {k}": round(v * 60 / minutes, 1) for k, v in sorted(self.many.items())}
+        a = np.array(self.wet, float)
+        k = max(round(len(a) / max(minutes / 2, 1)), 1)                     # every two minutes
+        out["birds in the water, two minutes by two"] = [round(float(a[q:q + k].mean())) for q in range(0, len(a), k)]
+        out["birds in the water (5, 50, 95 in 100)"] = np.percentile(a, [5, 50, 95]).round().astype(int).tolist()
         if self.pace:
             out |= {"speed under water, m/s (5, 50, 95 in 100)": np.percentile(self.pace, [5, 50, 95]).round(2).tolist(), "of its time under water, beating": round(float(np.mean(self.beat)), 3)}
         return out

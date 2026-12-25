@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter, zoom
 
 from aquarium.tools import penguins_bird as B
+from aquarium.tools import penguins_joints as J
 
 rgb = lambda *v: np.array(v, np.float32)      # one colour, linear (single precision, or the big maps take twice the memory)
 LEN = B.LEN
@@ -47,7 +48,7 @@ CHEEK = [(.080, MID), (.080, .000), (.080, -.036), (.100, -.0400), (.118, -.0470
          (.250, -.0195), (.266, -.012), (.275, .000), (.2765, .013), (.269, .027), (.254, .043), (.237, .053), (.219, .060), (.206, MID)]
 # bare skin: over the bill's base, down before the eye, and the patch under the corner of the mouth
 BARE = [(.100, MID), (.095, .012), (.103, .002), (.121, -.002), (.133, -.007), (.137, -.018), (.134, -.030), (.125, -.039), (.117, -.047), (.125, -.0540), (.140, -.0560), (.1475, -.0490), (.1490, -.0370),
-        (.1470, -.0220), (.1465, -.0100), (.1500, .000), (.147, .012), (.139, .021), (.126, .027), (.114, .029), (.107, MID)]
+        (.1530, -.0260), (.1540, -.0120), (.1500, -.001), (.146, .012), (.139, .021), (.126, .027), (.114, .029), (.107, MID)]
 YOUNG_BACK = [(.098, -.028), (.112, -.044), (.130, -.034), (.150, -.018), (.185, .004), (.215, .030), (.250, .036), (.280, .030), (.310, .024), (.350, .020), (.400, .012), (.460, .002), (.520, -.012), (.600, -.024),
               (.700, -.022), (.800, .006), (.850, .028), (.890, .044), (.950, .040), (1.02, .030), (1.02, TOP), (.098, TOP)]
 
@@ -182,7 +183,7 @@ def coat():
     return s.astype(np.float32), at, out, pitch(s)
 
 
-SPOTS = {"a": (40, 1), "b": (17, 4), "c": (82, 9), "young": (16, 12)}
+SPOTS = {"a": (40, 1), "b": (34, 4), "c": (82, 9), "young": (16, 12)}
 WIDER = {"a": .000, "b": .0045, "c": -.0045, "young": 0.0}       # metres the band's edges are moved out
 
 
@@ -194,7 +195,7 @@ def spots(kind):
     while len(out) < n:
         s, a = .355 + .50 * rng.beta(1.15, 2.0), rng.uniform(-1.35, 1.35)
         if rng.random() < .35 + .65 * min(abs(a) / .9, 1):
-            out.append((s, a, rng.choice([.0019, .0029, .0040], p=[.50, .38, .12]) * rng.uniform(.85, 1.2), rng.uniform(.8, 1.25)))
+            out.append((s, a, rng.choice([.0019, .0029, .0040], p=[.50, .38, .12]) * rng.uniform(.78, 1.05), rng.uniform(.8, 1.25)))
     return np.array(out)
 
 
@@ -229,10 +230,10 @@ def body(kind="a"):
             continue
         y0, y1 = lines[0], lines[-1] + 1
         rad = .16 * LEN * np.interp(sp, [.3, .5, .8], [.62, .82, .62])
-        mine = lambda f, own: .15 * f[y0:y1] + .85 * own                             # mostly where it is, a little where its feather is rooted: a soft round dot
+        mine = lambda f, own: .05 * f[y0:y1] + .95 * own                             # mostly where it is, a little where its feather is rooted: a soft round dot
         dx, dy = (mine(a, ((u - .5) * 2 * np.pi)[None]) - ap) * rad, (mine(rooted, s[y0:y1, None]) - sp) * LEN
-        d = r * (1 + .10 * np.sin(3 * np.arctan2(dy, dx) + sp * 900)) - np.hypot(dx * tall, dy / 1.15)
-        belly[y0:y1] = np.maximum(belly[y0:y1], ss(-.0006, .0005, d + (rnd[y0:y1] - .5) * .0008))
+        d = r * (1 + .05 * np.sin(3 * np.arctan2(dy, dx) + sp * 900)) - np.hypot(dx * tall, dy / 1.15)
+        belly[y0:y1] = np.maximum(belly[y0:y1], ss(-.0005, .0005, d + (rnd[y0:y1] - .5) * .0003))
     if young:                                                                   # a bird under a year: a grey head, no band, the back brown
         back = soft(here(YOUNG_BACK))
         face = ss(.31, .20, rooted) * back
@@ -260,6 +261,15 @@ def body(kind="a"):
         tone = tone * (1 + brown * rgb(.55, .30, .12) * {"a": .5, "b": .9, "c": .25}[kind])
         colour = colour * (1 - dark[..., None]) + tone * dark[..., None]
         ink = np.maximum(ink, dark)
+    for kind_, wider in (("wing", .0035), ("leg", .0030)):                       # the skin that goes on into a wing or a leg is black: penguins_joints.py
+        m = B.joint(kind_, B.DETAIL[0])
+        s_, a_ = np.meshgrid(B.along_back((np.arange(H // 4) + .5) / (H // 4)), np.abs((np.arange(W // 4) + .5) / (W // 4) - .5) * 2 * np.pi, indexing="ij")
+        z_, q_ = m[1].flat(s_, a_)
+        d = np.where(np.abs(z_) < .12, J.within(m[0], z_, q_, wider), -.05).astype(np.float32)
+        on = soft(_take(d + 1.4 * wander, fu, fv) + (rnd - .5) * .0030)
+        tone = DARK * (.6 + .9 * rnd)[..., None] + (ss(.7, .98, l) * (.2 + .8 * rnd) * .006)[..., None]
+        colour = colour * (1 - on[..., None]) + tone * on[..., None]
+        ink = np.maximum(ink, on)
     belly = belly * (1 - np.clip(ink, 0, 1))
     colour = colour * (1 - belly[..., None]) + DARK * 1.3 * belly[..., None]
 
@@ -394,17 +404,17 @@ def limbs():
             c_ = c_ + (ss(.7, .98, l) * (.2 + .8 * rnd) * .009)[..., None]
             c_ = c_ * (1 + .5 * np.exp(-((e - .18) / .16) ** 2) * ss(.2, .6, t))[..., None]
         else:                                                                   # below: a pale middle blotched dark, dark along both edges and at the tip (film, 0:50.0, 0:56.9)
-            pale = np.exp(-((t - .50) / .30) ** 4) * ss(.02, .16, e) * ss(.99, .72, e)
+            pale = np.exp(-((t - .50) / .30) ** 4) * ss(.15, .30, e) * ss(.99, .72, e)
             blot = ss(-.25, .55, .75 * big + .75 * mid + .5 * (rnd - .5) * 2 - 1.05 * (pale - .55))
             streak = ss(.35, .75, np.exp(-((t - .30 - .10 * e) / .10) ** 2)) * ss(.75, .35, e)
             pale = np.clip(pale * (1 - blot) + .30 * streak * pale, 0, 1)
             c_ = rgb(.0155, .0145, .0150) * (.6 + .8 * rnd)[..., None]
             c_ = c_ + (rgb(.40, .345, .325) * (.75 + .5 * rnd)[..., None] - c_) * (.80 * pale)[..., None]
-        white = ss(.945, .975, t + .02 * mid * .5 + (rnd - .5) * .02) * ss(.05, .16, e) * ss(1.0, .93, e)        # the white hem of the trailing edge
+        white = ss(.945, .975, t + .02 * mid * .5 + (rnd - .5) * .02) * ss(.14, .30, e) * ss(1.0, .93, e)        # the white hem of the trailing edge
         c_ = c_ + (WHITE * .92 - c_) * (white * (.60 if name == "wing_top" else .70))[..., None]
         ribs = np.sin(t * 95 + 3 * e) * ss(.72, .90, t)                       # the fringe: short stiff quills
         r = .00011 * (l + .3 * (1 - across ** 2)) * (.6 + .4 * ss(.05, .3, t)) + .00006 * ribs
-        r = r + .0010 * np.exp(-((t - .20 - .04 * np.sin(7 * e)) / .045) ** 2) * ss(.95, .3, e) + .0007 * np.exp(-((t - .36) / .04) ** 2) * ss(.75, .15, e)      # the bones under the skin
+        r = r + .0010 * np.exp(-((t - .20 - .04 * np.sin(7 * e)) / .045) ** 2) * ss(.95, .3, e) * ss(.11, .24, e) + .0007 * np.exp(-((t - .36) / .04) ** 2) * ss(.75, .25, e) * ss(.11, .24, e)      # the bones under the skin
         r = r + .00010 * mid
         c_ = c_ * (1 - .25 * (1 - edge))[..., None]
         put(name, c_, r, .46 + .08 * (rnd - .5), sum(B.CHORD_MAP), B.REACH)
@@ -427,9 +437,9 @@ def limbs():
         cells = np.minimum.reduce([np.hypot(((l / .0021) + dx) % 1 - .5, ((a / .0021) + dy) % 1 - .5) for dx, dy in ((0, 0), (.5, .5))])
         net = ss(.24, .36, cells + .05 * cloud(rng, (h, w), 14, False))
         wear, fine = cloud(rng, (h, w), 70, False), cloud(rng, (h, w), 18, False)
-        pink = np.clip(ss(.5, 1.6, wear + .5 * fine) * (.35 + .25 * on) + (.10 if name == "foot_sole" else .02), 0, 1)
+        pink = np.clip(ss(.5, 1.6, wear + .5 * fine) * (.20 + .16 * on) + (.07 if name == "foot_sole" else .02), 0, 1)
         c_ = rgb(.021, .0195, .020) * (1 + .25 * fine + .35 * wear)[..., None]
-        c_ = c_ + (rgb(.27, .19, .175) - c_) * pink[..., None]
+        c_ = c_ + (rgb(.22, .145, .13) - c_) * pink[..., None]
         c_ = c_ * (1 - .55 * np.maximum(scute * on, net * .7))[..., None]
         c_ = c_ * (1 - claw[..., None]) + rgb(.020, .018, .017) * claw[..., None]
         ribs = np.sin(np.arctan2(a, l + .01) * 70) * (1 - on) * .00012
@@ -441,15 +451,15 @@ def limbs():
     w, h = x1 - x0, y1 - y0
     rng = np.random.default_rng(51)
     F = np.zeros((h, w, 5), np.float32)
-    plumes(np.linspace(0, .07 / .0026, h), np.full(60, 26), 2.4, .88, F)
+    long = B.LEG_MAP[1] - B.LEG_MAP[0]
+    plumes(np.linspace(0, long / .0026, h), np.full(60, 26), 2.4, .88, F)
     v = ((np.arange(h) + .5) / h)[:, None]
-    bare = ss(.50, .60, v + .05 * cloud(rng, (h, w), 40) + .06 * (F[..., 4] - .5))
-    cells = np.minimum.reduce([np.hypot((v * 32 + dx) % 1 - .5, ((np.arange(w) + .5)[None] / w * 26 + dy) % 1 - .5) for dx, dy in ((0, 0), (.5, .5))])
+    bare = ss(.20, .32, v + .06 * cloud(rng, (h, w), 40) + .08 * (F[..., 4] - .5))
+    cells = np.minimum.reduce([np.hypot((v * 26 + dx) % 1 - .5, ((np.arange(w) + .5)[None] / w * 34 + dy) % 1 - .5) for dx, dy in ((0, 0), (.5, .5))])
     net = ss(.26, .36, cells)
-    soot = ss(-2.3, -1.4, cloud(rng, (h, w), 80) + (F[..., 4] - .5))
-    feathers = (WHITE * .9 * (1 - soot[..., None]) + DARK * 1.3 * soot[..., None]) * (.8 + .4 * F[..., 4])[..., None]
+    feathers = np.broadcast_to(DARK, (h, w, 3)) * (.6 + .9 * F[..., 4])[..., None]
     scales = rgb(.024, .021, .021) * (1 + .6 * np.clip(cloud(rng, (h, w), 60), -.8, 2))[..., None] * (1 - .5 * net)[..., None]
-    put("leg", feathers * (1 - bare[..., None]) + scales * bare[..., None], (.0002 * F[..., 2]) * (1 - bare) - .00016 * net * bare, .45, .06, .07)
+    put("leg", feathers * (1 - bare[..., None]) + scales * bare[..., None], (.0002 * F[..., 2]) * (1 - bare) - .00016 * net * bare, .45, .075, long)
 
     # the tail: four stiff feathers side by side, each with its quill and frayed barbs
     x0, y0, x1, y1 = _region("tail")
@@ -505,12 +515,12 @@ def maps():
         out["limbs"], out["limbs_n"] = srgb(m["colour"]), ((m["normal"] * .5 + .5) * 255 + .5).astype(np.uint8)
         out["limbs_m"] = (np.stack([m["wet"], np.clip(m["relief"] / .002 + .5, 0, 1), m["air"]], -1) * 255 + .5).astype(np.uint8)
         return out
-    return F.kept("penguins-skin", make, __file__, B.__file__)
+    return F.kept("penguins-skin", make, __file__, B.__file__, J.__file__)
 
 
 def export(out):
-    names = {"body_a": "T_PenguinBody_A_C", "body_b": "T_PenguinBody_B_C", "body_c": "T_PenguinBody_C_C", "body_young": "T_PenguinBody_Young_C", "body_n": "T_PenguinBody_N",
-             "body_m": "T_PenguinBody_M", "limbs": "T_PenguinLimbs_C", "limbs_n": "T_PenguinLimbs_N", "limbs_m": "T_PenguinLimbs_M"}
+    names = {"body_a": "T_Penguins_Body_A_C", "body_b": "T_Penguins_Body_B_C", "body_c": "T_Penguins_Body_C_C", "body_young": "T_Penguins_Body_Young_C", "body_n": "T_Penguins_Body_N",
+             "body_m": "T_Penguins_Body_M", "limbs": "T_Penguins_Limbs_C", "limbs_n": "T_Penguins_Limbs_N", "limbs_m": "T_Penguins_Limbs_M"}
     for k, a in maps().items():
         Image.fromarray(a).save(out / f"{names[k]}.png")
         print(names[k], a.shape)

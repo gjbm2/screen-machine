@@ -51,6 +51,9 @@ class Ways(NamedTuple):
     near_m: float
     far_m: float
     apart: float
+    behind: float               # radians: what lies further round than this it turns right round for
+    bend: float                 # radians a second: the quickest it bends its way otherwise
+    ease: float                 # and how much slower it is content to go then: it glides through a bend
 
 
 @fast
@@ -132,13 +135,13 @@ def steer(dt, who, X, f, m, q, S):
         yaw = math.atan2(f.fwd[i, 0], -f.fwd[i, 2])
         err = wrap(m.way[i] - yaw)
         under = mode == UNDER or mode == UP
-        if under and (abs(err) > 1.7 or m.open[i] < .40 and abs(err) > .9 or m.round[i] and abs(err) > .9):
+        if under and (abs(err) > q.behind or m.open[i] < .40 and abs(err) > .9 or m.round[i] and abs(err) > .9):
             m.hard[i] = True
         elif not under or abs(err) < .45:
             m.hard[i] = False
             if abs(err) < .45:
                 m.round[i] = False
-        most = (4.5 if m.hard[i] else 1.3) if under else .8
+        most = (4.5 if m.hard[i] else q.bend) if under else .8
         ask = _clip((2.6 if under else 1.6) * err, -most, most) if mode < LEAP else 0.0
         if mode == FLOAT and m.pace[i] < .05 and abs(err) < .5:                     # it lies there and does not mind which way it points
             ask = 0.0
@@ -156,7 +159,7 @@ def steer(dt, who, X, f, m, q, S):
             bed = max(SO.floor(x, z, 0, S), SO.floor(x + on * f.fwd[i, 0], z + on * f.fwd[i, 2], 0, S), SO.floor(x + 2 * on * f.fwd[i, 0], z + 2 * on * f.fwd[i, 2], 0, S))
             level = min(max(q.top - m.deep[i], bed + .36), q.top - .24)
             f.climb[i] = _clip(1.9 * (level - X[j, 1]) + m.dodge[i], -.80, .45)
-            f.speed[i] = 0.0 if m.glide[i] else m.pace[i] * (.62 if m.hard[i] and abs(err) > 1.0 else 1.0) * (.7 + .3 * m.open[i])
+            f.speed[i] = 0.0 if m.glide[i] else m.pace[i] * (.62 if m.hard[i] and abs(err) > 1.0 else 1.0 if m.hard[i] else 1.0 - q.ease * min(abs(m.turn[i]) / q.bend, 1.0)) * (.7 + .3 * m.open[i])
 
 
 @fast

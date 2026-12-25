@@ -185,7 +185,9 @@ class Swim(_Under):
             m["to"] = life.X[i] + 4.0 * np.array([math.sin(yaw), 0, -math.cos(yaw)])
             w.will.round[i] = True
             life.note("turns back", i)
-        if w.toward(i, m["to"]) < .9:
+        far, f = w.toward(i, m["to"]), life.fwd[i]
+        d = m["to"] - life.X[i]
+        if far < .9 or far < 2.6 and d[0] * f[0] + d[2] * f[2] < .2 * far:     # there, or past it: nobody goes back for a place it has missed
             m["to"] = w.somewhere(i, *w.row["swim"]["leg_m"])
             w.level(i)
         return True
@@ -435,7 +437,7 @@ class World(base.World):
         middles = [g.gc[0] for g in self.glass.values()]
         self.S = self.pool.solids(middles)
         s = row["swim"]
-        self.ways = ST.Ways(self.top, s["look_ahead_s"], *s["look_ahead_m"], s["apart_m"])
+        self.ways = ST.Ways(self.top, s["look_ahead_s"], *s["look_ahead_m"], s["apart_m"], math.radians(s["behind_deg"]), s["bend"], s["ease"])
         at, weight = [], []
         for t in row["things"]:                                            # the windows come first
             if t["at"] == "window":
@@ -486,12 +488,12 @@ class World(base.World):
 
     def _open_water(self):
         """Places to swim to: deep enough, clear of everything, over the part of the pool that lies before the windows and a little beyond."""
-        rng = np.random.default_rng([self.seed, 7])
-        P_ = np.stack([rng.uniform(-6.0, 6.8, 4000), np.full(4000, self.top - .45), -(self.pool.deep + rng.uniform(.75, 8.5, 4000))], 1)
+        rng, g = np.random.default_rng([self.seed, 7]), self.row["swim"]
+        P_ = np.stack([rng.uniform(*g["over_x"], 6000), np.full(6000, self.top - .45), -(self.pool.deep + rng.uniform(*g["over_out"], 6000))], 1)
         water = self.top - self.pool.floor(P_[:, 0], P_[:, 2])
         clear = SO.nearest_many(P_, 0, self.S)[0]
         P_ = P_[(water > .95) & (clear > .42)]
-        near = np.exp(-(-P_[:, 2] - self.pool.deep) / 5.0)                  # the far bank is less to them than the deep water near the wall
+        near = np.exp(-(-P_[:, 2] - self.pool.deep) / g["near_m"])         # the far bank is less to them than the deep water near the wall
         return P_[rng.uniform(size=len(P_)) < near][:600]
 
     def somewhere(self, i, least, most):
@@ -690,6 +692,9 @@ class World(base.World):
             for _ in range(SUB):
                 self.reflex.sense(sw, who, h)
                 self.reflex.act(sw, who, h)
+                under = np.minimum(self.meets.wet.reshape(-1, BODY.PER)[:, :BODY.NS].mean(1) / .8, 1.0)      # in the air there is no water to be lighter than
+                sw.sink *= under
+                sw.righting *= under
                 self.birds.shape(sw.p, who, sw, h, self.meets.wet)
                 push = self.meets.press(sw, self.S, h)
                 if self.pushes or (w.mode[who] == WADE).any():
@@ -702,7 +707,8 @@ class World(base.World):
             self.fly["beating"] += dt * np.count_nonzero((w.mode[who] == UNDER) & f.beating[who])
         self.felt.counts[0] = self._was + (self.meets.counts.sum(0) if self.meets else 0)
         self.touched_by(self.felt)
-        self.coats.follow(dt, self.X, self.R, self.V, self.birds.at.mix.mean(1))
+        slow = (w.mode == FLOAT) | (w.mode == WADE)                         # a bird that floats and paddles keeps its air: the shared coat rubs it off at any speed
+        self.coats.follow(dt, self.X, self.R, np.where(slow[:, None], 0.0, self.V), self.birds.at.mix.mean(1))
         self.air.step(dt)
 
     def _legs(self, h, push):

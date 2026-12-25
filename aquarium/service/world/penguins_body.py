@@ -121,6 +121,7 @@ class Gains(NamedTuple):
     k_afloat: float = 0.0                     # afloat: how fast it leans harder on its feet while it does not come round ...
     oar: float = 0.0                          # and how much it rows round with the outer wing
     foot: float = .7                          # ... and how much harder the outer foot then rows than the inner
+    bow: float = 0.0                          # how much of a full curl a full lean bows the body by, short of turning round
     scull: float = 0.0                        # radians a hanging or laid wing moves with the paddling, afloat
 
 
@@ -178,8 +179,8 @@ _IX = np.clip(np.searchsorted(np.linspace(0, 1, _GRID), STA) - 1, 0, _GRID - 2)
 _FX = (STA - np.linspace(0, 1, _GRID)[_IX]) * (_GRID - 1)
 _I0 = int(np.clip(np.searchsorted(np.linspace(0, 1, _GRID), PIVOT) - 1, 0, _GRID - 2))
 _F0 = (PIVOT - _I0 / (_GRID - 1)) * (_GRID - 1)
-KEYS = ("kn", "kb", "kt", "ln", "lb", "sn", "sb")
-_KN, _KB, _KT, _LN, _LB, _SN, _SB = range(7)
+KEYS = ("kn", "kb", "kt", "ln", "lb", "sn", "sb", "mn", "mb")
+_KN, _KB, _KT, _LN, _LB, _SN, _SB, _MN, _MB = range(9)
 
 
 @fast
@@ -226,7 +227,7 @@ def _wing(i, side, s, b):
 
 
 @fast
-def _shape(dt, moved, who, b, g, R, xi, wet, base, slope, was, attack, first, pr, pt, pn, pb, kn, kb, kt, ln, lb, sn, sb):
+def _shape(dt, moved, who, b, g, R, xi, wet, base, slope, was, attack, first, pr, pt, pn, pb, mn, mb, kn, kb, kt, ln, lb, sn, sb):
     """Every swimming bird's pieces from its pose now. `was`: where its pieces were a step ago, so that plates stall by how they met the water then."""
     a, e, P = np.empty(_GRID), np.empty(_GRID), np.empty((_GRID, 3))
     d = LEN / (_GRID - 1)
@@ -292,6 +293,7 @@ def _shape(dt, moved, who, b, g, R, xi, wet, base, slope, was, attack, first, pr
                 if want > most:
                     lift *= most / max(want, 1e-9)
             ln[q] = lift
+            mn[q], mb[q] = base[_MN, k] * wet[q], base[_MB, k] * wet[q]                 # in the air it carries no water with it
             kn[q] = base[_KN, k] * wet[q] * web
             kb[q], kt[q], lb[q], sn[q], sb[q] = base[_KB, k] * wet[q], base[_KT, k] * wet[q], base[_LB, k] * wet[q], base[_SN, k] * wet[q], base[_SB, k] * wet[q]
             was[i, k, 0], was[i, k, 1], was[i, k, 2] = pr[q, 0], pr[q, 1], pr[q, 2]
@@ -372,7 +374,8 @@ def _act(dt, who, m, b, g, attack, sink, righting):
                 b.feather[i, 1] += g.k_feather * (felt - (g.work_up - press)) * dt
         b.feather[i, 0], b.feather[i, 1] = _clip(b.feather[i, 0], 0.0, math.radians(70)), _clip(b.feather[i, 1], 0.0, math.radians(55))
         # the turn
-        b.curl[i] += _clip(hard - b.curl[i], -5 * dt, 5 * dt)
+        bow = hard + g.bow * lean * (1 - abs(hard)) if fly else hard           # a bend on the way is a little of the same curl: the bent body is the rudder
+        b.curl[i] += _clip(bow - b.curl[i], -5 * dt, 5 * dt)
         lean2[0], lean2[1] = lean, -lean
         for s in range(2):
             b.mix[i, s] += _clip((1.0 if beating and brake[s] < .05 else 0.0) - b.mix[i, s], -dt / .16, dt / .12)
@@ -533,7 +536,7 @@ class Birds:
         wet = np.ones(len(who) * PER) if wet is None else wet
         R, xi = (np.zeros((0, 3, 3)), np.zeros((0, 6))) if swim is None else (swim.R, swim.xi)
         _shape(float(dt), swim is not None, who, self.at, self.g, R, xi, wet, BASE, SLOPES, self.was, self.attack, self.first, p.r, p.t, p.n, p.b,
-               p.kn, p.kb, p.kt, p.ln, p.lb, p.sn, p.sb)
+               p.mn, p.mb, p.kn, p.kb, p.kt, p.ln, p.lb, p.sn, p.sb)
 
 
 class Reflex:
