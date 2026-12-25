@@ -1,7 +1,28 @@
 # One Unreal on each graphics card
 
-The owner, 25 Dec: "use the more powerful card for world simulation, and one gpu per output device". Written and tested with the stand-in engine
-only. **Not applied, and never run with the real Unreal.** No plug-in change, so no build.
+The owner, 25 Dec: "use the more powerful card for world simulation, and one gpu per output device". **Do not turn the second card on:
+tried once with the real Unreal (25 Dec, 11:02), and the PC's graphics driver froze about 8 s after both pictures came.** The service part is in (75529e9ef), with one
+card, as before. No plug-in change, so no build.
+
+## The freeze of 25 Dec, 11:02: what the logs say
+| Time | |
+|---|---|
+| 11:00:15 | the desktop's monitors go off (display-watch.log) |
+| 11:02:20 | both engines start; the build session is still on the P4000 |
+| 11:02:39, :40 | both pictures are there |
+| 11:02:44 | 4060: 7665 of 8188 MB. P4000 (the lead's reading, no time noted): 7690 of 8192 MB. The renderer still draws on both cards |
+| 11:02:47 | card 0's engine hangs inside an NVENC call (it died at 11:02:58.9 by the 12 s rule) |
+| 11:02:49 | the renderer has stopped on both cards; its two workers never answer again |
+| 11:04:55 | card 1's engine: ended by the same rule, 12 s after its video link closed, so while its encoder was being closed |
+
+- **Everything on both cards stopped within about 2 s, the renderer's CUDA too.** So it is the driver, not one engine's encoder.
+- The card is chosen rightly: each log says `Chosen D3D12 Adapter Id` 0 and 1, and NVENC is opened on Unreal's own device (`SMEncoder.cpp`, `Open`). No CUDA in it.
+- The drawing had finished: "the GPU did not finish a frame" comes after 10 s, before the 12 s rule, and neither log has it.
+- **The cause is not known.** Suspected, none proved: both cards nearly full; two engines beside the renderer's own encoders and decoders; the fault of 24 Dec
+  again (`RESUME.md`, "The graphics driver can freeze": the same words in the log, both cards, with ONE engine). The monitors were off this time; whether that matters is not known.
+
+A next try changes one thing at a time, and only when the owner says so: the build session off the P4000 first, memory read on both cards before the second engine
+starts, and `driver_stall.py` healthy before and after.
 
 - `service.patch`: the service can run several engines. With today's flags (`--adapter 0`) it does what it did: one engine draws every screen.
 - `switch-on.patch`: `--adapter 0 --adapter 1` in `sm-aquarium.env`. **Way back: take the second one out** and restart the aquarium.
@@ -20,7 +41,7 @@ only. **Not applied, and never run with the real Unreal.** No plug-in change, so
 - `/healthz` as before. `/api/v1/status`: `engine` is the first one that is live, `engines` has them all with `adapter` and `screens`.
 - Logs of the second: `aquarium_engine_1.log`, and Unreal's own `aquarium_1.log`.
 
-## To measure with the real Unreal, before it stays on
+## Still to measure with the real Unreal
 1. Memory of the P4000: 4.6 to 5.4 of 8 GB was in use without this, and the engine took 3.7 GB for two windows. If it does not fit, the
    build session has to leave the card first (through its queue; not built here).
 2. A start of both at once: it was about 25 s for one.
