@@ -145,3 +145,15 @@ aquarium-kelp:
   tags:
     auto: false
     modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). A home reef tank: live rock, anemones with clownfish, yellow tangs, a mandarin,
+# cleaner shrimps and seahorses, each screen its tank's front glass (aquarium/handover/home-reef.md).
+aquarium-home-reef:
+  label: Aquarium, home reef tank (beta)
+  source: aquarium
+  params: {exhibit: home-reef, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
