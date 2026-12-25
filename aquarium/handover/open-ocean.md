@@ -49,3 +49,5 @@ The scene is live, and the service reads the world, the scene file and the recor
 "I wonder whether it would be better for the open ocean rather than setting the screens side by side of a large lateral space, instead centering each on the school (initially) but positioning them at 90 degree angles -- so we're seeing the same thing but from different perspectives (i.e. not strictly following the room geometry on this occasion). Since the purpose of this simulation is a bit different."
 
 So this scene leaves the rule that both TVs are windows on one wall. Both look at the same school, their lines of sight crossing at its middle, 90 degrees apart. The windows stay still and the school starts in the middle of both; after that it goes where it goes. Being built: `wip/open-ocean/angles.md`.
+
+**Live since 25 Dec, 00:25** (`around` in the record). The owner: "generally working fine. Occasionally a shark 'materialises' through the plane of the screen. that's the one thing to fix. but I like the fact that they swim quite close past us sometimes - makes it more vivid." So: never through a glass, and the close passes stay.
