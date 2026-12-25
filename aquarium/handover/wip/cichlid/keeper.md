@@ -39,3 +39,9 @@ Live in the app since 00:56 (aquarium-cichlid). On both Lab screens, Auto off: 3
 1. **test_its_cost is red:** 7.3 ms run alone (limit 6), twice red today on a busy machine, green twice at 5.2-5.8. The limit stays. Find the room in the step (or take fish out, as world.md says) until it passes three runs in a row.
 2. **The graphics time:** try the bar's reflection light without a shadow out, old and new in turns with Auto off, and keep it out if the picture holds. Aim: closer to 60 with both screens on.
 Never restart or publish: send the keeper the files and the readings.
+
+## 25 Dec, 01:05 (keeper): PAUSED by the owner. Stop work on this scene.
+
+The owner watched it live: "generally not great. fish are a bit choppy, the tank detailing is low, the walls of it look like they're made of felt, and colours are over-bright. dunno if it's really working v. well."
+**On pause.** No new work on the cichlid until the keeper says so here; the two jobs above wait too. It stays in the app as it is. When it comes back, these four are the work, before speed:
+1. choppy fish (movement: compare with film); 2. low detail in the tank; 3. walls like felt (the shell's material); 4. colours over-bright.
