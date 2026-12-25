@@ -130,7 +130,8 @@ def normals(T):
         return N
     s = np.zeros((T.same.max() + 1, 3))
     np.add.at(s, T.same, N)
-    return _unit(s)[T.same]
+    N = _unit(s)[T.same]
+    return A.joined(N) if T.same is _same.get("same") else N                                      # the fish: its body runs out into its tail fan
 
 
 class Shade:
@@ -169,6 +170,7 @@ def lit(P, N, C, E, thin, eye, scene, shade):
     side = np.where((N * V).sum(1) < 0, -1.0, 1.0)
     N = N * np.where(thin, side, 1.0)[:, None]
     rough, shut, clear, glow = E.T
+    web = np.where(thin, np.clip((clear - .06) / .34, 0, 1), 0.0)                                 # where the body's skin runs out onto a fan it is lit as skin
     up = (N[:, 1] * .5 + .5)[:, None]
     open_ = (1 - .92 * np.clip(shut, 0, 1))[:, None]
     amb = (scene.high * up + scene.low * (1 - up)) * open_
@@ -187,9 +189,9 @@ def lit(P, N, C, E, thin, eye, scene, shade):
         e = e[:, None] * np.asarray(l.colour, float) * np.exp(-np.asarray(scene.absorb) * r[:, None])
         ndl = (N * L).sum(1)
         s = shade.light(i, P) if shade is not None else np.ones(len(P))
-        s = np.where(thin, .5 + .5 * s, s)[:, None]
+        s = (s + web * .5 * (1 - s))[:, None]
         round_ = np.clip((ndl[:, None] + w) / (1 + w), 0, 1) ** 1.35
-        d = np.where(thin[:, None], .28 + .55 * np.abs(ndl)[:, None], round_)
+        d = web[:, None] * (.28 + .55 * np.abs(ndl)[:, None]) + (1 - web[:, None]) * round_
         soft = s + (1 - s) * w * .30                                                              # a little light comes through into its own shadow
         out = out + C / np.pi * e * d * soft * (.35 + .65 * open_)
         H = _unit(L + V)
@@ -289,7 +291,7 @@ def angler(R, X, pose=None, jaw=0.0, size=2048):
         _, s = np.unique(s, return_inverse=True)
         _same["same"] = s
     P = A.posed(f, pose or A.still(), 0, jaw) @ np.asarray(R).T + X
-    clear = (f["kind"][f["F"]] == 4).any(1)
+    clear = (f["kind"][f["F"]] == 4).any(1) & ~((f["part"][f["F"]] == 1) & (f["s"][f["F"]] < .36)).all(1)     # the tail fan's root is the body's own thick skin
     shines = (f["kind"] == 6) & (f["s"] > .68)
     return Thing(np.ascontiguousarray(P), f["F"], np.ascontiguousarray(f["uv"]), K.maps(size), clear, shines.astype(float), _same["same"])
 
@@ -394,7 +396,7 @@ def tv_scene(k):
                  np.array([.006, .020, .026]) / k * 1.2, SK.ABSORB + SK.SCATTER, k)
 
 
-FILM_WATER = np.array([.70, .38, .62])                 # the sketch's water, (26, 52, 60) at the middle, brought to the film's, (21, 30, 47): the keeper, 24 Dec, "too light and too teal"
+FILM_WATER = np.ones(3)                              # the scene file's light is the film's own since 24 Dec, 20:00: nothing is put on top of it here
 
 
 def through(screen, things, part, size, bare=False, lay=960, water=FILM_WATER, rim_drawn=False):
@@ -458,7 +460,7 @@ def gear(name, size=2048, only=None):
     sheet(cells, 2, out_dir() / f"{name}_gear.jpg")
 
 
-GEAR_PHOTO = "photos/c045.jpg"                         # the photograph the gear is judged by (a sphere with its ports and gear, CC BY-SA 4.0): see SOURCES_set.txt
+GEAR_PHOTO = "photos/c052.jpg"                         # the photograph the gear is judged by (a sphere with its ports and gear, CC BY-SA 4.0): see SOURCES_set.txt
 
 
 def contact(name, gear_name):

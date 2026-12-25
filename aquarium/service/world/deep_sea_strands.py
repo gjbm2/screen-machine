@@ -185,7 +185,8 @@ def _step(dt, t, N, K, kind, P, V, first, count, F, S, room, balls, ball_v, back
                     A[j, 1] += k[MOST_BEND] * push * s[THRUST] * sy
                     A[j, 2] += k[MOST_BEND] * push * s[THRUST] * sz
             if k[FLOAT] > 0:                                                # its float; the rest of it a little heavier than the water by as much
-                A[0, 1] += k[FLOAT]
+                gas = .5 * _clip((s[HOME] - P[a, 1]) / .4, -1.0, 1.0)           # it lets gas out or makes more, as these do, until it hangs at its own depth
+                A[0, 1] += k[FLOAT] * (1 + gas)
                 for j in range(bells, n):
                     A[j, 1] -= k[FLOAT] / (n - bells)
             for j in range(n):
@@ -264,6 +265,8 @@ def _axes(P, V, first, count, kind, K, R):
         z /= max(math.sqrt((z ** 2).sum()), 1e-9)
         x, y = np.empty(3), np.empty(3)
         ux, uy, uz = (0.0, 1.0, 0.0) if abs(z[1]) < .9 else (R[c, 0, 1], R[c, 1, 1], R[c, 2, 1])       # pointing up it keeps the side it had
+        if abs(ux * z[0] + uy * z[1] + uz * z[2]) > .99:                                             # that side lies along it (one that begins upright): any other will do
+            ux, uy, uz = 0.0, 0.0, 1.0
         x[0], x[1], x[2] = uy * z[2] - uz * z[1], uz * z[0] - ux * z[2], ux * z[1] - uy * z[0]
         x /= max(math.sqrt((x ** 2).sum()), 1e-9)
         y[0], y[1], y[2] = z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]

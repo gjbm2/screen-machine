@@ -30,6 +30,7 @@ import numpy as np
 from numba import njit
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from aquarium.tools import deep_sea_motion as M
 from aquarium.tools import scene_film as F
@@ -40,7 +41,7 @@ JAW = (np.radians(-6), np.radians(30))                # how far it may open more
 
 # --- the body behind the face: z, how high its back, how deep its belly, half its width
 TRUNK = np.array([(-.14, .080, .104, .082), (-.10, .092, .112, .096), (-.06, .098, .114, .100), (-.02, .102, .113, .095), (.02, .104, .111, .080), (.06, .101, .105, .058), (.10, .089, .092, .043),
-                  (.15, .064, .067, .031), (.20, .045, .045, .017), (.225, .0385, .0385, .0110), (.240, .0350, .0350, .0068), (.252, .0300, .0300, .0042), (.262, .0220, .0220, .0030)])
+                  (.15, .064, .067, .031), (.20, .045, .045, .017), (.216, .0395, .0395, .0112), (.230, .0360, .0360, .0080), (.240, .0310, .0310, .0066), (.250, .0220, .0220, .0053), (.262, .0100, .0100, .0034)])
 SNOUT, CORNER = np.array([.090, -.050]), np.array([-.086, -.102])      # (y, z): the middle of the upper lip, and the corners of the mouth
 RIM = np.array([.071, -.153])                         # (y, z): the middle of the lower lip
 UPPER = np.array([(0, .092), (.030, .090), (.057, .079), (.079, .052), (.092, .008), (.097, -.042), (.094, -.086)])      # the upper lip: x, y on its plane
@@ -49,7 +50,7 @@ EYE, EYE_R = np.array([.0735, .047, -.036]), .0070
 ROD_AT, ROD_L, ROD_REST = np.array([0, .093, -.046]), .165, np.radians(-66)       # the film's rod: from just behind the lip, back along the groove
 LURE = .0095
 
-TAIL = dict(rays=9, long=.158, root=.0330, z=.224, thick=.0032, na=14)
+TAIL = dict(rays=9, long=.158, root=.0305, z=.224, thick=.0032, na=16, stalk=.0064)     # stalk: half its thickness where the body runs out into it: thicker than the end of the body, which so ends inside it and shows no edge
 PECT_OUT = np.array([.50, .14, .85]) / np.linalg.norm([.50, .14, .85])          # at rest the side fins lie back along the body, their flat to the side (the film)
 DORSAL = dict(rays=14, long=.096, z=(.084, .216), thick=.0032, na=10)
 ANAL = dict(rays=4, long=.062, z=(.158, .212), thick=.0030, na=9)
@@ -401,6 +402,8 @@ def sheet(cfg, seed):
     u, s = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, na) ** .9, indexing="ij")
     ray = ray_cut(u, cfg["rays"]) ** 3
     off = cfg["thick"] / 2 * (.10 + .90 * ray) * (1 - .78 * s) * (1 - s ** 9)
+    if "stalk" in cfg:                                                                            # the body does not stop at the fan: it thins out along it
+        off = np.maximum(off, (cfg["stalk"] * step(.66, .20, s) + .016 * np.clip(.10 - s, 0, 1)) * np.sqrt(np.clip(1 - np.abs(2 * u - 1) ** 3, 0, 1)))
     if "arm" in cfg:                                                                              # a side fin stands on a round arm
         off = np.maximum(off, .0088 * np.sqrt(np.clip(1 - (2 * u - 1) ** 2, 0, 1)) * step(cfg["arm"] * 1.5, cfg["arm"] * .55, s))
     i, j = np.meshgrid(np.arange(nu - 1), np.arange(na - 1), indexing="ij")
@@ -411,6 +414,12 @@ def sheet(cfg, seed):
     for e in (np.arange(na), (nu - 1) * na + np.arange(na)):                                      # close the two outer edges
         rim += [(e[k], e[k + 1], e[k + 1] + n) for k in range(na - 1)] + [(e[k], e[k + 1] + n, e[k] + n) for k in range(na - 1)]
     return np.tile(u.ravel(), 2), np.tile(s.ravel(), 2), np.concatenate([off.ravel(), -off.ravel()]), np.concatenate([f, f[:, ::-1] + n, np.array(rim)]), (nu, na)
+
+
+def clear_at(part, u, s, kind):
+    """How clear each point is, 0 skin .. 1 a fan's web. The tail's skin runs out onto its fan, furthest along the rays, so that nothing ends at a line."""
+    ray = ray_cut(u, TAIL["rays"])
+    return np.where(kind == 4, np.where(part == 1, step(.10 + .22 * ray, .52 + .34 * ray, s), 1.0), 0.0)
 
 
 def reach(u, cfg, seed):
@@ -556,6 +565,7 @@ def make():
     shade = np.zeros(len(P))                                                                      # how shut in each point is: in the mouth, the groove, the gill
     for r, w in ((.006, .30), (.014, .30), (.030, .25), (.060, .15)):
         shade += w * np.clip(1 - solid(P + N * r) / r, 0, 1)
+    shade *= 1 - step(.188, .234, P[:, 2])                                                         # none where the body enters the tail fan, which has none
     P = P + N * folds(P)[:, None]
     fn = np.cross(P[Fs[:, 1]] - P[Fs[:, 0]], P[Fs[:, 2]] - P[Fs[:, 0]])
     if ((fn * N[Fs].mean(1)).sum(1) < 0).mean() > .5:
@@ -608,6 +618,14 @@ def make():
     fish["base"] = fish["P"]
     rest = posed(fish, still(), 0)
     fish["P"] = rest
+    for p in range(1, 6):                                                                         # every fan's skins face outward
+        on = (fish["part"][fish["F"]] == p).all(1)
+        f, half = fish["F"][on], int((fish["part"] == p).sum()) // 2
+        i = np.flatnonzero(fish["part"] == p)
+        mid = np.zeros_like(rest)
+        mid[i[:half]] = mid[i[half:]] = (rest[i[:half]] + rest[i[half:]]) / 2
+        if (np.cross(rest[f[:, 1]] - rest[f[:, 0]], rest[f[:, 2]] - rest[f[:, 0]]) * (rest - mid)[f].mean(1)).sum() < 0:
+            fish["F"][on] = f[:, ::-1]
     late = fish["part"] > 0
     fish["N"][late] = F.normals(np.ascontiguousarray(rest), np.ascontiguousarray(fish["F"]))[late]
     return fish
@@ -619,6 +637,26 @@ def angler():
     f = F.kept("deep-sea-angler", make, __file__, M.__file__)
     f["F"] = np.ascontiguousarray(f["F"].astype(np.int64))
     return f
+
+
+@functools.lru_cache(1)
+def _join():
+    """Where the body runs out into the tail fan: the body's points there, each one's nearest points of the fan and their shares, and how far it leans on them."""
+    fish = angler()
+    body = np.flatnonzero((fish["part"] == 0) & (fish["kind"] == 0) & (fish["base"][:, 2] > .200))
+    fan = np.flatnonzero((fish["part"] == 1) & (fish["s"] < .45))
+    d, i = cKDTree(fish["P"][fan]).query(fish["P"][body], k=8)
+    w = 1 / (d + .0015) ** 2
+    return body, fan[i], w / w.sum(1, keepdims=True), step(.200, .236, fish["base"][body, 2])[:, None]
+
+
+def joined(N):
+    """The fish's normals with the body's end taking the fan's, little by little: seen from the side no line shows where the one enters the other. For any pose."""
+    body, fan, share, w = _join()
+    N = N.copy()
+    n = N[body] * (1 - w) + _d((N[fan] * share[..., None]).sum(1)) * w
+    N[body] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    return N
 
 
 def still(fan=.75, open_=.7):

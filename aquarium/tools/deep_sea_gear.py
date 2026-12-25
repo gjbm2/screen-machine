@@ -240,10 +240,10 @@ def tray():
         weld(b, (p[0], top - .0175, p[1]), _v(0, -1, 0), .0133, .005)
     # the float on its post: a yellow trawl float, two half shells with a seam and lugs
     x, z = 2.62, -.86
-    b.turned((x, top - .006, z), (x, 0, z), [(0, .034), (.008, .034), (.010, .0245), (.030, .0245), (.032, .018), (.290, .018), (.292, 0)], TITANIUM, 32)
+    b.turned((x, top - .006, z), (x, 0, z), [(0, .034), (.008, .034), (.010, .0245), (.030, .0245), (.032, .018), (.130, .018), (.132, 0)], TITANIUM, 32)
     for t in np.arange(4) * np.pi / 2 + .5:
         b.bolt((x + .029 * np.cos(t), top + .0022, z + .029 * np.sin(t)), (0, 1, 0), .0036, .004)
-    c, R = _v(x, -.19, z), .085
+    c, R = _v(x, -.35, z), .085
     t = np.linspace(0, np.pi, 49)
     o = np.stack([R * (1 - np.cos(t)), R * np.sin(t)], 1)
     seam = np.abs(o[:, 0] - R) < .0045
@@ -400,6 +400,8 @@ def paint(P, N, stuff, tag):
             c[on], r[on] = rgb(.0022, .0024, .0026), .7
     soft = silt * np.isin(np.rint(stuff), (TITANIUM, STEEL, BLACK, YELLOW, WHITE, ALU, ZINC)) * (.30 + .3 * fine)
     c = mix(c, rgb(.19, .18, .155), np.clip(soft, 0, 1))
+    kind = np.rint(stuff)                                                                         # long in the water: a dark film on everything, so that the eye goes past it (the keeper, 24 Dec, 22:00)
+    c = c * np.where(kind == YELLOW, .20, np.where(np.isin(kind, (TITANIUM, STEEL, WHITE, ALU, ZINC, CLEAR)), .38, 1.0))[:, None]
     return np.clip(c, .001, 1), b, np.clip(r, .08, .95), t
 
 

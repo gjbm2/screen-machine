@@ -218,7 +218,7 @@ def window(w: dict, size: tuple[int, int], gear, marks, slope, specks: int, seed
         tt = hit_ball(out, d, c, r)[0]
         which[np.isfinite(tt) & (tt <= t_mark + 1e-9) & behind] = m
     kind = np.full(len(d), "water", dtype="<U8")
-    for name, tt, nn, grey in (("set", t_set, n_set, .42), ("floor", ts, np.broadcast_to(n, d.shape), .30), ("mark", t_mark, n_mark, .10)):
+    for name, tt, nn, grey in (("set", t_set, n_set, .17), ("floor", ts, np.broadcast_to(n, d.shape), .30), ("mark", t_mark, n_mark, .10)):
         first = np.isfinite(tt) & (tt <= np.minimum(t_end, t_mark) + 1e-9)
         p = out[first] + tt[first, None] * d[first]
         arrive = np.zeros((first.sum(), 3))

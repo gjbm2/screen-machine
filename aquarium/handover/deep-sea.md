@@ -1,7 +1,10 @@
 # Deep sea (`deep-sea`): what we are making
 
 Run 1 of the aquarium day, 24 Dec 2026, 03:25 to 04:30. One builder, offline. No Unreal, no models, no world, no motion yet.
-What exists: the film and its frames, photographs, a grey layout through both real windows, and card 1 for the owner. Nothing is committed.
+What existed then: the film and its frames, photographs, a grey layout through both real windows, and card 1 for the owner.
+
+**Where it stands (24 Dec, 22:00).** Motion, shapes and world are done offline; nothing has been in Unreal. Read `wip/deep-sea/world.md` first, then `shapes.md`, `motion.md` and `keeper.md`. The numbers live in `aquarium/scene/deep-sea.json`; where this
+note gives others (lamps, water, counts, the shares under "The layout"), the file is right. The plan at the end, "Next: Run 2", has been carried out.
 
 ## The brief, as `docs/AQUARIUM_VIEWS.md` records it
 
@@ -107,7 +110,7 @@ It takes 8 s of processor at 400 px a window, and about 3 minutes of wall time o
 - **Windows:** from `views.windows(scale=1.0, eye_back, eye_drop)`, with the eye from the room's own record, as the big tank does. Eye 2.50 m from the glass, 6.5 cm below the TVs' middle. Left TV (south-screen): glass x -2.81 to -1.17, eye x -1.08. Right TV (north-screen): glass x +1.17 to +2.81, eye x +0.91.
 - **The sight lines part.** Each eye stands inside of its own pane, so the left TV looks out to the left and the right TV to the right. Nothing between x -1.2 and +1.2 is ever in view. That is where the far lamp hangs, unseen by both.
 - **Glass:** 22 cm of acrylic, which looks 15 cm deep. Corners 18 cm. Looked through at an angle, the edge shows on each TV's outer side and along top and bottom; the inner side shows almost none.
-- **Lamps (four):** a key above the outer top corner of each window, out of sight, half brightness at 28 to 30 degrees, crossing the sight line about 2 m out; one wide fill low between the windows; one mast lamp at x 0, 4.2 m up and 9 m out, shining back and down.
+- **Lamps (four; since 24 Dec, 20:00, the keys hang further in and are wider, 36 degrees, so that the first metre behind both windows is lit right across, and the mast lamp is a third weaker):** a key above the outer top corner of each window, out of sight, half brightness at 28 to 30 degrees, crossing the sight line about 2 m out; one wide fill low between the windows; one mast lamp at x 0, 4.2 m up and 9 m out, shining back and down.
   - The note's key (18 degrees, crossing at 3.5 m) lit nothing in the first metre behind the glass. A fish at 0.7 m was unlit. Widened and aimed nearer.
 - **Water:** the note's sums (light scattered once, absorption 0.22 / 0.05 / 0.012 per metre, haze three times clear ocean). No sea bed, no surface.
 - **Gear, plain solids:** left TV, a guard rail low across the outer two thirds with one pod on it. Right TV, the corner of a sample tray, a float on a post, and the mast's thin cable rising towards the inner top corner.

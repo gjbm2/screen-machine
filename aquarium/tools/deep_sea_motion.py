@@ -846,7 +846,7 @@ def _layout(size, bare=False):
     return F.kept(f"deep-sea-layout-{SK.LOOK}-{'bare-' if bare else ''}{size[0]}x{size[1]}", make, SK.__file__)
 
 
-def lit(P, N, grey, thin, glow, k):
+def lit(P, N, grey, thin, glow, k, colour=None):
     """Each point's light toward the eye, linear 0..1 before the haze: the sketch's lamps on a matt grey skin, and the lure's own."""
     arrive = np.zeros(len(P))
     for _, at, aim, half, power in SK.LAMPS:
@@ -855,8 +855,11 @@ def lit(P, N, grey, thin, glow, k):
         r = np.linalg.norm(to, axis=1)
         off = np.degrees(np.arccos(np.clip((-to / r[:, None]) @ SK._unit(np.asarray(aim, float) - lp), -1, 1)))
         face = (N * to).sum(1) / r
-        face = np.where(thin, .25 + .6 * np.abs(face), np.clip((face + .45) / 1.45, 0, 1) ** 1.3)       # a fan passes light; the skin is soft and full of water: light goes round it, no hard shadow
+        face = thin * (.25 + .6 * np.abs(face)) + (1.0 - thin) * np.clip((face + .45) / 1.45, 0, 1) ** 1.3       # a fan passes light; the skin is soft and full of water: light goes round it, no hard shadow
         arrive += power * np.exp(-0.693 * (off / half) ** 2) / np.maximum(r * r, .02) * face * np.exp(-(SK.ABSORB[1] + SK.SCATTER) * r)
+    if colour is not None:                                                             # its own colours, not one brown for all of it
+        v = 1 - np.exp(-np.clip(colour * (arrive / np.pi * k)[:, None], 0, None) * 1.15)
+        return np.where((glow > 0)[:, None], LURE_GLOW, v)
     v = 1 - np.exp(-np.clip(grey * arrive / np.pi * k, 0, None) * 1.15)
     v = np.where(glow > 0, LURE_GLOW, v)                                                # far brighter than white: it is still a dot when the body has gone into the haze
     return v[:, None] * np.where((glow > 0)[:, None], 1.0, np.where(thin[:, None], SAIL, SKIN))
@@ -903,6 +906,8 @@ class Specks:
     """Grains in the water of one window, riding the same current as the fish and falling a millimetre a second. Three sizes (the film): very
     many fine points, a dozen or so soft flakes, one or two big soft flocs near the glass."""
 
+    glint = 1.3                                                                          # a fine grain's brightness, of a white card's
+
     def __init__(self, pane, seed, fine=3600, flakes=36, flocs=2):
         rng = np.random.default_rng([seed, 9])
         eye, ll, right, up, toward, width, height, glass = F.frame(pane)
@@ -942,7 +947,7 @@ class Specks:
         metres = width / w * dep / glass                                                 # a pixel's width out there
         rad = np.maximum(size / metres * .5, .55)
         cover = np.minimum(np.pi * (size / metres) ** 2, np.pi * rad ** 2)           # how much of a pixel's worth of picture it fills
-        strength = np.where(self.soft[ok] > 0, .12, 1.3)                                 # a flake is loose and mostly water; a fine grain glints (the films' specks are the brightest things after the lure)
+        strength = np.where(self.soft[ok] > 0, .12, self.glint)                                 # a flake is loose and mostly water; a fine grain glints (the films' specks are the brightest things after the lure)
         lum = strength[:, None] * arrive / np.pi * np.exp(-(SK.ABSORB + SK.SCATTER) * behind[:, None]) * cover[:, None] * self.tint[ok] * k * 1.15
         acc = np.zeros((h, w, 3))
         _splat(acc, px[ok], py[ok], rad, lum)

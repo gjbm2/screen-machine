@@ -78,6 +78,9 @@ def gaussian_like(x):
     return x * x * (3 - 2 * x)
 
 
+ROOT = rgb(.0165, .0108, .0142)                       # the skin where the body runs out onto the tail fan
+
+
 def skin(P, N, jaw, shut):
     """Colour, relief (metres), roughness, clearness at points of the body's skin."""
     P = P.astype(np.float64)
@@ -90,7 +93,7 @@ def skin(P, N, jaw, shut):
     head = step(.11, .0, z + .30 * np.clip(-.02 - y, 0, .1))
     c = mix(PLUM, BROWN, np.clip(.80 * head + .06 + .22 * cloud, 0, 1))
     bulge = np.minimum(A.rope(np.stack([x, y, z], 1), np.array([(.028, .075, -.026), (.034, .082, .012), (.035, .081, .052), (.030, .074, .088)]), [.034, .039, .037, .025]), .05)
-    glow = step(.012, -.003, bulge) * step(.008, .026, x + .5 * np.maximum(y - .10, 0)) * step(.122, .070, z)
+    glow = step(.021, -.012, bulge + .003 * n(.022, 39)) * step(.008, .026, x + .5 * np.maximum(y - .10, 0)) * step(.112, .022, z)          # it goes out softly, all round: the film's has no edge
     c = mix(c, AMBER, np.clip(glow * (.80 + .20 * cloud), 0, 1))
     cheek = np.exp(-(((x - .092) / .034) ** 2 + ((y + .022) / .062) ** 4 + ((z + .050 - .30 * np.clip(-y, 0, .1)) / .034) ** 2)) * (z > -.12)
     c = mix(c, AMBER * .80, np.clip(cheek * (.72 + .22 * cloud), 0, 1))
@@ -101,8 +104,11 @@ def skin(P, N, jaw, shut):
     lie = np.stack([P[:, 0], y + .35 * z + .010 * n(.030, 37), z - .35 * y + .010 * n(.030, 38)], 1)              # they lie along the body, drawn down toward the belly
     fleck = np.clip((A.noise(lie, .0021, .0019, .0068, 31) + .35 * n(.0016, 32) - .18) * 2.2, 0, 1)
     patch = step(-.30, .60, n(.030, 33) + .3 * n(.011, 36))
-    net = gaussian_like(fleck) * (.20 + .80 * patch) * (1 - .55 * glow)
+    net = gaussian_like(fleck) * (.20 + .80 * patch) * (1 - .55 * glow) * (1 - .62 * step(.02, -.05, z))     # the face is smooth
     c = mix(c, c * 1.35 + rgb(.017, .0125, .0185), net * .62)
+    # --- the tail's end: flecks and relief die out before the fan, in the fan's own ground, so that no line shows where one runs into the other
+    end = step(.188, .234, z)
+    c = mix(c, ROOT * (1 + .22 * n(.012, 34))[:, None], end)
     # --- the mouth: pale lips, a pale rough floor near the teeth, the grey dome, the dark behind it, red at the sides
     fine = np.stack([x, y, z], 1)
     q, p = A._in(P, A._f1, A._f2, A._JC), A._in(P, A._e1, A._n1, A.SNOUT)
@@ -146,14 +152,15 @@ def skin(P, N, jaw, shut):
     warts, r2 = A.cells(P, .0065, 73)                                                             # the skin is set with tiny blunt points
     bump += .00022 * step(.0016, .0003, warts) * (r2 > .5) * (1 - inside)
     bump += inside * (.00016 * n(.0060, 75, (1, 1, .5)))
+    bump *= 1 - end
     rough = np.clip(.60 + .10 * n(.02, 81) + .08 * grain - .12 * inside - .10 * lip, .2, .9)
-    clear = np.clip(.75 * glow + .35 * cheek + .30 * step(.05, .012, x) * step(.10, .18, z) + .25 * lip, 0, 1)
+    clear = np.clip(.75 * glow + .35 * cheek + .30 * step(.05, .012, x) * step(.10, .18, z) * (1 - end) + .25 * lip, 0, 1)
     return np.clip(c, .002, 1), bump, rough, clear
 
 
 # --- the parts drawn by their own measure: each gets (u, s), 0..1 across and along, and gives (colour, relief, rough, clear)
 
-def _fan(u, s, rays, seed, bare=0.0):
+def _fan(u, s, rays, seed, bare=0.0, stalk=(.50, .24)):
     rng = np.random.default_rng(seed)
     n = lambda a, b, k: A.noise(np.stack([u / a, s / b, 0 * u + seed], -1).reshape(-1, 3), 1.0, 1.0, 1.0, k).reshape(u.shape)
     x = u * (rays - 1) + .06 * n(.12, .25, 1)
@@ -164,13 +171,15 @@ def _fan(u, s, rays, seed, bare=0.0):
     veil = .5 + .5 * n(.05, .06, 3)
     base = mix(rgb(.022, .017, .020), rgb(.082, .072, .078), step(.10, .60, s))
     c = mix(rgb(.030, .029, .037) * (.88 + .24 * veil)[..., None], base * (.88 + .24 * joint)[..., None], ray)
-    root = step(.50, .24, s + .10 * n(.06, .5, 4) - .16 * ray)                                                # the body's skin runs a little way up the fan
-    c = mix(c, PLUM * 1.25, root)
+    root = step(*stalk, s + .10 * n(.06, .5, 4) - .16 * ray)                                                # the body's skin runs a little way up the fan
+    c = mix(c, ROOT * (1 + .22 * n(.05, .05, 8))[..., None], root)                      # of one colour with the body behind it
     c = mix(c, rgb(.16, .15, .155), step(.82, .99, s) * (.25 + .35 * ray))                         # its edge catches the light
     solid = np.clip(np.maximum(ray * (.90 - .22 * s), np.maximum(root, .44 + .08 * veil - .12 * s)), 0, 1)
     solid = solid * (1 - step(.955, 1.0, s + .02 * n(.03, .3, 7)) * (1 - .6 * ray))                # and thins out to nothing
     solid = solid * (1 - bare * step(.74, 1.0, s + .10 * n(.04, .3, 5)) * (1 - ray))                # torn between the tips
     h = .0005 * ray * (1 - .6 * s) + .00006 * joint * ray + .00012 * n(.02, .02, 6)
+    if bare == .35:                                                                                # the tail's: its rays come up out of the skin little by little
+        h = h * step(.14, .46, s)
     return c, h, .50 + 0 * u, 1 - solid
 
 
@@ -206,8 +215,8 @@ def _eye(u, s):
     a = np.arctan2(y, x)
     n = A.noise(np.stack([np.cos(a) * 3, np.sin(a) * 3, r * 3], -1).reshape(-1, 3), 1.0, 1.0, 1.0, 95).reshape(u.shape)
     c = mix(rgb(.075, .085, .098), rgb(.018, .024, .034), step(.58, .10, np.hypot(x + .10, y + .10)))       # a grey-blue bead, darker in its depth: no black hole, no white ring
-    c = mix(c, rgb(.200, .180, .225) * (1 + .5 * n)[..., None], step(.34, .56, r) * (.55 + .30 * n))
-    c = mix(c, rgb(.46, .44, .52), step(.17, .08, np.hypot(x - .06, y + .08)))                          # the bright point the lens throws back
+    c = mix(c, rgb(.105, .094, .112) * (1 + .5 * n)[..., None], step(.34, .60, r) * (.45 + .35 * n))
+    c = mix(c, rgb(.30, .30, .36), step(.20, .05, np.hypot(x - .10, y + .14)))                          # the bright point the lens throws back
     c = mix(c, rgb(.030, .018, .020) * (1 + .4 * n)[..., None], step(.66, .84, r))
     return c, 0 * u, np.where(r < .75, .10, .40), .25 + 0 * u
 
@@ -245,7 +254,7 @@ def _make(size):
     for name, (l, t, w, h) in A.STRIPS.items():
         x0, y0, x1, y1 = (int(round(v * k)) for v in (l, t, l + w, t + h))
         u, s = np.meshgrid(np.clip((np.arange(x1 - x0) + .5 - 6 * k) / (x1 - x0 - 12 * k), 0, 1), np.clip((np.arange(y1 - y0) + .5 - 6 * k) / (y1 - y0 - 12 * k), 0, 1))
-        c, b, r, t_ = {"tail": lambda: _fan(u, s, A.TAIL["rays"], 1, .35), "dorsal": lambda: _fan(u, s, A.DORSAL["rays"], 2, .3), "anal": lambda: _fan(u, s, A.ANAL["rays"], 3, .3),
+        c, b, r, t_ = {"tail": lambda: _fan(u, s, A.TAIL["rays"], 1, .35, (.74, .40)), "dorsal": lambda: _fan(u, s, A.DORSAL["rays"], 2, .3), "anal": lambda: _fan(u, s, A.ANAL["rays"], 3, .3),
                        "pect": lambda: _fan(u, s, A.PECT["rays"], 4, .1), "tooth": lambda: _tooth(u, s), "gill": lambda: _gill(u, s), "rod": lambda: _rod(u, s),
                        "lure": lambda: _lure(u, s), "eye": lambda: _eye(u, s)}[name]()
         if name == "pect":                                                                        # its arm is skin

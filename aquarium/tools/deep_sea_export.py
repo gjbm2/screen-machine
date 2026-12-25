@@ -9,7 +9,7 @@ SM_DeepSea_Angler: one metre long by the world's reckoning (deep_sea_angler.py o
     colour R  which part, 32 to a part: 0 body, 32 tail fan, 64 back fan, 96 belly fan, 128 right side fin, 160 left side fin, 192 rod, 224 lure (divide by 32 and round)
            G  how much it goes with the lower jaw, 0..1, which turns about the body's x axis through HINGE
            B  off a fan's middle sheet, along its normal: (B - .5) x .02 shape metres
-           A  1 where the skin is clear (the fans), so that it can be drawn as such
+           A  how clear the skin is, 0 the body .. 1 a fan's web: at the tail it goes over gradually, along the rays furthest, so that no line shows where the fan begins
 SM_DeepSea_Rail, _Tray, _RimLeft, _RimRight: the sphere's gear and the panes' edges, in world metres in their places. Colour A 1 where clear (the push cores' tubes).
 Maps: _C colour (sRGB), _N normal (green down the map, as Unreal wants it), _S: R open to the light (occlusion), G roughness, B clearness.
 """
@@ -43,11 +43,11 @@ def save(m, name, size):
 
 def angler(size):
     f = A.angler()
-    n = f["N"].copy()
+    n = A.joined(f["N"])
     late = f["kind"] > 0
     n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     n[late & (np.abs(n).sum(1) < .5)] = (0, 1, 0)
-    col = np.stack([f["part"] * 32 / 255, f["jaw"], .5 + f["off"] / .02, (f["kind"] == 4).astype(float)], -1)
+    col = np.stack([f["part"] * 32 / 255, f["jaw"], .5 + f["off"] / .02, A.clear_at(f["part"], f["u"], f["s"], f["kind"])], -1)
     out = S.folder("deep-sea") / "SM_DeepSea_Angler.glb"
     fan = (f["part"] >= 1) & (f["part"] <= 7)
     uv1 = np.stack([f["u"], f["s"]], -1) * fan[:, None]
