@@ -108,7 +108,7 @@ _F = (MID - T.R[_I]) / T.R[1]
 
 def _consts():
     late = .045 * np.clip((T.R - T.ARM) / T.FORE, 0, 1) ** 1.5              # the outer flipper follows a little behind (bigtank_turtle._flipper)
-    grid = np.stack([late, T.ramp(.06, .36, T.R), T.ramp(.05, .34, T.R)])
+    grid = np.stack([late, T.ramp(.06, .36, T.R), T.ramp(.05, .34, T.R), 1 - T.ramp(T.CLEAR[0], T.CLEAR[1], T.R), T.SHOULDER[1] + T.CLEAR[2] * T.R])
     vec = np.array([T.UPPER, T.SHOULDER, T.HIP, T.GLIDING[0], T.FOLDED[0], T.GLIDING[1], T.FOLDED[1]], float)
     num = np.array([T.FRONT, T.FORE, T.ARM, T.R[1], T.HIND, T.LOOK[0], T.LOOK[1], T.RUDDER, T.TRIM[0], T.TRIM[1], float(T.HY(.13)), T.SNOUT + .13, .01,
                     T.GLIDING[2], T.FOLDED[2], T.GLIDE_AT, *T.TWIST[1], *T.FEET], float)
@@ -256,6 +256,7 @@ def _shape(L, phase, held, rudder, effort, fold, look, DIR, ELB, VEC, NUM, GRID,
                 ay += (D[j, 1] + D[j - 1, 1]) / 2 * R1
                 az += (D[j, 2] + D[j - 1, 2]) / 2 * R1
                 line[j, 0], line[j, 1], line[j, 2] = ax + VEC[1, 0], ay + VEC[1, 1], az + VEC[1, 2]
+                line[j, 1] -= max(line[j, 1] - GRID[4, j], 0.0) * GRID[3, j]       # pressed down under the shell (bigtank_turtle.clear)
             for m_ in range(strips):
                 j, f, row = IDX[m_], STR[0, m_], h + 1 + sd * strips + m_
                 cx, cy, cz = CC[j, 0] + (CC[j + 1, 0] - CC[j, 0]) * f, CC[j, 1] + (CC[j + 1, 1] - CC[j, 1]) * f, CC[j, 2] + (CC[j + 1, 2] - CC[j, 2]) * f

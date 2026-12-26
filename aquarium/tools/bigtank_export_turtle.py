@@ -43,7 +43,7 @@ def numbers() -> dict:
     n = {f"TU_D{i}": v(T.DIR[i]) for i in range(9)} | {f"TU_E{i}": v(T.ELBOW[i]) for i in range(1, 5)}
     return n | {"TU_UPPER": v(T.UPPER), "TU_FORE": T.FORE, "TU_ARM": T.ARM, "TU_SHOULDER": v(T.SHOULDER), "TU_GLIDE_D": v(T.GLIDING[0]),
                 "TU_GLIDE_T": float(T.GLIDING[2]), "TU_FOLD_D": v(T.FOLDED[0]), "TU_FOLD_E": v(T.FOLDED[1]), "TU_FOLD_T": float(T.FOLDED[2]),
-                "TU_HIP": v(T.HIP), "TU_HIND": T.HIND, "TU_NECK": -T.FRONT + .10} | eye_frame()
+                "TU_HIP": v(T.HIP), "TU_HIND": T.HIND, "TU_CLEAR_A": T.CLEAR[0], "TU_CLEAR_B": T.CLEAR[1], "TU_CLEAR_S": T.CLEAR[2], "TU_NECK": -T.FRONT + .10} | eye_frame()
 
 
 def eye_frame() -> dict:

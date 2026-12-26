@@ -24,6 +24,10 @@ DIR = np.array([[.589, -.05, .207], [.095, .62, -.582], [-.23, -.392, .148], [-.
 ELBOW = np.array([[0, 0, 0], [-.057, .1, -.018], [.023, -.147, -.008], [-.003, .033, -.013], [.032, -.017, -.016]])     # in forearm lengths, about its mean
 
 FRONT = 0.45                                  # from the origin to the shell's front edge
+# a front flipper under the shell (clear()): it may rise no more than CLEAR[2] a metre out from the shoulder, and bends up to its own line from
+# CLEAR[0] to CLEAR[1] m out, past the shell's edge. Without it the flipper came up through the carapace's front edge at the top of the beat,
+# 14 cm (owner, 26 Dec: "fins ... go through its shell when fully lifted"). Its tip, and so its thrust, are as before
+CLEAR = .20, .32, -.10
 SHOULDER = np.array([.150, -.018, -.315])
 UPPER = np.array([.175, .0, -.055])           # shoulder to elbow, on average
 ARM, FORE = float(np.linalg.norm(UPPER)), .53
@@ -106,6 +110,12 @@ GLIDING = np.array([.84, -.20, .50]), UPPER, np.radians(4)
 FOLDED = np.array([.40, -.20, .89]), UPPER + [-.01, -.02, .02], np.radians(12)      # along the shell: at rest, or passing close to the glass
 
 
+def clear(r, y):
+    """How far a front flipper's line at r from the shoulder, y high, is pressed down (CLEAR): under the shell it may rise no more than CLEAR[2]
+    a metre out; from CLEAR[0] to CLEAR[1] it bends up to its own line, which beyond is untouched (the stroke's reach and thrust stay as measured)."""
+    return np.maximum(y - SHOULDER[1] - CLEAR[2] * r, 0) * (1 - ramp(CLEAR[0], CLEAR[1], r))
+
+
 def _mix(a, b, t):
     return [x + (y - x) * t for x, y in zip(a, b)]
 
@@ -113,7 +123,7 @@ def _mix(a, b, t):
 R = np.linspace(0, REACH, 33)
 
 
-def _flipper(phase, amp, fold, trim=0.0, own=False):
+def _flipper(phase, amp, fold, trim=0.0, own=False, pressed=True):
     """The flipper's line and frame at each R: place, across (towards the hind edge), out of its upper face; for the right side.
     `trim`: its leading edge turned up by this much (radians): how it steers up and down, and rolls. Turned down, it is left alone through
     the down stroke of a beat: there the flipper already meets the water edge on, and turning it further only brakes (free-swimming check)."""
@@ -130,6 +140,8 @@ def _flipper(phase, amp, fold, trim=0.0, own=False):
     D = D / np.linalg.norm(D, axis=1, keepdims=True)
     step = (D[1:] + D[:-1]) / 2 * R[1]
     line = np.concatenate([np.zeros((1, 3)), np.cumsum(step, 0)]) + SHOULDER
+    if pressed:                                                     # (stroke() presses each point at its own r, as the shader does)
+        line[:, 1] -= clear(R, line[:, 1])
     h = np.maximum(np.hypot(D[:, 0], D[:, 1]), 1e-3)
     co, si = D[:, 0] / h, D[:, 1] / h
     C, N = np.stack([-D[:, 2] * co, -D[:, 2] * si, h], 1), np.stack([-si, co, 0 * h], 1)
@@ -152,8 +164,9 @@ def stroke(P, phase, left=1.0, right=1.0, fold=(0.0, 0.0), look=(0.0, 0.0), rudd
     for side, amp, f, tr in ((-1, left, fold[0], trim[0]), (1, right, fold[1], trim[1])):
         m = (part == 1) & (P[:, 0] * side >= 0)
         if m.any():
-            r, frame = np.abs(P[m, 0]), _flipper(phase, amp, f, tr, own)
+            r, frame = np.abs(P[m, 0]), _flipper(phase, amp, f, tr, own, pressed=False)
             line, C, N = (np.stack([np.interp(r, R, q[:, k]) for k in range(3)], 1) for q in frame)
+            line[:, 1] -= clear(r, line[:, 1])
             q = line + C * P[m, 2:3] + N * P[m, 1:2]
             out[m] = q * [side, 1, 1]
         m = (part == 2) & (P[:, 0] * side >= 0)

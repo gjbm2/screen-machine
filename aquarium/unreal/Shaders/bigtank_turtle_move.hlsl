@@ -88,6 +88,8 @@ if (kind == 1.0 || kind == 6.0) {
 	STRETCH(0.36)
 	STRETCH(1.0)
 #undef STRETCH
+	// under the shell it is pressed down, and bends up to its own line past the shell's edge (bigtank_turtle.clear)
+	line_.y -= max(line_.y - float3(@TU_SHOULDER@).y - @TU_CLEAR_S@ * r, 0.0) * (1.0 - m.ramp(@TU_CLEAR_A@, @TU_CLEAR_B@, r));
 	float3 D = m.dir(r);
 	// turned down, the trim is left out of the down stroke (bigtank_turtle._flipper): `top` and `far` are the beat's 72 and 100 degrees (44 and 66)
 	float trim = trimUp - side * trimSide;
