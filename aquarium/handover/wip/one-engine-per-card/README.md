@@ -1,3 +1,10 @@
+**26 Dec, 09:41: the driver stalled again, and Windows with it.** The monitors went off at 09:34:34. No aquarium was live and no screen had a session. What was running:
+the cook of the packaged program (from 09:32) and one private Unreal on the P4000 (HDR, 1440 lines, up from about 09:36); its log's last frame is 480, at 09:40:35 or before.
+Linux still ran; every `nvidia-smi` hung in `dxgkio_enum_adapters3`, Windows programs and Spectre did not answer, and it had not recovered by 10:12.
+A dump taken during the stall: `C:\Users\Greg\monitor-wake-test\gpu-stall\stall-20261226-094154.dmp` (6.5 GB). So two live engines are not needed for this stall.
+**Until its cause is fixed: no Unreal, private or cook, is started while the monitors are off** (last `display state` in `monitor-wake-test/display-watch.log`: 1 on, 0 off).
+`tools/`: `ab.sh` (one set of switches against another on the Lab screens) and `guard.py`; the frozen open-ocean moment for `--play` is `~/.cache/ocean-moment.pkl`.
+
 # One Unreal on each graphics card
 
 The owner, 25 Dec: "use the more powerful card for world simulation, and one gpu per output device". **On since 26 Dec** (`sm-aquarium.env`).
