@@ -25,6 +25,7 @@ encodes devtest-r and carries the build session (owner, 23 Dec: a card for each 
 `~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs add <scene> --minutes 6 --who "<session>" "<tool of aquarium/tools> <arguments>" "<the next step>"` prints the job's id;
 `... wait <id>` (in the background) ends when it has run, with the end of its output; `... list` shows the queue. The steps run in the working tree as it is at that moment. The lead's order comes first
 (`unreal/jobs/order` in the workspace), then the scene whose level is open, then who has waited longest. A job over twice its minutes is stopped. While the drawing room's TVs or the Lab's screens show a live picture, jobs go on slower: two processors, and after each a rest as long as the job took.
+- **It closes itself after 10 minutes unused (owner, 26 Dec), and the queue opens it for the next job:** no need to start or keep one. Work outside the queue holds the lock.
 - Start (when `status` says it is not running): `... unreal_server start --adapter 1`. Stop it only to load a new plug-in build, under the lock, and start it again.
 - Every command copies the whole of `aquarium/unreal/` from the working tree, so whatever is saved there reaches everybody: keep it in a state that compiles. Rebuild
   only the materials you changed (`materials water,sun`). A `level` is quick; leave the project with the level and materials that match the tree.

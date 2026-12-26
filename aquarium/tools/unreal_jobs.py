@@ -15,6 +15,9 @@ Who is next: the scenes in ``order`` (a line each, the lead's file beside the jo
 most, because it still has its level open; then who has waited longest. While a screen named in ``--make-way-for`` shows a live picture, jobs go on
 slower, never not at all (the owner, 24 Dec): after each the session rests for as long as the job took, and it has NARROW processors: its idle priority makes way for Windows' programs only, not for WSL, where the
 animals are worked out (24 Dec: a job took six cores beside the owner's live picture and doubled the time of every step).
+
+With ``--adapter`` the runner also closes a session that nobody has used for IDLE_S, and starts one when the next job comes (the owner, 26 Dec: one
+was left open all night, with 4.7 GB and a third of the P4000).
 """
 from __future__ import annotations
 
@@ -39,6 +42,8 @@ REPO = Path(__file__).resolve().parents[2]
 IN_A_ROW = 3
 AGAIN_S = 900.0                  # a session that dies again sooner than this after a new start is left for the lead to look at
 STUCK = "FAILED: Unreal still plays a render"      # scene_still.py's own words
+IDLE_S = 600.0                  # as the live aquarium's own (--idle-s)
+QUIT_S = 60.0                   # it is ended the hard way when it has not gone by then
 NARROW = 2                      # logical processors for the build session while somebody watches
 
 
@@ -151,15 +156,58 @@ def session() -> bool:
         return True
 
 
+def kill() -> None:
+    pid = int((workspace() / "unreal" / "session.pid").read_text())
+    subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                    f"Get-Process -Id {pid} -ErrorAction SilentlyContinue | Where-Object ProcessName -like 'UnrealEditor*' | Stop-Process -Force"], timeout=120)
+
+
+def used() -> tuple[str, float]:
+    """The session's process id, and when it was last started or told to do something (every ``unreal_server.call`` writes push_cmd.py)."""
+    d = workspace() / "unreal"
+    try:
+        pid = d / "session.pid"
+        return pid.read_text().strip(), max(f.stat().st_mtime for f in (pid, d / "push_cmd.py") if f.exists())
+    except (OSError, ValueError):
+        return "", 0.0
+
+
+def close_idle(gone: str) -> str:
+    """Close a session that nobody has used for IDLE_S. ``gone``: the last one known to have ended; returns the same for next time."""
+    from aquarium.tools import unreal_server
+    pid, at = used()
+    if not pid or pid == gone or time.time() - at < IDLE_S:
+        return gone
+    with open(LOCK, "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:                             # somebody has it in hand
+            return gone
+        if used() != (pid, at):
+            return gone
+        try:
+            if unreal_server.alive():
+                print(f"{time.strftime('%T')} the build session is closed: nobody has used it for {(time.time() - at) / 60:.0f} min", flush=True)
+                unreal_server.stop()
+                t0 = time.time()
+                while unreal_server.alive():
+                    if time.time() - t0 > QUIT_S:
+                        kill()
+                        break
+                    time.sleep(3)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            print(f"{time.strftime('%T')} the idle build session could not be closed: {e}", flush=True)
+            return gone                                     # used() is new now, so not again before another IDLE_S
+    return pid
+
+
 def new_session(why: str, adapter: int, end: bool = False) -> bool:
     """A build session in place of one that died or is stuck. The lock is held. ``end``: the old one is still there and has to go first."""
     from aquarium.tools import unreal_server
     print(f"{time.strftime('%T')} a new build session: {why}", flush=True)
     try:
         if end:
-            pid = int((unreal_server.workspace() / "unreal" / "session.pid").read_text())
-            subprocess.run(["powershell.exe", "-NoProfile", "-Command",
-                            f"Get-Process -Id {pid} -ErrorAction SilentlyContinue | Where-Object ProcessName -like 'UnrealEditor*' | Stop-Process -Force"], timeout=120)
+            kill()
             time.sleep(5)
         unreal_server.start(timeout=900, spare=22, adapter=adapter)
         return True
@@ -205,7 +253,8 @@ def runner(screens: list[str], adapter: int | None = None) -> None:
     ran: list[str] = []
     last: dict | None = None
     rests = gone = False
-    tried = 0.0
+    tried = looked = 0.0
+    shut = ""
     if screens:
         threading.Thread(target=make_way, args=(screens,), daemon=True).start()
     while True:
@@ -215,6 +264,11 @@ def runner(screens: list[str], adapter: int | None = None) -> None:
         if busy and not rests:
             print(f"{time.strftime('%T')} a rest of {rest / 60:.1f} min: {', '.join(busy)} is live", flush=True)
         rests = bool(busy)
+        if not next_ones and adapter is not None and time.time() - looked > 30:
+            looked, was = time.time(), shut
+            shut = close_idle(shut)
+            if shut != was:
+                tried = 0.0                                 # it did not die: the next job starts a new one at once
         if not next_ones or rests:
             time.sleep(min(5.0, rest) if rests else 1)
             continue
@@ -223,7 +277,7 @@ def runner(screens: list[str], adapter: int | None = None) -> None:
             tried = time.time()
             with open(LOCK, "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                there = session() or new_session("the last one is gone", adapter)
+                there = session() or new_session("none is open", adapter)
         if not there and not gone:
             print(f"{time.strftime('%T')} no build session: the jobs wait until the reef's lead has started one", flush=True)
         gone = not there
@@ -293,7 +347,7 @@ def main() -> None:
     sub.add_parser("list")
     run = sub.add_parser("run")
     run.add_argument("--make-way-for", default="", help="screens beside whose live picture it works slower, with commas")
-    run.add_argument("--adapter", type=int, help="the graphics card on which it starts a new build session when the last one died or is stuck; without it the jobs wait for one")
+    run.add_argument("--adapter", type=int, help="the graphics card on which it starts a new build session when none is open or it is stuck, and closes one nobody uses; without it the jobs wait for one")
     o = ap.parse_args()
     if o.do == "add":
         print(add(o.scene, o.steps, o.minutes, o.who))

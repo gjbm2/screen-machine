@@ -76,3 +76,91 @@ def test_beside_a_live_picture_it_rests_as_long_as_it_worked_and_then_goes_on():
     assert rest_s(last, 1300.0) == 300 and rest_s(last, 1500.0) == 100
     assert rest_s(last, 1600.0) == 0 and rest_s(last, 9999.0) == 0, "never held up for good"
     assert rest_s(None, 5.0) == 0, "the first job starts at once"
+
+
+@pytest.fixture
+def editor(monkeypatch, tmp_path):
+    """A build session on paper: its two files, and what is done to it."""
+    from aquarium.tools import unreal_server as U
+    (tmp_path / "unreal").mkdir()
+    pid, cmd = tmp_path / "unreal" / "session.pid", tmp_path / "unreal" / "push_cmd.py"
+    pid.write_text("77"), cmd.write_text("pass")
+    e = dict(up=True, quits=True, did=[], cmd=cmd, now=[0.0])
+
+    def stop():
+        e["did"].append("quit")
+        e["up"] = not e["quits"]
+
+    def kill():
+        e["did"].append("kill")
+        e["up"] = False
+    monkeypatch.setattr(Q, "workspace", lambda: tmp_path)
+    monkeypatch.setattr(Q, "LOCK", tmp_path / "lock")
+    monkeypatch.setattr(U, "alive", lambda: e["up"])
+    monkeypatch.setattr(U, "stop", stop)
+    monkeypatch.setattr(Q, "kill", kill)
+    t0 = Q.time.time()
+    monkeypatch.setattr(Q.time, "time", lambda: t0 + e["now"][0])
+    monkeypatch.setattr(Q.time, "sleep", lambda s: e["now"].__setitem__(0, e["now"][0] + s))
+    return e
+
+
+def test_a_session_nobody_uses_is_closed_and_only_once(editor):
+    assert Q.close_idle("") == "" and editor["did"] == [], "just used"
+    editor["now"][0] = Q.IDLE_S + 1
+    gone = Q.close_idle("")
+    assert gone == "77" and editor["did"] == ["quit"]
+    assert Q.close_idle(gone) == "77" and editor["did"] == ["quit"], "not asked for again"
+
+
+def test_a_session_in_use_stays(editor):
+    import fcntl
+    import os
+    editor["now"][0] = Q.IDLE_S + 1
+    with open(Q.LOCK, "a") as mine:
+        fcntl.flock(mine, fcntl.LOCK_EX)
+        assert Q.close_idle("") == "", "somebody holds the lock"
+    os.utime(editor["cmd"], (Q.time.time() - 5,) * 2)
+    assert Q.close_idle("") == "" and editor["did"] == [], "told to do something 5 s ago, outside the queue"
+
+
+def test_a_session_that_does_not_quit_is_ended(editor):
+    editor["now"][0], editor["quits"] = Q.IDLE_S + 1, False
+    assert Q.close_idle("") == "77" and editor["did"] == ["quit", "kill"]
+
+
+def test_the_next_job_opens_a_new_one_at_once(monkeypatch, tmp_path):
+    for sub in ("waiting", "running", "done"):
+        (tmp_path / sub).mkdir()
+    up, did = [True], []
+
+    def close(gone):
+        if up[0]:
+            did.append("close")
+            up[0] = False
+            (tmp_path / "waiting" / "a.json").write_text(json.dumps(dict(id="a", scene="reef", who="x", minutes=1, steps=["x"], asked=1.0)))
+        return "77"
+
+    def new(why, adapter, end=False):
+        did.append("open")
+        up[0] = True
+        return True
+
+    def job(j):
+        did.append("job")
+        (tmp_path / "done" / "a.txt").write_text("")
+        return {**j, "began": 1.0, "ended": 2.0}
+
+    def nap(s):
+        if "job" in did:
+            raise Over
+    monkeypatch.setattr(Q, "folder", lambda: tmp_path)
+    monkeypatch.setattr(Q, "LOCK", tmp_path / "lock")
+    monkeypatch.setattr(Q, "session", lambda: up[0])
+    monkeypatch.setattr(Q, "close_idle", close)
+    monkeypatch.setattr(Q, "new_session", new)
+    monkeypatch.setattr(Q, "run_job", job)
+    monkeypatch.setattr(Q.time, "sleep", nap)
+    with pytest.raises(Over):
+        Q.runner([], 1)
+    assert did == ["close", "open", "job"]
