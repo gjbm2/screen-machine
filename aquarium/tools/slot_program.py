@@ -37,6 +37,7 @@ ENGINE_INI = """
 ; Lumen traces its distance fields as before: one program, and each card at its best. The way back on one card: --arg=-noraytracing
 [/Script/Engine.RendererSettings]
 r.RayTracing=True
+r.PathTracing=False
 r.SkinCache.CompileShaders=True
 r.Lumen.HardwareRayTracing=1
 [/Script/WindowsTargetPlatform.WindowsTargetSettings]
@@ -131,6 +132,24 @@ def sync(slot: Path) -> None:
             f.unlink()
 
 
+def mend(slot: Path, engine: str) -> None:
+    """Materials made before aq_ray.py was: their code is made legal for rays, here and in the slot, so that it is done once."""
+    old = [p for p in (PROJECT / "Content" / "Aquarium").rglob("*.uasset")
+           if any(m in (b := p.read_bytes()) for m in (b".Sample(", b".SampleBias(")) and b"RAYHITGROUPSHADER" not in b]
+    if not old:
+        return
+    print(f"{len(old)} assets with code that a ray cannot run", flush=True)
+    script = PROJECT / "aq_ray.py"
+    shutil.copyfile(AQ / "unreal" / "Python" / "aq_ray.py", script)
+    _, log = job("mend", f"& '{engine}\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe' '{win(PROJECT / 'Aquarium.uproject')}' -run=pythonscript '-script={win(script)}' "
+                         "'-EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities' -unattended -nop4 -nosplash -nosound -notraceserver -stdout -FullStdOutLogOutput")
+    if not re.search(r"aq_ray: \d+ of \d+ materials mended", log) or "NOT SAVED" in log:
+        sys.exit(f"the materials were not mended: {PROJECT / 'mend.log'}")
+    for x in re.findall(r"aq_ray: /Game/(\S+) mended", log):
+        shutil.copy2(PROJECT / "Content" / f"{x}.uasset", slot / "Content" / f"{x}.uasset")
+    print(*re.findall(r"aq_ray: \d+ of .*", log)[:1], flush=True)
+
+
 def make(slot: Path, to: Path | None = None, copy: bool = True) -> Path:
     """The slot's program, in <slot>/Program. SystemExit when any part of it failed: then nothing is left there."""
     to, t0 = to or slot / "Program", time.time()
@@ -139,15 +158,23 @@ def make(slot: Path, to: Path | None = None, copy: bool = True) -> Path:
         sync(slot)
         print(f"copied from {slot.name}, {time.time() - t0:.0f} s", flush=True)
     engine, project = win(host_tool("unreal_engine")), win(PROJECT / "Aquarium.uproject")
+    mend(slot, engine)
     failed, _ = job("build", f"& '{engine}\\Engine\\Build\\BatchFiles\\Build.bat' Aquarium Win64 Development '-Project={project}' -WaitMutex -NoHotReload -MaxParallelActions=3")
     if failed:
         sys.exit(f"the program did not build: {PROJECT / 'build.log'}")
+    # what is only partly cooked again keeps the shaders of the time before. After a cook that was cut off, or with other settings, those are not all
+    # there, and the program ends at its start (26 Dec): then everything is cooked. The compiled shaders are remembered elsewhere, so it costs little
+    good, now = PROJECT / "Saved" / "cooked_with.txt", "".join(p.read_text() for p in sorted((PROJECT / "Config").glob("*.ini")))
+    again = " -cookincremental" if good.exists() and good.read_text() == now else ""
+    good.unlink(missing_ok=True)
+    print("cook:", "what has changed" if again else "everything", flush=True)
     _, log = job("cook", f"& '{engine}\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe' '{project}' -run=cook -targetplatform=Windows -unattended -nop4 -nosplash -nosound "
-                         "-notraceserver -cookincremental -stdout")
+                         f"-notraceserver{again} -stdout")
     bad = [x for x in re.findall(r"^.*(?:Error: |Failed to compile Material).*$", log, re.M) if not HARMLESS.search(x)]
     if "LogCook: Display: Done!" not in log or bad:
         sys.exit("the cook failed:\n   " + "\n   ".join(x[:240] for x in bad[:12]))
-    print(*re.findall(r"Packages Cooked: .*", log)[:1])
+    good.write_text(now)
+    print(*re.findall(r"Packages Cooked: .*", log)[:1], flush=True)
     failed, _ = job("stage", f"& '{engine}\\Engine\\Build\\BatchFiles\\RunUAT.bat' BuildCookRun '-project={project}' -target=Aquarium -platform=Win64 -clientconfig=Development -nop4 "
                              f"-unattended -utf8output -skipbuild -skipbuildeditor -skipcook -stage -pak -iostore -nodebuginfo '-stagingdirectory={win(PROJECT)}\\Staged'")
     if failed or not (done / EXE).exists() or not list((done / PAKS).glob("*.ucas")):

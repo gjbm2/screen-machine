@@ -6,6 +6,8 @@ import time
 
 import unreal
 
+import aq_ray
+
 ROOT = "/Game/Aquarium"
 MAT = ROOT + "/Mat"
 TEX = ROOT + "/Tex"
@@ -106,7 +108,7 @@ class Graph:
 
     def custom(self, name, code, inputs, ret=3, outs=()):
         """inputs: {name: node or (node, output)}; outs: (name, width) pairs written by the code."""
-        c = self.node("Custom", code=code, description=name, output_type=self.FLOAT[ret])
+        c = self.node("Custom", code=aq_ray.safe(code), description=name, output_type=self.FLOAT[ret])
         ins = []
         for n in inputs:
             ci = unreal.CustomInput()
