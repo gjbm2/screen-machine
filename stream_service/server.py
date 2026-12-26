@@ -810,7 +810,9 @@ async def batch_cancel(request: web.Request) -> web.Response:
 
 async def workers_warm(request: web.Request) -> web.Response:
     """POST /api/workers/warm {screen, gpu?}: spawn a render worker ahead of that screen's next session (plan change 3,
-    additive: room may send it at the start of an entry).  A screen on inproc: nothing to do."""
+    additive: room may send it at the start of an entry).  A screen on inproc: nothing to do.
+    With ``scene`` (and the session's profile, width, height): that scene begins to load too, and the answer says how far it
+    is (SessionManager.load_ahead)."""
     mgr = request.app[MANAGER]
     body = await read_json(request, allow_empty=False)
     if not isinstance(body, dict) or not isinstance(body.get("screen"), str):
@@ -824,6 +826,8 @@ async def workers_warm(request: web.Request) -> web.Response:
                                   "why": "no render workers in this process"})
     if mgr.no_gpu():
         return web.json_response({"screen": body["screen"], "spawned": False, "why": "no CUDA GPU on this machine"})
+    if "scene" in body:
+        return web.json_response(await mgr.load_ahead(body, gpu))
     return web.json_response(pool.hint(body["screen"], gpu))
 
 

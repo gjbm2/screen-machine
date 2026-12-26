@@ -1085,6 +1085,76 @@ async def test_a_failed_warm_hint_never_holds_the_entry(harness: Harness):
     assert h.screen().phase in ("entering", "live") and h.stream.warms
 
 
+REEF = {"live": {"scene": "the-reef", "transitions": {"out": "xfade"}, "profile": "h264-720p30"}}
+
+
+async def test_a_scene_that_loads_first_does_so_behind_the_art(harness: Harness):
+    """The page keeps its art, not frozen, with the loading sign; then the usual entry, opening with the scene's own
+    entrance."""
+    h = harness
+    page = await h.page()
+    h.stream.ahead = {"ready": False, "done": 0.4, "left_s": 9.0}
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": REEF})
+    sign = await page.wait_for("art.loading", timeout=2)
+    assert sign == {"label": "Loading the reef", "done": 0.4, "left_s": 9.0}
+    await asyncio.sleep(0.7)
+    assert h.screen().phase == "loading" and h.screen().layer == "art" and h.screen().frozen_fid is None
+    assert not h.stream.calls_of("POST", "/api/sessions") and len([w for w in h.stream.warms if "scene" in w[1]]) >= 2
+    assert h.stream.warms[0][1]["scene"] == "the-reef" and h.stream.warms[0][1]["profile"] == "h264-720p30"
+    h.stream.ahead = {"ready": True}
+    await h.wait(lambda: h.screen().layer == "live", 3, "live")
+    body = h.stream.calls_of("POST", "/api/sessions")[0][2]
+    assert body["transitions"] == {"in": "rise", "out": "xfade"}
+    assert h.screen().desired == REEF                  # what was asked for is not rewritten
+
+
+async def test_back_to_art_while_it_loads_takes_the_sign_away(harness: Harness):
+    h = harness
+    page = await h.page()
+    h.stream.ahead = {"ready": False}
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": REEF})
+    await page.wait_for("art.loading", timeout=2)
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": "art"})
+    await h.wait(lambda: h.screen().phase == "idle", 1, "idle")
+    await page.wait_for("art.loading", timeout=1, pred=lambda d: d["label"] is None)
+    await asyncio.sleep(0.6)
+    assert h.screen().phase == "idle" and not h.stream.calls_of("POST", "/api/sessions")
+
+
+async def test_a_scene_that_never_loads_goes_live_anyway(harness: Harness):
+    h = harness
+    h.screen().t.load_in_art_s = 0.3
+    h.stream.ahead = {"ready": False}
+    await h.go_live(desired=REEF)
+    assert "in" not in h.stream.calls_of("POST", "/api/sessions")[0][2]["transitions"]
+
+
+async def test_loading_ahead_that_fails_or_an_entrance_asked_for(harness: Harness):
+    h = harness
+    h.stream.warm_status = 500                         # an entry like any other
+    page = await h.go_live(desired=REEF)
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": "art"})
+    await h.wait(lambda: h.screen().layer == "art" and h.screen().session is None, 3, "art")
+    h.stream.warm_status = 200
+    assert body_of(h)["transitions"] == {"in": "rise", "out": "xfade"}
+    await h.go_live(page, {"live": {**REEF["live"], "transitions": {"in": "xfade"}}})
+    assert body_of(h)["transitions"] == {"in": "xfade", "out": "rise"}
+
+
+async def test_it_closes_the_way_it_opens(harness: Harness):
+    """The exit uses the scene's own way too when none was asked for: the one its session was made with."""
+    h = harness
+    await h.go_live(desired={"live": {"scene": "the-reef", "profile": "h264-720p30"}})
+    assert body_of(h)["transitions"] == {"in": "rise", "out": "rise"} and h.screen().session["created_out"] == "rise"
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": "art"})
+    await h.wait(lambda: h.screen().layer == "art" and h.screen().session is None, 3, "art")
+    assert "transition" not in next(c[2] for c in h.stream.calls if c[1].endswith("/exit"))
+
+
+def body_of(h: Harness) -> dict:
+    return [c for c in h.stream.calls if c[:2] == ("POST", "/api/sessions")][-1][2]
+
+
 async def test_unfreeze_lost_with_the_socket_is_sent_on_reconnect(harness: Harness):
     """The page's socket drops mid-entry and the entry aborts: its unfreeze had nowhere to
     go. The page (still frozen) reconnects and gets it right after its welcome, rather

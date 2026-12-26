@@ -166,6 +166,7 @@ class WorkerConn:
         self.exit_asked: Optional[float] = None
         self.stats: Optional[dict] = None
         self.spawn_s: Optional[float] = None
+        self.ahead: Optional[str] = None            # the screen whose next scene is loading here (load_ahead)
         self.expect: Any = None                     # a warm hint's profile: its encoder is made at the hello
         self.code = code_stamp()                    # the code on disk when it was spawned
 
@@ -361,9 +362,12 @@ class WorkerPool:
         now = time.monotonic()
         free = self._current([c for c in self.conns if c.gpu == gpu and not c.dead and c.exit_asked is None
                               and c.life.free()])
-        free.sort(key=lambda c: (not c.ready.is_set(), c.life.state != LINGERING))   # ready first, warm first
+        screen = getattr(getattr(proxy, "listener", None), "screen", None)
+        free.sort(key=lambda c: (c.ahead is None or c.ahead != screen, c.ahead is not None,    # where its scene is loading, else
+                                 not c.ready.is_set(), c.life.state != LINGERING))             # where no other's is; ready, warm
         for c in free:
             if c.life.claim(now):
+                c.ahead = None
                 c.proxy = proxy
                 return c
         c = self._spawn(gpu)
@@ -425,6 +429,7 @@ class WorkerPool:
         expect = self._expect(screen)
         have = self._current([c for c in self.conns if c.gpu == gpu and not c.dead and c.exit_asked is None
                               and c.life.state in (SPAWNING, IDLE, LINGERING) and c.proxy is None])
+        have = [c for c in have if c.ahead == screen] or [c for c in have if c.ahead is None]
         if have:
             c = have[0]
             if c.life.state in (IDLE, LINGERING):
@@ -438,6 +443,24 @@ class WorkerPool:
             c.expect = expect
         return {"screen": screen, "gpu": gpu, "workers": mode, "spawned": c is not None,
                 **({"worker": c.n} if c is not None else {"why": "spawn failed"})}
+
+    async def load_ahead(self, screen: str, gpu: Optional[int], ask: dict) -> dict:
+        """A scene begins to load in the worker that will draw it, while its screen is still on its art (``Source.load``);
+        asked again and again, it says how far it is, and it is let go when nobody asks any more."""
+        got = self.hint(screen, gpu)
+        conn = next((c for c in self.conns if c.n == got.get("worker")), None)
+        if conn is None:
+            return {**got, "loads": False}
+        conn.ahead = screen
+        if not conn.ready.is_set():
+            return {**got, "ready": False}
+        try:
+            return {**got, **await asyncio.get_running_loop().run_in_executor(None, conn.call, "load", ask, 1.5)}
+        except WorkerError as e:
+            if type(e) is WorkerError and not conn.dead:         # no answer yet: its first ask imports the scene
+                return {**got, "ready": False}
+            log.warning("%s: its scene could not be loaded ahead: %s", screen, e)
+            return {**got, "loads": False}
 
     def _expect(self, screen: str) -> Any:
         """The profile this screen's next session most likely has (its last, else its configured one, at its switches'
@@ -884,6 +907,10 @@ class EngineProxy:
                 msg = msg + (clock,)                 # so a cue without one reads as before
         elif isinstance(cmd, Dip):
             msg = ("dip", cmd.fade_s)
+            if cmd.picture is not None:
+                pic, trans = self._ref(cmd.picture), self._trans_ref(cmd.transition)
+                if pic is not None and trans is not None:
+                    msg = msg + (pic, trans)
         elif isinstance(cmd, UpdateParams):
             hid = self._hid(cmd.source)
             if hid is None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from stream_service.layers import BlackoutLayer, DarkSwitchLayer, FrameCtx, SourceLayer, TransitionLayer
+from stream_service.layers import LOAD_HOLD_S, BlackoutLayer, Cover, DarkSwitchLayer, FrameCtx, SourceLayer, TransitionLayer, hide
 
 FPS = 10
 
@@ -235,3 +235,68 @@ def test_a_render_that_is_not_shown_is_not_judged():
         lay.gpu_stat = SimpleNamespace(samples=i, cpu_ms=80.0, gpu_bound_ms=80.0, frame_total=None)
         lay._adapt_rate(fc)
     assert lay.rate_div == 1 and lay.cost_ema is None
+
+
+# -- a picture for the cover (owner, 26 Dec: the art comes down like a false painting, and goes up on the next scene) ----
+class Slide(Mix):
+    """Covers: 0 = the picture, 1 = the scene."""
+    covers = True
+
+
+def _run(root, n0, n1, fps=10):
+    vals, pool = [], Pool()
+    for n in range(n0, n1):
+        fc = FrameCtx(n=n, fps=fps, pool=pool)
+        out = np.zeros((1, 1, 4))
+        root = root.collapse(fc)
+        root.render(fc, out)
+        vals.append(float(out[0, 0, 0]))
+    assert pool.out == 0
+    return root, vals
+
+
+def test_the_art_covers_the_change_and_stays_while_the_next_scene_loads():
+    a, b, art = Const(100), Const(200), Const(10)
+    b.loading_now, b.signs = True, 0
+    b.loading_sign = lambda out: setattr(b, "signs", b.signs + 1)
+    rec, way = Recorder(), Slide(2.0)
+    root = hide(SourceLayer(a, 0.0), 0, Cover(SourceLayer(art, 0.0), way, 0.5, 0.5))     # down in 1 s
+    root, vals = _run(root, 0, 12)
+    assert vals[0] == 100 and vals[1:10] == sorted(vals[1:10], reverse=True) and vals[10:] == [10, 10]
+    root = DarkSwitchLayer(root, SourceLayer(b, 1.2), Mix(1.0), 12, kind="scene", tid=1, notify=rec)
+    root, vals = _run(root, 12, 40)
+    assert set(vals) == {10} and b.signs == 28 and a.closed and not art.closed        # as long as it loads
+    b.loading_now = False
+    root, vals = _run(root, 40, 60)
+    assert vals[0] == 10 and vals[-1] == 200 and vals == sorted(vals) and art.closed and way.closed
+    assert [e[1] for e in rec.events] == ["started", "done"] and isinstance(root, SourceLayer)
+
+
+def test_another_scene_asked_for_behind_the_cover_keeps_it_down():
+    a, b, c, art = Const(100), Const(200), Const(150), Const(10)
+    b.loading_now = True
+    b.loading_sign = lambda out: None
+    root = hide(SourceLayer(a, 0.0), 0, Cover(SourceLayer(art, 0.0), Slide(2.0), 0.5, 0.5))
+    root = DarkSwitchLayer(root, SourceLayer(b, 0.0), Mix(1.0), 0, kind="scene", tid=1, notify=Recorder())
+    root, _ = _run(root, 0, 15)
+    root = DarkSwitchLayer(root, SourceLayer(c, 1.5), Mix(1.0), 15, kind="scene", tid=2, notify=Recorder())
+    root, vals = _run(root, 15, 18)
+    assert set(vals) == {10} and b.closed and not art.closed
+    root, vals = _run(root, 18, 40)
+    assert vals[-1] == 150 and vals == sorted(vals) and art.closed
+
+
+def test_a_scene_that_never_loads_is_shown_all_the_same():
+    b, art = Const(200), Const(10)
+    b.loading_now = True
+    b.loading_sign = lambda out: 1 / 0                                       # (a sign that fails is no matter)
+    root = BlackoutLayer(None, 0, 0.0, Cover(SourceLayer(art, 0.0), Slide(1.0), own=False))
+    root = DarkSwitchLayer(root, SourceLayer(b, 0.0), Mix(1.0), 0, kind="in", tid=1, notify=Recorder())
+    _, vals = _run(root, 0, int((LOAD_HOLD_S + 5) * 10))
+    assert vals[int(LOAD_HOLD_S * 10) - 1] == 10 and vals[-1] == 200
+
+
+def test_going_back_to_the_art_plays_it_backwards():
+    root = TransitionLayer(SourceLayer(Const(200), 0.0), SourceLayer(Const(10), 0.0), Slide(1.0), 0, kind="out", tid=1, notify=Recorder())
+    _, vals = _run(root, 0, 12)
+    assert vals[0] == 200 and vals[-1] == 10 and vals == sorted(vals, reverse=True)

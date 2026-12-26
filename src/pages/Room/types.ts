@@ -56,6 +56,8 @@ export interface CatalogSource {
   label?: string;
   description?: string;
   internal?: boolean;
+  /** The transition preset it opens and closes with, unless another is asked for. */
+  entrance?: string;
   schema?: ParamSchema;
 }
 
@@ -166,6 +168,7 @@ export interface ModeStatus {
 
 export type Phase =
   | "idle"
+  | "loading"
   | "freezing"
   | "snapshot"
   | "starting"

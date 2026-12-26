@@ -153,6 +153,11 @@ class StreamClient:
         body = {"screen": screen, **({"gpu": gpu} if gpu is not None else {})}
         return await self._req("POST", "/api/workers/warm", body, timeout=timeout)
 
+    async def load_ahead(self, screen: str, gpu: int | None, scene: Any, size: dict, timeout: float = 5.0) -> dict:
+        """The same, with the scene of its next session: it begins to load. -> {loads, ready, label, done, left_s}."""
+        body = {"screen": screen, "scene": scene, **size, **({"gpu": gpu} if gpu is not None else {})}
+        return await self._req("POST", "/api/workers/warm", body, timeout=timeout)
+
     async def go(self, sid: str, timeout: float | None = None) -> None:
         await self._req("POST", f"/api/sessions/{sid}/go", {}, timeout=timeout)
 

@@ -103,6 +103,14 @@ export interface Hello {
   key?: string;
 }
 
+/** `art.loading`: a live scene loads while the art stays on the screen. */
+export interface ArtLoading {
+  label: string;
+  /** 0..1 */
+  done?: number | null;
+  left_s?: number | null;
+}
+
 export type ArtVisibleReason = "exit" | "exit-timeout" | "stall" | "abort" | "error";
 
 export type Ack =

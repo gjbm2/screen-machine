@@ -68,7 +68,7 @@ from .fx_director import FX_EVENT_P, FxDirector, FxMove
 from .fx_state import GESTURE, SessionFx
 from .gpu import out_of_memory
 from .guard import trip_budget_ms
-from .layers import DIP_OUT_S, DIP_SETTLE_S, DIP_UP_S
+from .layers import COVER_DOWN, COVER_UP, DIP_OUT_S, DIP_SETTLE_S, DIP_UP_S
 from .inputs import BEAT_FOLLOW, BIND_SIGNALS, Sampler, ShowInputs, default_fixture, load_photon
 from .library import Calibration, origin_of, vetting
 from .media import MediaHub
@@ -678,6 +678,25 @@ class Session(EngineListener):
 
     def _dips(self, spec: SceneSpec) -> bool:
         return self._heavy(self.current_spec) and self._heavy(spec)
+
+    def _loading_words(self, spec: SceneSpec) -> Optional[str]:
+        return self.mgr.registry.source(spec.source).loading_words(spec.params)
+
+    async def _cover_for(self, spec: SceneSpec, via: Optional[TransitionSpec]) -> Optional[tuple]:
+        """What comes down between two heavy scenes: the screen's art, on the way in asked for or the new scene's own, if that
+        is one that covers.  -> (its picture, its transition), set up; None: black."""
+        reg, pic = self.mgr.registry, None
+        try:
+            own = getattr(reg.source(spec.source), "entrance", None)
+            for t in (via, self.mgr.presets.resolve_transition(own) if own else None):
+                if t is not None and getattr(reg.transition(t.transition), "covers", False):
+                    pic = await self._make_scene(self.mgr.presets.resolve_scene({"source": "live_art"}))
+                    return pic, await self._transition_ready(t, mapped=False)
+        except Exception as e:                               # noqa: BLE001 - degrade: black
+            log.warning("[%s] no cover for the change to %s, black instead: %s", self.id, spec.name, e)
+            if pic is not None:
+                self._retire(pic)
+        return None
 
     async def _undip(self, asked: int, why: str) -> None:
         """The scene the screen went dark for could not be built: the one before it again."""
@@ -1389,7 +1408,8 @@ class Session(EngineListener):
         cue["at_pts"] = self._pts_at(at_mono)
         dip = bool(cue.get("dip")) or self._dips(cue["spec"])
         if dip:
-            cue["transition"], cue["duration_s"] = "through-black", DIP_OUT_S + DIP_SETTLE_S[0] + DIP_UP_S
+            name, down, up = cue.get("cover") or ("through-black", DIP_OUT_S, DIP_UP_S)
+            cue["transition"], cue["duration_s"] = name, down + DIP_SETTLE_S[0] + up
         cue["end_pts"] = cue["at_pts"] + cue["duration_s"]
         self.cue_info[tid] = {k: cue[k] for k in ("cue_id", "cause", "reason", "source", "scene", "transition",
                                                     "detail") if cue.get(k) is not None}
@@ -1967,7 +1987,7 @@ class Session(EngineListener):
         self._require(*LIVE_STATES)
         via = self.mgr.presets.resolve_transition(body["via"]) if body.get("via") is not None else None
         epoch = self._epoch
-        dip, asked = False, 0
+        dip, asked, cover_as = False, 0, None
         if to == "auto":
             if self.director.auto is None:
                 raise SessionError(409, "auto_unavailable", "the session has no auto block")
@@ -2010,8 +2030,13 @@ class Session(EngineListener):
             try:
                 if dip and not self._dip_open:      # dark first, then the building: neither slows the other
                     self._dip_open = True
-                    self.engine.submit(Dip())
-                    await asyncio.sleep(DIP_OUT_S + 0.1)
+                    cover, down = await self._cover_for(spec, via), DIP_OUT_S
+                    if cover is not None:
+                        whole = cover[1].duration_s
+                        down, cover_as = COVER_DOWN * whole, (cover[1].frozen_spec.name, COVER_DOWN * whole, COVER_UP * whole)
+                    self.engine.submit(Dip(DIP_OUT_S, *(cover or ())))
+                    if self._loading_words(spec) is None:        # (one that loads elsewhere is asked for as the cover comes down)
+                        await asyncio.sleep(down + 0.1)
                 src = await self._make_scene(spec)          # outside the lock (R5)
                 try:
                     trans = await self._transition_ready(trans_spec)
@@ -2041,7 +2066,7 @@ class Session(EngineListener):
                 raise SessionError(409, "bad_state", f"session is {self.state}")
             cue = self._new_cue(cause, spec, trans_spec, src, trans, at, reason, detail, source, photon_at)
             cue["stagger"] = stagger
-            cue["dip"] = dip
+            cue["dip"], cue["cover"] = dip, cover_as
             if dip and asked != self._asked_n:      # another was asked for while this one was being built
                 self._retire(src, trans)
                 self._cue_event("skipped", cue, why="another scene was asked for since")
@@ -4196,24 +4221,8 @@ class SessionManager:
         return s
 
     # -- create ------------------------------------------------------------------
-    def _parse(self, body: Any) -> dict:
-        if not isinstance(body, dict):
-            raise ParamError("bad_request", "body must be a JSON object")
-        known = {"hdr", "screen", "gpu", "profile", "anchor", "scene", "transitions", "ttl_s", "idempotency_key",
-                 "color_trc", "fixture", "width", "height", "room", "hud", *LOOK_FIELDS}
-        unknown = set(body) - known
-        if unknown:
-            raise ParamError("bad_request", f"unknown fields {sorted(unknown)}")
-        screen = body.get("screen")
-        if not isinstance(screen, str) or not SCREEN_RE.match(screen):
-            raise ParamError("bad_request", "screen must be an id like 'devtest'")
-        if not smconfig.enabled("live"):
-            log.warning("create refused: the deployment %s has live off", smconfig.deployment_id())
-            raise ParamError("live_off", "live sessions are switched off for this deployment (capability 'live')")
-        gpu = body.get("gpu", 0)
-        n_gpus = len(self.gpu_names())
-        if isinstance(gpu, bool) or not isinstance(gpu, int) or gpu < 0 or (n_gpus and gpu >= n_gpus):
-            raise ParamError("bad_request", f"gpu must be an index 0..{max(0, n_gpus - 1)}")
+    def _profile(self, body: dict, screen: str) -> tuple:
+        """(the profile's name, the profile at this screen's rate and the size asked for)."""
         pname = body.get("profile", "hevc-2160p60")
         if pname not in PROFILES:
             raise ParamError("unknown_profile", f"unknown profile {pname!r} (known: {sorted(PROFILES)})")
@@ -4232,6 +4241,27 @@ class SessionManager:
                 raise ParamError("bad_request", f"width x height is over the profile's {profile.w}x{profile.h} "
                                                 "pixels: pick a smaller size or a bigger profile")
             profile = dataclasses.replace(profile, w=w - w % 2, h=h - h % 2)    # 4:2:0 needs even sizes
+        return pname, profile
+
+    def _parse(self, body: Any) -> dict:
+        if not isinstance(body, dict):
+            raise ParamError("bad_request", "body must be a JSON object")
+        known = {"hdr", "screen", "gpu", "profile", "anchor", "scene", "transitions", "ttl_s", "idempotency_key",
+                 "color_trc", "fixture", "width", "height", "room", "hud", *LOOK_FIELDS}
+        unknown = set(body) - known
+        if unknown:
+            raise ParamError("bad_request", f"unknown fields {sorted(unknown)}")
+        screen = body.get("screen")
+        if not isinstance(screen, str) or not SCREEN_RE.match(screen):
+            raise ParamError("bad_request", "screen must be an id like 'devtest'")
+        if not smconfig.enabled("live"):
+            log.warning("create refused: the deployment %s has live off", smconfig.deployment_id())
+            raise ParamError("live_off", "live sessions are switched off for this deployment (capability 'live')")
+        gpu = body.get("gpu", 0)
+        n_gpus = len(self.gpu_names())
+        if isinstance(gpu, bool) or not isinstance(gpu, int) or gpu < 0 or (n_gpus and gpu >= n_gpus):
+            raise ParamError("bad_request", f"gpu must be an index 0..{max(0, n_gpus - 1)}")
+        pname, profile = self._profile(body, screen)
         if profile.codec == "av1":
             from .gpu import supports_av1_encode
             if supports_av1_encode(gpu) is False:
@@ -4291,6 +4321,23 @@ class SessionManager:
             raise ParamError("bad_request", "hdr must be true or false")
         return dict(hdr=body.get("hdr", False), screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
                     idempotency_key=key, png=png, rgb=rgb, look=look, room=look_room, hud=hud, profile_asked=pname)
+
+    async def load_ahead(self, body: dict, gpu: Optional[int]) -> dict:
+        """The scene of a screen's next session, named before the session is asked for: whether it has to load first, how far
+        it is, and what the screen says meanwhile (``Source.loading_words / load``)."""
+        screen, no = body["screen"], {"screen": body["screen"], "loads": False}
+        if body["scene"] in ("auto", None) or not smconfig.enabled("live"):
+            return no
+        spec = self.presets.resolve_scene(body["scene"])
+        cls = self.registry.source(spec.source)
+        label = cls.loading_words(spec.params)
+        if label is None or getattr(self, "workers", None) is None:
+            return no
+        from .workers import cls_ref
+        _, p = self._profile(body, screen)
+        got = await self.workers.load_ahead(screen, gpu, {
+            "cls": cls_ref(cls, self.registry), "screen": screen, "width": p.w, "height": p.h, "fps": p.fps, "params": spec.params})
+        return {"loads": True, "ready": False, "label": label, **got}
 
     def attach_for(self, s: Session, host: str) -> dict:
         base = self.public_base or f"ws://{host}"

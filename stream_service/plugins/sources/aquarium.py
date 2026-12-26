@@ -365,11 +365,30 @@ def hidden(prop: dict) -> dict:
     return {**prop, "x-ui": {**prop["x-ui"], "hidden": True}}
 
 
+class Ahead:
+    """The aquarium asked for before there is a session: the engine loads and its pictures come, while the screen is on its art.
+    The session's own scene then finds the feed running."""
+
+    def __init__(self, feed: af.AquariumFeed) -> None:
+        self.feed, self.loading, self.at = feed, Loading(), time.monotonic()
+
+    def status(self) -> dict:
+        now = time.monotonic()
+        ready, left = self.feed.steady(), self.feed.left_s()
+        self.loading.tick(now - self.at, left, ready)
+        self.at = now
+        return {"ready": ready, "done": round(self.loading.done, 3), "left_s": left}
+
+    def close(self) -> None:
+        af.release(self.feed)
+
+
 class Aquarium(Source):
     name = "aquarium"
+    entrance = "false-painting"
     label = "Aquarium"
     description = "A living reef behind the glass: shoals, rays, corals and sunlight, drawn as it happens."
-    heavy = True            # between the aquarium and a fire: through black, never both at once (layers.DarkSwitchLayer)
+    heavy = True            # between the aquarium and a fire: behind a cover, never both at once (layers.DarkSwitchLayer)
     params = {
         **standard_scene_params(palette=None, render_scale=1.0),
         "exhibit": hidden(enum(["reef", "big-tank", "jellies", "open-ocean", "cichlid", "penguins", "deep-sea", "goldfish", "planted", "terrarium", "kelp", "home-reef"], "reef", "Exhibit")),     # (the scene is the choice)
@@ -380,6 +399,19 @@ class Aquarium(Source):
         "viewpoint": num(0.0, 1.0, 0.5, "Where you stand", basic=True),     # 0: in front of each screen; 1: the middle of the room
         "window": num(0.0, 1.0, 1.0, "Window edge"),
     }
+
+    @classmethod
+    def loading_words(cls, params: dict) -> Optional[str]:
+        return words(params["exhibit"])
+
+    @classmethod
+    def load(cls, *, gpu: int, screen: str, width: int, height: int, fps: float, params: dict) -> Optional[Ahead]:
+        url = af.service_url()
+        if not url:
+            return None
+        feed = af.acquire(gpu, screen, params["exhibit"], url, width, height, fps)
+        feed.set_params(**cls._asked(params))
+        return Ahead(feed)
 
     def setup(self, ctx, params: dict) -> None:
         super().setup(ctx, params)
@@ -429,14 +461,24 @@ class Aquarium(Source):
                 self.fade.show()
         self._tell()
 
+    @property
+    def loading_now(self) -> bool:
+        """Nothing to look at yet: whatever stands before it may stay (layers.DarkSwitchLayer)."""
+        return self.reader is not None and not self.broken and (self.fade.state not in ("live", "holding") or self.fade.mix < 1.0)
+
+    def loading_sign(self, out) -> None:
+        """The words and the line, on what stands before it."""
+        self._write(out, self.loading.alpha)
+
     def update(self, params: dict) -> None:
         super().update(params)
         if self.feed is not None and self.easer is not None:
             self.feed.set_params(**self._asked(self.easer.target))
 
-    def _asked(self, to: dict) -> dict:
+    @classmethod
+    def _asked(cls, to: dict) -> dict:
         """What the service is told: the daylight, the breeze, where the viewer stands, and any setting the view's own preset declares (its `settings`)."""
-        return {**{k: v for k, v in to.items() if k not in self.params},
+        return {**{k: v for k, v in to.items() if k not in cls.params},
                 "daylight": "auto" if to["time"] == "auto" else float(to["daylight"]),
                 "breeze": "auto" if to["wind"] == "auto" else float(to["breeze"]),
                 "viewpoint": float(to["viewpoint"])}

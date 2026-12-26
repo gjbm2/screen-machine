@@ -33,9 +33,10 @@ effect) is bracketed by GPU timing events; a plug-in that stays over budget is t
 a source goes black like a failing one (the session cues a recovery), a transition finishes as a cut, an effect
 is dropped.  ``StillLayer`` shows a frozen frame (an exit that must not render a slow scene).
 
-Two heavy scenes are never drawn at once (owner, 24 Dec: a crossfade between two fires stuttered): the old one fades
-to black and is closed (``BlackoutLayer``), the new one runs unseen until it has settled, then fades up
-(``DarkSwitchLayer``).  Which scenes are heavy is the session's to say (sessions.py ``_dips``).
+Two heavy scenes are never drawn at once (owner, 24 Dec: a crossfade between two fires stuttered): the old one goes
+behind a cover and is closed (``BlackoutLayer``), the new one runs unseen until it has loaded and settled, then the cover
+goes (``DarkSwitchLayer``).  The cover is black, or the screen's art on a panel that comes down and goes up again (owner,
+26 Dec: ``Cover``); going live from the art is its second half, and going back to it the first.  Which scenes are heavy is the session's to say (sessions.py ``_dips``).
 
 Scene frame rate under GPU load (owner, 15 Oct 2026): a scene source whose measured GPU cost per render is over
 ``RATE_TARGET`` of a frame period renders only every 2nd, 3rd, ... up to 8th frame (``rate_div``) and shows its last frame
@@ -469,7 +470,10 @@ class TransitionLayer(Layer):
             else:
                 tok = fc.timer.begin(self, "transition", self.transition) if fc.timer is not None else None
                 try:
-                    self.transition.render(pe, buf_a, buf_b, out)
+                    if self.kind == "out" and getattr(self.transition, "covers", False):
+                        self.transition.render(1.0 - pe, buf_b, buf_a, out)      # the picture comes back over the scene
+                    else:
+                        self.transition.render(pe, buf_a, buf_b, out)
                 except Exception as e:     # C.1: a failing transition becomes a crossfade
                     self.failed = True
                     fc.ops.crossfade(buf_a, buf_b, out, pe)
@@ -532,28 +536,88 @@ class TransitionLayer(Layer):
 DIP_OUT_S = 0.6             # the old scene's fade to black
 DIP_UP_S = 1.2              # the new scene's fade up
 DIP_SETTLE_S = (0.25, 1.5)  # the new scene runs unseen at least / at most this long before it fades up
+LOAD_HOLD_S = 90.0          # ... after it has loaded, for at most this long: then it shows its own loading state
+COVER_DOWN, COVER_UP = 0.4, 0.7      # between two scenes a cover is quick: these shares of its transition's duration
+
+
+class Black:
+    """What stands before a scene while the next one is made ready behind it: black, and a fade there and back."""
+    down_s, up_s = DIP_OUT_S, DIP_UP_S
+
+    def draw(self, fc: FrameCtx, scene: Optional[Layer], out: Any, p: float) -> None:
+        """``p``: 0 = all cover, 1 = all scene."""
+        if scene is None or p <= 0.0:
+            fc.ops.fill(out, (0, 0, 0))
+        else:
+            _from_black(fc, scene, out, p)
+
+    def close(self, fc: FrameCtx) -> None:
+        pass
+
+
+class Cover(Black):
+    """The same with a picture in place of black (the screen's art) and a transition that ``covers`` (plugins/base.py): played
+    forwards it takes the picture away from the scene, backwards it puts it there."""
+
+    def __init__(self, picture: Layer, transition: Any, down: float = 1.0, up: float = 1.0, own: bool = True):
+        self.picture, self.transition, self.own = picture, transition, own
+        self.down_s, self.up_s = down * float(transition.duration_s), up * float(transition.duration_s)
+        self.failed = False
+
+    def draw(self, fc: FrameCtx, scene: Optional[Layer], out: Any, p: float) -> None:
+        if scene is None or p <= 0.0:
+            self.picture.render(fc, out)
+            return
+        art, buf = fc.pool.acquire(), fc.pool.acquire()
+        try:
+            self.picture.render(fc, art)
+            scene.render(fc, buf)
+            pe = ease(self.transition.easing, p)
+            if not self.failed:
+                try:
+                    self.transition.render(pe, art, buf, out)
+                    return
+                except Exception as e:                       # noqa: BLE001 - C.1: a failing transition becomes a crossfade
+                    self.failed = True
+                    fc.failed("transition", self.transition, e, "crossfade")
+            fc.ops.crossfade(art, buf, out, pe)
+        finally:
+            fc.pool.release(art)
+            fc.pool.release(buf)
+
+    def close(self, fc: FrameCtx) -> None:
+        self.picture.close(fc)
+        if self.own:
+            fc.retire(self.transition)
 
 
 class BlackoutLayer(Layer):
-    """``a`` fading to black; once dark ``a`` is closed (its GPU memory goes back) and the layer stays black."""
+    """``a`` going behind the cover (to black, or its ``Cover``); once it is all hidden (``dark``) ``a`` is closed (its GPU
+    memory goes back) and the cover stays."""
     switching = True        # (a scene switch is under way: the degradation controller waits)
 
-    def __init__(self, a: Layer, n_start: int, fade_s: float = DIP_OUT_S):
+    def __init__(self, a: Optional[Layer], n_start: int, fade_s: Optional[float] = None, cover: Optional[Black] = None):
         self.a: Optional[Layer] = a
+        self.cover = cover or Black()
         self.n_start = n_start
-        self.fade_s = fade_s
+        self.fade_s = self.cover.down_s if fade_s is None else fade_s
         self.dark = False
+
+    def give_cover(self) -> Black:
+        """The cover, for the switch that follows (it closes it)."""
+        c, self.cover = self.cover, Black()
+        return c
 
     def render(self, fc: FrameCtx, out: Any) -> None:
         frames = self.fade_s * fc.fps
         p = 1.0 if frames <= 0 else (fc.n - self.n_start) / frames
         if self.a is None or self.dark or p >= 1.0:
             self.dark = True
-            fc.ops.fill(out, (0, 0, 0))
+            self.cover.draw(fc, None, out, 0.0)
         elif p <= 0.0:
             self.a.render(fc, out)
         else:
-            _from_black(fc, self.a, out, 1.0 - p)
+            self.cover.draw(fc, self.a, out, 1.0 - p)
 
     def collapse(self, fc: FrameCtx) -> Layer:
         if self.a is not None:
@@ -568,6 +632,7 @@ class BlackoutLayer(Layer):
         a, self.a = self.a, None
         if a is not None:
             a.close(fc)
+        self.give_cover().close(fc)
 
     def walk(self) -> Iterator[Layer]:
         yield self
@@ -575,7 +640,8 @@ class BlackoutLayer(Layer):
             yield from self.a.walk()
 
     def describe(self) -> Any:
-        return "black" if self.a is None else {"to black": self.a.describe()}
+        name = "cover" if isinstance(self.cover, Cover) else "black"
+        return name if self.a is None else {f"to {name}": self.a.describe()}
 
 
 def _from_black(fc: FrameCtx, layer: Layer, out: Any, p: float) -> None:
@@ -590,16 +656,25 @@ def _from_black(fc: FrameCtx, layer: Layer, out: Any, p: float) -> None:
         fc.pool.release(buf)
 
 
+def hide(a: Layer, n_start: int, cover: Optional[Black] = None) -> BlackoutLayer:
+    """``a`` going behind ``cover``; one that is hidden already stays behind its own."""
+    if getattr(a, "dark", False):
+        return BlackoutLayer(a, n_start, 0.0, a.give_cover() if hasattr(a, "give_cover") else None)
+    return BlackoutLayer(a, n_start, None, cover)
+
+
 class DarkSwitchLayer(TransitionLayer):
-    """From one heavy scene to another through black: ``a`` fades out and is closed, ``b`` runs unseen until it has
-    settled, then fades up.  The two are never rendered in the same frame.  (``transition`` is not played.)"""
+    """From one heavy scene to another behind a cover (black, or a picture: ``Cover``): ``a`` is hidden and closed, ``b`` runs
+    unseen until it has loaded and settled, then the cover goes.  The two are never rendered in the same frame.
+    (``transition`` is not played.)"""
 
     def __init__(self, a: Layer, b: Layer, transition: Any, n_start: int, *, kind: str, tid: int, notify: Notify):
         if not isinstance(a, BlackoutLayer):
-            a = BlackoutLayer(a, n_start, 0.0 if getattr(a, "dark", False) else DIP_OUT_S)
+            a = hide(a, n_start)
         super().__init__(a, b, transition, n_start, kind=kind, tid=tid, notify=notify)
         self.n_dark: Optional[int] = None           # b's first (unseen) frame
-        self.n_up: Optional[int] = None             # where its fade up starts
+        self.n_loaded: Optional[int] = None         # ... and the first one it had loaded in
+        self.n_up: Optional[int] = None             # where the cover begins to go
 
     @property
     def switching(self) -> bool:
@@ -608,6 +683,14 @@ class DarkSwitchLayer(TransitionLayer):
     @property
     def dark(self) -> bool:
         return self.a.dark and self.n_up is None
+
+    def give_cover(self) -> Black:
+        return self.a.give_cover()
+
+    def _loading(self) -> Any:
+        """The scene behind the cover that is still loading (it says so itself), if one is."""
+        return next((src for layer in self.b.walk() if (src := getattr(layer, "source", None)) is not None
+                     and not getattr(layer, "failed", False) and getattr(src, "loading_now", False)), None)
 
     def _settled(self) -> bool:
         for layer in self.b.walk():
@@ -637,14 +720,23 @@ class DarkSwitchLayer(TransitionLayer):
             finally:
                 fc.unseen = False
                 fc.pool.release(buf)
-            fc.ops.fill(out, (0, 0, 0))
-            ran = (fc.n - self.n_dark) / fc.fps
+            self.a.cover.draw(fc, None, out, 0.0)
+            ran, src = (fc.n - self.n_dark) / fc.fps, self._loading()
+            if src is not None and ran < LOAD_HOLD_S:
+                self.n_loaded = None
+                try:
+                    src.loading_sign(out)
+                except Exception:                            # noqa: BLE001 - a sign, no more
+                    log.exception("the loading sign could not be drawn")
+                return
+            self.n_loaded = fc.n if self.n_loaded is None else self.n_loaded
+            ran = (fc.n - self.n_loaded) / fc.fps
             if ran >= DIP_SETTLE_S[1] or (ran >= DIP_SETTLE_S[0] and self._settled()):
                 self.n_up = fc.n
             return
-        p = (fc.n - self.n_up) / (DIP_UP_S * fc.fps)
+        p = (fc.n - self.n_up) / max(1.0, self.a.cover.up_s * fc.fps)
         if p < 1.0:
-            _from_black(fc, self.b, out, p)
+            self.a.cover.draw(fc, self.b, out, p)
             return
         self.b.render(fc, out)
         self.done = True

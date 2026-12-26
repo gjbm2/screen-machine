@@ -89,7 +89,8 @@ def _reap(task: "asyncio.Future") -> None:
         log.info("an abandoned call finished late: %s", describe_exc(task.exception()))
 
 
-PHASES = ("idle", "freezing", "snapshot", "starting", "attaching", "entering", "live",
+LOAD_POLL_S = 0.5        # how often a scene loading behind the art is asked how far it is
+PHASES = ("idle", "loading", "freezing", "snapshot", "starting", "attaching", "entering", "live",
           "exiting", "leaving", "failed")
 
 
@@ -270,6 +271,7 @@ class ScreenController:
         self._timer: asyncio.TimerHandle | None = None
         self._entering_timer: asyncio.TimerHandle | None = None
         self._warm_task: asyncio.Task | None = None
+        self._load: dict | None = None           # the scene loading while the art stays on: {key, since, over}
         self.anchor_png: bytes | None = None
         self.target_png: bytes | None = None
         self.unmatched: str | None = None       # the last cut went without a matched still (and why), for the page
@@ -391,6 +393,8 @@ class ScreenController:
     def _set_phase(self, phase: str, detail: str = "") -> None:
         if phase == self.phase and detail == self.detail:
             return
+        if self.phase == "loading" and phase != "loading":
+            self._sign(None)
         self.phase, self.detail = phase, detail
         log.info("%s: phase %s%s", self.id, phase, f" ({detail})" if detail else "")
         self.mgr.events.emit("screen.phase", {"screen": self.id, "phase": phase, "detail": detail})
@@ -945,6 +949,7 @@ class ScreenController:
             self.cancel_expiry(f"desired changed ({source})")
         prev = self.desired
         self.desired = d
+        self._load = None
         self._asked += 1
         if d == "art":
             self._carry = None                   # a fresh show starts from the mode, not the last one's look
@@ -1719,12 +1724,65 @@ class ScreenController:
                     self._set_phase("idle", f"retry in {self._next_attempt_at - self._now():.1f} s")
                 self._wake_at(self._next_attempt_at)
                 return
+            if await self._still_loading(d["live"]):
+                return
+            if self.desired is not d:
+                continue
             self._warm()                         # the worker's cold start overlaps the freeze and the snapshot
             if page is None:
                 await self._entry_headless()     # live renders whether or not a page shows it
             else:
                 await self._entry(page)
         log.warning("%s: reconcile did not settle in 50 passes", self.id)
+
+    async def _still_loading(self, live: dict) -> bool:
+        """art -> live, for a scene with an entrance of its own (the aquarium: its engine takes a while). It loads while the
+        art stays as it is, with a sign on it (owner, 26 Dec), and only when it is going does the switch begin: the entry
+        below as for any scene, opening with that entrance. Whatever goes wrong here, the entry goes on without it."""
+        spec = self.scene_out(scene_with_params(live))
+        if spec is None or not self.mgr.scene_entrance(spec):
+            self._load = None
+            return False
+        key = json.dumps(spec, sort_keys=True, default=str)
+        ld = self._load
+        if ld is None or ld["key"] != key:
+            ld = self._load = {"key": key, "since": self._now(), "over": False}
+        if ld["over"]:
+            return False
+        profile = live.get("profile") or self.cfg.profile
+        try:
+            got = await self.mgr.stream.load_ahead(self.id, self.cfg.gpu, spec, {"profile": profile, **self._render_size(profile)})
+        except Exception as e:
+            log.warning("%s: loading the scene ahead failed: %s", self.id, describe_exc(e))
+            got = {}
+        if self._load is not ld:                 # something else is wanted by now
+            return False
+        if not isinstance(got, dict) or not got.get("loads"):
+            return False
+        if got.get("ready"):
+            return False
+        if self._now() - ld["since"] > self.t.load_in_art_s:
+            ld["over"] = True
+            self._log("warning", f"the scene has not loaded within {self.t.load_in_art_s:g} s: going live, where it says so itself")
+            return False
+        self._set_phase("loading", str(got.get("label") or "loading"))
+        self._sign({k: got.get(k) for k in ("label", "done", "left_s")})
+        self._wake_at(self._now() + LOAD_POLL_S)
+        return True
+
+    def _sign(self, data: dict | None) -> None:
+        """art.loading: the small sign on the art while the next scene loads (None: take it away)."""
+        page = self._page()
+        if page is not None:
+            page.send("art.loading", data or {"label": None})
+
+    def _ways(self, live: dict) -> dict:
+        """The session's transitions in and out: as asked, and the scene's own entrance for either where none was."""
+        own = self.mgr.scene_entrance(scene_with_params(live))
+        ways = {"in": own, "out": own} if own else {}
+        if (self._load or {}).get("over"):       # it opens on its loading state: nothing to reveal
+            ways.pop("in", None)
+        return {**ways, **copy.deepcopy(live.get("transitions") or {})}
 
     def _warm(self) -> None:
         """POST /api/workers/warm {screen, gpu}, not awaited: stream_service starts this screen's render worker now,
@@ -2002,8 +2060,9 @@ class ScreenController:
                 "ttl_s": self.mgr.cfg.session_ttl_s,
                 "idempotency_key": f"{self.id}-{self.mgr.epoch}-{self._attempt}",
             }
-            if live.get("transitions"):
-                body["transitions"] = live["transitions"]
+            ways = self._ways(live)
+            if ways:
+                body["transitions"] = ways
             look, carried_scene, carried_fx = await self._session_look(live)
             body.update(look)
             if carried_scene and carried_scene != spec_name(live.get("scene")):   # (the same: with its params)
@@ -2033,7 +2092,7 @@ class ScreenController:
                 raise HandshakeError("create session", "response had no session/attach")
             self.session = {"id": sid, "attach": attach, "profile": profile, "live": live,
                             "state": resp.get("state"),
-                            "created_out": (live.get("transitions") or {}).get("out")}
+                            "created_out": ways.get("out")}
             self._level_check(sid, body.get("level", 1.0))
             await self._restore_fx(sid, carried_fx)
             self._changed()
@@ -2074,7 +2133,7 @@ class ScreenController:
             self._after_fallback = False
             self.last_error = None
             self._log("info", f"live on {sid} ({desired_label(d)})")
-            in_s = self.mgr.transition_seconds((live.get("transitions") or {}).get("in"))
+            in_s = self.mgr.transition_seconds(ways.get("in"))
             if self._scan(mark, lambda i: self._is_stream(i, ("session.transition",), sid)
                           and i.get("kind") == "in" and i.get("phase") == "done"):
                 self._set_phase("live")
@@ -2191,8 +2250,9 @@ class ScreenController:
                 "scene": self.scene_out(scene_with_params(live)), "ttl_s": self.mgr.cfg.session_ttl_s,
                 "idempotency_key": f"{self.id}-{self.mgr.epoch}-{self._attempt}",
             }
-            if live.get("transitions"):
-                body["transitions"] = live["transitions"]
+            ways = self._ways(live)
+            if ways:
+                body["transitions"] = ways
             look, carried_scene, carried_fx = await self._session_look(live)
             body.update(look)
             if carried_scene and carried_scene != spec_name(live.get("scene")):   # (the same: with its params)
@@ -2217,7 +2277,7 @@ class ScreenController:
                 raise HandshakeError("create session", "response had no session/attach")
             self.session = {"id": sid, "attach": attach, "profile": profile, "live": live,
                             "state": resp.get("state"), "headless": True,
-                            "created_out": (live.get("transitions") or {}).get("out")}
+                            "created_out": ways.get("out")}
             self._level_check(sid, body.get("level", 1.0))
             await self._restore_fx(sid, carried_fx)
             self._changed()
@@ -2240,7 +2300,7 @@ class ScreenController:
             self._after_fallback = False
             self.last_error = None
             self._log("info", f"live on {sid} with no page ({desired_label(d)})")
-            in_s = self.mgr.transition_seconds((live.get("transitions") or {}).get("in"))
+            in_s = self.mgr.transition_seconds(ways.get("in"))
             if self._scan(mark, lambda i: self._is_stream(i, ("session.transition",), sid)
                           and i.get("kind") == "in" and i.get("phase") == "done"):
                 self._set_phase("live")
@@ -2326,7 +2386,7 @@ class ScreenController:
         mark = self.box.mark()
         t = self.t
         live = sess.get("live") or {}
-        out_spec = (live.get("transitions") or {}).get("out")
+        out_spec = self._ways(live).get("out")
         # The switch deadline (owner, 23 Oct: "if the mode doesn't change after x seconds then it MUST JUST CHANGE,
         # otherwise the 'off' switch doesn't work"): whatever step it is in (freeze, still, held, art visible), the
         # exit hard-cuts to art at switch_to_art_s. Nothing extends it.
@@ -2428,7 +2488,7 @@ class ScreenController:
                 c is not self._driven and c.welcomed for c in self.mgr.pages.hello_clients(self.id)):
             return False
         t = self.t
-        out_spec = ((sess.get("live") or {}).get("transitions") or {}).get("out")
+        out_spec = self._ways(sess.get("live") or {}).get("out")
         self._handshake = "exit"
         mark = self.box.mark()
 
@@ -2820,6 +2880,16 @@ class ScreensManager:
             await asyncio.wait_for(self.stream.catalog(), 2.0)
         except Exception:
             pass                        # durations fall back to defaults
+
+    def scene_entrance(self, spec: Any) -> str | None:
+        """The transition a scene opens and closes with by itself (its plug-in's ``entrance``); None: the usual one."""
+        if spec is None:
+            return None
+        cat = self.stream.cached_catalog() or {}
+        src = spec.get("source") if isinstance(spec, dict) else None
+        name = spec_name(spec)
+        plugin = src or (((cat.get("presets") or {}).get("scenes") or {}).get(name) or {}).get("source") or name
+        return next((s.get("entrance") for s in cat.get("sources") or [] if isinstance(s, dict) and s.get("name") == plugin), None)
 
     def transition_seconds(self, spec: Any) -> float:
         """Length of a transition spec, from the catalog's presets/schemas (default 3 s)."""

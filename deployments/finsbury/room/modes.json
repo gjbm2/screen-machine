@@ -443,11 +443,7 @@
         "drawing-room:screens": {
           "live": {
             "scene": "log-fire",
-            "auto": false,
-            "transitions": {
-              "in": "crossfade-3s",
-              "out": "crossfade-3s"
-            }
+            "auto": false
           }
         },
         "screens": "art",
@@ -494,10 +490,6 @@
           "live": {
             "scene": "aquarium-reef",
             "auto": false,
-            "transitions": {
-              "in": "crossfade-3s",
-              "out": "crossfade-3s"
-            },
             "profile": "hevc-1440p60"
           }
         },

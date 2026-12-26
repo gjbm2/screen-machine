@@ -34,7 +34,7 @@ export const TEXT_CLASSES: Record<Tone, string> = {
 };
 
 /** Phases between the two resting states (idle, live) are a cut in progress. */
-export const BUSY_PHASES = new Set(["freezing", "snapshot", "starting", "attaching", "entering", "exiting", "leaving"]);
+export const BUSY_PHASES = new Set(["loading", "freezing", "snapshot", "starting", "attaching", "entering", "exiting", "leaving"]);
 
 export function phaseTone(phase?: string | null): Tone {
   if (!phase) return "muted";

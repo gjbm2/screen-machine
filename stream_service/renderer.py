@@ -107,7 +107,7 @@ from .encode.bitstream import StreamConfig
 from .encode.encoder import NvencPipeline
 from .encode.fmp4 import TIMESCALE, init_segment, media_fragment
 from .guard import CudaEvents, GpuTimer, SlowPlugin
-from .layers import DIP_OUT_S, RATE_HOLD_FRAMES, BlackoutLayer, DarkSwitchLayer, FrameCtx, Layer, SourceLayer, \
+from .layers import COVER_DOWN, COVER_UP, DIP_OUT_S, RATE_HOLD_FRAMES, BlackoutLayer, Cover, DarkSwitchLayer, hide, FrameCtx, Layer, SourceLayer, \
     StillLayer, TransitionLayer
 from .profiles import Profile
 from .stats import Ring, ThreadMeter, pct_sorted, set_thread_name, split_ms
@@ -185,8 +185,11 @@ class StartTransition:
 
 @dataclass
 class Dip:
-    """Fade what is on screen to black and close it: a heavy scene is about to be built (a StartTransition follows)."""
+    """Hide what is on screen and close it: a heavy scene is about to be built (a StartTransition follows). Behind black, or
+    behind ``picture`` (a set-up Source) brought down by ``transition`` (one that ``covers``)."""
     fade_s: float = DIP_OUT_S
+    picture: Any = None
+    transition: Any = None
 
 
 @dataclass
@@ -974,10 +977,18 @@ class Engine:
                 self._start_transition(fc, cmd)
             elif isinstance(cmd, Dip):
                 if self._out_applied or self.root is None or isinstance(self.root, BlackoutLayer):
+                    for o in (cmd.picture, cmd.transition):
+                        if o is not None:
+                            self._retire(o)
                     continue
                 while self._scheduled:                # what still waits for its beat is over too
                     self._start_transition(fc, self._scheduled.pop(0))
-                self.root = BlackoutLayer(self.root, fc.n, 0.0 if getattr(self.root, "dark", False) else cmd.fade_s)
+                cover = None
+                if cmd.picture is not None and cmd.transition is not None:
+                    cover = Cover(SourceLayer(cmd.picture, fc.t), cmd.transition, COVER_DOWN, COVER_UP)
+                    if getattr(self.root, "dark", False):     # hidden already, behind its own
+                        cover.close(fc)
+                self.root = hide(self.root, fc.n, cover)
             elif isinstance(cmd, UpdateParams):
                 try:
                     cmd.source.update(cmd.params)
@@ -1012,6 +1023,9 @@ class Engine:
         if not getattr(cmd.transition, "prepared", False):
             cmd.transition.setup(self.ctx)            # v1 callers that did not prepare it (cut, crossfade: cheap)
         layer = DarkSwitchLayer if cmd.kind == "scene" and cmd.dip else TransitionLayer
+        if cmd.kind == "in" and getattr(cmd.transition, "covers", False):      # the art is the cover: it goes when the scene is there
+            layer = DarkSwitchLayer
+            self.root = BlackoutLayer(None, fc.n, 0.0, Cover(self.root, cmd.transition, own=False))
         self.root = layer(self.root, b, cmd.transition, fc.n, kind=cmd.kind, tid=cmd.tid, notify=self._notify)
         if cmd.kind == "out":
             # the bus fades out within the exit and is sealed on the frame it completes (B.4)

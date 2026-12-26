@@ -7,7 +7,7 @@ import useScreenState from "./hooks/useScreenState";
 import { baseUrl, stillAspect, transitionToPlay, type ScreenState } from "./art/screenState";
 import { MediaDisplay } from "./MediaDisplay";
 import { OverlayContainer } from "./OverlayContainer";
-import { JobIndicator } from "./JobIndicator";
+import { JobIndicator, LoadingIndicator } from "./JobIndicator";
 import useOverlayWebSocket from "./hooks/useOverlayWebSocket";
 import { useMask } from "./hooks/useMask";
 import { useBlackBody } from "./hooks/useBlackBody";
@@ -906,6 +906,11 @@ function DisplayPage() {
       )}
 
       {/* Generation jobs for this screen: always subscribed, hidden while quiet (not part of settle). */}
+      {ctl && (
+        <LayerBoundary name="loading">
+          <LoadingIndicator controller={ctl} hidden={quiet} />
+        </LayerBoundary>
+      )}
       {screenId && (
         <LayerBoundary name="jobs">
           <JobIndicator screenId={screenId} hidden={quiet} />

@@ -29,6 +29,8 @@ export interface SceneChoice {
   /** The scene's own settings, kept per scene by the room (scene_settings); absent for a scene without them. */
   settings?: Record<string, SchemaProperty>;
   description?: string;
+  /** The transition it opens and closes with, unless another is picked. */
+  entrance?: string;
 }
 
 export interface TransitionChoice {
@@ -57,6 +59,7 @@ export function sceneChoices(catalog: Catalog | null): SceneChoice[] {
       schema: withSettings(src?.schema, p.settings),
       settings: p.settings,
       description: src?.description,
+      entrance: src?.entrance,
     });
   }
   for (const s of sources) {
@@ -70,6 +73,7 @@ export function sceneChoices(catalog: Catalog | null): SceneChoice[] {
       presetParams: {},
       schema: s.schema,
       description: s.description,
+      entrance: s.entrance,
     });
   }
   return out;

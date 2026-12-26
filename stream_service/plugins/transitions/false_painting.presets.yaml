@@ -1,0 +1,13 @@
+# How the aquarium and the fire open, close and change (Source.entrance). Weight 0: between scenes the director never draws it.
+false-painting:
+  label: False painting
+  transition: false_painting
+  params: {duration_s: 3.0, easing: ease-in-out}
+  tags:
+    energy: [0.0, 0.6]
+    moods: [elegant, calm]
+    style: gentle
+    family: wipe
+    dims: 2d
+    technique: [projection]
+    weight: 0.0

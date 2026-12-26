@@ -23,7 +23,8 @@ PNG_SIG = b"\x89PNG\r\n\x1a\n"
 CATALOG = {
     "sources": [{"name": "fractal_zoom", "label": "Fractal zoom", "internal": False,
                  "schema": {"type": "object", "properties": {"zoom_rate": {"type": "number", "default": 0.25}}}},
-                {"name": "image", "label": "Image", "internal": True, "schema": {}}],
+                {"name": "image", "label": "Image", "internal": True, "schema": {}},
+                {"name": "tank", "label": "Tank", "internal": False, "entrance": "rise", "schema": {}}],
     "transitions": [{"name": "crossfade", "label": "Crossfade",
                      "schema": {"type": "object", "properties": {"duration_s": {"type": "number", "default": 3.0}}}},
                     {"name": "cut", "label": "Cut", "schema": {}}],
@@ -32,6 +33,7 @@ CATALOG = {
                  "h264-720p30": {"codec": "h264", "w": 1280, "h": 720, "fps": 30}},
     "presets": {
         "scenes": {"fractal-zoom": {"label": "Fractal zoom", "source": "fractal_zoom", "params": {"zoom_rate": 0.25}},
+                   "the-reef": {"label": "Reef", "source": "tank", "params": {}},
                    "other-scene": {"label": "Other", "source": "fractal_zoom", "params": {"zoom_rate": 1.0}}},
         "transitions": {"xfade": {"label": "Fast crossfade", "transition": "crossfade",
                                   "params": {"duration_s": 0.1, "easing": "linear"}},
@@ -59,6 +61,7 @@ class FakeStreamService:
         self.calls: list[tuple[str, str, Any]] = []
         self.warms: list[tuple[float, dict]] = []   # POST /api/workers/warm (loop time, body); not in calls
         self.warm_status = 200
+        self.ahead: dict = {"ready": True}
         self.event_clients: set[web.WebSocketResponse] = set()
         self.ready_delay = 0.02
         self.emit_ready = True
@@ -268,6 +271,9 @@ class FakeStreamService:
         self.warms.append((asyncio.get_running_loop().time(), body))
         if self.warm_status != 200:
             return web.json_response({"error": "boom"}, status=self.warm_status)
+        if "scene" in body:                            # a scene that loads ahead: self.ahead says how far it is
+            return web.json_response({"screen": body.get("screen"), "loads": True, "label": "Loading the reef",
+                                      **self.ahead})
         return web.json_response({"screen": body.get("screen"), "workers": "proc", "spawned": True})
 
     async def _state(self, request: web.Request) -> web.Response:

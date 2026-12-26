@@ -114,6 +114,8 @@ class Timeouts:
                                        # on as normal) and the entry carries on behind it, cutting to live unmatched
                                        # when the renderer is ready; at twice this a try not yet on glass is ended
                                        # (page on art) and retried on the backoff
+    load_in_art_s: float = 90.0        # a scene that has to load first does so while the art stays on the screen, for at
+                                       # most this long; then it goes live and says itself that it is still loading
     entry_freeze_wait_s: float = 2.0   # entry: wait at most this (and freeze_ack_s) for ack frozen, then go on without
                                        # it (the last anchor still, else black: an unmatched cut)
     freeze_ack_s: float = 5.0          # freeze -> ack frozen (page settle cap 4.5 s: a picture

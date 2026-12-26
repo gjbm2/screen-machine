@@ -11,6 +11,8 @@ import React from "react";
 import { useJobProgress } from "@/shared/jobs/estimate";
 import { useJobs } from "@/shared/jobs/store";
 import { STAGE_WORDS, stageLabel } from "@/shared/jobs/words";
+import type { DisplayController } from "./control/DisplayController";
+import type { ArtLoading } from "./control/protocol";
 import { useScreenJobs } from "./hooks/useScreenJobs";
 
 // The ring eases between the ~500 ms ticks; while a GPU is getting ready its small held slice breathes slowly.
@@ -54,6 +56,29 @@ function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boole
         }}
       />
     </svg>
+  );
+}
+
+const LOADING_STALE_MS = 10_000; // room_service says it twice a second
+
+/** The same pill while a live scene loads behind the art (owner, 26 Dec): gone the moment the switch begins. */
+export function LoadingIndicator({ controller, hidden }: { controller: DisplayController; hidden: boolean }) {
+  const [loading, setLoading] = React.useState<ArtLoading | null>(null);
+  React.useEffect(() => controller.onArtLoading(setLoading), [controller]);
+  React.useEffect(() => {
+    if (!loading) return;
+    const t = window.setTimeout(() => setLoading(null), LOADING_STALE_MS);
+    return () => window.clearTimeout(t);
+  }, [loading]);
+  if (!loading || hidden) return null;
+  return (
+    <>
+      <style>{KEYFRAMES}</style>
+      <div data-sm-loading style={pillStyle}>
+        <Ring fraction={loading.done ?? 0} waiting={!loading.done} />
+        <div>{loading.label}</div>
+      </div>
+    </>
   );
 }
 
