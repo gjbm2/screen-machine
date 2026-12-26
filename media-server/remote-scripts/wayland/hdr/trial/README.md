@@ -96,6 +96,6 @@ little less than the scene asks for.
 **The next gain is a newer kernel.** Chrome has to draw in plain 10 bit because 6.8 cannot show compressed 10 bit. Off screen, both TVs' clips paused: 29 and 39%
 of the chip plain (the 29 run stalled), 25 and 28% compressed. The kernel's source has it: `tgl_plane_format_mod_supported` in 6.17's
 `skl_universal_plane.c` allows compressed 2101010, 6.8's `gen12_plane_format_mod_supported` does not. Then `KIOSK_HIDE_CCS=0`. Not tried on the TVs.
-In Ubuntu's own list for this machine: `linux-image-6.17.0-42-generic`, or 7.0 as `linux-generic-hwe-24.04`.
+`kernel_617.sh` installs it and starts it once; a power cycle goes back to 6.8 until `kernel_617.sh keep`. Not run yet.
 
 The kiosk's network port went down by itself at 17:45:00 and 19:39:31, three seconds each; at 19:39 both TVs had no data for 9.6 s.
