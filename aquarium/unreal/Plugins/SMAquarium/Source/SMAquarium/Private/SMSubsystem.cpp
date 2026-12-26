@@ -230,7 +230,7 @@ void USMSubsystem::MoveWorld()
 		return;
 	}
 	bSnap |= WorldTime - LastPosed > 0.25;
-	for (USMSchoolComponent* School : Schools)
+	for (USMPoolComponent* School : Schools)
 	{
 		School->Pose(Moment, bSnap);
 		FTransform At;
@@ -596,7 +596,7 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 						*Slot.MaterialInterface->GetName(), Slot.MaterialInterface->GetMaxWorldPositionOffsetDisplacement(), WpoCm);
 				}
 			}
-			USMSchoolComponent* School = NewObject<USMSchoolComponent>(Animals, FName(*FString::Printf(TEXT("School_%d_%s_%d"), Species, *Name, Look)));
+			USMPoolComponent* School = NewObject<USMPoolComponent>(Animals, FName(*FString::Printf(TEXT("School_%d_%s_%d"), Species, *Name, Look)));
 			School->SetStaticMesh(Mesh);
 			School->MakePool(uint16(Species), Capacity, Extra, Look, Looks);
 			School->RegisterComponent();

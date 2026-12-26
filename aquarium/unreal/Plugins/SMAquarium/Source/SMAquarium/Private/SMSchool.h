@@ -8,18 +8,19 @@ struct FSMMoment;
 struct FSMSnapshot;
 struct FInstancedStaticMeshSceneProxyDesc;
 
-/** Every animal of one species: one instance per slot of its pool. A variant with a mesh of its own (<mesh>_v1, _v2 ...) is
+/** (Not USMSchoolComponent any more, which a trial level still has an old one of: Unreal stops when a saved one does not fit the class.)
+ *  Every animal of one species: one instance per slot of its pool. A variant with a mesh of its own (<mesh>_v1, _v2 ...) is
  *  a second school over the same pool, and each draws only its own animals. The graphics card places them itself, from the service's
  *  records as they came (SMSchool.usf): ten thousand fish cost the processor next to nothing. Its material reads eighteen floats an
  *  instance (docs/AQUARIUM.md section 3): each swim value now and in the frame drawn before, seed and variant, the spine likewise.
  *  A species with numbers of its own has them after those, each now and before too. */
 UCLASS()
-class USMSchoolComponent : public UStaticMeshComponent
+class USMPoolComponent : public UStaticMeshComponent
 {
 	GENERATED_BODY()
 
 public:
-	USMSchoolComponent();
+	USMPoolComponent();
 
 	/** After the mesh is set and before the component is registered. */
 	void MakePool(uint16 InSpecies, int32 Capacity, int32 InExtra, int32 InLook, const TArray<int32>& InLooks);

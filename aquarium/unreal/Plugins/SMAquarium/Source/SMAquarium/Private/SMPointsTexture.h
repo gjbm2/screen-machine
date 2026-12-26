@@ -12,7 +12,7 @@ struct FSMMoment;
  *  Nothing is made, blended or sent to the GPU unless a material that is loaded reads it. */
 namespace SMPoints
 {
-	/** Game thread, once a frame before the views are drawn: the points at that moment. bSnap: as in USMSchoolComponent::Pose. */
+	/** Game thread, once a frame before the views are drawn: the points at that moment. bSnap: as in USMPoolComponent::Pose. */
 	void Pose(const FSMShapeRing& Shapes, const FSMMoment& Moment, bool bSnap);
 }
 

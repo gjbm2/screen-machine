@@ -66,7 +66,7 @@ public:
 	TRefCountPtr<FRDGPooledBuffer> Drawn;
 };
 
-USMSchoolComponent::USMSchoolComponent()
+USMPoolComponent::USMPoolComponent()
 {
 	Mobility = EComponentMobility::Movable;
 	SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -79,7 +79,7 @@ USMSchoolComponent::USMSchoolComponent()
 	bWorldPositionOffsetWritesVelocity = true;
 }
 
-void USMSchoolComponent::MakePool(uint16 InSpecies, int32 Capacity, int32 InExtra, int32 InLook, const TArray<int32>& InLooks)
+void USMPoolComponent::MakePool(uint16 InSpecies, int32 Capacity, int32 InExtra, int32 InLook, const TArray<int32>& InLooks)
 {
 	Species = InSpecies;
 	Slots = Capacity;
@@ -90,7 +90,7 @@ void USMSchoolComponent::MakePool(uint16 InSpecies, int32 Capacity, int32 InExtr
 	Kept = MakeShared<FSMSchoolKept, ESPMode::ThreadSafe>();
 }
 
-void USMSchoolComponent::TakeRoster(const FSMMoment& Moment, uint32 FirstSlot)
+void USMPoolComponent::TakeRoster(const FSMMoment& Moment, uint32 FirstSlot)
 {
 	RosterEpoch = Moment.Roster->Epoch;
 	FMemory::Memzero(Roster.GetData(), Roster.NumBytes());
@@ -107,7 +107,7 @@ void USMSchoolComponent::TakeRoster(const FSMMoment& Moment, uint32 FirstSlot)
 	}
 }
 
-bool USMSchoolComponent::Ticks(const FSMMoment& Moment, FTicks& Out) const
+bool USMPoolComponent::Ticks(const FSMMoment& Moment, FTicks& Out) const
 {
 	const auto IsOurs = [this](const FSMSnapshot::FPool& Pool) { return Pool.Species == Species; };
 	const FSMSnapshot::FPool* B = Moment.B->Pools.FindByPredicate(IsOurs);
@@ -129,7 +129,7 @@ bool USMSchoolComponent::Ticks(const FSMMoment& Moment, FTicks& Out) const
 }
 
 /** As the shader places it. */
-bool USMSchoolComponent::Find(const FSMMoment& Moment, int32 Index, FTransform& Out, float& OutAmp) const
+bool USMPoolComponent::Find(const FSMMoment& Moment, int32 Index, FTransform& Out, float& OutAmp) const
 {
 	FTicks T;
 	if (!Ticks(Moment, T) || Index >= T.Count || !(Roster[Index].X > 0.f) || (T.B[Index].Flags & SM::Hidden))
@@ -154,7 +154,7 @@ bool USMSchoolComponent::Find(const FSMMoment& Moment, int32 Index, FTransform& 
 }
 
 /** A new box only when they leave the old one, or need far less of it. */
-void USMSchoolComponent::KeepInside(const FTicks& T)
+void USMPoolComponent::KeepInside(const FTicks& T)
 {
 	FVector3f Low(MAX_flt), High(-MAX_flt);
 	for (int32 I = 0; I < T.Count; ++I)
@@ -181,12 +181,12 @@ void USMSchoolComponent::KeepInside(const FTicks& T)
 	}
 }
 
-FBoxSphereBounds USMSchoolComponent::CalcBounds(const FTransform& LocalToWorld) const
+FBoxSphereBounds USMPoolComponent::CalcBounds(const FTransform& LocalToWorld) const
 {
 	return Room.IsValid ? FBoxSphereBounds(Room).TransformBy(LocalToWorld) : Super::CalcBounds(LocalToWorld);
 }
 
-void USMSchoolComponent::Describe(FInstancedStaticMeshSceneProxyDesc& Desc) const
+void USMPoolComponent::Describe(FInstancedStaticMeshSceneProxyDesc& Desc) const
 {
 	FInstanceSceneDataBuffers Buffers(/*InbInstanceDataIsGPUOnly=*/true);
 	const FInstanceSceneDataBuffers::FAccessTag Tag(PointerHash(this));
@@ -207,12 +207,12 @@ void USMSchoolComponent::Describe(FInstancedStaticMeshSceneProxyDesc& Desc) cons
 	Desc.bUseGpuLodSelection = true;
 }
 
-FPrimitiveSceneProxy* USMSchoolComponent::CreateSceneProxy()
+FPrimitiveSceneProxy* USMPoolComponent::CreateSceneProxy()
 {
 	return Slots > 0 ? Super::CreateSceneProxy() : nullptr;
 }
 
-FPrimitiveSceneProxy* USMSchoolComponent::CreateStaticMeshSceneProxy(Nanite::FMaterialAudit& NaniteMaterials, bool bCreateNanite)
+FPrimitiveSceneProxy* USMPoolComponent::CreateStaticMeshSceneProxy(Nanite::FMaterialAudit& NaniteMaterials, bool bCreateNanite)
 {
 	if (CheckPSOPrecachingAndBoostPriority() && GetPSOPrecacheProxyCreationStrategy() == EPSOPrecacheProxyCreationStrategy::DelayUntilPSOPrecached)
 	{
@@ -227,12 +227,12 @@ FPrimitiveSceneProxy* USMSchoolComponent::CreateStaticMeshSceneProxy(Nanite::FMa
 	return ::new FInstancedStaticMeshSceneProxy(Desc, GetWorld()->GetFeatureLevel());
 }
 
-void USMSchoolComponent::CollectPSOPrecacheData(const FPSOPrecacheParams& Params, FMaterialInterfacePSOPrecacheParamsList& Out)
+void USMPoolComponent::CollectPSOPrecacheData(const FPSOPrecacheParams& Params, FMaterialInterfacePSOPrecacheParamsList& Out)
 {
 	FInstancedStaticMeshComponentHelper::CollectPSOPrecacheData(*this, Params, Out);
 }
 
-void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
+void USMPoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 {
 	FTicks T;
 	if (!GetStaticMesh() || !Ticks(Moment, T))

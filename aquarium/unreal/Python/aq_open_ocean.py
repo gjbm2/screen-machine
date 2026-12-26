@@ -224,10 +224,10 @@ def fish_rows(first, count, size):
 
 
 def school(st, label, mesh, first, count):
-    """One component, of the plug-in's own class where the project has it: then the engine treats it as it does live."""
+    """One component. (The plug-in places its own on the graphics card, from the service's records: a script cannot fill those.)"""
     a = st.actor(unreal.Actor, label)
     root = st.sub.k2_gather_subobject_data_for_instance(a)[0]
-    cls = unreal.load_class(None, "/Script/SMAquarium.SMSchoolComponent") or unreal.InstancedStaticMeshComponent
+    cls = unreal.InstancedStaticMeshComponent
     h, why = st.sub.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=root, new_class=cls))
     c = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(st.sub.k2_find_subobject_data_from_handle(h))
     if c is None:

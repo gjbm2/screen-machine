@@ -7,7 +7,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "SMSubsystem.generated.h"
 
-class USMSchoolComponent;
+class USMPoolComponent;
 class USMTimeStep;
 
 /** The aquarium inside Unreal (docs/AQUARIUM.md): takes the service's world and draws the windows it asks for. Exists
@@ -72,7 +72,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<AActor> Animals;
 	UPROPERTY()
-	TArray<TObjectPtr<USMSchoolComponent>> Schools;
+	TArray<TObjectPtr<USMPoolComponent>> Schools;
 	FString SpeciesNow;		// the list they were made from
 	int32 BoatSpecies = -1;	// the one that floats: it makes waves (SMWake.h)
 

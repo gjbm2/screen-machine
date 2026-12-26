@@ -19,6 +19,7 @@ import sys
 import time
 from pathlib import Path
 
+from aquarium.service.config import EXHIBITS
 from aquarium.tools import slot_lean
 from aquarium.tools.common import AQ, host_tool, win, workspace
 from aquarium.tools.unreal_build import files
@@ -61,7 +62,9 @@ IncludeCrashReporter=False
 
 
 def levels(content: Path) -> list[str]:
-    return sorted(f.relative_to(content).as_posix() for f in (content / "Aquarium").rglob("*.umap"))
+    """The scenes' own; a trial's stays out of the program."""
+    ours = sorted({e.map.removeprefix("/Game/") + ".umap" for e in EXHIBITS.values()})
+    return [x for x in ours if (content / x).exists()]
 
 
 def job(name: str, command: str) -> tuple[int, str]:
@@ -99,6 +102,10 @@ def code(src: Path, dst: Path) -> None:
 def sync(slot: Path) -> None:
     PROJECT.mkdir(exist_ok=True)
     mirror(slot / "Content", PROJECT / "Content")
+    keep = set(levels(PROJECT / "Content"))
+    for f in (PROJECT / "Content" / "Aquarium").rglob("*.umap"):
+        if f.relative_to(PROJECT / "Content").as_posix() not in keep:
+            f.unlink()
     code(AQ / "unreal" / "Source", PROJECT / "Source")
     code(slot / "Plugins", PROJECT / "Plugins")
     for d in ("Binaries/Win64", "Plugins/SMAquarium/Binaries/Win64"):          # the editor's half, which cooks
