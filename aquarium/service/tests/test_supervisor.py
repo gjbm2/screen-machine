@@ -446,3 +446,23 @@ def test_random_events(seed):
     sup.close()
     settle(100)
     assert not proc.alive and proc.calls[-1] != "spawn"
+
+
+def test_a_slot_with_its_own_program_is_drawn_by_it(monkeypatch, tmp_path):
+    from aquarium.service import config
+    slot = tmp_path / "unreal" / "Live_a"
+    (slot / config.PROGRAM).parent.mkdir(parents=True)
+    level = slot / "Content" / (config.EXHIBITS[config.DEFAULT].map.removeprefix("/Game/") + ".umap")
+    level.parent.mkdir(parents=True)
+    level.touch()
+    monkeypatch.setattr(config, "_paths", lambda: (tmp_path / "UnrealEditor-Cmd.exe", slot))
+    monkeypatch.setattr(config, "_win", str)
+    opts = config.parse(["--port", "1", "--link-port", "2", "--link-host", "h", "--cvar", "r.X=1"])
+    assert "Unreal is not there" in config.missing(opts), "no program: it takes the editor"
+    (slot / config.PROGRAM).touch()
+    argv, _ = config.command(opts, "run", adapter=1)
+    assert config.missing(opts) is None and argv[0].endswith("Aquarium.exe") and argv[1] == config.EXHIBITS[config.DEFAULT].map
+    assert {"-SMRun=run", "-SMLink=h:2", "-graphicsadapter=1", "-dpcvars=r.X=1"} <= set(argv) and "-game" not in argv
+    opts.editor = True
+    argv, _ = config.command(opts, "run")
+    assert argv[0].endswith("UnrealEditor-Cmd.exe") and argv[2] == config.EXHIBITS[config.DEFAULT].map and "-game" in argv

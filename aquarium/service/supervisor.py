@@ -393,9 +393,9 @@ class EngineProcess:
         log.warning("the engine was not found on Windows: its priority is unchanged")
 
 
-async def _windows(run: str, action: str, exe: str = "UnrealEditor-Cmd.exe") -> str:
-    """Do something to our own Unreal, on Windows; its pid, or ""."""
-    ps = (f"Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | "
+async def _windows(run: str, action: str) -> str:
+    """Do something to our own Unreal, on Windows, the packaged program or the editor; its pid, or ""."""
+    ps = (f"Get-CimInstance Win32_Process -Filter \"Name='Aquarium.exe' or Name='UnrealEditor-Cmd.exe'\" | "
           f"Where-Object {{ $_.CommandLine -like '*-SMRun={run}*' }} | ForEach-Object {{ {action}; $_.ProcessId }}")
     p = None
     try:

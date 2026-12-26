@@ -4,6 +4,9 @@
     ... publish --only Content/Aquarium/BigTank Content/Aquarium/BigTank.umap      # what is live now, and these from the project
     ... publish --back                                  # the slot before this one
 
+The editor draws the new slot at first. Then its packaged program is made (slot_program.py: some minutes, on three processors, paused while anybody
+watches), and the engine's next start takes that: it needs less of the processor. --editor leaves it out.
+
 While several sessions build in the project, publish with --only: the rest of it is other people's unfinished work. It waits for the build
 session's lock, so it copies between two jobs.
 
@@ -19,6 +22,7 @@ import shutil
 import subprocess
 
 from aquarium.service.config import EXHIBITS, SLOTS
+from aquarium.tools import slot_program
 from aquarium.tools.common import win, workspace
 from aquarium.tools.unreal_jobs import LOCK
 from aquarium.tools.unreal_run import proj_dir
@@ -60,11 +64,14 @@ def main() -> None:
     ap.add_argument("--back", action="store_true")
     ap.add_argument("--only", nargs="+", metavar="PATH", help="files and folders of the project; the rest stays as it is live")
     ap.add_argument("--no-restart", action="store_true")
+    ap.add_argument("--editor", action="store_true", help="do not make the slot's own program: the editor goes on drawing it")
     a = ap.parse_args()
     root = workspace() / "unreal"
     pointer = root / "live.txt"
     now = pointer.read_text().strip() if pointer.exists() else SLOTS[1]
     slot = root / next(s for s in SLOTS if s != now)
+    if not a.back and (slot / "Program").exists():
+        shutil.rmtree(slot / "Program")                       # it was made from what the slot held before
     if a.back:
         if not (slot / "Aquarium.uproject").exists():
             raise SystemExit("there is no earlier slot to go back to")
@@ -83,6 +90,8 @@ def main() -> None:
     print(f"live is now {slot.name}")
     if not a.no_restart:
         subprocess.run([str(smconfig.REPO_ROOT / "scripts" / "ctl"), "restart", "aquarium"], check=True)
+    if not a.back and not a.editor:
+        slot_program.make(slot)
 
 
 if __name__ == "__main__":

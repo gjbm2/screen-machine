@@ -1,6 +1,70 @@
 #include "SMSchool.h"
 
+#include "Engine/StaticMesh.h"
+#include "GlobalShader.h"
+#include "GPUSceneWriter.h"
+#include "InstanceDataSceneProxy.h"
+#include "InstancedStaticMeshComponentHelper.h"
+#include "InstancedStaticMeshSceneProxyDesc.h"
+#include "NaniteSceneProxy.h"
+#include "PrimitiveSceneDesc.h"
+#include "RenderGraphUtils.h"
+#include "StaticMeshComponentLODInfo.h"
+#include "SceneInterface.h"
+#include "ShaderCompilerCore.h"
+#include "ShaderParameterStruct.h"
+#include "SystemTextures.h"
 #include "SMStateLink.h"
+
+static_assert(sizeof(SM::FRec) == 32, "SMSchool.usf reads it as eight words");
+
+class FSMSchoolPlaceCS : public FGlobalShader
+{
+	DECLARE_GLOBAL_SHADER(FSMSchoolPlaceCS);
+	SHADER_USE_PARAMETER_STRUCT(FSMSchoolPlaceCS, FGlobalShader);
+	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<FRec>, RecsA)
+		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<FRec>, RecsB)
+		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, OwnA)
+		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, OwnB)
+		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float4>, Roster)
+		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, Cuts)
+		SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<float4>, Kept)
+		SHADER_PARAMETER(float, Alpha)
+		SHADER_PARAMETER(uint32, Snap)
+		SHADER_PARAMETER(uint32, Slots)
+		SHADER_PARAMETER(uint32, Count)
+		SHADER_PARAMETER(uint32, Own)
+		SHADER_PARAMETER(uint32, OwnStride)
+		SHADER_PARAMETER(uint32, KeptStride)
+		SHADER_PARAMETER(uint32, PrimitiveId)
+		SHADER_PARAMETER(uint32, InstanceOffset)
+		SHADER_PARAMETER(uint32, CustomFloats)
+		SHADER_PARAMETER(uint32, PayloadFlags)
+		SHADER_PARAMETER_STRUCT_INCLUDE(FGPUSceneWriterParameters, Writer)		// the uniform buffer alone does not bind (5.9)
+	END_SHADER_PARAMETER_STRUCT()
+
+	static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+	{
+		return IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM6);
+	}
+	static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& Out)
+	{
+		FGlobalShader::ModifyCompilationEnvironment(Parameters, Out);
+		Out.SetDefine(TEXT("VF_SUPPORTS_PRIMITIVE_SCENE_DATA"), 1);
+		Out.SetDefine(TEXT("USE_GPU_SCENE_DATA_RW"), 1);
+		Out.SetDefine(TEXT("REC_HIDDEN"), uint32(SM::Hidden));
+		Out.SetDefine(TEXT("REC_TELEPORT"), uint32(SM::Teleport));
+	}
+};
+IMPLEMENT_GLOBAL_SHADER(FSMSchoolPlaceCS, "/Plugin/SMAquarium/Private/SMSchool.usf", "PlaceCS", SF_Compute);
+
+/** The render thread's. */
+class FSMSchoolKept
+{
+public:
+	TRefCountPtr<FRDGPooledBuffer> Drawn;
+};
 
 USMSchoolComponent::USMSchoolComponent()
 {
@@ -8,171 +72,249 @@ USMSchoolComponent::USMSchoolComponent()
 	SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SetCanEverAffectNavigation(false);
 	SetGenerateOverlapEvents(false);
-	bDisableCollision = true;
-	// a school is far too small and quick for the surface cache: it only takes light
+	// a school is far too small and quick for the surface cache, and only the card knows where they are: it only takes light
 	bAffectDynamicIndirectLighting = false;
 	bAffectDistanceFieldLighting = false;
-	// without these an instance reports no travel, and TSR smears every fish
-	SetHasPerInstancePrevTransforms(true);
+	bVisibleInRayTracing = false;
 	bWorldPositionOffsetWritesVelocity = true;
 }
 
 void USMSchoolComponent::MakePool(uint16 InSpecies, int32 Capacity, int32 InExtra, int32 InLook, const TArray<int32>& InLooks)
 {
 	Species = InSpecies;
+	Slots = Capacity;
 	Extra = InExtra;
-	Stride = NumFloats + 2 * Extra;
 	Look = InLook;
 	Looks = InLooks;
-	SetNumCustomDataFloats(Stride);
-	Now.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), Capacity);
-	Before = Now;
-	Floats.SetNumZeroed(Capacity * Stride);
-	Scales.SetNumZeroed(Capacity);
-	AddInstances(Now, false, true, false);
+	Roster.SetNumZeroed(Capacity);
+	Kept = MakeShared<FSMSchoolKept, ESPMode::ThreadSafe>();
 }
 
 void USMSchoolComponent::TakeRoster(const FSMMoment& Moment, uint32 FirstSlot)
 {
 	RosterEpoch = Moment.Roster->Epoch;
-	FMemory::Memzero(Scales.GetData(), Scales.Num() * sizeof(float));
+	FMemory::Memzero(Roster.GetData(), Roster.NumBytes());
+	Largest = 0.0;
 	for (const SM::FRosterRow& Row : Moment.Roster->Rows)
 	{
 		const int64 I = int64(Row.Slot) - FirstSlot;
 		const int32 Wants = Looks.Contains(int32(Row.Variant)) ? int32(Row.Variant) : 0;
-		if (Row.Species == Species && Wants == Look && Scales.IsValidIndex(I))
+		if (Row.Species == Species && Wants == Look && Roster.IsValidIndex(I))
 		{
-			Scales[I] = Row.Scale;
-			Floats[I * Stride + Seed] = float(Row.Seed / 4294967296.0);
-			Floats[I * Stride + Variant] = Row.Variant;
+			Roster[I] = FVector4f(Row.Scale, float(Row.Seed / 4294967296.0), Row.Variant, 0.f);
+			Largest = FMath::Max(Largest, double(Row.Scale));
 		}
 	}
 }
 
-bool USMSchoolComponent::Find(int32 Index, FTransform& Out, float& OutAmp) const
+bool USMSchoolComponent::Ticks(const FSMMoment& Moment, FTicks& Out) const
 {
-	if (!Now.IsValidIndex(Index) || Now[Index].GetScale3D().X == 0.0)
+	const auto IsOurs = [this](const FSMSnapshot::FPool& Pool) { return Pool.Species == Species; };
+	const FSMSnapshot::FPool* B = Moment.B->Pools.FindByPredicate(IsOurs);
+	if (!B)
 	{
 		return false;
 	}
-	Out = Now[Index];
-	OutAmp = Floats[Index * NumFloats + Amp];
+	const FSMSnapshot::FPool* A = Moment.A->Pools.FindByPredicate(IsOurs);
+	const bool bA = A && A->First == B->First && A->Count == B->Count;
+	Out.First = B->First;
+	Out.Count = FMath::Min<int32>(B->Count, Slots);
+	Out.B = Moment.B->Records.GetData() + B->At;
+	Out.A = bA ? Moment.A->Records.GetData() + A->At : Out.B;
+	Out.Own = FMath::Min(Extra, B->Extra);				// what the service sends of them; the rest stay 0
+	Out.OwnStride = B->Extra;
+	Out.OwnB = Out.Own ? Moment.B->Extras.GetData() + B->ExtraAt : nullptr;
+	Out.OwnA = Out.Own && bA && A->Extra == B->Extra ? Moment.A->Extras.GetData() + A->ExtraAt : Out.OwnB;
 	return true;
 }
 
-/** Turns as u16, the short way round from A to B. */
-static float Turns(uint16 A, uint16 B, float Alpha)
+/** As the shader places it. */
+bool USMSchoolComponent::Find(const FSMMoment& Moment, int32 Index, FTransform& Out, float& OutAmp) const
 {
-	return FMath::Frac((A + int16(uint16(B - A)) * Alpha) / 65536.f);
-}
-
-static float Mix(int32 A, int32 B, float Alpha, float Full, float Least)
-{
-	return FMath::Clamp((A + (B - A) * Alpha) / Full, Least, 1.f);
-}
-
-/** What moves goes in pairs, this frame's and the last one's: the last one's are this frame's now. */
-void USMSchoolComponent::Keep(float* F) const
-{
-	for (int32 V = 0; V < Stride; V += 2)
+	FTicks T;
+	if (!Ticks(Moment, T) || Index >= T.Count || !(Roster[Index].X > 0.f) || (T.B[Index].Flags & SM::Hidden))
 	{
-		if (V != Seed)
+		return false;
+	}
+	const SM::FRec& B = T.B[Index];
+	const bool bJump = (B.Flags & SM::Teleport) || (T.A[Index].Flags & SM::Hidden);
+	const SM::FRec& A = bJump ? B : T.A[Index];
+	const float Alpha = bJump ? 1.f : Moment.Alpha;
+	const FQuat4f QA(A.Q[0], A.Q[1], A.Q[2], A.Q[3]);
+	FQuat4f QB(B.Q[0], B.Q[1], B.Q[2], B.Q[3]);
+	if ((QA | QB) < 0.f)
+	{
+		QB = QB * -1.f;
+	}
+	FQuat4f Q = QA * (1.f - Alpha) + QB * Alpha;
+	Q.Normalize();
+	Out = FTransform(FQuat(Q), FVector(FMath::Lerp(FVector3f(A.P[0], A.P[1], A.P[2]), FVector3f(B.P[0], B.P[1], B.P[2]), Alpha)), FVector(Roster[Index].X));
+	OutAmp = FMath::Clamp((A.Amp + (B.Amp - A.Amp) * Alpha) / 255.f, 0.f, 1.f);
+	return true;
+}
+
+/** A new box only when they leave the old one, or need far less of it. */
+void USMSchoolComponent::KeepInside(const FTicks& T)
+{
+	FVector3f Low(MAX_flt), High(-MAX_flt);
+	for (int32 I = 0; I < T.Count; ++I)
+	{
+		if (Roster[I].X > 0.f && !(T.B[I].Flags & SM::Hidden))
 		{
-			F[V + 1] = F[V];
+			const FVector3f P(T.B[I].P[0], T.B[I].P[1], T.B[I].P[2]);
+			Low = Low.ComponentMin(P);
+			High = High.ComponentMax(P);
 		}
 	}
+	if (Low.X > High.X)
+	{
+		return;
+	}
+	const FBoxSphereBounds Mesh = GetStaticMesh()->GetBounds();		// whichever way an animal lies, no point of it is further off than this
+	const FBox Now = FBox(FVector(Low), FVector(High)).ExpandBy((Mesh.Origin.Size() + Mesh.SphereRadius) * Largest);
+	const FBox Wide = Now.ExpandBy(Now.GetExtent() * 0.4 + FVector(50.0));
+	if (!Room.IsValid || !Room.IsInsideOrOn(Now.Min) || !Room.IsInsideOrOn(Now.Max) || Room.GetVolume() > 4.0 * Wide.GetVolume())
+	{
+		Room = Wide;
+		UpdateBounds();
+		MarkRenderTransformDirty();
+	}
+}
+
+FBoxSphereBounds USMSchoolComponent::CalcBounds(const FTransform& LocalToWorld) const
+{
+	return Room.IsValid ? FBoxSphereBounds(Room).TransformBy(LocalToWorld) : Super::CalcBounds(LocalToWorld);
+}
+
+void USMSchoolComponent::Describe(FInstancedStaticMeshSceneProxyDesc& Desc) const
+{
+	FInstanceSceneDataBuffers Buffers(/*InbInstanceDataIsGPUOnly=*/true);
+	const FInstanceSceneDataBuffers::FAccessTag Tag(PointerHash(this));
+	FInstanceSceneDataBuffers::FWriteView Data = Buffers.BeginWriteAccess(Tag);
+	Buffers.SetPrimitiveLocalToWorld(GetRenderMatrix(), Tag);
+	Data.NumInstancesGPUOnly = Slots;
+	Data.NumCustomDataFloats = NumFloats + 2 * Extra;
+	Data.InstanceLocalBounds.SetNum(1);
+	Data.InstanceLocalBounds[0] = GetStaticMesh()->GetBounds();
+	Data.Flags.bHasPerInstanceCustomData = true;
+	Data.Flags.bHasPerInstanceRandom = true;
+	Data.Flags.bHasPerInstanceDynamicData = true;		// where each was before: without it TSR smears every fish
+	Buffers.EndWriteAccess(Tag);
+	Buffers.ValidateData();
+
+	Desc.InitializeFromStaticMeshComponent(this);
+	Desc.InstanceDataSceneProxy = MakeShared<FInstanceDataSceneProxy, ESPMode::ThreadSafe>(MoveTemp(Buffers));
+	Desc.bUseGpuLodSelection = true;
+}
+
+FPrimitiveSceneProxy* USMSchoolComponent::CreateSceneProxy()
+{
+	return Slots > 0 ? Super::CreateSceneProxy() : nullptr;
+}
+
+FPrimitiveSceneProxy* USMSchoolComponent::CreateStaticMeshSceneProxy(Nanite::FMaterialAudit& NaniteMaterials, bool bCreateNanite)
+{
+	if (CheckPSOPrecachingAndBoostPriority() && GetPSOPrecacheProxyCreationStrategy() == EPSOPrecacheProxyCreationStrategy::DelayUntilPSOPrecached)
+	{
+		return nullptr;
+	}
+	FInstancedStaticMeshSceneProxyDesc Desc;
+	Describe(Desc);
+	if (bCreateNanite)
+	{
+		return ::new Nanite::FSceneProxy(NaniteMaterials, Desc);
+	}
+	return ::new FInstancedStaticMeshSceneProxy(Desc, GetWorld()->GetFeatureLevel());
+}
+
+void USMSchoolComponent::CollectPSOPrecacheData(const FPSOPrecacheParams& Params, FMaterialInterfacePSOPrecacheParamsList& Out)
+{
+	FInstancedStaticMeshComponentHelper::CollectPSOPrecacheData(*this, Params, Out);
 }
 
 void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 {
-	const auto IsOurs = [this](const FSMSnapshot::FPool& Pool) { return Pool.Species == Species; };
-	const FSMSnapshot::FPool* PoolB = Moment.B->Pools.FindByPredicate(IsOurs);
-	if (!PoolB)
+	FTicks T;
+	if (!GetStaticMesh() || !Ticks(Moment, T))
 	{
 		return;
 	}
 	if (RosterEpoch != Moment.Roster->Epoch)
 	{
-		TakeRoster(Moment, PoolB->First);
+		TakeRoster(Moment, T.First);
 	}
-	// the records of every tick passed since the last frame, for teleports a slower picture would step over
-	TArray<const SM::FRec*, TInlineAllocator<4>> Passed;
-	const auto SameShape = [PoolB, &IsOurs](const FSMSnapshot& Snap) -> const SM::FRec*
+	KeepInside(T);
+	if (!SceneProxy || IsRenderStateDirty())
 	{
-		const FSMSnapshot::FPool* Pool = Snap.Pools.FindByPredicate(IsOurs);
-		return Pool && Pool->First == PoolB->First && Pool->Count == PoolB->Count ? Snap.Records.GetData() + Pool->At : nullptr;
-	};
+		return;
+	}
+
+	// who was put elsewhere in any tick since the last frame: a slower picture would step over it
+	TArray<uint32> Cuts;
+	Cuts.SetNumZeroed(FMath::DivideAndRoundUp(Slots, 32));
 	for (const FSMSnapshotPtr& Snap : Moment.Passed)
 	{
-		if (const SM::FRec* Records = SameShape(*Snap))
+		const FSMSnapshot::FPool* Pool = Snap->Pools.FindByPredicate([this](const FSMSnapshot::FPool& P) { return P.Species == Species; });
+		if (Pool && Pool->First == T.First && int32(Pool->Count) >= T.Count)
 		{
-			Passed.Add(Records);
+			const SM::FRec* Records = Snap->Records.GetData() + Pool->At;
+			for (int32 I = 0; I < T.Count; ++I)
+			{
+				Cuts[I >> 5] |= uint32((Records[I].Flags & SM::Teleport) != 0) << (I & 31);
+			}
 		}
 	}
-	const SM::FRec* RecsB = Moment.B->Records.GetData() + PoolB->At;
-	const SM::FRec* RecsA = SameShape(*Moment.A);
-	const FSMSnapshot::FPool* PoolA = Moment.A->Pools.FindByPredicate(IsOurs);
-	const int32 Own = FMath::Min(Extra, PoolB->Extra);		// what the service sends of them; the rest stay 0
-	const int8* OwnB = Own ? Moment.B->Extras.GetData() + PoolB->ExtraAt : nullptr;
-	const int8* OwnA = Own && RecsA && PoolA->Extra == PoolB->Extra ? Moment.A->Extras.GetData() + PoolA->ExtraAt : OwnB;
-	if (!RecsA)
+
+	FPrimitiveSceneDesc Scene;
+	Scene.SceneProxy = SceneProxy;
+	GetScene()->UpdatePrimitiveInstancesFromCompute(&Scene, FGPUSceneWriteDelegate::CreateLambda(
+		[T, A = Moment.A, B = Moment.B, Alpha = Moment.Alpha, bSnap, Kept = Kept, Roster = Roster, Cuts = MoveTemp(Cuts), Slots = Slots, KeptStride = 4 + FMath::DivideAndRoundUp(Extra, 4)]
+		(FRDGBuilder& Graph, const FGPUSceneWriteDelegateParams& Params)
 	{
-		RecsA = RecsB;
-	}
-
-	const int32 Count = FMath::Min<int32>(PoolB->Count, Now.Num());
-	for (int32 I = 0; I < Now.Num(); ++I)
-	{
-		Before[I] = Now[I];
-		float* F = &Floats[I * Stride];
-		Keep(F);
-		if (I >= Count || Scales[I] <= 0.f || (RecsB[I].Flags & SM::Hidden))
+		const auto Buffer = [&Graph](const TCHAR* Name, uint32 Stride, const void* Data, uint32 Bytes) -> FRDGBufferSRVRef
 		{
-			Now[I].SetScale3D(FVector::ZeroVector);
-			Before[I] = Now[I];
-			continue;
-		}
-		const SM::FRec& B = RecsB[I];
-		const bool bJump = (B.Flags & SM::Teleport) || (RecsA[I].Flags & SM::Hidden);
-		const SM::FRec& A = bJump ? B : RecsA[I];
-		const float T = bJump ? 1.f : Moment.Alpha;
-
-		const FQuat4f QA(A.Q[0], A.Q[1], A.Q[2], A.Q[3]);
-		FQuat4f QB(B.Q[0], B.Q[1], B.Q[2], B.Q[3]);
-		if ((QA | QB) < 0.f)
+			if (!Bytes)
+			{
+				return Graph.CreateSRV(GSystemTextures.GetDefaultStructuredBuffer(Graph, Stride));
+			}
+			const uint32 Num = FMath::DivideAndRoundUp(Bytes, Stride);
+			void* Copy = Graph.Alloc(Num * Stride, 16);
+			FMemory::Memcpy(Copy, Data, Bytes);
+			FMemory::Memzero(static_cast<uint8*>(Copy) + Bytes, Num * Stride - Bytes);
+			return Graph.CreateSRV(CreateStructuredBuffer(Graph, Name, Stride, Num, Copy, Num * Stride, ERDGInitialDataFlags::NoCopy));
+		};
+		const bool bNew = !Kept->Drawn.IsValid();
+		FRDGBufferRef Drawn = bNew ? Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector4f), Slots * KeptStride), TEXT("SMSchool.Drawn"))
+			: Graph.RegisterExternalBuffer(Kept->Drawn);
+		if (bNew)
 		{
-			QB = QB * -1.f;
+			AddClearUAVPass(Graph, Graph.CreateUAV(Drawn), 0u);
+			Kept->Drawn = Graph.ConvertToExternalBuffer(Drawn);
 		}
-		FQuat4f Q = QA * (1.f - T) + QB * T;
-		Q.Normalize();
-		Now[I].SetRotation(FQuat(Q));
-		Now[I].SetTranslation(FVector(FMath::Lerp(FVector3f(A.P[0], A.P[1], A.P[2]), FVector3f(B.P[0], B.P[1], B.P[2]), T)));
-		Now[I].SetScale3D(FVector(Scales[I]));
-
-		F[Phase] = Turns(A.Phase, B.Phase, T);
-		F[Pect] = Turns(A.Pect, B.Pect, T);
-		F[Amp] = Mix(A.Amp, B.Amp, T, 255.f, 0.f);
-		F[PectAmp] = Mix(A.PectAmp, B.PectAmp, T, 255.f, 0.f);
-		F[Bend] = Mix(A.Bend, B.Bend, T, 127.f, -1.f);
-		for (int32 C = 0; C < 3; ++C)
-		{
-			F[K1 + 2 * C] = Mix(A.K[C], B.K[C], T, 127.f, -1.f);
-		}
-		for (int32 E = 0; E < Own; ++E)
-		{
-			const int32 At = I * PoolB->Extra + E;
-			F[NumFloats + 2 * E] = Mix(bJump ? OwnB[At] : OwnA[At], OwnB[At], T, 127.f, -1.f);
-		}
-
-		const bool bCut = bSnap || Before[I].GetScale3D().X == 0.0
-			|| Passed.ContainsByPredicate([I](const SM::FRec* Records) { return (Records[I].Flags & SM::Teleport) != 0; });
-		if (bCut)
-		{
-			Before[I] = Now[I];
-			Keep(F);
-		}
-	}
-	// every instance, every frame: the renderer repeats a stored velocity that is not overwritten
-	BatchUpdateInstancesTransforms(0, Now, Before, false, false, true);
-	SetCustomData(0, Now.Num() - 1, Floats, false);
+		const uint32 Records = T.Count * sizeof(SM::FRec), Numbers = T.Own ? T.Count * T.OwnStride : 0;
+		FSMSchoolPlaceCS::FParameters* P = Graph.AllocParameters<FSMSchoolPlaceCS::FParameters>();
+		P->RecsB = Buffer(TEXT("SMSchool.B"), sizeof(SM::FRec), T.B, Records);
+		P->RecsA = T.A == T.B ? P->RecsB : Buffer(TEXT("SMSchool.A"), sizeof(SM::FRec), T.A, Records);
+		P->OwnB = Buffer(TEXT("SMSchool.OwnB"), sizeof(uint32), T.OwnB, Numbers);
+		P->OwnA = T.OwnA == T.OwnB ? P->OwnB : Buffer(TEXT("SMSchool.OwnA"), sizeof(uint32), T.OwnA, Numbers);
+		P->Roster = Buffer(TEXT("SMSchool.Roster"), sizeof(FVector4f), Roster.GetData(), Roster.NumBytes());
+		P->Cuts = Buffer(TEXT("SMSchool.Cuts"), sizeof(uint32), Cuts.GetData(), Cuts.NumBytes());
+		P->Kept = Graph.CreateUAV(Drawn);
+		P->Alpha = Alpha;
+		P->Snap = bSnap || bNew;
+		P->Slots = Slots;
+		P->Count = T.Count;
+		P->Own = T.Own;
+		P->OwnStride = T.OwnStride;
+		P->KeptStride = KeptStride;
+		P->PrimitiveId = Params.PersistentPrimitiveId;
+		P->InstanceOffset = Params.InstanceSceneDataOffset;
+		P->CustomFloats = Params.NumCustomDataFloats;
+		P->PayloadFlags = Params.PackedInstanceSceneDataFlags;
+		PRAGMA_DISABLE_DEPRECATION_WARNINGS
+		P->Writer = Params.GPUWriteParams;
+		PRAGMA_ENABLE_DEPRECATION_WARNINGS
+		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SMSchool"), ERDGPassFlags::Compute | ERDGPassFlags::NeverCull,
+			TShaderMapRef<FSMSchoolPlaceCS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), P, FIntVector(FMath::DivideAndRoundUp(Slots, 64), 1, 1));
+	}));
 }

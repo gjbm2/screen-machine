@@ -1,0 +1,160 @@
+// Puts every animal of a pool where it is at this moment: straight from the service's records into Unreal's scene buffer (SMSchool.cpp).
+
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/ComputeShaderUtils.ush"
+#include "/Engine/Private/GPUScene/GPUSceneWriter.ush"
+
+struct FRec				// SM::FRec, 32 bytes
+{
+	float3 P;
+	uint Qxy, Qzw;
+	uint Turns;			// phase | pect << 16
+	uint Bits;			// amp | pect amp << 8 | bend << 16 | flags << 24
+	uint K;
+};
+
+// one name a line: Unreal's own reader of these does not know a list
+StructuredBuffer<FRec> RecsA;				// the ticks on both sides of the moment
+StructuredBuffer<FRec> RecsB;
+StructuredBuffer<uint> OwnA;				// the species' own numbers, an int8 each
+StructuredBuffer<uint> OwnB;
+StructuredBuffer<float4> Roster;			// scale (0: nobody of ours), seed, variant
+StructuredBuffer<uint> Cuts;				// a bit an animal: it was put elsewhere since the last picture
+RWStructuredBuffer<float4> Kept;			// an animal as it was last drawn: place and scale, turn, the eight numbers all have, its own
+float Alpha;
+uint Snap;
+uint Slots;
+uint Count;
+uint Own;
+uint OwnStride;
+uint KeptStride;
+uint PrimitiveId;
+uint InstanceOffset;
+uint CustomFloats;
+uint PayloadFlags;
+
+int S16(uint V) { return int(V << 16) >> 16; }
+int S8(uint V, uint Byte) { return int(V << (24 - 8 * Byte)) >> 24; }
+uint U8(uint V, uint Byte) { return (V >> (8 * Byte)) & 0xFF; }
+
+float4 Turn(FRec R)
+{
+	return float4(S16(R.Qxy), S16(R.Qxy >> 16), S16(R.Qzw), S16(R.Qzw >> 16));
+}
+
+/** Turns as 16 bits, the short way round. */
+float Turns(uint A, uint B, float T)
+{
+	return frac((float(A & 0xFFFF) + S16(B - A) * T) / 65536.0f);
+}
+
+float Mix(float A, float B, float T, float Full, float Least)
+{
+	return clamp((A + (B - A) * T) / Full, Least, 1.0f);
+}
+
+float4x4 Matrix(float4 Place, float4 Q)
+{
+	const float3 D = 2 * Q.xyz * Q.xyz;
+	const float XY = 2 * Q.x * Q.y, XZ = 2 * Q.x * Q.z, YZ = 2 * Q.y * Q.z, WX = 2 * Q.w * Q.x, WY = 2 * Q.w * Q.y, WZ = 2 * Q.w * Q.z;
+	return float4x4(
+		float4(1 - D.y - D.z, XY + WZ, XZ - WY, 0) * Place.w,
+		float4(XY - WZ, 1 - D.x - D.z, YZ + WX, 0) * Place.w,
+		float4(XZ + WY, YZ - WX, 1 - D.x - D.y, 0) * Place.w,
+		float4(Place.xyz, 1));
+}
+
+[numthreads(64, 1, 1)]
+void PlaceCS(uint I : SV_DispatchThreadID)
+{
+	if (I >= Slots)
+	{
+		return;
+	}
+	const uint Id = InstanceOffset + I, At = I * KeptStride;
+	const float3 Who = Roster[I].xyz;
+	FRec B = (FRec)0;
+	bool bHere = I < Count && Who.x > 0;
+	if (bHere)
+	{
+		B = RecsB[I];
+		bHere = !((B.Bits >> 24) & REC_HIDDEN);
+	}
+	if (!bHere)
+	{
+		Kept[At] = 0;
+		WriteInstancePrimitiveIdAndFlags(Id, PrimitiveId, INSTANCE_SCENE_DATA_FLAG_HIDDEN);
+		return;
+	}
+	FRec A = RecsA[I];
+	const bool bJump = ((B.Bits >> 24) & REC_TELEPORT) || ((A.Bits >> 24) & REC_HIDDEN);
+	const float T = bJump ? 1.0f : Alpha;
+	if (bJump)
+	{
+		A = B;
+	}
+	const float4 WasPlace = Kept[At];
+	const bool bCut = Snap || WasPlace.w == 0 || ((Cuts[I / 32] >> (I & 31)) & 1);
+
+	const float4 QA = Turn(A), QB = Turn(B);
+	const float4 Q = normalize(lerp(QA, dot(QA, QB) < 0 ? -QB : QB, T));
+	const float4 Place = float4(lerp(A.P, B.P, T), Who.x);
+	// phase, amp, bend, pect; pect amp, k1, k2, k3
+	const float4 N0 = float4(Turns(A.Turns, B.Turns, T), Mix(U8(A.Bits, 0), U8(B.Bits, 0), T, 255, 0),
+		Mix(S8(A.Bits, 2), S8(B.Bits, 2), T, 127, -1), Turns(A.Turns >> 16, B.Turns >> 16, T));
+	const float4 N1 = float4(Mix(U8(A.Bits, 1), U8(B.Bits, 1), T, 255, 0), Mix(S8(A.K, 0), S8(B.K, 0), T, 127, -1),
+		Mix(S8(A.K, 1), S8(B.K, 1), T, 127, -1), Mix(S8(A.K, 2), S8(B.K, 2), T, 127, -1));
+	const float4 WasQ = bCut ? Q : Kept[At + 1], W0 = bCut ? N0 : Kept[At + 2], W1 = bCut ? N1 : Kept[At + 3];
+
+	InitializeInstanceSceneDataWS(Id, PrimitiveId, I, PayloadFlags, CustomFloats, Who.y, DFFromTileOffset(LWCPromote(Matrix(Place, Q))));
+	const FInstancePayloadDataOffsets Payload = GetInstancePayloadDataOffsets(PrimitiveId, PayloadFlags, I);
+	WriteInstanceDynamicDataWS(Payload, PrimitiveId, DFFromTileOffset(LWCPromote(Matrix(bCut ? Place : WasPlace, WasQ))));
+
+	// the order the materials read them in: USMSchoolComponent::EFloat
+	WriteInstanceCustomData(Payload, 0, float4(N0.x, W0.x, N0.y, W0.y));
+	WriteInstanceCustomData(Payload, 1, float4(N0.z, W0.z, N0.w, W0.w));
+	WriteInstanceCustomData(Payload, 2, float4(N1.x, W1.x, Who.y, Who.z));
+	WriteInstanceCustomData(Payload, 3, float4(N1.y, W1.y, N1.z, W1.z));
+	float4 Row = float4(N1.w, W1.w, 0, 0);
+	uint RowAt = 4;
+	float4 Keep = 0;
+	for (uint E = 0; E < Own; ++E)
+	{
+		const uint KeptAt = At + 4 + E / 4;
+		if (E % 4 == 0)
+		{
+			Keep = Kept[KeptAt];
+		}
+		const uint Byte = I * OwnStride + E;
+		const float NB = S8(OwnB[Byte / 4], Byte % 4), NA = bJump ? NB : S8(OwnA[Byte / 4], Byte % 4);
+		const float N = Mix(NA, NB, T, 127, -1);
+		const float2 Pair = float2(N, bCut ? N : Keep[E % 4]);
+		Keep[E % 4] = N;
+		if (E % 4 == 3 || E + 1 == Own)
+		{
+			Kept[KeptAt] = Keep;
+		}
+		if (E % 2 == 0)
+		{
+			Row.zw = Pair;
+			WriteInstanceCustomData(Payload, RowAt++, Row);
+			Row = 0;
+		}
+		else
+		{
+			Row.xy = Pair;
+		}
+	}
+	if (Own % 2 == 0)
+	{
+		WriteInstanceCustomData(Payload, RowAt++, Row);
+	}
+	for (; RowAt * 4 < CustomFloats; ++RowAt)			// numbers the service does not send
+	{
+		WriteInstanceCustomData(Payload, RowAt, 0);
+	}
+	Kept[At] = Place;
+	Kept[At + 1] = Q;
+	Kept[At + 2] = N0;
+	Kept[At + 3] = N1;
+}

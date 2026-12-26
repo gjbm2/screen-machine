@@ -1,10 +1,11 @@
 """Make a slot's stand-alone program: our plug-in, the engine and the slot's own content, cooked, with nothing of the editor.
 
-    ~/.venvs/sm-aquarium/bin/python <this file> <slot folder> [--to <folder>] [--no-sync]        (publish.py calls make())
+    ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.slot_program <slot folder> [--to <folder>] [--no-sync]        (publish.py calls make())
 
 It works in a project of its own (<workspace>/unreal/FastCook): the slot's Content, Config and plug-in are mirrored there, the program is built
 again when the plug-in's source has changed, what has changed is cooked (Zen remembers the rest), and the result is staged as one container.
-Only a complete result is copied to <slot>/Program. The slot's Content stays: with it the editor can still draw the slot (the way back).
+Only a complete result comes to <slot>/Program, at once, by a new name: an engine that runs from the slot meanwhile is not touched, the next start
+takes it. The slot's Content stays: with it the editor can still draw the slot (the way back).
 """
 from __future__ import annotations
 
@@ -18,16 +19,11 @@ import sys
 import time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(next(p for p in HERE.parents if (p / "smconfig").is_dir()))]
+from aquarium.tools import slot_lean
+from aquarium.tools.common import AQ, host_tool, win, workspace
+from aquarium.tools.unreal_build import files
 
-try:
-    from aquarium.tools import slot_lean  # noqa: E402
-except ImportError:                                          # not applied yet: the one beside this file
-    sys.path.insert(1, str(HERE))
-    import slot_lean  # noqa: E402
-from aquarium.tools.common import AQ, host_tool, win, workspace  # noqa: E402
-from aquarium.tools.unreal_build import files  # noqa: E402
+HERE = Path(__file__).resolve().parent
 
 PROJECT = workspace() / "unreal" / "FastCook"
 EXE = Path("Aquarium/Binaries/Win64/Aquarium.exe")           # in the staged folder
@@ -36,13 +32,19 @@ PAKS = Path("Aquarium/Content/Paks")
 HARMLESS = re.compile(r"RendererSettings failed to find console variable fx\.GPUSimulationTextureSize[XY]\b")
 ENGINE_INI = """
 ; --- the cooking project's own (slot_program.py)
+; hardware ray tracing for Lumen's light where the card has it (the RTX 4060). On one without (the P4000) Unreal switches it off by itself, and
+; Lumen traces its distance fields as before: one program, and each card at its best. The way back on one card: --arg=-noraytracing
+[/Script/Engine.RendererSettings]
+r.RayTracing=True
+r.SkinCache.CompileShaders=True
+r.Lumen.HardwareRayTracing=1
 [/Script/WindowsTargetPlatform.WindowsTargetSettings]
 !D3D11TargetedShaderFormats=ClearArray
 [DevOptions.Shaders]
-NumUnusedShaderCompilingThreads=17
-NumUnusedShaderCompilingThreadsDuringGame=17
+NumUnusedShaderCompilingThreads=14
+NumUnusedShaderCompilingThreadsDuringGame=14
 ShaderCompilerCoreCountThreshold=64
-PercentageUnusedShaderCompilingThreads=85
+PercentageUnusedShaderCompilingThreads=70
 """
 GAME_INI = """[/Script/EngineSettings.GeneralProjectSettings]
 ProjectID=5B7F0C2E4D1A4E6F9A3C8D2E1F604B71
@@ -126,8 +128,6 @@ def make(slot: Path, to: Path | None = None, copy: bool = True) -> Path:
     """The slot's program, in <slot>/Program. SystemExit when any part of it failed: then nothing is left there."""
     to, t0 = to or slot / "Program", time.time()
     done = PROJECT / "Staged" / "Windows"
-    if to.resolve() != done.resolve():
-        shutil.rmtree(to, ignore_errors=True)                  # never an older program beside newer content
     if copy:
         sync(slot)
         print(f"copied from {slot.name}, {time.time() - t0:.0f} s", flush=True)
@@ -150,8 +150,12 @@ def make(slot: Path, to: Path | None = None, copy: bool = True) -> Path:
     if missing:
         sys.exit(f"levels that did not get into the program: {', '.join(missing)}")
     if to.resolve() != done.resolve():
-        to.mkdir(exist_ok=True)
-        mirror(done, to)
+        new = to.with_name(to.name + ".new")
+        new.mkdir(exist_ok=True)
+        mirror(done, new)
+        if to.exists():
+            shutil.rmtree(to)                                  # OSError while an engine runs from it: then the old one stays
+        new.rename(to)
     print(f"{to}: {sum(f.stat().st_size for f in to.rglob('*') if f.is_file()) / 1e9:.2f} GB, {time.time() - t0:.0f} s in all")
     return to
 

@@ -237,7 +237,7 @@ void USMSubsystem::MoveWorld()
 		float Engine = 0.f;
 		if (School->Species == BoatSpecies)
 		{
-			const bool bHere = School->Find(0, At, Engine);
+			const bool bHere = School->Find(Moment, 0, At, Engine);
 			const SMWake::FBoat Boat{FVector2f(float(At.GetTranslation().X), float(At.GetTranslation().Y)) / 100.f,
 				float(FMath::DegreesToRadians(At.Rotator().Yaw)), Engine * 12.f};
 			SMWake::SetBoat(bHere ? &Boat : nullptr);
@@ -598,8 +598,8 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 			}
 			USMSchoolComponent* School = NewObject<USMSchoolComponent>(Animals, FName(*FString::Printf(TEXT("School_%d_%s_%d"), Species, *Name, Look)));
 			School->SetStaticMesh(Mesh);
-			School->RegisterComponent();
 			School->MakePool(uint16(Species), Capacity, Extra, Look, Looks);
+			School->RegisterComponent();
 			Schools.Add(School);
 		}
 	}

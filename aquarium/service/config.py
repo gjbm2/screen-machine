@@ -135,6 +135,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--link-port", type=int, default=None, help="default: the deployment's ports.aquarium_link")
     ap.add_argument("--link-host", default=None, help="where the link listens; default: this Linux's own address on Windows' private network")
     ap.add_argument("--engine", choices=["unreal", "fake"], default="unreal", help="fake: aquarium/tools/fake_engine.py")
+    ap.add_argument("--editor", action="store_true", help="draw with the Unreal editor, also when the slot has its own packaged program")
     ap.add_argument("--size", type=_size, default=(2560, 1440), help="render size of a view, WxH")
     ap.add_argument("--size-shared", type=_size, default=None, help="... of each view when several are open; default: the same")
     ap.add_argument("--fps", type=int, default=60)
@@ -149,6 +150,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
                     "and started instead if no picture has come after this long; 0: always stop and start")
     ap.add_argument("--eye-strength", type=float, default=0.5, help="0: each screen straight on; 1: the true shared eye")
     ap.add_argument("--cvar", action="append", default=[], metavar="NAME=VALUE", help="engine console variable, at start-up")
+    ap.add_argument("--arg", action="append", default=[], help="one more argument for Unreal, as it is (--arg=-trace=cpu,gpu,frame: to profile it)")
     ap.add_argument("--adapter", type=int, action="append", default=[], help="which graphics card draws (its number in Unreal's log, \"Found D3D12 "
                     "adapter\"); default: Unreal's own choice. Given again for each further card: one engine on each, all in the same world, and a "
                     "screen is drawn on its own card (live.gpu in publish-destinations.json, the same number), or on the first one named here")
@@ -197,6 +199,13 @@ def _size(s: str) -> tuple[int, int]:
 # ---------------------------------------------------------------- the engine
 
 SLOTS = ("Live_a", "Live_b")                          # aquarium/tools/publish.py
+PROGRAM = Path("Program") / "Aquarium" / "Binaries" / "Win64" / "Aquarium.exe"     # in a slot: its packaged program (tools/slot_program.py)
+
+
+def program(proj: Path, opts: argparse.Namespace) -> Path | None:
+    """The slot's own packaged program, or None: then the editor draws the slot, as it did before there was one."""
+    exe = proj / PROGRAM
+    return exe if not opts.editor and exe.exists() else None
 
 
 def _project(ws: Path) -> Path:
@@ -239,9 +248,10 @@ def missing(opts: argparse.Namespace, exhibit: str = DEFAULT) -> str | None:
         exe, proj = _paths()
     except FileNotFoundError as e:
         return str(e)
-    for what, p in (("Unreal", exe), ("the project", proj / "Aquarium.uproject"),
-                    ("the built plug-in", proj / "Plugins" / "SMAquarium" / "Binaries" / "Win64" / "UnrealEditor-SMAquarium.dll"),
-                    ("the built scene", proj / "Content" / (EXHIBITS[exhibit].map.removeprefix("/Game/") + ".umap"))):
+    editor = () if program(proj, opts) else (
+        ("Unreal", exe), ("the project", proj / "Aquarium.uproject"),
+        ("the built plug-in", proj / "Plugins" / "SMAquarium" / "Binaries" / "Win64" / "UnrealEditor-SMAquarium.dll"))
+    for what, p in (*editor, ("the built scene", proj / "Content" / (EXHIBITS[exhibit].map.removeprefix("/Game/") + ".umap"))):
         if not p.exists():
             return f"{what} is not there: {p}"
     return None
@@ -256,15 +266,18 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT, adapter:
     exe, proj = _paths()
     logs = proj.parents[1] / "logs"
     logs.mkdir(exist_ok=True)
-    args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit].map, "-game", "-RenderOffscreen", "-unattended",
-            "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / log_name)}",
-            "-AssetGatherAll=false",  # else every start reads the heads of 10,000 packages first: 2 s, or 20 to 35 when they are not in memory
+    own = program(proj, opts)
+    start = [str(own), EXHIBITS[exhibit].map] if own else [
+        str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit].map, "-game", "-NoVerifyGC", "-NoLiveCoding", "-NoP4",
+        "-AssetGatherAll=false"]  # else every start reads the heads of 10,000 packages first: 2 s, or 20 to 35 when they are not in memory
+    args = [*start, "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", f"-AbsLog={_win(logs / log_name)}",
             f"-SMLink={link}", f"-SMRun={run}",
             "-ExecCmds=DisableAllScreenMessages"]             # its red warnings (memory, shaders) would be on the TV
     if adapter is not None:
         args.append(f"-graphicsadapter={adapter}")
     if opts.cvar:
         args.append("-dpcvars=" + ",".join(opts.cvar))
+    args += [a.replace("{card}", str(adapter)) for a in opts.arg]
     return args, proj             # a Windows folder: interop refuses a UNC working directory
 
 

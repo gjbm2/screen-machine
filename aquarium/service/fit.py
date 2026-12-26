@@ -1,0 +1,48 @@
+"""How much of a view's height an engine draws itself; the upscaler makes the rest.
+
+Never less than the scene asks for. A card with time to spare draws more, a step at a time, and gives the last step back when a frame no longer
+fits. So each card does what it can: a better one shows a better picture with no setting changed.
+"""
+from __future__ import annotations
+
+STEPS = (0.5, 0.58, 0.67, 0.77, 0.88, 1.0)
+GOOD, BAD = 3, 2                    # readings in a row before a step up, and down
+FULL = 0.88                         # of a frame's time: a step up may not be expected to need more. The whole frame is reckoned to grow with its pixels,
+                                    # which is more than it does: so a step that was taken has room left
+OVER = 0.98
+BARRED_S = 600.0                    # a step that turned out too much is left alone this long
+
+
+class Fit:
+    def __init__(self):
+        self.least = self.share = 0.0
+        self.barred: dict[float, float] = {}
+        self.good = self.bad = 0
+        self.of: object = None
+
+    def start(self, least: float, of: object) -> float:
+        """The share to draw at. Another scene, or another number of views (`of`), begins again at the least."""
+        if of != self.of or least != self.least:
+            self.of, self.least, self.share = of, least, least
+            self.barred.clear()
+            self.good = self.bad = 0
+        return self.share
+
+    def look(self, gpu_ms: float, fps: float, want: float, now: float) -> bool:
+        """A reading of its figures. True: the share is another one now."""
+        if gpu_ms <= 0 or fps <= 0 or want <= 0 or not self.share:
+            return False
+        frame = 1000.0 / want
+        over = gpu_ms > OVER * frame or fps < 0.93 * want
+        up = next((s for s in STEPS if s > self.share + 0.01 and self.barred.get(s, 0.0) <= now), None)
+        room = up is not None and not over and gpu_ms * (up / self.share) ** 2 < FULL * frame
+        self.good, self.bad = self.good + 1 if room else 0, self.bad + 1 if over else 0
+        if self.good >= GOOD:
+            self.share = up
+        elif self.bad >= BAD and self.share > self.least:
+            self.barred[self.share] = now + BARRED_S
+            self.share = max([s for s in STEPS if self.least < s < self.share - 0.01], default=self.least)
+        else:
+            return False
+        self.good = self.bad = 0
+        return True

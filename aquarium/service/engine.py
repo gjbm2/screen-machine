@@ -16,6 +16,7 @@ import numpy as np
 import smconfig
 
 from . import config, protocol as P
+from .fit import Fit
 from .link import Link
 from .supervisor import LIVE, STARTING, EngineProcess, Supervisor
 
@@ -69,6 +70,8 @@ class Engine:
         self.view_size = house.opts.size                        # what the open views are drawn at
         self.seen_from: dict[str, float] = {}                   # where the viewers stand, as each open view was last told it
         self.in_hdr: dict[str, bool] = {}                       # and whether it was asked to draw it in HDR
+        self.fit = Fit()                                        # how much of its views' height it draws itself
+        self.shares: dict[str, float] = {}                      # ... as each open view was last told it
         self.day_run: str | None = None                         # the run that the day knows
         self.sea: dict[str, float] = {}                         # the breeze's settings, as it was told them
         self.changed: set[str] = set()                          # settings that a scene's record has changed in it
@@ -280,22 +283,27 @@ class Engine:
             for s in self._to_open():               # a view that is open already goes on without a break, seen from its new place
                 w, h = size
                 stand, view = house.strength(), house.hub.view(s)
-                hdr, gain = house.hdr(s), house.hub.gain(view)
+                hdr, gain, share = house.hdr(s), house.hub.gain(view), self._share()
                 if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=opts.fps,
-                                   resolution=house.resolution(h), bitrate=house.bitrate(hdr),
+                                   resolution=share, bitrate=house.bitrate(hdr),
                                    **house.windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
                     self.open.add(s)
-                    self.seen_from[s], self.in_hdr[s] = stand, hdr
+                    self.seen_from[s], self.in_hdr[s], self.shares[s] = stand, hdr, share
                     if hdr and house.hub.gain(view) != gain:         # it was turned meanwhile
                         await self._ask("view_gain", view=view.index, gain=house.hub.gain(view))
                 else:
                     self.sync_after = time.monotonic() + VIEW_RETRY_S
 
     def _to_open(self) -> set[str]:
-        """Its watched screens with no view open, or one seen from where nobody stands any more, or in SDR where HDR is wanted, or the other way."""
-        stand = self.house.strength()
+        """Its watched screens with no view open, or one seen from where nobody stands any more, or in SDR where HDR is wanted, or the other way,
+        or drawn larger or smaller than its card can do. Such a view goes on without a break."""
+        stand, share = self.house.strength(), self._share()
         return {s for s in self.house.screens(self) if s not in self.open or self.seen_from.get(s) != stand
-                or self.in_hdr.get(s, False) != self.house.hdr(s)}
+                or self.in_hdr.get(s, False) != self.house.hdr(s) or self.shares.get(s) != share}
+
+    def _share(self) -> float:
+        mine = self.house.screens(self)
+        return self.fit.start(self.house.resolution(self.view_size[1]), (self.house.exhibit.name, self.view_size, len(mine), any(map(self.house.hdr, mine))))
 
     # -- the service's rounds
 
@@ -366,7 +374,11 @@ class Engine:
             if reply.pop("ok", False):
                 reply.pop("id", None)
                 self.stats = reply
+                if self.sup.state == LIVE and self.open == self.house.screens(self) and not self.leaving and self.fit.look(
+                        reply.get("gpu_ms", 0.0), reply.get("fps", 0.0), self.house.opts.fps, time.monotonic()):
+                    log.info("engine%s draws %.0f %% of the picture's height now (%.1f ms a frame)", self.name, 100 * self.fit.share, reply["gpu_ms"])
+                    self.follow()
 
     def status(self) -> dict:
         return {**self.sup.status(), "adapter": self.adapter, "screens": sorted(self.house.screens(self)), "crowded": self.crowded or None, "run": self.link.run or None,
-                "pid": self.proc.pid, "stats": self.stats or None, "problems": self.problems or None, "log": str(self.proc.log_file)}
+                "pid": self.proc.pid, "stats": self.stats or None, "resolution": round(self.fit.share, 2), "problems": self.problems or None, "log": str(self.proc.log_file)}

@@ -47,7 +47,7 @@ from .world.runner import WorldRunner, load
 log = logging.getLogger("aquarium")
 
 TICK_S = 0.25
-STATS_S = 5.0
+STATS_S = 2.0
 DISK_S = 10.0                   # how old what the status says of the disk may be
 HELD_S = 0.25                   # longer than this between two ticks is said in the log
 STRANGER_S = 2.5            # an engine of another run called this recently: let it end before starting ours

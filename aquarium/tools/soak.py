@@ -172,7 +172,7 @@ def motion(frames: np.ndarray, seqs: list[int]) -> dict:
 def windows_memory(run: str, pid: int | None) -> dict | None:
     """Unreal's memory, in MB. The status has the pid of WSL's stand-in for it, so on Windows it is found by its -SMRun value
     (as service/supervisor.py does), once: later calls pass its own pid."""
-    find = str(pid) if pid else ("(Get-CimInstance Win32_Process -Filter \"Name='UnrealEditor-Cmd.exe'\" | Where-Object { "
+    find = str(pid) if pid else ("(Get-CimInstance Win32_Process -Filter \"Name='Aquarium.exe' or Name='UnrealEditor-Cmd.exe'\" | Where-Object { "
                                  f"$_.CommandLine -like '*-SMRun={run}*' }} | Select-Object -First 1).ProcessId")
     ps = (f"$ErrorActionPreference = 'Stop'; $i = {find}; $p = Get-Process -Id $i; $g = @(); "
           "foreach ($c in 'Dedicated', 'Shared') { try { $g += ((Get-Counter \"\\GPU Process Memory(pid_${i}_*)\\$c Usage\")."
