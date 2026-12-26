@@ -286,7 +286,7 @@ class Engine:
                 hdr, gain, share = house.hdr(s), house.hub.gain(view), self._share()
                 if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=opts.fps,
                                    resolution=share, bitrate=house.bitrate(hdr),
-                                   **house.windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
+                                   **house.windows()[s], **({"hdr": True, "gain": gain, **house.sent(w, h)} if hdr else {}), timeout=60.0):
                     self.open.add(s)
                     self.seen_from[s], self.in_hdr[s], self.shares[s] = stand, hdr, share
                     if hdr and house.hub.gain(view) != gain:         # it was turned meanwhile

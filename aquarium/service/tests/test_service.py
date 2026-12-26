@@ -204,6 +204,10 @@ def test_a_view_is_opened_in_hdr_only_when_its_viewer_says_so_and_goes_back():
         _, other = svc.hub.join(list(svc.windows())[1], svc.exhibit.name, 2.0, real=True)
         other.hdr = True
         assert {f["bitrate"] for _, f in await says()} == {40_000_000}          # two share it
+        svc.opts.sent_hdr, w, h = (3840, 2160), sdr["w"], sdr["h"]              # encoded at the TV's size: nothing after the engine sharpens it
+        assert svc.sent(w, h) == ({"sent_w": 3840, "sent_h": 2160} if (w, h) != (3840, 2160) else {}) and svc.sent(3840, 2160) == {}
+        svc.opts.sent_hdr = None
+        assert svc.sent(w, h) == {}
         svc.exhibit = dataclasses.replace(svc.exhibit, hdr=False)               # a scene with no light past white stays as it was
         assert ["hdr" in f for _, f in await says()] == [False, False] and await says() == []
     asyncio.run(go())

@@ -44,6 +44,7 @@ from stream_service.plugins._lib import aquarium_hdr
 
 log = logging.getLogger("stream_service.plugins.aquarium_feed")
 
+HDR_LINES = 1440            # an HDR stream may come larger than it was drawn, for the TV; its SDR copy, for effects and cuts, is no larger than this
 N_SLOTS = 22                # the picture on screen, the poster's, one being written, and those waiting (5.5 MB each)
 GRACE_S = 20.0
 SAME_ASK_S = 3.0            # a scene built again this soon after its last reader left is not a new wish for it
@@ -598,7 +599,7 @@ class AquariumFeed:
                 continue
             try:
                 if dec is None or dec.fmt != p.fmt:
-                    if not self.slots or (self.slots[0].w, self.slots[0].h) != p.fmt[1:3]:
+                    if not self.slots or (self.slots[0].w, self.slots[0].h) != slot_size(p.fmt):
                         old, slots = self.slots, _new_slots(cp, p.fmt)
                         with self.lock:
                             self.slots = slots
@@ -656,9 +657,17 @@ class AquariumFeed:
         threading.Thread(target=run, name=f"aq-poster-{self.screen}", daemon=True).start()
 
 
+def slot_size(fmt: Format) -> tuple[int, int]:
+    """What the pictures are kept at: the stream's own size, but for an HDR one of more than HDR_LINES."""
+    if not fmt.hdr or fmt.h <= HDR_LINES:
+        return fmt.w, fmt.h
+    return round(fmt.w * HDR_LINES / fmt.h / 2) * 2, HDR_LINES
+
+
 def _new_slots(cp, fmt: Format) -> list[Slot]:
-    pitch = (fmt.w + 15) // 16 * 16
-    return [Slot(n, cp.empty((fmt.h * 3 // 2, pitch), cp.uint8), fmt.w, fmt.h, pitch) for n in range(N_SLOTS)]
+    w, h = slot_size(fmt)
+    pitch = (w + 15) // 16 * 16
+    return [Slot(n, cp.empty((h * 3 // 2, pitch), cp.uint8), w, h, pitch) for n in range(N_SLOTS)]
 
 
 class _Decoder:
@@ -692,7 +701,7 @@ class _Decoder:
         self.done.record(cp.cuda.Stream.ptds)        # the planes are valid on the per-thread default stream
         self.stream.wait_event(self.done)
         if self.to_sdr is not None:
-            self.to_sdr(frames[-1].cuda(), slot, hdr_words.gain_of(packet.data), self.stream)
+            self.to_sdr(frames[-1].cuda(), self.fmt.w, self.fmt.h, slot, hdr_words.gain_of(packet.data), self.stream)
             self.stream.synchronize()
             return True
         at = slot.arr.data.ptr

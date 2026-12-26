@@ -627,6 +627,11 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	Request->TryGetStringField(TEXT("screen"), Format.Screen);
 	Request->TryGetNumberField(TEXT("fps"), Format.Fps);
 	Request->TryGetNumberField(TEXT("bitrate"), Format.Bitrate);
+	Format.SentWidth = Format.Width;
+	Format.SentHeight = Format.Height;
+	Request->TryGetNumberField(TEXT("sent_w"), Format.SentWidth);
+	Request->TryGetNumberField(TEXT("sent_h"), Format.SentHeight);
+	Request->TryGetNumberField(TEXT("preset"), Format.Preset);
 	double Resolution = 0.5;
 	Request->TryGetNumberField(TEXT("resolution"), Resolution);
 	FSMHdrLook Hdr;
@@ -637,6 +642,14 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	if (Format.bHdr && !Hdr.IsGood())
 	{
 		return TEXT("view_open: hdr_white, hdr_peak or gain is out of range");
+	}
+	if (Format.SentWidth != Format.Width || Format.SentHeight != Format.Height)
+	{
+		if (!Format.bHdr || Format.SentWidth < Format.Width || Format.SentHeight < Format.Height || (Format.SentWidth | Format.SentHeight) & 1
+			|| int64(Format.SentWidth) * Format.SentHeight > MaxPixels)
+		{
+			return TEXT("view_open: sent_w and sent_h are for an HDR view, even, and no smaller than w and h");
+		}
 	}
 	Format.HdrPeak = FMath::RoundToInt32(Hdr.Peak);
 	if (Format.View < 0 || Format.View > 0xFFFF || Format.Width < 64 || Format.Height < 64 || int64(Format.Width) * Format.Height > MaxPixels
@@ -652,7 +665,9 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	}
 
 	const TUniquePtr<FSMView>* Open = Views.Find(Format.View);
-	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height && (*Open)->Format.Fps == Format.Fps
+	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height
+		&& (*Open)->Format.SentWidth == Format.SentWidth && (*Open)->Format.SentHeight == Format.SentHeight && (*Open)->Format.Preset == Format.Preset
+		&& (*Open)->Format.Fps == Format.Fps
 		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.bHdr == Format.bHdr && (!Format.bHdr || (*Open)->Format.HdrPeak == Format.HdrPeak)
 		&& (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
 	if (!bSame)

@@ -20,11 +20,13 @@ The owner, 25 Dec: what reaches the screens is always sharp 4K, "irrespective of
 **The filter**: Catmull-Rom, plus 0.6 of what it has over a cubic B-spline, held to 12 % past the four pixels around. Chosen on seven 4K stills halved and brought back:
 SSIM 0.968 at twice the size, 0.985 at 1.5; bilinear 0.950 and 0.976; FSR 1 0.964 and 0.981.
 
-## aquarium-4k-hdr.patch: not built, not applied
+## aquarium-4k-hdr.patch: applied 26 Dec, switched off
+Built, and run once on the P4000 with HDR at 1440 lines: the picture is right. **Sent at 4K it has never run** (the driver stalled first: `../one-engine-per-card/README.md`).
+The measurements below still stand between it and `--sent-hdr 3840x2160`.
 - `view_open` takes `sent_w`, `sent_h` (HDR views only) and `preset`; the pass to P010 scales up and sharpens. Without the fields all is as before.
 - Service: `--sent-hdr 3840x2160` switches it on, `--preset-hdr N` picks NVENC's preset (default 4). Neither is set in finsbury's `sm-aquarium.env`: add the first after the tests below.
 - `aquarium_feed.py`, `aquarium_hdr.py`: the SDR copy of a 4K HDR stream stays at 1440 lines, or its 22 frames would take 150 MB more a screen.
-- Run without a card: service tests (37), feed and direct tests (66). **The shader has never been compiled, nor the kernel in `aquarium_hdr.py` run.**
+- Run without a card: service tests (37), feed and direct tests (66). The shader compiles (26 Dec). The kernel in `aquarium_hdr.py` has not been run on a 4K stream.
 
 To measure before it goes live, two windows on the RTX 4060:
 1. **4K at 40 Mbit/s a window against 1440 lines at 40 stretched by Chrome.** 40 is all the powerline carries. If 4K blotches, try 3200 x 1800 (`--sent-hdr`) before giving up.

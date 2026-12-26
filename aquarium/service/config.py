@@ -143,6 +143,9 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--quality", choices=list(quality()), default="laptop", help="which settings of unreal/Python/aq_quality.py")
     ap.add_argument("--bitrate-mbps", type=float, default=120.0)
     ap.add_argument("--bitrate-hdr-mbps", type=float, default=80.0, help="of all views in HDR together: they may go to their TVs as they are, over the house's network")
+    ap.add_argument("--sent-hdr", type=_size, default=None, help="the size an HDR view is sent at, WxH, if larger than it is drawn: it goes to the TV as it "
+                    "is, so the engine scales it up and sharpens it itself. Default: as drawn")
+    ap.add_argument("--preset-hdr", type=int, choices=range(1, 8), default=4, help="NVENC's preset for HDR views, 1 the fastest")
     ap.add_argument("--idle-s", type=float, default=600.0, help="stop the engine this long after the last viewer")
     ap.add_argument("--priority", choices=PRIORITIES, default="BelowNormal", help="the engine's, on Windows' processor")
     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")

@@ -233,6 +233,12 @@ class Service:
             return round(self.opts.bitrate_mbps * 1e6)
         return round(self.opts.bitrate_hdr_mbps * 1e6 / max(len(self.engines), sum(self.hdr(s) for s in self.hub.watched())))
 
+    def sent(self, w: int, h: int) -> dict:
+        """How an HDR view is encoded: at the TV's own size when it is drawn smaller, for nothing after the engine makes it sharp."""
+        size = self.opts.sent_hdr
+        larger = size and size[0] >= w and size[1] >= h and size != (w, h)
+        return {**({"sent_w": size[0], "sent_h": size[1]} if larger else {}), **({"preset": self.opts.preset_hdr} if self.opts.preset_hdr != 4 else {})}
+
     def resolution(self, h: int) -> float:
         """The share of a view's height that is drawn; the upscaler makes the rest."""
         lines = self.exhibit.lines

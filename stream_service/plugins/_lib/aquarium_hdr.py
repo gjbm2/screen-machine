@@ -35,25 +35,35 @@ __device__ __forceinline__ float noise(const int x, const int y) {
 }
 extern "C" __global__
 void aq_to_sdr(const unsigned char* __restrict__ yp, const int ys, const unsigned char* __restrict__ cp, const int cs,
-               unsigned char* __restrict__ out, const int os, const int w, const int h,
+               const int sw, const int sh, unsigned char* __restrict__ out, const int os, const int w, const int h,
                const float* __restrict__ light, const int nl, const float* __restrict__ back, const int nb,
                const float top, const float gain)
 {
     const int cx = blockIdx.x * blockDim.x + threadIdx.x, cy = blockIdx.y * blockDim.y + threadIdx.y;
-    const int cw = w / 2, ch = h / 2;
-    if (cx >= cw || cy >= ch) return;
+    if (cx >= w / 2 || cy >= h / 2) return;
+    const int cw = sw / 2, ch = sh / 2;
+    const float kx = (float)sw / w, ky = (float)sh / h;     // 1 but where the stream is larger than what is drawn on
     const float k = 1.f / 65472.f;                      // 1023 << 6
     float su = 0.f, sv = 0.f;
     for (int j = 0; j < 2; ++j) {
-        const int y = 2 * cy + j, oy = min(max(cy + (j ? 1 : -1), 0), ch - 1);
-        const unsigned short* a = (const unsigned short*)(cp + cy * cs);        // chroma stands between the rows ...
-        const unsigned short* b = (const unsigned short*)(cp + oy * cs);
-        const unsigned short* l = (const unsigned short*)(yp + y * ys);
+        const int y = 2 * cy + j;
+        const float sy = (y + 0.5f) * ky - 0.5f, hy = 0.5f * (sy + 0.5f) - 0.5f;    // chroma stands between the rows ...
+        const int y0 = (int)floorf(sy), c0 = (int)floorf(hy);
+        const float ty = sy - y0, sv0 = hy - c0;
+        const unsigned short* a = (const unsigned short*)(cp + min(max(c0, 0), ch - 1) * cs);
+        const unsigned short* b = (const unsigned short*)(cp + min(max(c0 + 1, 0), ch - 1) * cs);
+        const unsigned short* l = (const unsigned short*)(yp + min(max(y0, 0), sh - 1) * ys);
+        const unsigned short* q = (const unsigned short*)(yp + min(max(y0 + 1, 0), sh - 1) * ys);
         for (int i = 0; i < 2; ++i) {
-            const int n = 2 * min(cx + i, cw - 1), m = 2 * cx;                  // ... on the even columns
-            const float u = k * (0.375f * (a[m] + a[n]) + 0.125f * (b[m] + b[n]));
-            const float v = k * (0.375f * (a[m + 1] + a[n + 1]) + 0.125f * (b[m + 1] + b[n + 1]));
-            const float Y = (k * l[2 * cx + i] - 64.f / 1023.f) * (1023.f / 876.f);
+            const float sx = (2 * cx + i + 0.5f) * kx - 0.5f, hx = 0.5f * sx;       // ... on the even columns
+            const int x0 = (int)floorf(sx), d0 = (int)floorf(hx);
+            const float tx = sx - x0, su0 = hx - d0;
+            const int m = 2 * min(max(d0, 0), cw - 1), n = 2 * min(max(d0 + 1, 0), cw - 1);
+            const int p0 = min(max(x0, 0), sw - 1), p1 = min(max(x0 + 1, 0), sw - 1);
+            const float u = k * ((1.f - sv0) * ((1.f - su0) * a[m] + su0 * a[n]) + sv0 * ((1.f - su0) * b[m] + su0 * b[n]));
+            const float v = k * ((1.f - sv0) * ((1.f - su0) * a[m + 1] + su0 * a[n + 1]) + sv0 * ((1.f - su0) * b[m + 1] + su0 * b[n + 1]));
+            const float Y = (k * ((1.f - ty) * ((1.f - tx) * l[p0] + tx * l[p1]) + ty * ((1.f - tx) * q[p0] + tx * q[p1])) - 64.f / 1023.f)
+                            * (1023.f / 876.f);
             const float U = (u - 512.f / 1023.f) * (1023.f / 896.f), V = (v - 512.f / 1023.f) * (1023.f / 896.f);
             const float r = at(light, Y + 1.4746f * V, nl), g = at(light, Y - 0.16455f * U - 0.57135f * V, nl);
             const float c = at(light, Y + 1.8814f * U, nl);
@@ -135,13 +145,14 @@ class ToSdr:
         self.cp, self.light, self.back = cp, cp.asarray(light), cp.asarray(back)
         self.run = raw_module(_SRC).get_function("aq_to_sdr")
 
-    def __call__(self, planes, slot, gain: float, stream) -> None:
+    def __call__(self, planes, w: int, h: int, slot, gain: float, stream) -> None:
+        """``w``, ``h``: the stream's. The slot may be smaller."""
         cp, at = self.cp, []
-        for plane, rows in zip(planes, (slot.h, slot.h // 2)):
+        for plane, rows in zip(planes, (h, h // 2)):
             a = plane.__cuda_array_interface__
             if a["shape"][0] < rows or a["typestr"][1:] != "u2":
                 raise ValueError(f"an HDR picture's plane of {a['shape'][0]} rows of {a['typestr']}")
-            at += [cp.uint64(a["data"][0]), cp.int32(row_bytes(a, slot.w))]
+            at += [cp.uint64(a["data"][0]), cp.int32(row_bytes(a, w))]
         self.run(((slot.w // 2 + 31) // 32, (slot.h // 2 + 7) // 8, 1), (32, 8, 1),
-                 (*at, slot.arr, cp.int32(slot.pitch), cp.int32(slot.w), cp.int32(slot.h), self.light, cp.int32(N_PQ),
+                 (*at, cp.int32(w), cp.int32(h), slot.arr, cp.int32(slot.pitch), cp.int32(slot.w), cp.int32(slot.h), self.light, cp.int32(N_PQ),
                   self.back, cp.int32(N_BACK), cp.float32(self.top), cp.float32(gain)), stream=stream)

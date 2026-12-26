@@ -14,7 +14,9 @@ struct FSMVideoFormat
 {
 	int32 View = 0;
 	FString Screen;
-	int32 Width = 0, Height = 0, Fps = 60;
+	int32 Width = 0, Height = 0, Fps = 60;		// as it is drawn
+	int32 SentWidth = 0, SentHeight = 0;		// as it is encoded: larger than drawn for an HDR view, whose pictures nobody scales after this (SMRgbToP010.usf)
+	int32 Preset = 4;			// of NVENC for an HDR view, 1 the fastest to 7
 	int64 Bitrate = 120'000'000;
 	bool bHdr = false;			// PQ in BT.2020, P010, HEVC Main10 (SMHdr.h); otherwise 8 bits of BT.709
 	int32 HdrPeak = 1000;		// nits: said in the stream

@@ -42,8 +42,8 @@ void FSMVideoLink::Hello(FJsonObject& Line)
 	Line.SetNumberField(TEXT("view"), Format.View);
 	Line.SetStringField(TEXT("screen"), Format.Screen);
 	Line.SetStringField(TEXT("codec"), TEXT("hevc"));
-	Line.SetNumberField(TEXT("w"), Format.Width);
-	Line.SetNumberField(TEXT("h"), Format.Height);
+	Line.SetNumberField(TEXT("w"), Format.SentWidth);
+	Line.SetNumberField(TEXT("h"), Format.SentHeight);
 	Line.SetNumberField(TEXT("fps"), Format.Fps);
 	Line.SetStringField(TEXT("pixfmt"), Format.bHdr ? TEXT("p010") : TEXT("nv12"));
 	Line.SetStringField(TEXT("matrix"), Format.bHdr ? TEXT("bt2020-pq") : TEXT("bt709"));
@@ -210,7 +210,9 @@ bool FSMEncoderCore::Open(const FSMVideoFormat& Format)
 	}
 
 	// an HDR view can go to the screen as it is (stream_service/direct.py), at the rate the house's network has room for: it gets what stream_service's own encoder uses
-	const GUID Speed = Format.bHdr ? NV_ENC_PRESET_P4_GUID : NV_ENC_PRESET_P1_GUID;
+	const GUID Speeds[] = {NV_ENC_PRESET_P1_GUID, NV_ENC_PRESET_P2_GUID, NV_ENC_PRESET_P3_GUID, NV_ENC_PRESET_P4_GUID, NV_ENC_PRESET_P5_GUID,
+		NV_ENC_PRESET_P6_GUID, NV_ENC_PRESET_P7_GUID};
+	const GUID Speed = Speeds[Format.bHdr ? FMath::Clamp(Format.Preset, 1, 7) - 1 : 0];
 	NV_ENC_PRESET_CONFIG Preset = {NV_ENC_PRESET_CONFIG_VER};
 	Preset.presetCfg.version = NV_ENC_CONFIG_VER;
 	if (!Ok(Nv.nvEncGetEncodePresetConfigEx(Session, NV_ENC_CODEC_HEVC_GUID, Speed, NV_ENC_TUNING_INFO_LOW_LATENCY, &Preset), TEXT("preset")))
@@ -256,8 +258,8 @@ bool FSMEncoderCore::Open(const FSMVideoFormat& Format)
 	Init.encodeGUID = NV_ENC_CODEC_HEVC_GUID;
 	Init.presetGUID = Speed;
 	Init.tuningInfo = NV_ENC_TUNING_INFO_LOW_LATENCY;
-	Init.encodeWidth = Init.darWidth = Init.maxEncodeWidth = Format.Width;
-	Init.encodeHeight = Init.darHeight = Init.maxEncodeHeight = Format.Height;
+	Init.encodeWidth = Init.darWidth = Init.maxEncodeWidth = Format.SentWidth;
+	Init.encodeHeight = Init.darHeight = Init.maxEncodeHeight = Format.SentHeight;
 	Init.frameRateNum = Format.Fps;
 	Init.frameRateDen = 1;
 	Init.enablePTD = 1;
@@ -276,8 +278,8 @@ bool FSMEncoderCore::Open(const FSMVideoFormat& Format)
 	}
 	const CD3DX12_HEAP_PROPERTIES OnGpu(D3D12_HEAP_TYPE_DEFAULT);
 	const CD3DX12_HEAP_PROPERTIES ReadBack(D3D12_HEAP_TYPE_READBACK);
-	const CD3DX12_RESOURCE_DESC Picture = CD3DX12_RESOURCE_DESC::Tex2D(Format.bHdr ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12, Format.Width, Format.Height, 1, 1);
-	const uint32 BitsSize = Align(Format.Width * Format.Height * (Format.bHdr ? 6 : 3), 4);		// twice the raw frame, as NVIDIA's guide asks
+	const CD3DX12_RESOURCE_DESC Picture = CD3DX12_RESOURCE_DESC::Tex2D(Format.bHdr ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12, Format.SentWidth, Format.SentHeight, 1, 1);
+	const uint32 BitsSize = Align(Format.SentWidth * Format.SentHeight * (Format.bHdr ? 6 : 3), 4);		// twice the raw frame, as NVIDIA's guide asks
 	const CD3DX12_RESOURCE_DESC Bits = CD3DX12_RESOURCE_DESC::Buffer(BitsSize);
 	for (int32 I = 0; I < NumPlaces; ++I)
 	{
@@ -291,8 +293,8 @@ bool FSMEncoderCore::Open(const FSMVideoFormat& Format)
 		}
 		NV_ENC_REGISTER_RESOURCE In = {NV_ENC_REGISTER_RESOURCE_VER};
 		In.resourceType = NV_ENC_INPUT_RESOURCE_TYPE_DIRECTX;
-		In.width = Format.Width;
-		In.height = Format.Height;
+		In.width = Format.SentWidth;
+		In.height = Format.SentHeight;
 		In.resourceToRegister = Place.Nv12.GetReference();
 		In.bufferFormat = InputFormat;
 		In.bufferUsage = NV_ENC_INPUT_IMAGE;
@@ -365,8 +367,8 @@ bool FSMEncoderCore::Encode(FPlace& Place, bool bKey, const FSMVideoFormat& Form
 	Picture.inputBuffer = &In;
 	Picture.outputBitstream = &Out;
 	Picture.bufferFmt = MapIn.mappedBufferFmt;
-	Picture.inputWidth = Format.Width;
-	Picture.inputHeight = Format.Height;
+	Picture.inputWidth = Format.SentWidth;
+	Picture.inputHeight = Format.SentHeight;
 	Picture.inputTimeStamp = Place.Seq;
 	if (bKey)
 	{
@@ -466,9 +468,9 @@ void FSMEncoder::Run()
 	BusySince = 0.0;
 	if (bGood)
 	{
-		UE_LOG(LogSMAquarium, Display, TEXT("view %d (%s): HEVC%s %dx%d at %d, %.0f Mbit/s, encoder open in %.0f ms"), Format.View, *Format.Screen,
+		UE_LOG(LogSMAquarium, Display, TEXT("view %d (%s): HEVC%s %dx%d, drawn at %dx%d, at %d, %.0f Mbit/s, encoder open in %.0f ms"), Format.View, *Format.Screen,
 			Format.bHdr ? TEXT(" Main10 HDR") : TEXT(""),
-			Format.Width, Format.Height, Format.Fps, Format.Bitrate / 1e6, (FPlatformTime::Seconds() - Started) * 1000.0);
+			Format.SentWidth, Format.SentHeight, Format.Width, Format.Height, Format.Fps, Format.Bitrate / 1e6, (FPlatformTime::Seconds() - Started) * 1000.0);
 		State = EState::Ready;
 	}
 	while (bGood && !(bClosing && Core->Taken == 0))
@@ -566,8 +568,16 @@ void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uin
 		{
 			FRDGBuilder Graph(RHICmdList, RDG_EVENT_NAME("SMAquarium"));
 			FRDGTextureRef Luma, Chroma;
-			(This->Format.bHdr ? SMAddP010Pass : SMAddNv12Pass)(Graph, RegisterExternalTexture(Graph, Picture->GetRenderTargetTexture(), TEXT("SM.Picture")),
-				At, FIntPoint(This->Format.Width, This->Format.Height), Place.Seq, Luma, Chroma);
+			const FRDGTextureRef Drawn = RegisterExternalTexture(Graph, Picture->GetRenderTargetTexture(), TEXT("SM.Picture"));
+			const FIntPoint Size(This->Format.Width, This->Format.Height);
+			if (This->Format.bHdr)
+			{
+				SMAddP010Pass(Graph, Drawn, At, Size, FIntPoint(This->Format.SentWidth, This->Format.SentHeight), Place.Seq, Luma, Chroma);
+			}
+			else
+			{
+				SMAddNv12Pass(Graph, Drawn, At, Size, Place.Seq, Luma, Chroma);
+			}
 			FSMCopyParameters* Pass = Graph.AllocParameters<FSMCopyParameters>();
 			Pass->Luma = Luma;
 			Pass->Chroma = Chroma;

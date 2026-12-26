@@ -1,4 +1,7 @@
 // SMHdr.usf's picture (PQ, BT.2020 R'G'B') to BT.2020 non-constant limited 4:2:0, 10 bits in the upper end of 16, sited as SMRgbToNv12.usf sites it.
+// SCALED: the picture is drawn smaller than it is sent. An HDR stream goes to the TV as it is, so this is the last place that can make it sharp: Chrome only stretches.
+// The same filter as stream_service gives an SDR picture (plugins/sources/aquarium.py, luma_at): Catmull-Rom, and what that has over a cubic B-spline once more,
+// held to a little past the four pixels around, so that edges are crisp and have no halos.
 #include "/Engine/Public/Platform.ush"
 
 Texture2D<float4> Picture;
@@ -6,6 +9,7 @@ RWTexture2D<float> OutLuma;
 RWTexture2D<float2> OutChroma;
 int2 PictureSize;
 int2 PictureAt;
+int2 SentSize;
 uint Frame;
 
 float Noise(int2 At, float Shift)
@@ -25,6 +29,62 @@ float3 Load(int2 At)
 	return saturate(Picture.Load(int3(PictureAt + clamp(At, 0, PictureSize - 1), 0)).rgb);
 }
 
+#if SCALED
+#define SHARPEN 0.6
+
+float4 Cubic(float T)		// Catmull-Rom's weights of the pixels at -1, 0, 1 and 2
+{
+	const float4 D = float4(1.0 + T, T, 1.0 - T, 2.0 - T);
+	const float2 Near = (1.5 * D.yz - 2.5) * D.yz * D.yz + 1.0, Far = ((-0.5 * D.xw + 2.5) * D.xw - 4.0) * D.xw + 2.0;
+	return float4(Far.x, Near, Far.y);
+}
+
+float4 Spline(float T)
+{
+	const float4 D = float4(1.0 + T, T, 1.0 - T, 2.0 - T);
+	const float2 Near = (0.5 * D.yz - 1.0) * D.yz * D.yz + 2.0 / 3.0, Far = (2.0 - D.xw) * (2.0 - D.xw) * (2.0 - D.xw) / 6.0;
+	return float4(Far.x, Near, Far.y);
+}
+
+float3 Take(int2 At)
+{
+	const float2 From = (clamp(At, 0, SentSize - 1) + 0.5) * float2(PictureSize) / float2(SentSize) - 0.5;
+	const int2 First = int2(floor(From));
+	const float2 T = From - First;
+	const float4 Cx = Cubic(T.x), Cy = Cubic(T.y), Sx = Spline(T.x), Sy = Spline(T.y);
+	float3 Sharp = 0.0, Soft = 0.0, Low = 1.0, High = 0.0;
+	for (int Y = 0; Y < 4; ++Y)
+	{
+		for (int X = 0; X < 4; ++X)
+		{
+			const float3 V = Load(First + int2(X, Y) - 1);
+			Sharp += Cx[X] * Cy[Y] * V;
+			Soft += Sx[X] * Sy[Y] * V;
+			if ((X == 1 || X == 2) && (Y == 1 || Y == 2))
+			{
+				Low = min(Low, V);
+				High = max(High, V);
+			}
+		}
+	}
+	// the detail of the light alone: a colour's own would fringe
+	const float More = SHARPEN * dot(Sharp - Soft, float3(0.2627, 0.6780, 0.0593));
+	const float3 Slack = 0.12 * (High - Low) + 0.002;
+	return saturate(clamp(Sharp + More, Low - Slack, High + Slack));
+}
+
+float3 Glance(int2 At)		// for the colours only, which are sent at half the size: a plain mean of four does
+{
+	const float2 From = (clamp(At, 0, SentSize - 1) + 0.5) * float2(PictureSize) / float2(SentSize) - 0.5;
+	const int2 First = int2(floor(From));
+	const float2 T = From - First;
+	return lerp(lerp(Load(First), Load(First + int2(1, 0)), T.x), lerp(Load(First + int2(0, 1)), Load(First + int2(1, 1)), T.x), T.y);
+}
+#else
+float3 Take(int2 At) { return Load(At); }
+float3 Glance(int2 At) { return Load(At); }
+#endif
+
 [numthreads(8, 8, 1)]
 void MainCS(uint2 Id : SV_DispatchThreadID)
 {
@@ -33,9 +93,9 @@ void MainCS(uint2 Id : SV_DispatchThreadID)
 	float3 Sum = 0.0;
 	for (int Row = 0; Row < 2; ++Row)
 	{
-		const float3 Before = Load(Corner + int2(-1, Row));
-		const float3 Even = Load(Corner + int2(0, Row));
-		const float3 Odd = Load(Corner + int2(1, Row));
+		const float3 Before = Glance(Corner + int2(-1, Row));
+		const float3 Even = Take(Corner + int2(0, Row));
+		const float3 Odd = Take(Corner + int2(1, Row));
 		Sum += Before + 2.0 * Even + Odd;
 		OutLuma[Corner + int2(0, Row)] = Hold(64.0 + 876.0 * dot(Even, K), Corner + int2(0, Row), 0.0);
 		OutLuma[Corner + int2(1, Row)] = Hold(64.0 + 876.0 * dot(Odd, K), Corner + int2(1, Row), 0.0);

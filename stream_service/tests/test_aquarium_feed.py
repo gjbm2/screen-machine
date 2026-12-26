@@ -62,3 +62,9 @@ def test_steady_is_a_good_second_without_a_gap(monkeypatch):
     f.hear({"state": "starting", "eta_s": 20})
     now[0] += 5
     assert f.left_s() == 15 and (now.__setitem__(0, now[0] + 60) or f.left_s() == 0)
+
+
+def test_a_4k_hdr_stream_keeps_its_sdr_copy_at_1440_lines():
+    f = lambda w, h, hdr: af.slot_size(af.Format(1, w, h, 60.0, hdr))
+    assert f(3840, 2160, True) == (2560, 1440) and f(2560, 1440, True) == (2560, 1440)
+    assert f(3840, 2160, False) == (3840, 2160)         # an SDR stream is drawn from its copy: all of it
