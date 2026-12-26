@@ -95,7 +95,16 @@ little less than the scene asks for.
 
 **The next gain is a newer kernel.** Chrome has to draw in plain 10 bit because 6.8 cannot show compressed 10 bit. Off screen, both TVs' clips paused: 29 and 39%
 of the chip plain (the 29 run stalled), 25 and 28% compressed. The kernel's source has it: `tgl_plane_format_mod_supported` in 6.17's
-`skl_universal_plane.c` allows compressed 2101010, 6.8's `gen12_plane_format_mod_supported` does not. Then `KIOSK_HIDE_CCS=0`. Not tried on the TVs.
-`kernel_617.sh` installs it and starts it once; a power cycle goes back to 6.8 until `kernel_617.sh keep`. Not run yet.
+`skl_universal_plane.c` allows compressed 2101010, 6.8's `gen12_plane_format_mod_supported` does not. Then `KIOSK_HIDE_CCS=0`. 
+**Done, 26 Dec 20:25: the kiosk runs 6.17.0-42** (`kernel_617.sh`, then `keep`), compressed 10 bit straight to both TVs (AB30, 30 bits on the wire):
+
+| On the TVs | North | South |
+|---|---|---|
+| open ocean on both, 45 s, settled | 60, 4 late a minute | 60, 4 late a minute (52-58%, mostly at 650-950 MHz, not 1200) |
+| jellies on both, not HDR | 60, 0 | 60, 10 (72%) |
+| open ocean on north, an art clip on south | 60, 6 | 30, the clip's own rate (87%) |
+
+The driver's YCbCr matrix is still BT.709 in 6.17, so `kiosk-hdr-signal`'s colour matrix is still right. Way back: `grub-set-default` to the 6.8 entry
+(still installed); `KIOSK_HIDE_CCS` follows the kernel by itself, in `~/kiosk-hdr/kiosk-hdr.env`.
 
 The kiosk's network port went down by itself at 17:45:00 and 19:39:31, three seconds each; at 19:39 both TVs had no data for 9.6 s.

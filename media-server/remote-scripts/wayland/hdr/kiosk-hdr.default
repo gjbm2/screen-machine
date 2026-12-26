@@ -22,7 +22,8 @@ KIOSK_SDR_WHITE_NITS=203
 KIOSK_VIDEO=zerocopy
 
 # What Chrome may draw in for HDR. 1 = don't offer half float / don't offer compressed 10 bit. Both must stay 1 for its
-# picture to go straight to the screen (Intel, Linux 6.8); otherwise sway copies every frame.
+# picture to go straight to the screen on Linux 6.8; otherwise sway copies every frame. From 6.17 compressed 10 bit can go
+# there too and costs the chip a quarter less: ~/kiosk-hdr/kiosk-hdr.env sets KIOSK_HIDE_CCS=0 on any newer kernel.
 #KIOSK_HIDE_F16=1
 #KIOSK_HIDE_CCS=1
 #CHROME_EXTRA=
