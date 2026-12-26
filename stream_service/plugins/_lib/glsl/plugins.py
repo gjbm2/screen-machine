@@ -33,7 +33,7 @@ from stream_service.plugins._lib.cuda import HELPERS, launch_2d
 from stream_service.plugins._lib.effect_base import Effect
 from stream_service.plugins._lib.palettes import PALETTE_CUDA, palette_coeffs
 from stream_service.plugins._lib.params import num, standard_effect_params, standard_scene_params
-from stream_service.plugins._lib.upsample import internal_size
+from stream_service.plugins._lib.upsample import SHARP, internal_size
 from stream_service.plugins.base import Source, Transition
 
 from . import runtime as _rt
@@ -41,7 +41,7 @@ from .arena import FramePlan, copy_frame, grid_2d, log_once, small_kernels
 from .runtime import (NULL_SAMPLER, ArenaTextures, IsfPasses, ParamMap, Program, ShowTextures, apply_params,
                       sampler)
 
-_POST_SRC = HELPERS + PALETTE_CUDA + r"""
+_POST_SRC = HELPERS + SHARP + PALETTE_CUDA + r"""
 extern "C" __global__
 void glsl_post(const uchar4* __restrict__ src, uchar4* __restrict__ out, const int w, const int h,
                const int W, const int H, const float gain, const float contrast, const float pmix,
@@ -49,7 +49,7 @@ void glsl_post(const uchar4* __restrict__ src, uchar4* __restrict__ out, const i
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= W || y >= H) return;
-    const float4 c = (w == W && h == H) ? ld(src, x, y, W, H) : bilin(src, (x + 0.5f) * w / W, (y + 0.5f) * h / H, w, h);
+    const float4 c = (w == W && h == H) ? ld(src, x, y, W, H) : sharp_up(src, x, y, w, h, W, H);
     float r = c.x / 255.f, g = c.y / 255.f, b = c.z / 255.f;
     r = (r - 0.5f) * contrast + 0.5f; g = (g - 0.5f) * contrast + 0.5f; b = (b - 0.5f) * contrast + 0.5f;
     if (pmix > 0.f) {

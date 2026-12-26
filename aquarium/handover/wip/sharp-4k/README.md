@@ -1,3 +1,6 @@
+**26 Dec: `scenes-sharp.patch` is applied and committed.** `draw_size.py` (how large each scene can be drawn in its time; belongs in `stream_service/tools/`) is parked
+until each TV has its own card for the aquarium: that changes what there is room for (owner, 26 Dec). Nothing reads its results yet.
+
 # Sharp 4K on the glass, whatever size a picture is drawn at (25 Dec 2026)
 
 **`aquarium-4k-hdr.patch` goes on after `../one-engine-per-card/service.patch`** (25 Dec). With one engine a card, a TV alone on its card is drawn at 4K by
