@@ -1,8 +1,23 @@
 # One Unreal on each graphics card
 
-The owner, 25 Dec: "use the more powerful card for world simulation, and one gpu per output device". **Do not turn the second card on:
-tried once with the real Unreal (25 Dec, 11:02), and the PC's graphics driver froze about 8 s after both pictures came.** The service part is in (75529e9ef), with one
-card, as before. No plug-in change, so no build.
+The owner, 25 Dec: "use the more powerful card for world simulation, and one gpu per output device". **On since 26 Dec** (`sm-aquarium.env`).
+Way back: take `--adapter 1` out and restart the aquarium.
+
+**The run of 26 Dec, 08:38 to 08:43**: open ocean, devtest-l (4060) and devtest-r (P4000), 2560 x 1440, the P4000 empty before, the monitors awake.
+`driver_stall.py` healthy before and after; the driver never took longer than 0.32 s to answer.
+
+| | RTX 4060 | P4000 |
+|---|---|---|
+| frames a second, middle | 60 | 30 (35 falling to 27) |
+| ms a frame on the card | 11.7 | 32.9 |
+| least memory free, MB | 382 | 4211 |
+| heat | 67 C | 82 C, and its clock fell from 1708 to 1544 MHz |
+
+Start of both together: 31 s to live. The world's step: 3.6 to 5.6 ms on the processor, once for both.
+Processor, settled (26 Dec, 08:45; Xeon W-2255, 10 cores, 20 threads): the whole PC 77 %. The two Unreals 3.8 and 1.9 threads, the renderer's two workers 1.3 and 0.7,
+**the world's simulation 0.3**. About 4 threads could not be put to a program (Windows does not show its protected ones).
+
+**Not tried: with the monitors asleep**, which is when the freeze of 25 Dec came. What follows was written before this run.
 
 ## Found, 25 Dec evening: the trigger was the desktop's 5K monitor, not the two engines
 The Dell UP2715K (`DISPLAY\DEL40B6`, on the RTX 4060) falls off the card some time after Windows turns the monitors off. Windows' own log
