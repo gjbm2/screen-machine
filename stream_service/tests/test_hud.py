@@ -120,3 +120,15 @@ async def test_a_followers_panel_keeps_updating(client):
     for i in range(4):
         b.tick(now + i * 0.6)
     assert b.engine.hud.on and len(got) >= 3
+
+
+def test_badge_names_the_card():
+    said = {}
+    s = SimpleNamespace(gpu=1, profile=SimpleNamespace(w=3840, h=2160),
+                        engine=SimpleNamespace(window_stats=lambda _: {"content_fps": 59.9}, summary=lambda: {"scene_state": said or None}),
+                        mgr=SimpleNamespace(gpu_names=lambda: [{"index": 0, "name": "NVIDIA GeForce RTX 4060"}, {"index": 1, "name": "Quadro P4000"}]))
+    assert H.badge_line(s).strip() == "60fps 3840x2160 P4000" and len(H.badge_line(s)) == H.BIG_COLS
+    said["card"] = 0                                                 # the aquarium's engine is on the other card
+    assert H.badge_line(s).strip() == "60fps 3840x2160 RTX 4060"
+    s.mgr.gpu_names = lambda: []
+    assert H.badge_line(s).strip() == "60fps 3840x2160"

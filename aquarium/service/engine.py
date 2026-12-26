@@ -145,7 +145,7 @@ class Engine:
 
     def video_up(self, index: int, hello: dict) -> None:
         log.info("video%s for view %d: %s", self.name, index, hello)
-        self.hellos[index] = hello
+        hello = self.hellos[index] = {**hello, **({} if self.adapter is None else {"card": self.adapter})}     # the renderer's FPS badge names it
         if self.house.draws(self, index):
             self.house.hub.source_up(index, hello)
 

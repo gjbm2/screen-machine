@@ -37,7 +37,7 @@ FIRST, NGLYPH = 32, 95                      # printable ASCII 32..126 -> codes 0
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 CELL_DIV = 60                               # cell height = frame height / 60 (36 px at 2160)
 INSET = 64                                  # px from the top-left, a multiple of 32 (HEVC CTU)
-BIG_DIV, BIG_COLS = 14, 19                  # the FPS badge (hud "fps"; owner 22 Dec: "can't read that small"):
+BIG_DIV, BIG_COLS = 14, 25                  # the FPS badge (hud "fps"; owner 22 Dec: "can't read that small"):
 BIG = 2                                     # one line, cell = h / 14 (154 px at 2160), top-right; the last tone byte
 ALIGN = 32
 FADE_S = 0.3                                # the toggle's own fade
@@ -273,12 +273,24 @@ def _first_source_layer(root: Any) -> Any:
 
 
 def badge_line(s: Any) -> str:
-    """The FPS badge: what the screen is rendering at, measured, and its size ("60fps 3840x2160")."""
+    """The FPS badge: what the screen is rendering at, measured, its size, and the card that draws it ("60fps 3840x2160 RTX 4060")."""
     eng, p = s.engine, s.profile
     ws = eng.window_stats(2.0) if hasattr(eng, "window_stats") else {}
     fps = ws.get("content_fps")
     f = f"{fps:.0f}fps" if isinstance(fps, (int, float)) else "--fps"
-    return f"{f} {p.w}x{p.h}".rjust(BIG_COLS)[:BIG_COLS]
+    return f"{f} {p.w}x{p.h} {_card(s)}".strip().rjust(BIG_COLS)[:BIG_COLS]
+
+
+def _card(s: Any) -> str:
+    """The card that draws the picture, by its short name: the session's own, or the one the scene says (the aquarium's Unreal may be on
+    another). "" when nobody knows."""
+    try:
+        said = (s.engine.summary().get("scene_state") or {}).get("card")
+        n = s.gpu if said is None else int(said)
+        name = next(d["name"] for d in s.mgr.gpu_names() if d["index"] == n)
+        return " ".join(w for w in name.split() if w not in ("NVIDIA", "GeForce", "Quadro"))
+    except Exception:                                    # a badge without it is still a badge
+        return ""
 
 
 def build_lines(s: Any, now: float, hud_ms: Optional[float] = None) -> tuple[list[str], list[int]]:

@@ -333,6 +333,7 @@ class AquariumFeed:
         self.arrived = -math.inf                     # when the newest picture was ready (monotonic)
         self.newest = -1                             # its number
         self.engine, self.why = "off", "connecting"  # what the service says
+        self.card: Optional[int] = None              # the graphics card that draws the pictures, when it says so
         self.eta_s: Optional[float] = None
         self.eta_at = 0.0                            # when it said so (monotonic)
         self.unbroken = math.inf                     # since when pictures have come without a gap
@@ -409,7 +410,7 @@ class AquariumFeed:
         return None if self.eta_s is None else max(0.0, self.eta_s - (time.monotonic() - self.eta_at))
 
     def status(self) -> dict:
-        return {"engine": self.engine, "why": self.why, "eta_s": self.eta_s, "fps": round(self.fps, 1),
+        return {"engine": self.engine, "why": self.why, "eta_s": self.eta_s, "card": self.card, "fps": round(self.fps, 1),
                 "decode_ms": round(self.decode_ms, 2), "lost": self.lost}
 
     # -- aq-net --------------------------------------------------------------------------------------------------------
@@ -513,6 +514,7 @@ class AquariumFeed:
             if fmt != self.fmt:
                 self.fmt, self._base, self._broken = fmt, None, True
         self.engine, self.why, self.eta_s = state, str(m.get("why") or ""), m.get("eta_s")
+        self.card = m.get("card") if state == "live" else None
         self.eta_at = time.monotonic()
         self._say(f"engine {state}" + (f" ({self.why})" if self.why else ""))
 
