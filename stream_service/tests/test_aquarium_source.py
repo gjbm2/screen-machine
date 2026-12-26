@@ -175,6 +175,16 @@ def test_it_fades_up_only_when_the_pictures_are_really_going():
     assert f.state == "live"
 
 
+def test_behind_a_cover_it_neither_fades_in_nor_waits_long_for_even_pictures():
+    f = aq.Fade()
+    f.tick(DT, 0.01, True, steady=True, covered=True)
+    assert (f.state, f.mix) == ("live", 1.0)
+    f = aq.Fade()
+    for _ in range(round((aq.UNEVEN_COVERED_S + 0.1) / DT)):
+        f.tick(DT, 0.01, True, steady=False, covered=True)
+    assert (f.state, f.mix) == ("live", 1.0)
+
+
 def test_pictures_that_come_back_while_it_sinks_bring_it_up_again():
     f = aq.Fade()
     f.show()

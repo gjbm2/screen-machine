@@ -687,6 +687,11 @@ class DarkSwitchLayer(TransitionLayer):
     def give_cover(self) -> Black:
         return self.a.give_cover()
 
+    def _cover(self, on: bool) -> None:
+        for layer in self.b.walk():
+            if (src := getattr(layer, "source", None)) is not None:
+                src.covered = on
+
     def _loading(self) -> Any:
         """The scene behind the cover that is still loading (it says so itself), if one is."""
         return next((src for layer in self.b.walk() if (src := getattr(layer, "source", None)) is not None
@@ -714,6 +719,7 @@ class DarkSwitchLayer(TransitionLayer):
             if self.n_dark is None:
                 self.n_dark = fc.n
             buf = fc.pool.acquire()
+            self._cover(True)
             fc.unseen = True
             try:
                 self.b.render(fc, buf)
@@ -733,6 +739,7 @@ class DarkSwitchLayer(TransitionLayer):
             ran = (fc.n - self.n_loaded) / fc.fps
             if ran >= DIP_SETTLE_S[1] or (ran >= DIP_SETTLE_S[0] and self._settled()):
                 self.n_up = fc.n
+                self._cover(False)
             return
         p = (fc.n - self.n_up) / max(1.0, self.a.cover.up_s * fc.fps)
         if p < 1.0:

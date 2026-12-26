@@ -47,6 +47,7 @@ STALE_S = 0.25              # no new picture for this long: holding
 HOLD_S = 3.0                # ... and for this long: lost
 FADE_LIVE_S, FADE_BACK_S = 2.0, 0.5    # loading to live; a held picture to live again
 FADE_LOST_S = 1.5           # a held picture sinking into the loading state
+UNEVEN_COVERED_S = 2.0      # ... and after this long behind a cover, where a late picture is not seen
 UNEVEN_S = 6.0              # pictures that come, but never evenly for a whole second, are shown after this long
 LABEL_AFTER_S, LABEL_IN_S = 0.8, 0.8   # a tank that is there at once never says that it is loading
 DIM = 0.36                  # the loading water beside the poster's: the tank comes up out of the dark, by day and by night
@@ -283,14 +284,14 @@ class Fade:
         self.over = FADE_LIVE_S          # the length of the crossfade that is running
         self.coming = 0.0                # for how long pictures have been coming, evenly or not
 
-    def tick(self, dt: float, age: float, picture: bool, steady: bool = True) -> bool:
+    def tick(self, dt: float, age: float, picture: bool, steady: bool = True, covered: bool = False) -> bool:
         """One frame on. ``age``: seconds since a new picture was ready; ``picture``: there is one to show; ``steady``: they
-        come evenly. True: the live picture on screen has just become the back."""
+        come evenly; ``covered``: something stands before it, so it need not fade in. True: the live picture on screen has just become the back."""
         dt, taken = max(0.0, dt), False
         fresh = picture and age < STALE_S
         self.coming = self.coming + dt if fresh else 0.0
         if self.state in ("loading", "lost", "poster"):
-            if fresh and (steady or self.coming >= UNEVEN_S):
+            if fresh and (steady or self.coming >= (UNEVEN_COVERED_S if covered else UNEVEN_S)):
                 self.state, self.over = "live", FADE_LIVE_S
         elif fresh:
             if self.state == "holding" and self.mix >= 1.0:
@@ -298,6 +299,8 @@ class Fade:
             self.state = "live"
         else:
             self.state = "holding" if age < HOLD_S else "lost"
+        if covered and self.state == "live":
+            self.mix = 1.0
         if self.state in ("live", "holding"):
             self.mix = min(1.0, self.mix + dt / self.over)
         elif self.state == "lost":
@@ -498,7 +501,7 @@ class Aquarium(Source):
         """The live side of one frame: which picture, and how much of it."""
         was, shown = self.front, self._due(dt)
         before = self.fade.state
-        if self.fade.tick(dt, time.monotonic() - self.feed.arrived, shown, self.feed.steady()):
+        if self.fade.tick(dt, time.monotonic() - self.feed.arrived, shown, self.feed.steady(), self.covered):
             self.back = was
         self.fresh = self.front is not was or self.fade.mix < 1.0               # else this frame repeats the last one
         if self.fade.state == "loading":

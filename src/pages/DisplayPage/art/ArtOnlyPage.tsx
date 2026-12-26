@@ -57,6 +57,9 @@ export function ArtOnlyPage() {
   }, [art]);
 
   useEffect(() => {
+    // index.html's black cover is for a TV that is starting; here every picture asked for is wanted now (26 Dec: each still
+    // taken in a new page's first 12 s was black).
+    document.getElementById("sm-cover")?.remove();
     let seq = 0;
     let chain: Promise<void> = Promise.resolve();
     const render = async (input: ArtState): Promise<void> => {

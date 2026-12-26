@@ -273,6 +273,7 @@ class Source(Plugin):
     #                                    another goes through black (sessions.py _dips; else judged by calibration)
     entrance: ClassVar[Optional[str]] = None   # the transition preset it opens with from the art and closes with, unless another
     #                                    is asked for; one that `covers` also stands between it and another heavy scene
+    covered: bool = False              # a painting (or black) stands before it now (layers.DarkSwitchLayer): not seen yet
 
     listens: ClassVar[tuple] = ()      # what it reads from self.sound: "notes", "spectrum", "chroma" (sound.py)
     #                                    "scope" (wave_gpu [1024], wave_trigger), "fft" (fft_gpu / fft_peak_gpu [48],

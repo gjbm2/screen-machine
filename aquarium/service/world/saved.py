@@ -5,7 +5,8 @@ The same numbers give the same world, so the finished one is kept, 60 MB, and re
 from: the code it imports, the files of aquarium/scene that this code names (not another scene's: somebody is always at work on one), the level's
 own files, the seed, the windows and the night. Any trouble: it is built as before.
 
-Only for a class with ``warm()``: what its first ticks need compiled or read, which a world that is read back has not done.
+Only for a class with ``warm()`` (what its first ticks need compiled or read, which a world that is read back has not done) or that says
+``kept``: it goes on tick for tick the same after a pickle, and settling it takes seconds (the penguins' 6.5 s, every time: 26 Dec).
 
 The service has it built ahead, slowly, whenever nobody is watching (``lacking``, ``command``): after a change to any of those.
 """
@@ -112,15 +113,22 @@ def get(kind: str, make, module: str, scene_dir, *rest):
 def world(name: str, cls, scene_dir, seed: int, views, night: float):
     """cls(scene_dir, seed, views, night=night), or the same one read back."""
     make = lambda: cls(scene_dir, seed, views, night=night)
-    if not hasattr(cls, "warm"):
+    warm = hasattr(cls, "warm")
+    if not (warm or getattr(cls, "kept", False)):
         return make()
-    w, data = get("world", make, *_world(name, scene_dir, seed, views, night))
+    kind = "world" if warm else "scene-" + name.partition(":")[0].rpartition(".")[2]        # (each scene keeps its own few)
+    w, data = get(kind, make, *_world(name, scene_dir, seed, views, night))
     if data:
-        other = pickle.loads(data)              # one that lives a few ticks for nothing: what they need is then read, and w has not moved
-        other.warm()
-        for k in range(12):
-            other.step()
-            other.message(seq=k, time=0.0)
+        try:
+            other = pickle.loads(data)          # one that lives a few ticks for nothing: what they need is then read, and w has not moved
+            if warm:
+                other.warm()
+            for k in range(12):
+                other.step()
+                other.message(seq=k, time=0.0)
+        except Exception as e:                  # noqa: BLE001
+            log.warning("%s: read back, but it does not live (%s: %s): building it", kind, type(e).__name__, e)
+            return make()
     return w
 
 

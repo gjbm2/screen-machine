@@ -81,3 +81,14 @@ def test_the_code_it_was_made_from():
     files = {f.name for f in saved.scene_files(saved.sources("aquarium.service.world.sim"))}
     assert {"species.json", "day.yaml", "moray.json", "coral_tops.npz"} <= files
     assert not {"kelp.json", "big-tank.json", "home-reef.json", "open-ocean.json"} & files
+
+
+def test_a_scene_that_says_so_is_kept_beside_the_reefs(scene):
+    class Scene(Cold):
+        kept = True
+
+    globals()["Scene"], Scene.__qualname__ = Scene, "Scene"
+    name = "aquarium.service.world.cast:World"
+    for _ in range(2):                                              # read back the second time; it has no step(), so it does not live
+        saved.world(name, Scene, scene, 1, None, 0.0)
+    assert Tank.made == 2 and [f.name.rpartition("-")[0] for f in saved.KEPT.iterdir()] == ["scene-cast"]

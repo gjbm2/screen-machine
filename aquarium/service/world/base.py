@@ -127,6 +127,7 @@ class Cast:
 
 class World:
     dt = DT
+    kept = True                         # built once, then read back at every start (saved.py)
     Cast = Cast
 
     def __init__(self, scene_dir=None, seed: int = 0, views: list[dict] | None = None, night: float = 0.0, scene=None):
