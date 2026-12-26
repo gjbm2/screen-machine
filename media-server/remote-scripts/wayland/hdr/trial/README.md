@@ -79,3 +79,23 @@ thereby proven to run. **Not known: how it looks.** Nobody has seen it, and only
 Next: the owner compares by eye, `sudo python3 ~/kiosk-hdr/trial/tv_trial.py --show 10bit-colour` (3.5 minutes, comes back by itself).
 From 04:21 (or a little before) to 05:02 north was told HDR while the old kiosk showed SDR art: the lead's first tries went back without clearing it.
 
+## The graphics chip has almost nothing to spare in HDR (26 Dec)
+
+Frames really shown (Chrome's presentation times, `tools/room/tv_smooth`), chip load in brackets:
+
+| On the TVs | North | South |
+|---|---|---|
+| open ocean on both, HDR, as sent before | 57-58, 99-173 late a minute | 60, 7-50 late a minute (83-86%) |
+| the same, after the changes below | 60.0, 12 late a minute | 60.0, 17 late a minute (86%) |
+| jellies on both, not HDR, sent as 4K60 | 55.8 | 57.1 (101%) |
+| open ocean on north, an art clip on south | 51.8 | 28.3 (101%) |
+
+Changed: no dither layer on an HDR screen, HDR sent at 30 Mbit/s a TV (two were 82-86 on a link whose slowest twentieth is 81), and the P4000 may draw a
+little less than the scene asks for.
+
+**The next gain is a newer kernel.** Chrome has to draw in plain 10 bit because 6.8 cannot show compressed 10 bit. Off screen, both TVs' clips paused: 29 and 39%
+of the chip plain (the 29 run stalled), 25 and 28% compressed. The kernel's source has it: `tgl_plane_format_mod_supported` in 6.17's
+`skl_universal_plane.c` allows compressed 2101010, 6.8's `gen12_plane_format_mod_supported` does not. Then `KIOSK_HIDE_CCS=0`. Not tried on the TVs.
+In Ubuntu's own list for this machine: `linux-image-6.17.0-42-generic`, or 7.0 as `linux-generic-hwe-24.04`.
+
+The kiosk's network port went down by itself at 17:45:00 and 19:39:31, three seconds each; at 19:39 both TVs had no data for 9.6 s.
