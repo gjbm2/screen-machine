@@ -21,6 +21,8 @@ The owner, 25 Dec: what reaches the screens is always sharp 4K, "irrespective of
 SSIM 0.968 at twice the size, 0.985 at 1.5; bilinear 0.950 and 0.976; FSR 1 0.964 and 0.981.
 
 ## aquarium-4k-hdr.patch: applied 26 Dec, switched off
+**The TVs' PC has room for it (26 Dec, 21:08, Linux 6.17, off screen, the ocean at 30 Mbit/s):** one 4K stream costs its chip 22 to 23 % drawing and 24 % decoding,
+one at 1440 lines 20 % and 16 %. Both shown at 56 to 59 a second there. Still open: the engine's side, on both cards.
 Built, and run once on the P4000 with HDR at 1440 lines: the picture is right. **Sent at 4K it has never run** (the driver stalled first: `../one-engine-per-card/README.md`).
 The measurements below still stand between it and `--sent-hdr 3840x2160`.
 - `view_open` takes `sent_w`, `sent_h` (HDR views only) and `preset`; the pass to P010 scales up and sharpens. Without the fields all is as before.

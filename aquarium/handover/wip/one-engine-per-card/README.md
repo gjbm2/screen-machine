@@ -1,3 +1,5 @@
+**26 Dec, 21:00: the driver stalled with no Unreal engine running** (both closed at 20:56; the monitors off at 20:57:29, the 5K gone at 21:00:09). So the split is not its cause.
+
 **26 Dec, 09:41: the driver stalled again, and Windows with it.** The monitors went off at 09:34:34. No aquarium was live and no screen had a session. What was running:
 the cook of the packaged program (from 09:32) and one private Unreal on the P4000 (HDR, 1440 lines, up from about 09:36); its log's last frame is 480, at 09:40:35 or before.
 Linux still ran; every `nvidia-smi` hung in `dxgkio_enum_adapters3`, Windows programs and Spectre did not answer, and it had not recovered by 10:12.
