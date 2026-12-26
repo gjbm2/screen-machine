@@ -1,0 +1,3 @@
+f=$(ls /sys/class/drm/card*/gt/gt0/rc6_residency_ms | head -1); g=$(ls /sys/class/drm/card*/gt/gt1/rc6_residency_ms 2>/dev/null | head -1)
+a=$(cat $f); t=$(date +%s%N); fs=""; for i in $(seq 1 $((${1:-10}*5))); do fs="$fs $(cat /sys/class/drm/card*/gt_act_freq_mhz|head -1)"; sleep .2; done; b=$(cat $f); u=$(date +%s%N)
+echo "graphics chip awake $(( 100 - 100000000*(b-a)/(u-t) ))% ; MHz $(echo $fs | tr ' ' '\n' | sort -n | uniq -c | tr '\n' ' ')"; cat /sys/class/drm/card*/gt/gt0/throttle_reason_status 2>/dev/null; cat /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp | tr '\n' ' '; for z in /sys/class/powercap/intel-rapl:0/constraint_*_power_limit_uw; do echo $z $(cat $z 2>/dev/null); done

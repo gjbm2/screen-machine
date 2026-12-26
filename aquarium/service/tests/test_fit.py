@@ -34,9 +34,14 @@ def test_a_step_that_is_too_much_is_given_back_and_left_alone():
     assert seen[0] == 1.0 and seen[-1] < 0.95 and len(set(seen[20:])) == 1
 
 
-def test_never_less_than_the_scene_asks_for():
+def test_a_card_that_just_misses_draws_a_little_less_than_the_scene_asks():
+    f, seen = run(lambda s: 3 + 14 * s * s, least=1.0, n=600)       # 17 ms whole
+    assert seen[0] == 1.0 and f.share == 0.88 and len(set(seen[10:])) == 1
+
+
+def test_never_much_less_than_the_scene_asks_for():
     _, seen = run(lambda s: 40.0, least=1.0)
-    assert set(seen) == {1.0}
+    assert min(seen) == 0.77
 
 
 def test_another_scene_or_another_view_begins_again():
