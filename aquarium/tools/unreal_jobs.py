@@ -17,7 +17,8 @@ slower, never not at all (the owner, 24 Dec): after each the session rests for a
 animals are worked out (24 Dec: a job took six cores beside the owner's live picture and doubled the time of every step).
 
 With ``--adapter`` the runner also closes a session that nobody has used for IDLE_S, and starts one when the next job comes (the owner, 26 Dec: one
-was left open all night, with 4.7 GB and a third of the P4000).
+was left open all night, with 4.7 GB and a third of the P4000). While the aquarium has an engine on that card and there is no room for both, the
+next session waits: it would push the live picture off the card. A session that is open already goes on.
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -44,6 +46,7 @@ AGAIN_S = 900.0                  # a session that dies again sooner than this af
 STUCK = "FAILED: Unreal still plays a render"      # scene_still.py's own words
 IDLE_S = 600.0                  # as the live aquarium's own (--idle-s)
 QUIT_S = 60.0                   # it is ended the hard way when it has not gone by then
+ROOM_MB = 3400 + 1000           # a build session's own, and what the aquarium's engine wants left on its card (KEEP_MB in service/engine.py)
 NARROW = 2                      # logical processors for the build session while somebody watches
 
 
@@ -201,6 +204,21 @@ def close_idle(gone: str) -> str:
     return pid
 
 
+def no_room(adapter: int) -> str:
+    """Why a build session cannot open beside the aquarium's own engine on this card now, or ""."""
+    import smconfig
+    try:
+        with urllib.request.urlopen(smconfig.url("aquarium") + "/api/v1/status", timeout=3) as r:
+            engines = json.load(r).get("engines") or []
+        if not any(e.get("adapter") == adapter and e.get("pid") for e in engines):
+            return ""
+        free = int(subprocess.run([shutil.which("nvidia-smi") or "/usr/lib/wsl/lib/nvidia-smi", "-i", str(adapter), "--query-gpu=memory.free",
+                                   "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return ""                                       # nobody can say: as before
+    return f"the aquarium is on card {adapter} and {free} MB are free, {ROOM_MB} are needed" if free < ROOM_MB else ""
+
+
 def new_session(why: str, adapter: int, end: bool = False) -> bool:
     """A build session in place of one that died or is stuck. The lock is held. ``end``: the old one is still there and has to go first."""
     from aquarium.tools import unreal_server
@@ -253,6 +271,7 @@ def runner(screens: list[str], adapter: int | None = None) -> None:
     ran: list[str] = []
     last: dict | None = None
     rests = gone = False
+    full = ""
     tried = looked = 0.0
     shut = ""
     if screens:
@@ -273,6 +292,13 @@ def runner(screens: list[str], adapter: int | None = None) -> None:
             time.sleep(min(5.0, rest) if rests else 1)
             continue
         there = session()                                   # it can die (24 Dec 17:07, a graphics crash): no job is lost, and it is started again
+        if not there and adapter is not None and (why := no_room(adapter)):
+            if not full:
+                print(f"{time.strftime('%T')} the jobs wait: {why}", flush=True)
+            full = why
+            time.sleep(10)
+            continue
+        full = ""
         if not there and adapter is not None and time.time() - tried > AGAIN_S:     # not again and again: a second death soon after is for the reef's lead to look at
             tried = time.time()
             with open(LOCK, "a") as lock:

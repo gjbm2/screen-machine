@@ -157,10 +157,29 @@ def test_the_next_job_opens_a_new_one_at_once(monkeypatch, tmp_path):
     monkeypatch.setattr(Q, "folder", lambda: tmp_path)
     monkeypatch.setattr(Q, "LOCK", tmp_path / "lock")
     monkeypatch.setattr(Q, "session", lambda: up[0])
+    full = ["the aquarium is there"] * 2
+    monkeypatch.setattr(Q, "no_room", lambda adapter: did.append("wait") or full.pop() if full else "")
     monkeypatch.setattr(Q, "close_idle", close)
     monkeypatch.setattr(Q, "new_session", new)
     monkeypatch.setattr(Q, "run_job", job)
     monkeypatch.setattr(Q.time, "sleep", nap)
     with pytest.raises(Over):
         Q.runner([], 1)
-    assert did == ["close", "open", "job"]
+    assert did == ["close", "wait", "wait", "open", "job"]
+
+
+def test_no_room_beside_the_live_aquarium(monkeypatch):
+    import io
+    engines, free = [{"adapter": 0, "pid": 5}, {"adapter": 1, "pid": 6}], ["4200\n"]
+    monkeypatch.setattr(Q.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps({"engines": engines}).encode()))
+    monkeypatch.setattr(Q.subprocess, "run", lambda *a, **k: type("P", (), {"stdout": free[0]}))
+    assert "4200 MB are free" in Q.no_room(1)
+    free[0] = "7900\n"
+    assert Q.no_room(1) == "", "room for both"
+    free[0], engines[1]["pid"] = "100\n", None
+    assert Q.no_room(1) == "", "the aquarium is not on that card"
+
+    def nobody(*a, **k):
+        raise OSError
+    monkeypatch.setattr(Q.urllib.request, "urlopen", nobody)
+    assert Q.no_room(1) == "", "the service is down: jobs run as before"
