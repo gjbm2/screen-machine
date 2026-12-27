@@ -7,8 +7,9 @@ if [[ $(systemctl is-active kiosk-hdr.service || true) =~ ^(active|activating|de
     systemctl start kiosk.service
 fi
 systemctl stop kiosk-hdr-deadman.service 2>/dev/null || true
+systemctl disable --now kiosk-sound.service 2>/dev/null || true
 rm -f /etc/sudoers.d/kiosk-hdr /etc/systemd/system/kiosk-hdr.service /etc/systemd/system/kiosk-hdr-deadman.service \
-      /etc/default/kiosk-hdr /tmp/kiosk-hdr.pid
+      /etc/systemd/system/kiosk-sound.service /etc/default/kiosk-hdr /tmp/kiosk-hdr.pid
 systemctl daemon-reload
 systemctl reset-failed kiosk-hdr.service kiosk-hdr-deadman.service 2>/dev/null || true
 rm -rf /opt/kiosk-hdr /opt/kiosk-hdr.new /opt/kiosk-hdr.old /tmp/chrome-hdr-north /tmp/chrome-hdr-south

@@ -698,6 +698,21 @@ class Session(EngineListener):
                 self._retire(pic)
         return None
 
+    async def _go_dark(self, spec: SceneSpec, via: Optional[TransitionSpec]) -> Optional[tuple]:
+        """Before a change between two heavy scenes, whoever asks for it (a cue, a PATCH): the screen goes dark, or behind its
+        cover, and only then is the next one built, so that neither slows the other.  -> what the cue says of the cover."""
+        if self._dip_open:
+            return None
+        self._dip_open = True
+        cover, down, cover_as = await self._cover_for(spec, via), DIP_OUT_S, None
+        if cover is not None:
+            whole = cover[1].duration_s
+            down, cover_as = COVER_DOWN * whole, (cover[1].frozen_spec.name, COVER_DOWN * whole, COVER_UP * whole)
+        self.engine.submit(Dip(DIP_OUT_S, *(cover or ())))
+        if self._loading_words(spec) is None:        # (one that loads elsewhere is asked for as the cover comes down)
+            await asyncio.sleep(down + 0.1)
+        return cover_as
+
     async def _undip(self, asked: int, why: str) -> None:
         """The scene the screen went dark for could not be built: the one before it again."""
         if not self._dip_open or self._undipping or asked != self._asked_n or self.state not in LIVE_STATES:
@@ -1236,14 +1251,29 @@ class Session(EngineListener):
         if new_scene:
             # entering/live: prepared outside the session lock, so an exit never waits behind it (R5)
             epoch = self._epoch
-            src = await self._make_scene(spec)
-            trans = await self._transition_ready(trans_spec)
+            self._asked_n += 1
+            asked, dip, cover_as = self._asked_n, self._dips(spec), None
+            try:
+                if dip:
+                    cover_as = await self._go_dark(spec, trans_spec if body.get("transition") else None)
+                src = await self._make_scene(spec)
+                trans = await self._transition_ready(trans_spec)
+            except BaseException as e:
+                if self._dip_open and asked == self._asked_n and not self._undipping:
+                    asyncio.create_task(self._undip(asked, f"{spec.name} could not be shown ({type(e).__name__})"))
+                raise
             async with self.lock:
                 if self._epoch != epoch or self.state not in LIVE_STATES:   # e.g. exited or failed
                     self._retire(src, trans)
                     raise SessionError(409, "bad_state", f"session is {self.state}")
+                cue = self._new_cue("patch", spec, trans_spec, src, trans, "now")
+                cue["dip"], cue["cover"] = dip, cover_as
+                if dip and asked != self._asked_n:      # another was asked for while this one was being built
+                    self._retire(src, trans)
+                    self._cue_event("skipped", cue, why="another scene was asked for since")
+                    return
                 self.scene_spec = spec
-                self._dispatch(self._new_cue("patch", spec, trans_spec, src, trans, "now"))
+                self._dispatch(cue)
         else:
             if body.get("params") is not None and self.current_scene is not None:
                 self.engine.submit(UpdateParams(self.current_scene, {**spec.params, **self._presses(spec, body["params"])},
@@ -2028,15 +2058,8 @@ class Session(EngineListener):
             else:
                 trans_spec = self.t_in
             try:
-                if dip and not self._dip_open:      # dark first, then the building: neither slows the other
-                    self._dip_open = True
-                    cover, down = await self._cover_for(spec, via), DIP_OUT_S
-                    if cover is not None:
-                        whole = cover[1].duration_s
-                        down, cover_as = COVER_DOWN * whole, (cover[1].frozen_spec.name, COVER_DOWN * whole, COVER_UP * whole)
-                    self.engine.submit(Dip(DIP_OUT_S, *(cover or ())))
-                    if self._loading_words(spec) is None:        # (one that loads elsewhere is asked for as the cover comes down)
-                        await asyncio.sleep(down + 0.1)
+                if dip:
+                    cover_as = await self._go_dark(spec, via)
                 src = await self._make_scene(spec)          # outside the lock (R5)
                 try:
                     trans = await self._transition_ready(trans_spec)

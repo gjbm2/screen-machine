@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Keeps each TV's sound on that TV (kiosk-sound.service; owner, 27 Dec: "it must be bullet proof or the effect fails").
+
+The kernel hands its HDMI sound devices (hw:PCH,3 7 8 9) to the TVs in the order it finds them, at start and again whenever a
+TV goes away and comes back, so a device's number says nothing about which TV hears it.  What never changes is the pin of the
+sound chip behind each HDMI socket.  So this asks: it plays silence into a device at two unusual sample rates, one after the
+other, and reads from the chip which pin's converter took on both.  It does so at start and each time the kernel says a TV's
+sound came or went, and writes the answer as the ALSA devices tv_north and tv_south, which the TVs' browsers open by name
+(alsa-lib reads the file again when it has changed, so nothing needs restarting).  While it isn't sure, a TV's device is
+silence: never the other TV.
+
+  kiosk-sound            run (KIOSK_SOUND_PINS="north=6 south=4", hex, from /etc/default/kiosk-hdr)
+  kiosk-sound --once     find out, print it, change nothing
+  kiosk-sound --silent   both to silence (the service's end)
+"""
+import ctypes
+import fcntl
+import glob
+import os
+import re
+import select
+import struct
+import sys
+import time
+
+CARD = "PCH"
+OUT = os.environ.get("KIOSK_SOUND_CONF", "/run/kiosk-sound/asound.conf")
+PINS = {k: int(v, 16) for k, v in (p.split("=") for p in os.environ.get("KIOSK_SOUND_PINS", "").split())}
+DEVICES = (3, 7, 8, 9)
+RATES = ((44100, 0x4011), (32000, 0x0A11))      # two channels of 16 bit, and what the chip calls that; the browsers use 48000
+SETTLE_S = 0.4          # a TV coming back says so several times
+RETRY_S = 1.0           # a device in use can't be asked: the browsers let go after some seconds of silence
+BUSY = "busy"
+
+alsa = ctypes.CDLL("libasound.so.2")
+alsa.snd_strerror.restype = ctypes.c_char_p
+alsa.snd_pcm_writei.restype = ctypes.c_long
+alsa.snd_pcm_writei.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_ulong]
+_quiet = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p)(lambda *a: None)
+alsa.snd_lib_error_set_handler(_quiet)
+
+
+def say(*a):
+    print(*a, flush=True)
+
+
+class Chip:
+    """The HDMI codec of the card, asked with its own verbs (Intel HD Audio specification, 7.3.3)."""
+
+    def __init__(self):
+        n = os.path.basename(os.path.realpath(f"/proc/asound/{CARD}"))[4:]
+        codec = next(p for p in glob.glob(f"/proc/asound/card{n}/codec#*") if "HDMI" in open(p).readline())
+        self.card = int(n)
+        self.fd = os.open(f"/dev/snd/hwC{n}D{codec.rsplit('#', 1)[1]}", os.O_RDWR)
+
+    def ask(self, nid, verb, param=0):
+        r = fcntl.ioctl(self.fd, 0xC0084811, struct.pack("II", nid << 24 | verb << 8 | param, 0))    # HDA_IOCTL_VERB_WRITE
+        return struct.unpack("II", r)[1]
+
+    def rate(self, pin):
+        """The format of the converter that feeds the pin now."""
+        i = self.ask(pin, 0xF01) & 0xFF
+        conv = self.ask(pin, 0xF02, i & ~3) >> 8 * (i & 3) & 0xFF
+        return self.ask(conv, 0xA00) & 0xFFFF
+
+
+def play(dev, rate, look):
+    """``look()`` while silence plays on the device: its answer, None if it can't be played, BUSY if somebody has it."""
+    h = ctypes.c_void_p()
+    e = alsa.snd_pcm_open(ctypes.byref(h), f"hw:CARD={CARD},DEV={dev}".encode(), 0, 1)
+    if e < 0:
+        return BUSY if e == -16 else None
+    try:
+        if alsa.snd_pcm_set_params(h, 2, 3, 2, rate, 0, 200000) < 0:        # S16_LE, interleaved, no resampling, 0.2 s
+            return None
+        alsa.snd_pcm_nonblock(h, 0)
+        n = rate // 5
+        for _ in range(2):
+            if alsa.snd_pcm_writei(h, bytes(4 * n), n) < 0:
+                return None
+        return look()
+    finally:
+        alsa.snd_pcm_drop(h)
+        alsa.snd_pcm_close(h)
+
+
+def heard(chip):
+    """({pin: the device it plays}, whether a device was in use and couldn't be asked)"""
+    found, busy = {}, False
+    for dev in DEVICES:
+        pins = set(PINS.values())
+        for rate, fmt in RATES:
+            got = play(dev, rate, lambda: {p for p in pins if chip.rate(p) == fmt})
+            if got == BUSY:
+                busy, pins = True, set()
+            elif got is None:
+                pins = set()
+            else:
+                pins &= got
+            if not pins:
+                break
+        if len(pins) == 1:
+            found.setdefault(pins.pop(), []).append(dev)
+    return {p: d[0] for p, d in found.items() if len(d) == 1}, busy
+
+
+def write(where):
+    """tv -> device or None (silence)."""
+    text = "# written by kiosk-sound: which HDMI sound device each TV hears now\n" + "".join(
+        f'pcm.tv_{tv} "hdmi:CARD={CARD},DEV={DEVICES.index(d)}"\n' if d is not None else f"pcm.tv_{tv} {{ type null }}\n"
+        for tv, d in where.items())
+    try:
+        if open(OUT).read() == text:
+            return
+    except OSError:
+        pass
+    tmp = OUT + ".new"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+
+
+class News:
+    """The kernel's word that a TV's sound came or went (its ELD or jack control changed)."""
+
+    def __init__(self, card):
+        self.fd = os.open(f"/dev/snd/controlC{card}", os.O_RDWR | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, 0xC0045516, struct.pack("i", 1))                # SNDRV_CTL_IOCTL_SUBSCRIBE_EVENTS
+
+    def wait(self, timeout=None):
+        """True: there was some within ``timeout``."""
+        end = None if timeout is None else time.monotonic() + timeout
+        while True:
+            left = None if end is None else max(0.0, end - time.monotonic())
+            if not select.select([self.fd], [], [], left)[0]:
+                return False
+            try:
+                data = os.read(self.fd, 72 * 64)
+            except BlockingIOError:
+                continue
+            names = [data[i + 24:i + 68].split(b"\0")[0].decode(errors="replace") for i in range(0, len(data) - 71, 72)]
+            if any(n == "ELD" or ("HDMI" in n and "Jack" in n) for n in names):
+                return True
+
+
+def main():
+    if not PINS:
+        sys.exit("KIOSK_SOUND_PINS says which pin each TV is on")
+    nowhere = dict.fromkeys(PINS)
+    if "--silent" in sys.argv:
+        return write(nowhere)
+    chip = Chip()
+    if "--once" in sys.argv:
+        found, busy = heard(chip)
+        return say({tv: found.get(p) for tv, p in PINS.items()}, "(a device was in use)" if busy else "")
+    news, last = News(chip.card), None
+    write(nowhere)
+    while True:
+        while news.wait(SETTLE_S):
+            pass
+        found, busy = heard(chip)
+        if news.wait(0):                        # it changed while we asked
+            write(nowhere)
+            continue
+        where = {tv: found.get(p) for tv, p in PINS.items()}
+        write(where)
+        if where != last:
+            say("sound:", ", ".join(f"{tv} = " + (f"device {d}" if d is not None else "silent") for tv, d in where.items()),
+                "(a device is in use: asking again)" if busy else "")
+            last = where
+        if news.wait(RETRY_S if busy and None in where.values() else None):
+            write(nowhere)
+            last = None
+
+
+if __name__ == "__main__":
+    main()

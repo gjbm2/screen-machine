@@ -18,12 +18,13 @@ KIOSK_MODE_SOUTH=3840x2160@60Hz
 # Lower = darker art. sway leaves HDR content alone, but Chrome probably scales HDR video along with it. 40 to 1000.
 KIOSK_SDR_WHITE_NITS=203
 
-# Sound per TV: the ALSA device of its HDMI, or nothing for a silent page (and then the page may not play any). This mini-PC's:
-# north (HDMI-A-1, DDI B, pin 6) is DEV=0, south (HDMI-A-2, DDI A, pin 4) is DEV=1 (27 Dec: they were crossed). The kernel hands
-# the devices out as it finds the TVs, so check after a reboot: as root, "func hdmi_pin_hbr_setup +p" to
-# /sys/kernel/debug/dynamic_debug/control, let one page play, and read its pin (NID) in dmesg.
-#KIOSK_SOUND_NORTH=hdmi:CARD=PCH,DEV=0
-#KIOSK_SOUND_SOUTH=hdmi:CARD=PCH,DEV=1
+# Sound per TV: the ALSA device its page plays on, or nothing for a silent page (and then the page may not play any). tv_north and
+# tv_south are written by kiosk-sound.service, which finds out which of the kernel's HDMI devices each TV hears (they change places
+# when the TVs come and go). The pins are this mini-PC's wiring and never change: HDMI-A-1 (DDI B) is pin 6, HDMI-A-2 (DDI A) pin 4.
+KIOSK_SOUND_NORTH=tv_north
+KIOSK_SOUND_SOUTH=tv_south
+KIOSK_SOUND_PINS="north=6 south=4"
+ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:/run/kiosk-sound/asound.conf
 
 # As /etc/default/kiosk-wayland: zerocopy or copy
 KIOSK_VIDEO=zerocopy

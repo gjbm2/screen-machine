@@ -292,15 +292,20 @@ async def test_of_two_asked_for_the_later_is_shown(client, heavy):
     assert len([c for c in eng.cmds if isinstance(c, StartTransition) and c.kind == "scene"]) == 1
 
 
-async def test_the_art_comes_down_between_two_scenes_that_open_with_it(client, heavy, monkeypatch):
-    """The cover: the screen's art, brought down by the new scene's own way in; one that loads elsewhere is asked for at once."""
+@pytest.mark.parametrize("by", ["cue", "patch"])
+async def test_the_art_comes_down_between_two_scenes_that_open_with_it(client, heavy, monkeypatch, by):
+    """The cover: the screen's art, brought down by the new scene's own way in; one that loads elsewhere is asked for at once.
+    Whichever way it is asked for: a cue (the panel, the director) or a PATCH (the Room page and its modes)."""
     sid, s, eng = await live(client)
     cls = s.mgr.registry.source(s.mgr.presets.resolve_scene("warp-cells").source)
     monkeypatch.setattr(cls, "entrance", "false-painting", raising=False)
     monkeypatch.setattr(cls, "loading_words", classmethod(lambda c, p: "Loading"))
     slept, real = [], asyncio.sleep
     monkeypatch.setattr("stream_service.sessions.asyncio.sleep", lambda t, *a: (slept.append(t), real(0))[1])
-    assert (await cue(client, sid, to="warp-cells")).status == 202
+    if by == "cue":
+        assert (await cue(client, sid, to="warp-cells")).status == 202
+    else:
+        assert (await client.patch(f"/api/sessions/{sid}", json={"scene": "warp-cells"})).status == 200
     dip = next(c for c in eng.cmds if isinstance(c, Dip))
     assert type(dip.picture).name == "live_art" and type(dip.transition).name == "false_painting"
     assert eng.cmds[-1].dip and s.last_cue["transition"] == "false-painting" and 1.2 + 0.1 not in slept

@@ -25,18 +25,21 @@ if [[ $(cat $P/.tarball 2>/dev/null) != "$sum" ]]; then
 fi
 install -d -m 755 $P/libexec/kiosk $P/etc/kiosk
 install -m 755 "$HERE"/kiosk-hdr-{start,launch,cleanup,deadman,signal} $P/libexec/kiosk/
+install -m 755 "$HERE/kiosk-sound" $P/libexec/kiosk/
 install -m 644 "$HERE/sway-kiosk-hdr.conf" $P/etc/kiosk/
 # kept if anybody changed it; the first version as it came (25 Dec) is replaced
 [[ $(sha256sum 2>/dev/null < /etc/default/kiosk-hdr) == dacc05664ad6* ]] && rm /etc/default/kiosk-hdr
 [[ -e /etc/default/kiosk-hdr ]] || install -m 644 "$HERE/kiosk-hdr.default" /etc/default/kiosk-hdr
 
-# 2. the units (not enabled, not started)
+# 2. the units (not enabled, not started; but for the TVs' sound, which touches no picture)
 for u in kiosk-hdr.service kiosk-hdr-deadman.service; do
     sed "s/@@KIOSK_USER@@/$KUSER/" "$HERE/$u" | install -m 644 /dev/stdin /etc/systemd/system/$u
 done
 # The kiosk itself is the HDR one since 25 Dec 2026. Back to the ordinary one: remove this file, daemon-reload, restart kiosk.service.
 install -D -m 644 "$HERE/kiosk-hdr.conf" /etc/systemd/system/kiosk.service.d/hdr.conf
+install -m 644 "$HERE/kiosk-sound.service" /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable kiosk-sound.service; systemctl restart kiosk-sound.service
 
 # 3. what the driver tells the TVs on a clean kiosk, to compare with after each visit
 if [[ $(systemctl is-active kiosk.service) == active ]]; then $P/libexec/kiosk/kiosk-hdr-signal --keep || true; fi

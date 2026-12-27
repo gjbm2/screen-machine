@@ -49,7 +49,9 @@ are still listed, marked `available: false` with `why`. The pickers:
   (`sound.panel`) unless the room row `ambience.motor` is `"off"` (or sets `{"volume": 0-100}`), or the Sonos in
   that room, karaoke or the piano is playing, and `src/pages/DisplayPage/PanelSound.tsx` starts `GET
   /audio/panel/<sound>-<way>-<ms>.wav` (`smsound/panel.py`: two BBC recordings, cut to the move's length, their pitch and
-  loudness following the panel's speed, `smsound/travel.py`) on the move's own frame. A page nobody has clicked is silent, except where the browser is started allowed to play.
+  loudness following the panel's speed, `smsound/travel.py`) on the move's own frame. A page nobody has clicked is silent, except where the browser is started allowed to play. On the TVs' mini-PC
+  `kiosk-sound.service` (`media-server/remote-scripts/wayland/hdr/kiosk-sound`) keeps each page's sound on its own TV: the
+  kernel's HDMI device numbers change places when the mini-PC starts, so it asks the sound chip, and while unsure is silent.
 - **Settings › Sound & timing** lists them all.
 
 ## Latency (`smsound/latency.py`)
