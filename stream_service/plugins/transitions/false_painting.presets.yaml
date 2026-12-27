@@ -2,7 +2,7 @@
 false-painting:
   label: False painting
   transition: false_painting
-  params: {duration_s: 3.0, easing: ease-in-out}
+  params: {duration_s: 3.0, easing: linear}
   tags:
     energy: [0.0, 0.6]
     moods: [elegant, calm]

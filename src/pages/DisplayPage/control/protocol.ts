@@ -120,6 +120,8 @@ export interface ArtLoading {
   /** 0..1 */
   done?: number | null;
   left_s?: number | null;
+  /** loaded: the ring goes on to `done` over this many seconds, while the switch itself is made */
+  over_s?: number | null;
 }
 
 /** ... and its end (`label` null): at once, or with the frame of `session` at stream time `pts` (the painting begins to move). */

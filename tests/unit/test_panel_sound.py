@@ -16,7 +16,7 @@ EVT = {"type": "session.panel", "session": "s-1", "screen": "north-screen", "way
 def test_a_sound_is_as_long_as_the_move_and_never_silent_or_clipped(way, seconds):
     rng = np.random.default_rng(1)
     x = (0.05 * rng.standard_normal(6 * P.RATE)).astype(np.float32)
-    y = P.lay(x, P.SOUNDS["motor"][way], seconds)
+    y = P.lay(x, P.SOUNDS["motor"][way], seconds, way)
     assert len(y) == round(seconds * P.RATE) and np.abs(y).max() < P.PEAK
     r = [float(np.sqrt(np.mean(c ** 2))) for c in np.array_split(y, max(3, int(seconds * 10)))]
     assert min(r) > 0.5 * float(np.median(r))
@@ -51,7 +51,7 @@ def test_the_screens_page_is_told_when_the_painting_moves(tmp_path):
     assert sent == []
     tell(ad, EVT)
     assert sent == [("north-screen", A.PANEL_MSG, {"session": "s-1", "way": "up", "pts": 12.5, "seconds": 2.1, "volume": 100,
-                                                   "path": "/audio/panel/motor-up-2100.wav"})]
+                                                   "path": f"/audio/panel/motor-up-2100.wav?v={P.MADE}"})]
 
 
 def test_its_row_turns_it_down_or_off_and_is_kept(tmp_path):

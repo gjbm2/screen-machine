@@ -90,6 +90,7 @@ def _reap(task: "asyncio.Future") -> None:
 
 
 SIGNED = ("loading", "freezing", "snapshot", "starting", "attaching", "entering")     # the loading sign stays through these
+ENTER_S = 5.0            # from loaded to the painting moving (freeze, still, start), until this screen has done it once
 LOAD_POLL_S = 0.5        # how often a scene loading behind the art is asked how far it is
 PHASES = ("idle", "loading", "freezing", "snapshot", "starting", "attaching", "entering", "live",
           "exiting", "leaving", "failed")
@@ -273,6 +274,8 @@ class ScreenController:
         self._entering_timer: asyncio.TimerHandle | None = None
         self._warm_task: asyncio.Task | None = None
         self._signed: dict | None = None         # the loading sign on the art now
+        self._enter_s = ENTER_S                  # how long that last part takes on this screen, learned
+        self._loaded_at: float | None = None     # when it began
         self._load: dict | None = None           # the scene loading while the art stays on: {key, since, over}
         self.anchor_png: bytes | None = None
         self.target_png: bytes | None = None
@@ -1506,6 +1509,9 @@ class ScreenController:
         if typ == "session.state":
             self.session["state"] = evt.get("state")
         if typ == "session.panel" and evt.get("way") == "up" and self._signed:     # off with the painting's first moving frame
+            if self._loaded_at is not None:
+                self._enter_s = (self._enter_s + min(15.0, self._now() - self._loaded_at)) / 2
+                self._loaded_at = None
             self._sign({"label": None, "session": evt["session"], "pts": evt.get("pts")})
         if self._handshake is not None:
             return                       # the handshake watches its own session
@@ -1763,16 +1769,23 @@ class ScreenController:
             return False
         if not isinstance(got, dict) or not got.get("loads"):
             return False
-        if got.get("ready"):                     # the switch still takes some seconds: the sign says so (done)
+        if got.get("ready"):                     # the switch still takes some seconds: the ring fills over them
             if got.get("label"):
-                self._sign({"label": got["label"], "done": 1.0, "left_s": 0})
+                self._loaded_at = self._now()
+                over = round(self._enter_s * 1.15, 1)        # a little to spare: it never sits full and still
+                self._sign({"label": got["label"], "done": 1.0, "left_s": over, "over_s": over})
             return False
         if self._now() - ld["since"] > self.t.load_in_art_s:
             ld["over"] = True
             self._log("warning", f"the scene has not loaded within {self.t.load_in_art_s:g} s: going live, where it says so itself")
             return False
         self._set_phase("loading", str(got.get("label") or "loading"))
-        self._sign({k: got.get(k) for k in ("label", "done", "left_s")})
+        done, left = got.get("done"), got.get("left_s")
+        if done and left is not None:            # loading is only the first part of the wait (owner, 27 Dec: it filled, then stood)
+            load_s = self._now() - ld["since"] + left
+            done = ld["done"] = max(ld.get("done", 0.0), round(done * load_s / (load_s + self._enter_s), 3))
+            left = round(left + self._enter_s, 1)
+        self._sign({"label": got.get("label"), "done": done, "left_s": left})
         self._wake_at(self._now() + LOAD_POLL_S)
         return True
 

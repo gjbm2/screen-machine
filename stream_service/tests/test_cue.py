@@ -304,4 +304,4 @@ async def test_the_art_comes_down_between_two_scenes_that_open_with_it(client, h
     dip = next(c for c in eng.cmds if isinstance(c, Dip))
     assert type(dip.picture).name == "live_art" and type(dip.transition).name == "false_painting"
     assert eng.cmds[-1].dip and s.last_cue["transition"] == "false-painting" and 1.2 + 0.1 not in slept
-    assert 3.0 < s.last_cue["duration_s"] < 4.0
+    assert 4.0 < s.last_cue["duration_s"] < 4.3      # down 1.8, settling 0.25, up 2.1

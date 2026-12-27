@@ -42,7 +42,7 @@ const pillStyle: React.CSSProperties = {
   animation: "smJobIn 400ms ease",
 };
 
-function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boolean }) {
+function Ring({ fraction, waiting = false, overS = 0.6 }: { fraction: number; waiting?: boolean; overS?: number }) {
   const p = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0)) * 100;
   return (
     <svg viewBox="0 0 36 36" style={{ flex: "none", width: "1.5em", height: "1.5em" }}>
@@ -51,7 +51,7 @@ function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boole
         cx="18" cy="18" r="16" fill="none" stroke="white" strokeWidth="4" pathLength={100}
         strokeDasharray="100" strokeDashoffset={100 - p} strokeLinecap="round" transform="rotate(-90 18 18)"
         style={{
-          transition: "stroke-dashoffset 600ms linear",
+          transition: `stroke-dashoffset ${overS}s linear`,
           animation: waiting ? "smJobBreathe 3s ease-in-out infinite" : undefined,
         }}
       />
@@ -90,12 +90,20 @@ export function LoadingIndicator({ controller }: { controller: DisplayController
     const t = window.setTimeout(() => setLoading(null), LOADING_STALE_MS);
     return () => window.clearTimeout(t);
   }, [loading]);
+  // drawn from empty first, so that a scene that was loaded already has a ring to fill
+  const done = loading ? (loading.done ?? 0) : null;
+  const [drawn, setDrawn] = React.useState(0);
+  React.useEffect(() => {
+    if (done === null) return setDrawn(0);
+    const t = window.setTimeout(() => setDrawn(done), 50);
+    return () => window.clearTimeout(t);
+  }, [done]);
   if (!loading) return null;
   return (
     <div data-sm-loading style={{ position: "fixed", inset: 0, zIndex: 3, pointerEvents: "none" }}>
       <style>{KEYFRAMES}</style>
       <div style={pillStyle}>
-        <Ring fraction={loading.done ?? 0} waiting={!loading.done} />
+        <Ring fraction={drawn} waiting={!loading.done} overS={loading.over_s ?? undefined} />
         <div>{loading.label}</div>
       </div>
     </div>

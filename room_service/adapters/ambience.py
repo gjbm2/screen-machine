@@ -45,6 +45,7 @@ import aiohttp
 
 import smconfig
 from smsound import outputs as O
+from smsound.panel import MADE
 
 from ..roomstate.contract import Adapter, Outcome, Reading
 from ..roomstate.schema import range_schema
@@ -188,7 +189,7 @@ class AmbienceAdapter(Adapter):
         self.to_glass(screen, PANEL_MSG, {
             "session": evt.get("session"), "way": way, "pts": evt.get("pts"), "seconds": ms / 1000,
             "volume": v.get("volume", 100) if isinstance(v, dict) else 100,
-            "path": f"{PANEL_PATH}{evt.get('sound')}-{way}-{ms}.wav"})
+            "path": f"{PANEL_PATH}{evt.get('sound')}-{way}-{ms}.wav?v={MADE}"})
 
     async def _music(self, screen: str) -> Optional[str]:
         """What music plays in the screen's room, or None (also when nobody answers in time)."""

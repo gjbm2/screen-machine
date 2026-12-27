@@ -1096,7 +1096,8 @@ async def test_a_scene_that_loads_first_does_so_behind_the_art(harness: Harness)
     h.stream.ahead = {"ready": False, "done": 0.4, "left_s": 9.0}
     await h.api("PUT", "/api/v1/screens/devtest", {"desired": REEF})
     sign = await page.wait_for("art.loading", timeout=2)
-    assert sign == {"label": "Loading the reef", "done": 0.4, "left_s": 9.0}
+    assert sign["label"] == "Loading the reef" and sign["left_s"] == 14.0      # with the 5 s from loaded to moving
+    assert 0.25 < sign["done"] < 0.27                                          # 0.4 of the 9 s that are loading
     await asyncio.sleep(0.7)
     assert h.screen().phase == "loading" and h.screen().layer == "art" and h.screen().frozen_fid is None
     assert not h.stream.calls_of("POST", "/api/sessions") and len([w for w in h.stream.warms if "scene" in w[1]]) >= 2
@@ -1109,11 +1110,14 @@ async def test_a_scene_that_loads_first_does_so_behind_the_art(harness: Harness)
     # the sign stays through the freeze, the still and the start (owner, 27 Dec), until the painting begins to move
     signs = [d for t, d in page.received if t == "art.loading"]
     assert signs and all(s["label"] == "Loading the reef" for s in signs)
+    done = [s["done"] for s in signs]                  # loaded: the ring fills over the rest of the wait, and never goes back
+    assert done == sorted(done) and signs[-1]["done"] == 1.0 and signs[-1]["over_s"] > 5.0
     await h.wait(lambda: h.screen().phase == "entering", 2, "entering")
     sid = h.screen().session["id"]
     h.stream.emit({"type": "session.panel", "session": sid, "screen": "devtest", "way": "up", "pts": 1.5, "seconds": 3.0})
     end = await page.wait_for("art.loading", timeout=1, pred=lambda d: d["label"] is None)
     assert end == {"label": None, "session": sid, "pts": 1.5}
+    assert h.screen()._enter_s < 5.0                   # learned from this one
 
 
 async def test_back_to_art_while_it_loads_takes_the_sign_away(harness: Harness):

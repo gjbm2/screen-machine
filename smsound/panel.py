@@ -22,13 +22,16 @@ from typing import Callable
 
 import numpy as np
 
+from . import travel
 from .fire import BBC_URL, _fetch
 
 log = logging.getLogger("smsound.panel")
 
 RATE = 48000
 VERSION = 1
-LEVEL_DBFS = -26.0          # the steady run's RMS
+LEVEL_DBFS = -36.0          # the steady run's RMS (owner, 27 Dec: -26 was "about 2x as loud as it ought to be")
+SLOW = 0.7                  # the motor's pitch and loudness at a standstill, against full speed
+MADE = 2                    # goes up when the sound a move gets changes: pages keep the old one for an hour
 PEAK = 0.7
 XFADE_S = 0.06
 MIN_S, MAX_S = 0.4, 60.0
@@ -68,9 +71,22 @@ def _join(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.concatenate([a[:-n], a[-n:] * np.cos(t) + b[:n] * np.sin(t), b[n:]])
 
 
-def lay(x: np.ndarray, spec: dict, seconds: float) -> np.ndarray:
-    """The recording cut to a move of ``seconds``."""
-    n = int(round(seconds * RATE))
+def lay(x: np.ndarray, spec: dict, seconds: float, way: str = "up") -> np.ndarray:
+    """The recording cut to a move of ``seconds``, its pitch and loudness following the panel's speed."""
+    whole = int(round(seconds * RATE))
+    u = (np.arange(whole) + 0.5) / whole
+    pace = SLOW + (1.0 - SLOW) * travel.speed(u if way == "up" else 1.0 - u)
+    t = np.cumsum(pace)
+    y = _cut(x, spec, int(np.ceil(t[-1])) + 1)
+    y = np.interp(t, np.arange(len(y)), y).astype(np.float32) * pace.astype(np.float32)
+    f = int(0.004 * RATE)
+    y[:f] *= np.linspace(0, 1, f, dtype=np.float32)
+    y[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
+    return PEAK * np.tanh(y / PEAK)                  # the clunks rounded off, not cut
+
+
+def _cut(x: np.ndarray, spec: dict, n: int) -> np.ndarray:
+    """``n`` samples: its start, as much of the run as that needs, and its end."""
     start, run, end = (x[int(a * RATE): int(b * RATE)] for a, b in (spec["start"], spec["run"], spec["end"]))
     gain = 10 ** (LEVEL_DBFS / 20) / max(1e-6, float(np.sqrt(np.mean(run ** 2))))
     if n < len(start) + len(end):                   # a quick move: less of its start and its end
@@ -79,11 +95,7 @@ def lay(x: np.ndarray, spec: dict, seconds: float) -> np.ndarray:
     out = start
     while len(out) < n - len(end) + int(XFADE_S * RATE):
         out = _join(out, run)
-    out = _join(out[: n - len(end) + int(XFADE_S * RATE)], end) * gain
-    f = int(0.004 * RATE)
-    out[:f] *= np.linspace(0, 1, f, dtype=np.float32)
-    out[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
-    return PEAK * np.tanh(out / PEAK)                # the clunks rounded off, not cut
+    return _join(out[: n - len(end) + int(XFADE_S * RATE)], end) * gain
 
 
 @functools.lru_cache(maxsize=16)
@@ -91,7 +103,7 @@ def wav(sound: str, way: str, ms: int) -> bytes:
     """The WAV of a move (blocking: the first time ever it fetches the recording). KeyError: no such sound."""
     spec = SOUNDS[sound][way]
     x = np.fromfile(prepare(sound, way), np.float32)
-    y = lay(x, spec, min(MAX_S, max(MIN_S, ms / 1000.0)))
+    y = lay(x, spec, min(MAX_S, max(MIN_S, ms / 1000.0)), way)
     import wave
     out = io.BytesIO()
     with wave.open(out, "wb") as w:

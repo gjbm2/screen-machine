@@ -537,7 +537,7 @@ DIP_OUT_S = 0.6             # the old scene's fade to black
 DIP_UP_S = 1.2              # the new scene's fade up
 DIP_SETTLE_S = (0.25, 1.5)  # the new scene runs unseen at least / at most this long before it fades up
 LOAD_HOLD_S = 90.0          # ... after it has loaded, for at most this long: then it shows its own loading state
-COVER_DOWN, COVER_UP = 0.4, 0.7      # between two scenes a cover is quick: these shares of its transition's duration
+COVER_DOWN, COVER_UP = 0.6, 0.7      # between two scenes a cover is quick: these shares of its transition's duration
 
 
 class Black:
