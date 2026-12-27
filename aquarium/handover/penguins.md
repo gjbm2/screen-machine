@@ -96,7 +96,52 @@ One kind of animal. Numbers are from the research note unless marked "film".
 98 % of the time and a bird at least 25 cm long on the TV passes about 3.6 times a minute. Run 2 counts this for the real layout.
 In the film's 16 seconds four birds came within a metre of the glass. That was a busy sunny day and is not a rate to copy.
 
-## The layout, and what each window sees
+## The window, 27 Dec
+
+**The owner, 27 Dec:** "the penguins are meant to be behind a fisheye glass window -- like the one in london zoo ... we're meant to see far more"; "it's a big concave
+hemisphere that kids climb into"; "because of the concavity of the glass, it also has a slightly fisheye effect"; "tank too small & featureless".
+
+**What London has** (sources found on 27 Dec; the exact size and the acrylic's thickness are published nowhere that was found):
+- ZSL calls it the **underwater viewing bubble** ("see them diving down to catch their fish from our underwater viewing bubble"):
+  https://www.londonzoo.org/zoo-stories/blog/seven-zoonormous-things-see-london-zoo . A guide: a transparent dome that comes out into the pool, among the
+  penguins: https://www.greatbritain.info/en/london/things-to-do-london/london-zoo/ . Designcurial (Wharmby Kozdon, 2011): laminated glass at two of the pool's
+  edges, and a porthole under a bridge: https://www.designcurial.com/news/penguin-beach-at-zsl . The porthole itself: https://www.youtube.com/watch?v=uCC9KDb4xN4 at 2:42 to 2:47.
+- Penguin Beach: about 1,200 m2, 450,000 litres, 1.5 m deep on average (the old pool was 0.5 m), three underwater viewing places, Humboldt penguins:
+  https://londonzoo.org/chill-out-penguin-beach-summer , https://blooloop.com/?p=68630 , https://www.buxtonbuilding.co.uk/projectportfoliopage/penguin-beach%2C-london-zoo
+- The owner's picture: a round opening in dark red-brown sculpted rock, a yellow-ochre rim, a broad pale aqua band (the acrylic's own thick edge, carrying the pool's
+  light), and through it the whole bright pool: the pale floor curving away below, the surface close overhead, birds small and far. **Size:** a child of about 1 m
+  standing in the bubble is about 0.75 of the opening's height, and stands further off than the rim, so the opening is about 1.5 to 1.7 m: **1.6 m** is used.
+
+**The optics.** Seen from the middle of a hemisphere every ray meets the glass square on and goes straight through (why camera dome ports have no bend). From
+further back the rays meet the glass slant, and going from air into water they bend toward the glass's normal, which points out from the middle: so they spread.
+The view through a concave bubble is wider than through a flat window of the same size, and straight lines bow, more toward the rim: a slight fisheye. With this
+layout (eye 3.3 m from the mouth), flat glass of 1.6 m would show 14 degrees either side; the hemisphere shows 43 (`penguins_sketch`).
+
+**What is built** (numbers in `aquarium/scene/penguins.json`, `window`; `aquarium/service/world/penguins_set.py`, `Glass`, `away`):
+- A full acrylic hemisphere 1.6 m across, bulging 0.8 m out into the pool, seen from its hollow side; round it an 8 cm pale aqua flange and a 7 cm ochre lip in the
+  rock wall. In the pool its mouth is 0.5 m behind the TV and its top 25 cm under the surface (0.68 room metres, the water block's).
+- The picture is what somebody standing 1.5 m in front of the TV sees: the whole round window centred, the lip taking 92 % of the TV's height, rock in the corners and
+  sides. For that the mouth stands 3.34 m from that eye (in the picture's own frame, moved from the pool's by `Glass.shift`).
+- Through it: 43 degrees up, down and to either side, bent by Snell at the glass (air to water). A bird 1 m beyond the bubble's front is about 15 cm long on the TV.
+- **In Unreal:** the engine's camera stands 40 cm in front of each TV (`eye.back`, and the record's `eye_back`), which takes in about 49 degrees up and down and 64 to
+  either side. A post-process pass (`aquarium/unreal/Shaders/penguins_bubble.hlsl`, `M_Penguins_Bubble` on the level's post volume, before the bloom) redraws the
+  whole screen from the standing eye: the wall (the stone's map, tinted, raked by a lamp, the pool's light spilling round the window), the lip, the flange, and in
+  the glass each pixel's ray bent at the hemisphere and followed through the pool by the engine picture's own depth (22 steps and 5 halvings), so near birds are
+  seen from the glass, not from the camera. The shared water, surface, specks and bubbles are bent with everything else. The old wall and rim meshes are no longer placed.
+- **The pool** (`set`): 30 m across between the beach and the bank, 16.5 m to the far bank, 2 m deep at the wall, 2.45 m where the birds dive, climbing to a far bank;
+  the beach rising to the left (the left TV looks up it), a bank on the right; 14 rocks of eight shapes (stacks through the surface before each window, a long low
+  shelf along the near wall, an island out of the water in the middle distance, boulders, humps up the beach and at the far bank), the grille and the inlet.
+  It stays inside the water's own reach (`water.far` 14: its volume ends about 17 m out and 14 m to either side); a bigger pool needs that raised first.
+- The birds come to the glass's front now (`Pool.domes`: the front of the bubble, 0.8 m out), and the bubble is a solid sphere they keep off.
+- **Tried and dropped:** following each ray by the engine picture's own depth (a march, then a fixed-point guess): the depth is coarser than the picture and tore
+  near birds into blocks and fragments. The rays now go to the pool's surface or floor (each a level plane), at most 15 m: clean everywhere; a bird near the rim is a
+  little out of place.
+- **Cost, P4000, the right TV, 1280 x 720 at 60 % of the lines, 90 frames** (`aquarium/handover/wip/terrarium/cost_read.py`, median GPU): before (flat glass, 5 birds)
+  14.6 ms; now with no birds 11.2 ms (the bubble's pass itself 0.37 ms, as the post-processing before it was 0.34); now with all 80 birds of the moment at 476 s
+  40.1 ms: their shadows (11.8), movement (10.9) and base pass (9.0). The close camera's wide picture takes in the whole pool, so every bird is drawn.
+- Stills: `<workspace>/renders/unreal/penguins_bubble3_south/0000.png`, `penguins_bubble3_north/0000.png`; the chooser `<workspace>/review/penguins-v1/chooser.jpg`.
+
+## The layout, and what each window sees (24 Dec: the old porthole, replaced by the bubble above)
 
 **Redone 24 Dec, 09:40, for the owner's viewpoint** ("standing in front of the screen", not the room's centre). `<workspace>/review/penguins-1-film/layout.jpg` shows the old one.
 
@@ -178,7 +223,7 @@ beside the film, the owner's picture of London's window and the live scenes. It 
 pool over a pale floor with its moving net of light; the world's own birds, drawn where the world has them, read as Humboldts close to the glass, and the one soft
 skin holds over a whole stroke (no tear at a shoulder or hip). The chooser's still: `<workspace>/review/penguins-v1/chooser.jpg`.
 
-**Not in Unreal's first version: the dome's bend.** Unreal draws flat glass (11 degrees up and down where the dome's bend gives 30/26), because the shared water's
+**Superseded 27 Dec ("The window, 27 Dec": the bubble is drawn, bent, in Unreal). Was: not in Unreal's first version: the dome's bend.** Unreal draws flat glass (11 degrees up and down where the dome's bend gives 30/26), because the shared water's
 surface, specks and shafts and the shared bubbles have no place for a scene to bend their points, and the plug-in brings its own camera.
 
 **Worst in the still** (`engine.md`, "Still wrong"): the wall reads as a flat painted panel; the rim a little like a metal ring; HDR headroom 1.72x, short of 2.5;

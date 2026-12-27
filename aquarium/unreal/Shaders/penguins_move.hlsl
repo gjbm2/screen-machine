@@ -6,7 +6,13 @@
 // VC (its colour: r the part 0 body, .25 left wing, .5 right wing, .75 left foot, 1 right foot; g its hold), Ex Ey Ez (the instance's axes in the world, as long
 // as its scale: nose, right, up). The record, each now and in the frame before: Bend (the curl), K (head to the right, head up, arch; -1..1), WL, WR (a wing's
 // flap at the shoulder and the tip, sweep, twist at the shoulder; -1..1), T7 (each wing's twist at .7 of the span), Legs (left and right leg, left and right web).
+// Far: 0 near the camera, 1 further, 2 far (aq_penguins.bird decides, the same for all its points): its middle line is walked in 80, 20 or 10 steps (27 Dec: 80 birds).
 // Returns the offset in the world, cm. Nrm: the moved normal, world.
+#ifdef SHADOW_DEPTH_SHADER
+// its shadow is the resting bird's, carried with it (27 Dec, 80 birds: the shadow pages ran the whole movement for every bird, the largest part of its cost)
+Nrm = Nw;
+return float3(0.0, 0.0, 0.0);
+#else
 struct PENGUIN {
 	float side, up, curl, arch;
 	float3 p0, p1, q0, q1;                 // the middle line at the grid's two points about s, and about the pivot
@@ -17,11 +23,12 @@ struct PENGUIN {
 		return -(side + curl * @NECK@) * hn + curl * (@TRUNK@ * (s - 0.5) + @TAIL@ * saturate((s - 0.72) / 0.25));
 	}
 	float rise(float s) { return -up * saturate((@NECK_FROM@ - s) / @NECK_OVER@) + arch * (s - 0.5); }
-	// the line from the bill (penguins_body._line): the half sum of each two neighbouring tangents, step by step; kept at i, i + 1, j, j + 1
-	void walk(int i, int j) {
+	// the line from the bill (penguins_body._line): the half sum of each two neighbouring tangents, step by step; kept at i, i + 1, j, j + 1, and no further
+	void walk(int i, int j, int n) {
 		float3 p = float3(0.0, 0.0, 0.0), q = float3(0.0, 0.0, 0.0);
-		for (int m = 0; m <= 80; m++) {
-			float s = m / 80.0, a = angle(s), e = rise(s);
+		int last = max(i, j) + 1;
+		for (int m = 0; m <= last; m++) {
+			float s = m / float(n), a = angle(s), e = rise(s);
 			float3 t = tangent(a, e);
 			if (m > 0) p += 0.5 * (t + q);
 			q = t;
@@ -49,12 +56,14 @@ float sz = max(length(Ez), 1e-6);
 float3 nr = normalize(float3(dot(Nw, Ey), dot(Nw, Ez), -dot(Nw, Ex)));       // the normal in the bird's own axes
 // ---- the body
 float s = rest.z / @LEN@ + @PIVOT@, sc = saturate(s);
-int i = min(int(floor(sc * 80.0)), 79), j = min(int(floor(@PIVOT@ * 80.0)), 79);
-pg.walk(i, j);
-float fi = sc * 80.0 - i, fj = @PIVOT@ * 80.0 - j;
+int n = Far > 1.5 ? 10 : Far > 0.5 ? 20 : 80;
+float fn = float(n);
+int i = min(int(floor(sc * fn)), n - 1), j = min(int(floor(@PIVOT@ * fn)), n - 1);
+pg.walk(i, j, n);
+float fi = sc * fn - i, fj = @PIVOT@ * fn - j;
 float a = lerp(pg.a0, pg.a1, fi), e = lerp(pg.e0, pg.e1, fi);
 float3 T = pg.tangent(a, e), N = float3(cos(a), 0.0, -sin(a)), B = float3(-sin(a) * sin(e), cos(e), -cos(a) * sin(e));
-float3 mid = (lerp(pg.p0, pg.p1, fi) - lerp(pg.q0, pg.q1, fj)) * (@LEN@ / 80.0) + T * ((s - sc) * @LEN@);
+float3 mid = (lerp(pg.p0, pg.p1, fi) - lerp(pg.q0, pg.q1, fj)) * (@LEN@ / fn) + T * ((s - sc) * @LEN@);
 float3 body = mid + N * rest.x + B * rest.y;
 float3 bodyN = N * nr.x + B * nr.y + T * nr.z;
 // ---- a limb
@@ -89,3 +98,4 @@ float3 o = (pos - rest) * 100.0;                                             // 
 float3 nw = Ey * nrm.x + Ez * nrm.y - Ex * nrm.z;
 Nrm = nw / max(length(nw), 1e-6);
 return Ey * o.x + Ez * o.y - Ex * o.z;
+#endif

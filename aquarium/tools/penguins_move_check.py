@@ -20,7 +20,7 @@ from aquarium.tools import penguins_motion as M
 from aquarium.tools import scene_glb as G
 from aquarium.tools.shader_run import compiled, far, text, turned
 
-INPUTS = {"LP": 3, "Nw": 3, "Part": 2, "More": 2, "VC": 4, "Ex": 3, "Ey": 3, "Ez": 3, "Bend": 1, "K": 3, "WL": 4, "WR": 4, "T7": 2, "Legs": 4}
+INPUTS = {"LP": 3, "Nw": 3, "Part": 2, "More": 2, "VC": 4, "Ex": 3, "Ey": 3, "Ez": 3, "Bend": 1, "K": 3, "WL": 4, "WR": 4, "T7": 2, "Legs": 4, "Far": 1}
 # for unreal_dry --nodes: the node aq_penguins.bird() gives Unreal must have exactly the inputs and outputs compared here
 NODES = {"penguins_move": (("penguins_move",), ", ".join(f"float{'' if n == 1 else n} {k}" for k, n in INPUTS.items()), "float3 Nrm")}
 
@@ -39,7 +39,7 @@ def mesh(level=0):
     (uv0, uv1, uv2), col = b.data()
     n = G.smooth(b.P, b.faces)
     to_ue = lambda v: np.stack([-v[:, 2], v[:, 0], v[:, 1]], 1)      # noqa: E731
-    return b, {"LP": to_ue(b.P) * 100, "Nw": to_ue(n), "Part": uv1, "More": uv2, "VC": col, "Ex": (1.0, 0, 0), "Ey": (0, 1.0, 0), "Ez": (0, 0, 1.0)}
+    return b, {"LP": to_ue(b.P) * 100, "Nw": to_ue(n), "Part": uv1, "More": uv2, "VC": col, "Ex": (1.0, 0, 0), "Ey": (0, 1.0, 0), "Ez": (0, 0, 1.0), "Far": 0.0}
 
 
 def wire(bend, k, x) -> dict:
@@ -84,6 +84,12 @@ def main():
             same = b.posed(M.sent(*q), gains=w.birds.g)
             world = b.posed(pose, i, gains=w.birds.g)
             d1, d2 = np.linalg.norm(sh - same, axis=1), np.linalg.norm(sh - world, axis=1)
+            coarse = b.P + back(f(**{**m, "Far": 1.0}, **wire(*q))["return"])            # a far bird's walk of 20 steps: how far that is from the full one
+            typ.setdefault("far walk", []).append(float(np.median(np.linalg.norm(coarse - same, axis=1))) * 1000)
+            worst["far walk"] = max(worst.get("far walk", 0.0), float(np.linalg.norm(coarse - same, axis=1).max()) * 1000)
+            coarse = b.P + back(f(**{**m, "Far": 2.0}, **wire(*q))["return"])            # and the farthest's, of 10
+            typ.setdefault("farthest walk", []).append(float(np.median(np.linalg.norm(coarse - same, axis=1))) * 1000)
+            worst["farthest walk"] = max(worst.get("farthest walk", 0.0), float(np.linalg.norm(coarse - same, axis=1).max()) * 1000)
             nrm = G.smooth(same, b.faces)
             ang = turned(np.stack([got["Nrm"][:, 1], got["Nrm"][:, 2], -got["Nrm"][:, 0]], 1), nrm)
             for k, d in (("same numbers", d1), ("the world", d2)):
@@ -121,6 +127,8 @@ def main():
     print(f"{frames} birds' frames (beating, gliding, afloat as they came)")
     for k in ("same numbers", "the world"):
         print(f"  shader beside the Python, {k}: typical {np.median(typ[k]):.4f} mm, worst {worst[k]:.4f} mm")
+    print(f"  a far bird's walk (20 steps) beside the full one: typical {np.median(typ['far walk']):.3f} mm, worst {worst['far walk']:.3f} mm")
+    print(f"  the farthest's walk (10 steps) beside the full one: typical {np.median(typ['farthest walk']):.3f} mm, worst {worst['farthest walk']:.3f} mm")
     print(f"  normal beside the posed mesh's own: typical {np.median(typ['normal']):.2f} deg, worst {worst['normal']:.2f} deg")
     allp = np.concatenate(off)
     print(f"  normal: 99 in 100 points within {np.percentile(allp, 99):.1f} deg, 99.9 in 1000 within {np.percentile(allp, 99.9):.1f} deg; {np.mean(allp > 30) * 100:.3f} % of points over 30 deg")

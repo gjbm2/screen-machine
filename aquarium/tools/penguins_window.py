@@ -122,9 +122,8 @@ def _blend(c, other, amount):
 # ------------------------------------------------------------------------------------------------------------- the wall
 
 def centre():
-    """The opening's middle, from the middle of the TV: (x, y)."""
-    tall = 1.65 * 9 / 16
-    return 0.0, tall / 2 - K.RING_TOP - K.RING / 2
+    """The old porthole's opening, from the middle of the TV (x, y): the wall and rim below are no longer made (27 Dec: the bubble's pass draws them)."""
+    return 0.0, PS.ring_middle(K.SCENE["window"])
 
 
 @functools.lru_cache(2)
@@ -330,12 +329,12 @@ def floor_map():
 
 
 def the_pool():
-    return PS.Pool(K.SCENE, PS.ring_middle(K.SCENE["window"], 0.0, 1.65))
+    return PS.Pool(K.SCENE, PS.ring_middle(K.SCENE["window"]))
 
 
 def floor_mesh(pool, step=(.16, .13)):
     """The pool's floor and banks. Its map is laid from above: a point's place on the map is (x, -z) / FLOOR_SIDE."""
-    x = np.arange(-9.6, 12.9, step[0])
+    x = np.arange(SET["left"], SET["right"] + .01, step[0])
     o = np.concatenate([np.arange(-.36, 4.0, step[1] * .6), np.arange(4.0, SET["far"] + .01, step[1] * 1.5)])
     O, X = np.meshgrid(o, x, indexing="ij")
     z = -(O + pool.deep)
@@ -381,10 +380,10 @@ def _sphere(n):
     return P, same.ravel()[np.concatenate(faces)]
 
 
-# shape, its radii (x, y, z), how far its middle stands above its foot, its seed: a slim stack, a broad one, a boulder, a low hump
-ROCKS = {"StackA": ((.65, 1.60, .60), 1.28, 21), "StackB": ((1.05, 1.80, .80), 1.35, 5), "BoulderA": ((.50, .30, .45), .09, 8), "BoulderB": ((.35, .22, .30), .066, 9),
-         "HumpA": ((1.40, 1.00, 1.20), .30, 12), "HumpB": ((1.10, .60, .90), .18, 14)}
-PLACED = ("StackA", "BoulderA", "HumpA", "HumpB", "StackB", "BoulderB")        # in the order of the scene's rocks
+# each shape of the scene file's set.shapes (its radii x, y, z at size 1; how far its middle stands above its foot), and its seed: a slim stack, a broad one, two
+# boulders, two low humps, a long low shelf, an island
+SEEDS = {"StackA": 21, "StackB": 5, "BoulderA": 8, "BoulderB": 9, "HumpA": 12, "HumpB": 14, "Ledge": 31, "Island": 33}
+ROCKS = {k: (tuple(r), up, SEEDS[k]) for k, (r, up) in SET["shapes"].items()}
 
 
 def rock(name, n=44):
@@ -499,7 +498,7 @@ def maps():
     """All the set's maps as bytes, kept until this file changes."""
     def make():
         out = {}
-        for name, m in (("wall0", lambda: wall(0)), ("wall1", lambda: wall(1)), ("rim", rim), ("stone", stone), ("floor", floor_map)):
+        for name, m in (("stone", stone), ("floor", floor_map)):
             q = m()
             out[name], out[name + "_n"] = srgb(q["colour"]), (q["normal"] * 255 + .5).astype(np.uint8)
             more = q.get("edge", np.zeros_like(q["wet"]))
@@ -517,13 +516,6 @@ def export():
         n = G.smooth(P, f)
         G.glb(out / f"SM_Penguins_{name}.glb", f"SM_Penguins_{name}", P, f, n, [uv], np.ones((len(P), 4)) if col is None else col)
         print("   size", np.round(np.ptp(P, axis=0), 3))
-    for side, name in ((0, "Left"), (1, "Right")):
-        P, f, uv = wall_mesh(side)
-        g = glow(P, G.smooth(P, f))
-        put(f"Wall_{name}", P, f, uv, np.stack([g, g, g, 1 + 0 * g], 1))
-    P, f, uv = rim_mesh()
-    g = glow(P, G.smooth(P, f))
-    put("Rim", P, f, uv, np.stack([np.clip(g / 2, 0, 1)] * 3 + [1 + 0 * g], 1))
     put("Floor", *floor_mesh(pool))
     for name in ROCKS:
         for level, n in ((0, 44), (1, 18)):
@@ -533,7 +525,7 @@ def export():
         put(name, P, f, P[:, [0, 2]])
     P, f, uv, col = leaf()
     put("Leaf", P, f, uv, np.concatenate([np.clip(col, 0, 1) ** (1 / 2.2), np.ones((len(P), 1))], 1))
-    names = {"wall0": "T_Penguins_WallLeft", "wall1": "T_Penguins_WallRight", "rim": "T_Penguins_Rim", "stone": "T_Penguins_Stone", "floor": "T_Penguins_Floor"}
+    names = {"stone": "T_Penguins_Stone", "floor": "T_Penguins_Floor"}
     for k, a in maps().items():
         base, _, kind = k.partition("_")
         Image.fromarray(a).save(out / f"{names[base]}_{kind.upper() or 'C'}.png")
