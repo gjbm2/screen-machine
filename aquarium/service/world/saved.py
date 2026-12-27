@@ -8,7 +8,7 @@ own files, the seed, the windows and the night. Any trouble: it is built as befo
 Only for a class with ``warm()`` (what its first ticks need compiled or read, which a world that is read back has not done) or that says
 ``kept``: it goes on tick for tick the same after a pickle, and settling it takes seconds (the penguins' 6.5 s, every time: 26 Dec).
 
-The service has it built ahead, slowly, whenever nobody is watching (``lacking``, ``command``): after a change to any of those.
+The service has every scene's built ahead, slowly, whenever nobody is watching (``lacking``, ``command``): after a change to any of those.
 """
 from __future__ import annotations
 
@@ -113,10 +113,9 @@ def get(kind: str, make, module: str, scene_dir, *rest):
 def world(name: str, cls, scene_dir, seed: int, views, night: float):
     """cls(scene_dir, seed, views, night=night), or the same one read back."""
     make = lambda: cls(scene_dir, seed, views, night=night)
-    warm = hasattr(cls, "warm")
-    if not (warm or getattr(cls, "kept", False)):
+    kind, warm = _kind(name, cls), hasattr(cls, "warm")
+    if kind is None:
         return make()
-    kind = "world" if warm else "scene-" + name.partition(":")[0].rpartition(".")[2]        # (each scene keeps its own few)
     w, data = get(kind, make, *_world(name, scene_dir, seed, views, night))
     if data:
         try:
@@ -130,6 +129,13 @@ def world(name: str, cls, scene_dir, seed: int, views, night: float):
             log.warning("%s: read back, but it does not live (%s: %s): building it", kind, type(e).__name__, e)
             return make()
     return w
+
+
+def _kind(name: str, cls) -> str | None:
+    """What its files are called, None: it is never kept. Each scene keeps its own few."""
+    if hasattr(cls, "warm"):
+        return "world"
+    return "scene-" + name.partition(":")[0].rpartition(".")[2] if getattr(cls, "kept", False) else None
 
 
 def _world(name: str, scene_dir, seed, views, night) -> tuple:
@@ -147,12 +153,16 @@ def _small(scene_dir, seed, views) -> tuple:
     return "aquarium.service.world.settled", str(scene_dir), seed, views
 
 
-def lacking(name: str, scene_dir, seed: int, views, night: float) -> bool:
-    """Whether the next start would have to build it."""
+def lacking(name: str, cls, scene_dir, seed: int, views, night: float) -> Path | None:
+    """The file the next start would have to do without, and build its world."""
     try:
-        return not (_file("world", *_world(name, scene_dir, seed, views, night)).exists() and _file("settled", *_small(scene_dir, seed, views)).exists())
+        kind = _kind(name, cls)
+        need = [] if kind is None else [_file(kind, *_world(name, scene_dir, seed, views, night))]
+        if kind == "world":
+            need.append(_file("settled", *_small(scene_dir, seed, views)))
+        return next((f for f in need if not f.exists()), None)
     except OSError:
-        return False                            # nothing to build it from, or nowhere to look
+        return None                             # nothing to build it from, or nowhere to look
 
 
 def command(name: str, scene_dir, seed: int, views, night: float) -> list[str]:
@@ -173,8 +183,10 @@ def main() -> None:
     ap.add_argument("--night", type=float, default=0.0)
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    small(a.scene, a.seed, a.views)
-    world(a.world, load(a.world), a.scene, a.seed, a.views, a.night)
+    cls = load(a.world)
+    if _kind(a.world, cls) == "world":
+        small(a.scene, a.seed, a.views)
+    world(a.world, cls, a.scene, a.seed, a.views, a.night)
 
 
 if __name__ == "__main__":

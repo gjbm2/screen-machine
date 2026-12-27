@@ -93,6 +93,9 @@ class Service:
         self.breeze = Breeze()
         self.tasks: set[asyncio.Task] = set()
         self.builder = None                                     # the process that builds the next start's world ahead
+        self.tried: set = set()                                 # ... and the files it was started for
+        self.began = time.monotonic()
+        self.ahead: asyncio.Task | None = None
         self.disk, self.disk_at, self.looking = self._look(), time.monotonic(), False
 
     def _look(self) -> dict:
@@ -107,10 +110,11 @@ class Service:
         finally:
             self.disk_at, self.looking = time.monotonic(), False
 
-    def spawn(self, coro) -> None:
+    def spawn(self, coro) -> asyncio.Task:
         t = asyncio.create_task(coro)
         self.tasks.add(t)
         t.add_done_callback(self._done)
+        return t
 
     def _done(self, t: asyncio.Task) -> None:
         self.tasks.discard(t)
@@ -313,6 +317,8 @@ class Service:
         if want and self.world is None:
             loop, e = asyncio.get_running_loop(), self.exhibit
             self.worlds += 1
+            if self.builder and self.builder.returncode is None:
+                self.builder.terminate()                # nothing is built beside a scene that is starting
             world = self.world = WorldRunner(config.built_scene(), self.opts.seed, list(self.windows().values()), self.day.night,
                                              world=e.world, cast=e.cast, events=e.events, epoch=self.worlds, settings=self.settings)
             self.world_of = e.name
@@ -320,20 +326,25 @@ class Service:
             world.start()
 
     async def _ahead(self) -> None:
-        """The default scene's world is built while nobody is watching: at a start it takes 40 s on a full PC, and half a second is wanted."""
-        if self.world is not None:
-            return
-        e = config.EXHIBITS[config.DEFAULT]             # whatever was shown last
-        for night in sorted((0.0, 1.0), key=lambda n: abs(n - self.day.night)):     # day and night both; dusk and dawn never come twice the same
-            made = (e.world, config.built_scene(), self.opts.seed, list(self.windows(e).values()), night)
-            if await asyncio.to_thread(saved.lacking, *made):
-                break
-        else:
-            return
-        log.info("building the next start's world, %s", "night" if night else "day")
-        self.builder = child = await asyncio.create_subprocess_exec("nice", "-n", "10", *saved.command(*made), cwd=saved.REPO, stdin=asyncio.subprocess.DEVNULL)
-        await child.wait()
-        self.builder = None
+        """Every scene's world is built while nobody is watching, one after another: at a start the reef's takes 40 s on a full PC and the
+        penguins' 11, and half a second is wanted."""
+        for e in sorted(config.EXHIBITS.values(), key=lambda e: e.name != config.DEFAULT):
+            for night in (0.0, 1.0) if e.day or e.light else (0.0,):                # day and night both; dusk and dawn never come twice the same
+                if self.world is not None or e.name != config.DEFAULT and time.monotonic() - self.began < AHEAD_S:
+                    return                              # (somebody came; or the service has only just started: not beside a start)
+                made = (config.built_scene(), self.opts.seed, list(self.windows(e).values()), night)
+                file = await asyncio.to_thread(lambda: saved.lacking(e.world, load(e.world), *made))
+                if file is None or file in self.tried:
+                    continue
+                self.tried.add(file)                    # (one that can't be kept is not built again and again)
+                log.info("building the next start's world: %s, %s", e.name, "night" if night else "day")
+                self.builder = child = await asyncio.create_subprocess_exec("nice", "-n", "10", *saved.command(e.world, *made), cwd=saved.REPO,
+                                                                            stdin=asyncio.subprocess.DEVNULL)
+                if await child.wait():
+                    self.tried.discard(file)            # (stopped, for somebody came)
+                    if self.world is None:
+                        self.tried.add(file)
+                self.builder = None
 
     # -- everything that follows from the supervisors' states
 
@@ -363,9 +374,9 @@ class Service:
                 next_stats = time.monotonic() + STATS_S
                 for e in self.up:
                     self.spawn(e.get_stats())
-            if self.builder is None and self.opts.engine == "unreal" and time.monotonic() >= next_ahead:
+            if (self.ahead is None or self.ahead.done()) and self.opts.engine == "unreal" and time.monotonic() >= next_ahead:
                 next_ahead = time.monotonic() + AHEAD_S
-                self.spawn(self._ahead())
+                self.ahead = self.spawn(self._ahead())
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), TICK_S)
         if self.builder and self.builder.returncode is None:

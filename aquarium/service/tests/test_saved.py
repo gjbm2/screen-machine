@@ -40,13 +40,13 @@ def scene(monkeypatch, tmp_path):
 def test_it_is_built_again_only_for_what_it_was_made_from(scene, monkeypatch):
     name = "aquarium.service.world.sim:World"
     get = lambda seed=1, views=None, night=0.0: saved.world(name, Tank, scene, seed, views, night)
-    assert saved.lacking(name, scene, 1, None, 0.0)
+    assert saved.lacking(name, Tank, scene, 1, None, 0.0)
     get()
     w = get()
     assert Tank.made == 1 and (w.seed, w.ticks, w.warmed) == (1, 0, 0), "read back, and not moved by the warming up"
-    assert saved.lacking(name, scene, 1, None, 0.0), "the service's own list of the small ones"
+    assert saved.lacking(name, Tank, scene, 1, None, 0.0), "the service's own list of the small ones"
     monkeypatch.setattr(settled, "load", lambda *a, **k: ["them"])
-    assert saved.small(scene, 1, None) == ["them"] and not saved.lacking(name, str(scene), 1, None, 0.0)
+    assert saved.small(scene, 1, None) == ["them"] and not saved.lacking(name, Tank, str(scene), 1, None, 0.0)
     for k, other in enumerate(({"seed": 2}, {"views": [{"eye": [0, 0, 1]}]}, {"night": 1.0}), 2):
         get(**other)
         assert Tank.made == k
@@ -65,7 +65,7 @@ def test_whatever_is_wrong_with_the_file_it_is_built(scene, monkeypatch):
     (scene.parent / "a file").write_text("")
     monkeypatch.setattr(saved, "KEPT", scene.parent / "a file")
     assert saved.world(name, Tank, scene, 1, None, 0.0).seed == 1 and Tank.made == 3
-    assert saved.world(name, Tank, scene / "nowhere", 1, None, 0.0).seed == 1 and not saved.lacking(name, scene / "nowhere", 1, None, 0.0)
+    assert saved.world(name, Tank, scene / "nowhere", 1, None, 0.0).seed == 1 and not saved.lacking(name, Tank, scene / "nowhere", 1, None, 0.0)
 
 
 def test_a_world_that_cannot_be_warmed_is_always_built(scene):
@@ -92,3 +92,8 @@ def test_a_scene_that_says_so_is_kept_beside_the_reefs(scene):
     for _ in range(2):                                              # read back the second time; it has no step(), so it does not live
         saved.world(name, Scene, scene, 1, None, 0.0)
     assert Tank.made == 2 and [f.name.rpartition("-")[0] for f in saved.KEPT.iterdir()] == ["scene-cast"]
+
+
+def test_what_is_lacking_for_the_reef_and_for_one_never_kept(scene):
+    assert saved.lacking("aquarium.service.world.cast:World", Cold, scene, 1, None, 0.0) is None
+    assert saved.lacking("aquarium.service.world.sim:World", Tank, scene, 1, None, 0.0).name.startswith("world-")
