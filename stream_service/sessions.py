@@ -2884,7 +2884,7 @@ class Session(EngineListener):
         if h.lamp is None:
             h.lamp = lambda: (self.runtime.signals or {}).get("beat", 0.0)
         h.on = bool(self.hud_wanted) and self.state not in ("ended", "failed")
-        if not (h.on or h.fade > 0.0) or now - self._hud_t < self._hud_period:
+        if not h.on or now - self._hud_t < self._hud_period:      # (as it fades out it keeps what it says)
             return
         self._hud_t = now
         from .hud import badge_line, encode
