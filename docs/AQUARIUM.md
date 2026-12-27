@@ -220,7 +220,7 @@ The window's edge (`_lib/portal.py`, layers from `tools/make_portal.py`) is draw
 
 ## HDR
 
-Off unless the screen's `live` block in `publish-destinations.json` says `"hdr": true` **and** its page says that its screen shows HDR now. Without both, everything is as it always was. How it is measured: `aquarium/handover/wip/hdr/PLAN.md`.
+On where the screen's `live` block in `publish-destinations.json` says `"hdr": true` (both TVs). Such a screen gets HDR from the first frame to the last, whatever is on: every scene, transition, effect, the lyric band, the FPS and details panels (owner, 27 Dec: no SDR fall-back anywhere). Anywhere else everything is SDR as it always was. How it is measured: `aquarium/handover/wip/hdr/PLAN.md`.
 
 **The picture.** The colours and brightness of the SDR picture, at 203 nits for its white; only what its film curve squeezes near white opens up, to at most 1,000 nits. The plug-in takes it straight
 after the tonemapper (`SMHdr.usf`), so exposure, grade and the film curve are the ones SDR has. 10 bit HEVC (Main10), BT.2020, PQ, limited range, with mastering and light level data on every key frame.
@@ -233,10 +233,16 @@ after the tonemapper (`SMHdr.usf`), so exposure, grade and the film curve are th
 | viewer | `{"op":"hdr","on":true}`, `{"op":"gain","at":0.5}`. A window is HDR only while everybody who looks at it asked for it; one who did not is never sent an HDR picture |
 
 **The way to the TV** (`stream_service/direct.py`). While nothing lies over the scene, the engine's own pictures are sent on in fMP4, not drawn and encoded again. The scene goes on decoding them, and turns
-each into the SDR picture (`_lib/aquarium_hdr.py`), so the first slot with something over it is drawn as always, in the same stream and on the same clock. Drawn instead: another layer, a crossfade, the
-details panel or FPS, the lyric band, an effect, the window's edge (`window` above 0, so the reef until that is 0; it is not even asked for in HDR then), brightness under 0.05, and any player without HDR. Every scene is in HDR since 27 Dec (owner). The jellies' level has the tone curve off and rolls its own light off to white: the pass opens that end by the same curve (rims and threads to 800 nits, the rest as in SDR). The cichlid tank's blue correction and expand gamut are in the pass too. A record may still say `hdr: false`: it is then never asked for in HDR.
+each into the SDR picture (`_lib/aquarium_hdr.py`), so the first slot with something over it is drawn by the renderer, in the same stream and on the same clock, and in HDR too (below). Drawn instead: another layer, a crossfade, the
+details panel or FPS, the lyric band, an effect, the window's edge (`window` above 0, so the reef until that is 0; it is not even asked for in HDR then), and brightness under 0.05. Every scene is in HDR since 27 Dec (owner). The jellies' level has the tone curve off and rolls its own light off to white: the pass opens that end by the same curve (rims and threads to 800 nits, the rest as in SDR). The cichlid tank's blue correction and expand gamut are in the pass too. A record may still say `hdr: false`: it is then never asked for in HDR.
 
-**The page** says `{"type":"caps","hdr":true}` on the media socket when `(dynamic-range: high)` holds and it can play Main10 PQ. Where the picture changes between SDR and HDR it gets a new `config` with
+**What the renderer draws itself** (`stream_service/hdr_out.py`) goes out as 4K Main10 PQ at 30 Mbit/s (`profiles.in_hdr`), white at 203 nits. Nothing below about half of white is touched; what is bright gets more light by
+what the scene says of itself, `Source.hdr`: `lift` (the default: up to 406 nits at white, none where most of the picture is bright, so a score stays paper), `film` (the aquarium: its film curve undone, so the drawn picture and the
+engine's own stream have the same light and change places unseen), `none` (art, photographs, film), or a map the scene draws itself (`Source.hdr_more`, `_lib/hdr_light.py`: the log fire, to 1,000 nits). Under the false painting it is
+decided per pixel: the painting's alpha says how much of a pixel is scene (`scene_alpha`), so the scene has all its light as it is uncovered and the painting has none of it. Costs 1.6 to 2.1 ms of the P4000 a frame (SDR 0.65).
+The P4000 encodes about 95 such pictures a second (121 at preset P1), so with a panel over the aquarium on north, where the engine's own encoder runs too, the renderer steps to 30 a second.
+
+**The page** says `{"type":"caps","hdr":true}` on the media socket when `(dynamic-range: high)` holds and it can play Main10 PQ. Where the drawn picture and the scene's own stream change places it gets a new `config` with
 `"follows": true` and goes on in the same buffer with `changeType`.
 
 ## 6. Performance

@@ -80,10 +80,10 @@ A room's scene clock (docs/ENSEMBLE.md §8.9): a StartTransition may carry ``clo
 this engine's CLOCK_MONOTONIC (render time); the scene's layer then runs its time from there on the frame's own time
 (``FrameCtx.mono``; layers.SourceLayer), so every screen in the room draws the same scene time at the same photon time.
 
-A scene's own video sent on (direct.py; docs/AQUARIUM.md, "HDR"): while ``direct_ok`` (the screen's live block has hdr, and an
-HDR screen is watching), the scene alone is on screen (no transition, effect, panel or lyric band) and it says that its own
+A scene's own video sent on (direct.py; docs/AQUARIUM.md, "HDR"): while ``direct_ok`` (the screen's live block has
+hdr), the scene alone is on screen (no transition, effect, panel or lyric band) and it says that its own
 HDR stream is the whole picture (``direct_ready``), a slot sends the scene's access units on instead of drawing.  The first slot
-with anything over it is drawn again, from an IDR of ours, on the same timeline.  The scene keeps decoding, so there is always
+with anything over it is drawn again (in HDR too: hdr_out.py), from an IDR of ours, on the same timeline.  The scene keeps decoding, so there is always
 a picture to draw.
 """
 from __future__ import annotations
@@ -138,6 +138,38 @@ MSG_INIT = 0x01
 MSG_FRAME = 0x02
 
 
+def hdr_curve(lay: Any, fc: FrameCtx, curves: dict) -> Optional[tuple]:
+    """What the bright end of this picture is to do on an HDR screen (hdr_out.py): (doublings of light, whether by the brightest
+    channel), or None to go on as it was. Between two scenes, on its way from the one's to the other's."""
+    if isinstance(lay, EffectLayer):
+        return hdr_curve(lay.child, fc, curves)
+    if isinstance(lay, SourceLayer):
+        return curves.get(getattr(lay.source, "hdr", "lift"), curves["lift"])
+    if isinstance(lay, (BlackoutLayer, DarkSwitchLayer)):   # behind a painting, or black: only the picture that covers it, or a fade
+        lay = shown(lay)
+        return curves["none"] if lay is None else hdr_curve(lay, fc, curves)
+    if isinstance(lay, TransitionLayer):
+        p = min(1.0, 1.4 * lay.progress(fc))            # (there before the end: the art takes over from an exit's last frame)
+        a, b = hdr_curve(lay.a, fc, curves), hdr_curve(lay.b, fc, curves)
+        if a is None or b is None:
+            return b or a
+        return a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p
+    return None
+
+
+def shown(lay: Any) -> Any:
+    """The scene to be seen in a switch behind a cover: whole or fading to or from black. None: the cover hides it, or stands before it."""
+    if isinstance(lay, DarkSwitchLayer):
+        if lay.done:
+            return lay.b
+        if lay.a.dark:
+            return None if lay.n_up is None or isinstance(lay.a.cover, Cover) else lay.b
+        lay = lay.a
+    if isinstance(lay, BlackoutLayer):
+        return None if lay.dark or (lay.moving and isinstance(lay.cover, Cover)) else lay.a
+    return lay
+
+
 def pace_clock() -> float:
     # CLOCK_MONOTONIC on this WSL host has run ~2 % fast (kernel tick); RAW tracks real time (lab finding)
     return time.clock_gettime(getattr(time, "CLOCK_MONOTONIC_RAW", time.CLOCK_MONOTONIC))
@@ -146,7 +178,7 @@ def pace_clock() -> float:
 def gpu_encoder_args(p: Profile) -> dict:
     """encode.nvenc.GpuEncoder's settings for a profile (also a render worker's key for an encoder made ahead)."""
     return {"codec": p.codec, "width": p.w, "height": p.h, "fps": p.fps, "bitrate": p.bitrate, "gop_seconds": p.gop_s,
-            "colr": p.colr(), "vbv_s": getattr(p, "vbv_s", None), "level": getattr(p, "level", None)}
+            "colr": p.colr(), "vbv_s": getattr(p, "vbv_s", None), "level": getattr(p, "level", None), "hdr": bool(getattr(p, "hdr", False))}
 
 
 def slot_action(late: bool, have_last: bool, cost_ema_ms: float, period_ms: float, gpu_behind: Callable[[], bool],
@@ -291,7 +323,7 @@ class Engine:
         if TIMESCALE % self.fps:
             raise ValueError(f"fps {self.fps} must divide {TIMESCALE}")
         self.frame_dur = TIMESCALE // self.fps
-        self.nv12_bytes = self.w * self.h * 3 // 2
+        self.nv12_bytes = self.w * self.h * 3 // 2 * (2 if profile.hdr else 1)      # (HDR: P010)
         self.cmds: "queue.SimpleQueue[Any]" = queue.SimpleQueue()
         self.ctx = None
         self.root: Optional[Layer] = None
@@ -395,7 +427,10 @@ class Engine:
         self.reconfigure_ms: Optional[float] = None
         self.reconfigure_error: Optional[str] = None
         # -- the scene's own video sent on (module doc) --
-        self.direct_ok = False                        # loop thread: an HDR screen is watching (media.takes_hdr)
+        self.direct_ok = profile.hdr                  # a scene's own HDR video may be sent on; not after it failed
+        self.hdr_out: Any = None                      # HDR: what turns the drawn picture into the encoder's (hdr_out.py)
+        self._hdr_t: Optional[float] = None
+        self._hdr_hid = False                         # a cover stood over the scene in the last frame
         self.direct = Direct(self.frame_dur)          # render thread
         self.direct_frames = self.direct_runs = 0     # pictures sent on; times it began
         self._direct_key_at = 0.0
@@ -413,6 +448,7 @@ class Engine:
         from .gpu import RenderContext
 
         self.ctx = RenderContext(self.gpu, self.w, self.h, self.fps)
+        self.ctx.hdr = self.profile.hdr
 
     def prepare(self, source: Any, params: dict) -> Any:
         """Set a source up on this engine's GPU and prime it (worker thread).  Returns it, ready for the render
@@ -505,12 +541,15 @@ class Engine:
             self.frame = ctx.new_frame()
             gpu_enc = self._make_gpu_encoder() if self.encoder == "nvenc" else None
             self.d_nv12 = None if gpu_enc is not None else cp.empty(self.nv12_bytes, cp.uint8)
+            if self.profile.hdr:
+                from .hdr_out import HdrOut
+                self.hdr_out = HdrOut(ctx)
             self.slots: list[_Slot] = []
             import numpy as np
 
             for i in range(self.profile.slots):
                 if gpu_enc is not None:                  # NV12 surfaces on the GPU: NVENC reads them there
-                    dev = cp.empty(self.nv12_bytes, cp.uint8)
+                    dev = cp.empty(self.w * self.h * 3 // 2, cp.uint16 if self.profile.hdr else cp.uint8)
                     self.slots.append(_Slot(i, None, None, cp.cuda.Event(), cp.cuda.Event(),
                                             cp.cuda.Event(block=True), dev=dev, surface=gpu_enc.surface(dev)))
                     continue
@@ -520,13 +559,13 @@ class Engine:
                                         cp.cuda.Event(block=True)))
             try:                                # the details panel: everything made now, toggling allocates nothing
                 from .hud import HudDraw
-                self.hud = HudDraw(cp, ctx.kernels.k_hud, self.w, self.h, self.fps)
+                self.hud = HudDraw(cp, ctx.kernels.k_hud_rgba if self.profile.hdr else ctx.kernels.k_hud, self.w, self.h, self.fps)
             except Exception:
                 log.exception("[%s] details panel unavailable", self.name)
                 self.hud = None
             try:                                # the karaoke lyrics' band (lyric_band.py): off if it can't be made
                 from .lyric_band import LyricBand
-                self.band = LyricBand(self.w, self.h)
+                self.band = LyricBand(self.w, self.h, rgba=self.profile.hdr)
             except Exception:
                 log.exception("[%s] lyric band unavailable", self.name)
                 self.band = None
@@ -553,6 +592,7 @@ class Engine:
         return NvencPipeline(
             p.codec, self.w, self.h, self.fps, gpu=str(self.gpu), bitrate=p.bitrate, gop_seconds=p.gop_s,
             preset=p.preset, extra_args=p.encoder_args(), delay=p.nvenc_delay, name=self._tag(), id_base=id_base,
+            pix_fmt="p010le" if p.hdr else "nv12",
             clock=pace_clock, on_config=self._on_config, on_frame=self._on_frame, on_exit=self._on_exit)
 
     def _make_gpu_encoder(self) -> Any:
@@ -1140,6 +1180,7 @@ class Engine:
         meter = self._meter
         m0 = meter.sample() if meter is not None else None
         fc.drawn = fc.held = fc.same = 0
+        fc.through = None
         fc.div = 1
         if self.frame_hook is not None and not self._hook_failed:
             try:
@@ -1174,23 +1215,47 @@ class Engine:
                 self.post(self.listener.on_fx, {"retired": retired})
         nv12 = slot.dev if slot.dev is not None else self.d_nv12   # GPU encoder: straight into the slot's surface
         rt = self.bus.runtime                   # the session's brightness (a mode's Brightness row), eased there
-        self.ctx.kernels.rgba_to_nv12(self.frame, nv12, self.w, self.h, 1.0 if rt is None else rt.level)
-        band = self.band
+        level = 1.0 if rt is None else rt.level
+        out = self.hdr_out                      # HDR: the panel and the band go on an RGBA copy, which is then converted whole
+        band, hud = self.band, self.hud
+        band_up, hud_up = 0.0, hud is not None and hud.failed is None and (hud.on or hud.fade > 0.0)
         if band is not None and band.failed is None:
-            try:                                # on the encoded copy only, as the panel: self.frame stays clean
-                lv = band.step(getattr(self.sound, "lyrics", None),
-                               0.0 if self.bus.sealed else smoothstep(self.bus.level))
-                band.draw(self.frame, nv12, lv, 1.0 if rt is None else rt.level)
+            try:
+                band_up = band.step(getattr(self.sound, "lyrics", None), 0.0 if self.bus.sealed else smoothstep(self.bus.level))
             except Exception:
                 band.fail("stopped after an error")
                 log.exception("[%s] lyric band stopped", self.name)
-        hud = self.hud
-        if hud is not None and hud.failed is None and (hud.on or hud.fade > 0.0):
+        laid = out is not None and (band_up > 0.002 or hud_up)
+        if out is None:
+            self.ctx.kernels.rgba_to_nv12(self.frame, nv12, self.w, self.h, level)
+            under = nv12
+        else:
+            under = out.over(self.frame) if laid else None
+        if band_up > 0.002:
+            try:                                # on the encoded copy only, as the panel: self.frame stays clean
+                band.draw(self.frame, under, band_up, level if out is None else 1.0)
+            except Exception:
+                band.fail("stopped after an error")
+                log.exception("[%s] lyric band stopped", self.name)
+        if hud_up:
             try:                                # on the encoded copy only: self.frame (the frozen exit) stays clean
-                hud.draw(nv12, 0.0 if self.bus.sealed else smoothstep(self.bus.level), fc.n, stream)
+                hud.draw(under, 0.0 if self.bus.sealed else smoothstep(self.bus.level), fc.n, stream)
             except Exception:
                 hud._fail("stopped after an error")
                 log.exception("[%s] details panel stopped", self.name)
+        if out is not None:
+            now, was = self.frame_mono, self._hdr_t
+            self._hdr_t, dt = now, 0.0 if was is None else min(0.25, max(0.0, now - was))
+            # a painting over the scene: each pixel's alpha says how much of it is scene, and only that gets the scene's light.  It is
+            # there at once, and gone at once when the painting has shut: nothing of it is to be seen then
+            scene = fc.through if self.bus.idle() and self._under(root, fc.through) else None
+            hid = scene is not None or (isinstance(root, (BlackoutLayer, DarkSwitchLayer)) and shown(root) is None)
+            look = scene or root
+            if look is root and isinstance(root, TransitionLayer) and not isinstance(root, DarkSwitchLayer) and root.progress(fc) <= 0.0:
+                look = root.a                       # (its first frame is all of the old picture)
+            out.follow(hdr_curve(look, fc, out.curves), self._hdr_map(look), dt, snap=self.bus.sealed or hid or self._hdr_hid)
+            out.draw(self.frame, nv12, level, dt, laid, masked=scene is not None)
+            self._hdr_hid = hid
         slot.ev_rendered.record(stream)
         if timer is not None and self.timer is timer:
             timer.frame_end()
@@ -1229,6 +1294,24 @@ class Engine:
             self._set_last(slot)
             self._pending.append((fc.n, slot, True, step))
             self._cv.notify_all()
+
+    @staticmethod
+    def _under(root: Any, scene: Any) -> bool:
+        """Whether ``scene`` is what this frame's outermost layer drew a painting over (not a layer further in)."""
+        return scene is not None and (scene is getattr(root, "a", None) or scene is getattr(root, "b", None)
+                                      or (isinstance(root, DarkSwitchLayer) and scene is getattr(root.a, "a", None)))
+
+    def _hdr_map(self, root: Layer) -> Optional[tuple]:
+        """The map of extra light of the one scene that is the whole picture (plugins.base.Source.hdr_more), or None."""
+        if isinstance(root, BlackoutLayer) and not root.moving:
+            root = shown(root)
+        elif isinstance(root, TransitionLayer) and root.done:
+            root = root.b
+        if isinstance(root, EffectLayer) and not root.chain.slots:
+            root = root.child
+        if not isinstance(root, SourceLayer) or root.failed or not self.bus.idle():
+            return None
+        return getattr(root.source, "hdr_more", None)
 
     # -- the scene's own video (direct.py) ------------------------------------------------------------------
     def _direct_layer(self) -> Optional[SourceLayer]:
@@ -1603,10 +1686,10 @@ class Engine:
     # ------------------------------------------------------------------------
     def _on_config(self, scfg: StreamConfig, follows: bool = False) -> None:
         self.stream_cfg = scfg
-        init = init_segment(scfg, colr=self.profile.colr())
+        init = init_segment(scfg, colr=self.profile.colr(), **({"more": hdr.light_boxes()} if self.profile.hdr else {}))
         config_msg = {"type": "config", "codec": self.profile.codec, "codec_string": scfg.codec_string,
                       "width": self.w, "height": self.h, "fps": self.fps, "timescale": TIMESCALE,
-                      "frame_duration": self.frame_dur, **({"follows": True} if follows else {})}
+                      "frame_duration": self.frame_dur, **({"hdr": True} if self.profile.hdr else {}), **({"follows": True} if follows else {})}
         self.post(self.listener.on_encoder_config, scfg, config_msg, bytes([MSG_INIT]) + init)
 
     def _on_frame(self, frame_id: int, key: bool, sample: bytes, t_encoded: float) -> None:
@@ -1675,7 +1758,7 @@ class Engine:
                 self._released = True
                 self._drain_leftovers()
                 self.frame = None
-                self.d_nv12 = None
+                self.d_nv12 = self.hdr_out = None
                 self.slots = []
                 self._fb_host = self._fb_pinned = self._fb_stream = None
                 self._last_slot = None
@@ -1730,7 +1813,7 @@ class Engine:
             "degrade": self.degrade_state(), "out_fps": self.fps // self.step, "fps_steps": self.fps_steps,
             "planned_repeats": self.planned_repeats,
             # the scene's own HDR video (direct.py): is it on, how many of its pictures were sent, how often it began
-            "hdr": {"asked": self.direct_ok, "on": self.direct.on, "pictures": self.direct_frames, "runs": self.direct_runs},
+            "hdr": {"stream": self.profile.hdr, "asked": self.direct_ok, "on": self.direct.on, "pictures": self.direct_frames, "runs": self.direct_runs},
             "reconfigure_ms": self.reconfigure_ms, "reconfigure_error": self.reconfigure_error,
             # paced GC (7c, 21 Oct): the longest collection and the number run, per generation; None when not paced
             "gc_ms": {"max": [round(x, 2) for x in self.gc_max_ms], "runs": list(self.gc_runs)} if self.gc_paced else None,

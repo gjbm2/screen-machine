@@ -3302,11 +3302,9 @@ class Session(EngineListener):
 
     # -- engine callbacks (loop thread) ----------------------------------------------
     def _hdr_sync(self) -> None:
-        """Who watches has changed: the scene's own HDR video goes to them if one of them is an HDR screen (media.takes_hdr)."""
-        ok = self.hdr and self.media.takes_hdr()
-        if self.hdr and ok != bool(getattr(self.engine, "direct_ok", False)):
-            log.info("[%s] HDR %s", self.id, "can be shown" if ok else "off: no HDR screen is watching")
-            self.engine.direct_ok = ok
+        """Who watches has changed. The stream of a screen whose live block says HDR is HDR for everyone (media.takes_hdr)."""
+        if self.hdr:
+            log.info("[%s] HDR: %s", self.id, "an HDR screen is watching" if self.media.takes_hdr() else "no HDR screen is watching: the pages convert it")
 
     def on_encoder_config(self, cfg, config_msg: dict, init_msg: bytes) -> None:
         if self.state == "ended":
@@ -4347,7 +4345,9 @@ class SessionManager:
             raise ParamError("bad_request", "hud must be true, false or \"fps\"")
         if not isinstance(body.get("hdr", False), bool):
             raise ParamError("bad_request", "hdr must be true or false")
-        return dict(hdr=body.get("hdr", False), screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
+        if body.get("hdr"):                      # from its first frame, whatever the scene (hdr_out.py)
+            profile = profile.in_hdr()
+        return dict(hdr=profile.hdr, screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
                     idempotency_key=key, png=png, rgb=rgb, look=look, room=look_room, hud=hud, profile_asked=pname)
 
     async def load_ahead(self, body: dict, gpu: Optional[int]) -> dict:
@@ -4361,10 +4361,11 @@ class SessionManager:
         label = cls.loading_words(spec.params)
         if label is None or getattr(self, "workers", None) is None:
             return no
-        from .workers import cls_ref
+        from .workers import cls_ref, screen_live
         _, p = self._profile(body, screen)
         got = await self.workers.load_ahead(screen, gpu, {
-            "cls": cls_ref(cls, self.registry), "screen": screen, "width": p.w, "height": p.h, "fps": p.fps, "params": spec.params})
+            "cls": cls_ref(cls, self.registry), "screen": screen, "width": p.w, "height": p.h, "fps": p.fps, "params": spec.params,
+            "hdr": screen_live(screen).get("hdr") is True})
         return {"loads": True, "ready": False, "label": label, **got}
 
     def attach_for(self, s: Session, host: str) -> dict:

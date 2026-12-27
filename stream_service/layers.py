@@ -141,6 +141,7 @@ class FrameCtx:
     step: int = 1           # frame ids per output slot (2: the degradation controller's fps step, 60 -> 30)
     rate_floor: int = 1     # the degradation controller's floor under every scene's rate_div (2: every 2nd slot)
     unseen: bool = False    # this render is not shown (DarkSwitchLayer, settling): its cost is not judged
+    through: Any = None     # the scene (layer) a cover was drawn over in this frame, its share of each pixel in the alpha (scene_alpha)
     mono: Optional[float] = None   # this frame's time on CLOCK_MONOTONIC (s; the engine's frame_mono): room clocks
 
     @property
@@ -474,6 +475,8 @@ class TransitionLayer(Layer):
                         self.transition.render(1.0 - pe, buf_b, buf_a, out)      # the picture comes back over the scene
                     else:
                         self.transition.render(pe, buf_a, buf_b, out)
+                    if getattr(self.transition, "scene_alpha", False):
+                        fc.through = self.a if self.kind == "out" else self.b
                 except Exception as e:     # C.1: a failing transition becomes a crossfade
                     self.failed = True
                     fc.ops.crossfade(buf_a, buf_b, out, pe)
@@ -585,6 +588,8 @@ class Cover(Black):
             if not self.failed:
                 try:
                     self.transition.render(pe, art, buf, out)
+                    if getattr(self.transition, "scene_alpha", False):
+                        fc.through = scene
                     return
                 except Exception as e:                       # noqa: BLE001 - C.1: a failing transition becomes a crossfade
                     self.failed = True

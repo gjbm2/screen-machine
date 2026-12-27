@@ -1,5 +1,5 @@
 """An HDR stream's own words: PQ in BT.2020, said in the fMP4 beside the video (docs/AQUARIUM.md, "HDR"). The pictures are the
-aquarium engine's, HEVC Main10 as it encoded them (aquarium/unreal, SMHdr.h); nothing here encodes.
+aquarium engine's, HEVC Main10 as it encoded them (aquarium/unreal, SMHdr.h), or the renderer's own (hdr_out.py, nvenc.py).
 """
 from __future__ import annotations
 

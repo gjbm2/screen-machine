@@ -273,6 +273,9 @@ class Source(Plugin):
     #                                    another goes through black (sessions.py _dips; else judged by calibration)
     entrance: ClassVar[Optional[str]] = None   # the transition preset it opens with from the art and closes with, unless another
     #                                    is asked for; one that `covers` also stands between it and another heavy scene
+    hdr: str = "lift"                  # its bright end on an HDR screen (hdr_out.py): "lift" (sparks and glows get more light), "none" (as it
+    #                                    is: photographs, art, film), "film" (the aquarium's own curve)
+    hdr_more: Any = None               # or a map of it, set after each render while ctx.hdr: (map, w, h, mirrored) (plugins/_lib/hdr_light.py)
     covered: bool = False              # a painting (or black) stands before it now (layers.DarkSwitchLayer): not seen yet
 
     listens: ClassVar[tuple] = ()      # what it reads from self.sound: "notes", "spectrum", "chroma" (sound.py)
@@ -308,7 +311,7 @@ class Source(Plugin):
         return None
 
     @classmethod
-    def load(cls, *, gpu: int, screen: str, width: int, height: int, fps: float, params: dict) -> Any:
+    def load(cls, *, gpu: int, screen: str, width: int, height: int, fps: float, params: dict, hdr: bool = False) -> Any:
         """Begin loading ahead of a session (in the worker that will draw it; ``loading_words`` classes only).
         -> an object with ``status()`` {"ready", "done": 0..1, "left_s"} and ``close()``; None: nothing to load."""
         return None
@@ -350,6 +353,7 @@ class Transition(Plugin):
     # `a` is a picture that stands before `b` and is taken away: played backwards it comes back, and it can stay there while
     # `b` is made ready (layers.Cover)
     covers: ClassVar[bool] = False
+    scene_alpha: ClassVar[bool] = False     # its output's alpha is how much of the pixel is `b` (0-255): on an HDR screen only that gets a scene's light
     # what that picture sounds like as it moves (smsound/panel.py SOUNDS; the screen's page plays it), or None: silent
     sound: ClassVar[Optional[str]] = None
     # True if progress 0 shows exactly `a` and progress 1 exactly `b`: the layer tree then skips rendering

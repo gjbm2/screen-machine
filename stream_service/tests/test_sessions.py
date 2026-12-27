@@ -467,36 +467,18 @@ async def test_every_session_hears_the_piano(client):
     assert r.status == 200
 
 
-async def test_hdr_goes_on_only_where_it_is_asked_for_and_every_player_can_show_it(client):
-    async def player(res, *says):
-        ws = await client.ws_connect(res["attach"]["url"].split(str(client.port), 1)[1])
-        for m in says:
-            await ws.send_str(json.dumps(m))
-        return ws
-
-    async def settles(s, want):
-        for _ in range(40):
-            if bool(getattr(s.engine, "direct_ok", False)) is want:
-                break
-            await asyncio.sleep(0.02)
-        await asyncio.sleep(0.05)
-        assert bool(getattr(s.engine, "direct_ok", False)) is want
-
-    can = {"type": "caps", "hdr": True}
+async def test_a_screen_in_hdr_has_an_hdr_stream_from_the_start(client):
     res, s = await create(client)
-    ws = await player(res, can)
-    await settles(s, False)                          # its page can, but the screen's config does not ask for it
-    assert s.summary()["hdr"] is None
+    assert s.summary()["hdr"] is None and not s.profile.hdr
+    res, s = await create(client, screen="devtest-l", hdr=True, profile="hevc-1080p30")      # nobody has said anything yet
+    assert s.profile.hdr and s.engine.profile.hdr and s.summary()["hdr"]["players"] is False
+    ws = await client.ws_connect(res["attach"]["url"].split(str(client.port), 1)[1])
+    await ws.send_str(json.dumps({"type": "caps", "hdr": True}))
+    for _ in range(40):
+        if s.summary()["hdr"]["players"]:
+            break
+        await asyncio.sleep(0.02)
+    assert s.summary()["hdr"]["players"] is True
     await ws.close()
-    res, s = await create(client, screen="devtest-l", hdr=True)
-    await settles(s, False)                          # nobody is watching
-    tv = await player(res, can)
-    await settles(s, True)
-    old = await player(res)                          # a page that says nothing of HDR
-    await settles(s, False)
-    await old.close()
-    await settles(s, True)
-    await tv.close()
-    await settles(s, False)
     r = await client.post("/api/sessions", json=body(hdr="yes"), headers=AUTH)
     assert r.status == 400

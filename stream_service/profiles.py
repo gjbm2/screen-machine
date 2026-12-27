@@ -15,6 +15,8 @@ from typing import Optional
 TRC_CODES = {"bt709": 1, "iec61966-2-1": 13, "gamma22": 4, "smpte170m": 6}
 PRIMARIES_CODES = {"bt709": 1}
 MATRIX_CODES = {"bt709": 1}
+# The most an HDR stream takes: two TVs share what the house's powerline carries (as sm-aquarium.env's --bitrate-hdr-mbps, 27 Dec: 60 for both).
+HDR_MBPS = 30.0
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,15 @@ class Profile:
     # NVENC re-derives it after an fps Reconfigure (4K30 at 40M: High tier 5.0).  Measured on the P4000, 18 Oct.
     vbv_s: Optional[float] = None
     level: Optional[str] = None
+    hdr: bool = False           # HEVC Main10, PQ in BT.2020 (in_hdr(); hdr_out.py)
+
+    def in_hdr(self) -> "Profile":
+        """The same picture for a screen in HDR, or itself where there is none (not HEVC)."""
+        if self.hdr or self.codec != "hevc":
+            return self
+        bits = min(float(self.bitrate[:-1]), HDR_MBPS) if self.bitrate.endswith("M") else None
+        return replace(self, hdr=True, color_primaries="bt2020", color_trc="smpte2084", colorspace="bt2020nc",
+                       bitrate=self.bitrate if bits is None else f"{bits:g}M", gop_s=max(self.gop_s, 2.0))
 
     def encoder_args(self) -> list[str]:
         """Extra ffmpeg output args: VUI colour tags (written into the SPS / sequence header), the buffer and level."""
@@ -58,6 +69,8 @@ class Profile:
 
     def colr(self) -> tuple[int, int, int, bool]:
         """(primaries, transfer, matrix, full_range) for the init segment's colr/nclx box."""
+        if self.hdr:
+            return (9, 16, 9, False)
         return (PRIMARIES_CODES.get(self.color_primaries, 2), TRC_CODES.get(self.color_trc, 2),
                 MATRIX_CODES.get(self.colorspace, 2), self.color_range == "pc")
 
@@ -71,7 +84,7 @@ class Profile:
                 "vbv_s": self.vbv_s, "level": self.level}
 
     def with_trc(self, trc: Optional[str]) -> "Profile":
-        if not trc or trc == self.color_trc:
+        if not trc or trc == self.color_trc or self.hdr:
             return self
         if trc not in TRC_CODES:
             raise ValueError(f"color_trc must be one of {sorted(TRC_CODES)}")
@@ -119,4 +132,5 @@ def at_fps(p: Profile, fps: int) -> Profile:
     sib = PROFILES.get(f"{base}p{fps}")
     if sib is None or sib.codec != p.codec:
         return p
-    return replace(sib, w=p.w, h=p.h, color_trc=p.color_trc)
+    out = replace(sib, w=p.w, h=p.h) if p.hdr else replace(sib, w=p.w, h=p.h, color_trc=p.color_trc)
+    return out.in_hdr() if p.hdr else out

@@ -203,6 +203,47 @@ void hud_nv12(unsigned char* __restrict__ Y, unsigned char* __restrict__ UV, con
     c[1] = u8((float)c[1] + (cr - (float)c[1]) * a);
 }
 
+// The same panel on an RGBA frame (hdr_out.py: the copy that becomes the HDR picture). Same arguments; UV is not used. The alpha it
+// leaves says how much of the pixel is still the picture: the panel is neither brightened nor dimmed with it.
+extern "C" __global__
+void hud_rgba(uchar4* __restrict__ out, const void* UV, const int W, const int H,
+              const int x0, const int y0, const int pw, const int ph,
+              const unsigned char* __restrict__ atlas, const int cw, const int ch, const int nglyph,
+              const unsigned char* __restrict__ grid, const unsigned char* __restrict__ tone, const int cols,
+              const int rows, const int pad, const float a, const float lamp, const int frame_no)
+{
+    const int bx = blockIdx.x * blockDim.x + threadIdx.x, by = blockIdx.y * blockDim.y + threadIdx.y;
+    if (bx >= (pw >> 1) || by >= (ph >> 1)) return;
+    const int px = x0 + (bx << 1), py = y0 + (by << 1);
+    if (px + 1 >= W || py + 1 >= H || px < 0 || py < 0) return;
+    for (int dy = 0; dy < 2; ++dy) for (int dx = 0; dx < 2; ++dx) {
+        const int x = px + dx, y = py + dy;
+        const int lx = x - x0 - pad, ly = y - y0 - pad;
+        float cov = 0.f;
+        bool warn = false;
+        if (lx >= 0 && ly >= 0) {
+            const int cx = lx / cw, cy = ly / ch;
+            if (cx < cols && cy < rows) {
+                int g = grid[cy * cols + cx];
+                if (cy == 0 && cx >= cols - 8 && cx < cols - 1) {
+                    int v = frame_no;
+                    const int d = cols - 2 - cx;
+                    for (int i = 0; i < 6; ++i) { if (i < d) v /= 10; }
+                    g = 16 + (v % 10);
+                }
+                if (g < 0 || g >= nglyph) g = 0;
+                cov = atlas[(g * ch + (ly - cy * ch)) * cw + (lx - cx * cw)] * (1.f / 255.f);
+                if (cy == 0 && cx == cols - 1) cov = fminf(fmaxf(lamp, 0.f), 1.f);
+                warn = tone[cy] != 0;
+            }
+        }
+        uchar4* q = out + (size_t)y * W + x;
+        const float r = 7.f + ((warn ? 255.f : 251.f) - 7.f) * cov, g = 7.f + ((warn ? 230.f : 251.f) - 7.f) * cov, b = 7.f + ((warn ? 104.f : 251.f) - 7.f) * cov;
+        q->x = u8(q->x + (r - q->x) * a); q->y = u8(q->y + (g - q->y) * a); q->z = u8(q->z + (b - q->z) * a);
+        q->w = u8(255.f * (1.f - a));
+    }
+}
+
 // out = a + (b - a) * p, per channel, in sRGB-encoded space (what CSS opacity does).  Two pixels per thread.
 __device__ __forceinline__ unsigned int mix_px(const unsigned int a, const unsigned int b,
                                                const float p, const float q) {
@@ -266,6 +307,7 @@ class CoreKernels:
         self.k_fill = mod.get_function("fill_u32")
         self.k_rgb_to_rgba = mod.get_function("rgb_to_rgba")
         self.k_hud = mod.get_function("hud_nv12")
+        self.k_hud_rgba = mod.get_function("hud_rgba")
         self.k_db_cells = mod.get_function("deband_cells")
         self.k_db_blur = mod.get_function("deband_blur")
         self._db_size: Optional[tuple[int, int]] = None
@@ -275,17 +317,23 @@ class CoreKernels:
     def rgba_to_nv12(self, rgba, nv12, w: int, h: int, gain: float = 1.0, deband: float = DEBAND) -> None:
         y = nv12[: w * h]
         uv = nv12[w * h:]
-        c, cw, ch = self._deband_cells(w, h)
         if deband > 0.0:
-            g = ((cw + 15) // 16, (ch + 7) // 8, 1)
-            self.k_db_cells(g, (16, 8, 1), (rgba, self._db_cells, np.int32(w), np.int32(h), np.int32(c), np.int32(cw),
-                                            np.int32(ch)))
-            self.k_db_blur(g, (16, 8, 1), (self._db_cells, self._db_smooth, np.int32(cw), np.int32(ch),
-                                           np.float32(max(gain, 1e-3) * 219.0 / 255.0)))
+            _, _, c, cw, ch = self.deband(rgba, w, h, gain)
+        else:
+            c, cw, ch = self._deband_cells(w, h)
         block = (32, 8, 1)
         grid = ((w // 2 + 31) // 32, (h // 2 + 7) // 8, 1)
         self.k_nv12(grid, block, (rgba, y, uv, np.int32(w), np.int32(h), np.float32(gain), np.float32(deband),
                                   self._db_cells, self._db_smooth, np.int32(c), np.int32(cw), np.int32(ch)))
+
+    def deband(self, rgba, w: int, h: int, gain: float = 1.0) -> tuple:
+        """The debanding's cells (mean code, range) and their smooth picture: (cells, smooth, size, across, down)."""
+        c, cw, ch = self._deband_cells(w, h)
+        g = ((cw + 15) // 16, (ch + 7) // 8, 1)
+        self.k_db_cells(g, (16, 8, 1), (rgba, self._db_cells, np.int32(w), np.int32(h), np.int32(c), np.int32(cw), np.int32(ch)))
+        self.k_db_blur(g, (16, 8, 1), (self._db_cells, self._db_smooth, np.int32(cw), np.int32(ch),
+                                       np.float32(max(gain, 1e-3) * 219.0 / 255.0)))
+        return self._db_cells, self._db_smooth, c, cw, ch
 
     def _deband_cells(self, w: int, h: int) -> tuple[int, int, int]:
         """The debanding's cell grid for this frame size, its two small buffers made once per size."""
@@ -414,6 +462,7 @@ class RenderContext:
         self.cp = cp
         self.gpu = gpu
         self.width, self.height, self.fps = width, height, fps
+        self.hdr = False                         # the stream is HDR: a scene may draw a map of its light (plugins.base.Source.hdr_more)
         self.device = cp.cuda.Device(gpu)
         with self.device:
             self.stream = priority_stream(cp, RENDER_PRIORITY)

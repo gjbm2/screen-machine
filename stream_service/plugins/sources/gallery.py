@@ -1174,6 +1174,7 @@ class _Slot:
 
 class Gallery(Source):
     name = "gallery"
+    hdr = "none"
     label = "Gallery"
     description = "The screen's own pictures, drifting and turning on the music's phrases, bars or beats."
     tags = {"family": "light", "dims": "2d", "technique": ["projection"], "moods": ["elegant", "dreamy"]}

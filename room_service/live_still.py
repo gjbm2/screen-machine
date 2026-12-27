@@ -45,6 +45,15 @@ async def first_frame(http: aiohttp.ClientSession, url: str) -> bytes:
     raise NoStill("the stream ended")
 
 
+def _from_hdr(small: Any) -> Any:
+    """A small picture of an HDR stream (PQ, BT.2020, white at 203 nits) as an SDR one: past white it is cut off, as the pages do (sdrCanvas.ts)."""
+    import numpy as np
+    e = np.maximum(small[..., ::-1].astype(np.float32) / 255.0, 0.0) ** (1 / 78.84375)
+    light = 10000 / 203 * (np.maximum(e - 0.8359375, 0) / (18.8515625 - 18.6875 * e)) ** (1 / 0.1593017578125)
+    rgb = np.clip(light @ np.array([[1.660491, -0.124550, -0.018151], [-0.587641, 1.132900, -0.100579], [-0.072850, -0.008349, 1.118730]], np.float32), 0, 1)
+    return (255 * np.where(rgb <= 0.0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - 0.055) + 0.5).astype(np.uint8)[..., ::-1]
+
+
 def _shrink_here(mp4: bytes) -> bytes:
     import cv2
     shm = Path("/dev/shm")
@@ -60,6 +69,8 @@ def _shrink_here(mp4: bytes) -> bytes:
         raise NoStill("the frame couldn't be read")
     h, w = frame.shape[:2]
     small = cv2.resize(frame, (WIDTH, max(1, round(h * WIDTH / w))), interpolation=cv2.INTER_AREA)
+    if b"mdcv" in mp4[:4096]:                    # (stream_service/encode/hdr.py's box)
+        small = _from_hdr(small)
     return cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 78])[1].tobytes()
 
 
@@ -73,7 +84,8 @@ async def shrink(mp4: bytes, ffmpeg: str = "ffmpeg") -> bytes:
 async def _shrink_ffmpeg(mp4: bytes, ffmpeg: str) -> bytes:
     p = await asyncio.create_subprocess_exec(
         "nice", "-n", "15", ffmpeg, "-v", "error", "-threads", "1", "-i", "pipe:0", "-frames:v", "1",
-        "-vf", f"scale={WIDTH}:-2:flags=area", "-q:v", "5", "-f", "mjpeg", "pipe:1",
+        "-vf", ("zscale=t=linear:npl=203:p=bt709,format=gbrpf32le,zscale=t=iec61966-2-1:m=bt709,format=yuv420p," if b"mdcv" in mp4[:4096] else "")
+        + f"scale={WIDTH}:-2:flags=area", "-q:v", "5", "-f", "mjpeg", "pipe:1",
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     try:
         out, err = await asyncio.wait_for(p.communicate(mp4), SHRINK_S)

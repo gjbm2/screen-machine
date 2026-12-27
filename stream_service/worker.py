@@ -338,7 +338,7 @@ class Worker:
             was = self._ahead
             if was is None or was["key"] != key:
                 obj = self._cls(d["cls"]).load(gpu=self.gpu, screen=d["screen"], width=d["width"], height=d["height"],
-                                               fps=d["fps"], params=d["params"])
+                                               fps=d["fps"], params=d["params"], hdr=bool(d.get("hdr")))
                 self._ahead = {"key": key, "obj": obj}
                 if was is not None and was["obj"] is not None:
                     was["obj"].close()

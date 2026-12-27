@@ -68,7 +68,9 @@ void false_painting(const uchar4* __restrict__ a, const uchar4* __restrict__ b, 
         }
         c = mix4(c, p, cover);
     }
-    out[y * W + x] = pack(c);
+    uchar4 o = pack(c);
+    o.w = (unsigned char)(255.f * (1.f - cover) + 0.5f);      // how much of the pixel is `b` (scene_alpha)
+    out[y * W + x] = o;
 }
 """
 
@@ -79,6 +81,7 @@ class FalsePainting(Transition):
     description = "The picture slides up like a painting on a hidden panel, and the new one is the window behind it."
     default_duration_s = 3.0
     covers = True
+    scene_alpha = True
     sound = "motor"
     params = {
         "edge": {"type": "number", "minimum": 0.0, "maximum": 0.05, "default": 0.024,

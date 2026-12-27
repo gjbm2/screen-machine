@@ -469,7 +469,10 @@ class WorkerPool:
         if sw is None or sw.encoder(screen) != "nvenc":
             return None
         from .profiles import PROFILES, at_fps
-        p = self.last_profile.get(screen) or PROFILES.get(str(screen_live(screen).get("profile")))
+        block = screen_live(screen)
+        p = self.last_profile.get(screen) or PROFILES.get(str(block.get("profile")))
+        if p is not None and block.get("hdr") is True:
+            p = p.in_hdr()
         return at_fps(p, sw.fps(screen)) if p is not None else None
 
     def _hello(self, conn: WorkerConn) -> None:
@@ -736,7 +739,8 @@ class EngineProxy:
                                 name=self.name)
         local.encoder = self.encoder
         local.degrade_mode = self.degrade_mode
-        local.direct_ok = bool(self.direct_ok)
+        if self.direct_ok is not None:
+            local.direct_ok = bool(self.direct_ok)
         local.sound = self.sound
         local.frame_hook = self.frame_hook
         if getattr(local, "bus", None) is not None:

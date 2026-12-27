@@ -128,6 +128,31 @@ void band_nv12(unsigned char* __restrict__ Y, unsigned char* __restrict__ UV, co
     uv[0] = u8(128.f + (u0 - 128.f) * ck);
     uv[1] = u8(128.f + (v0 - 128.f) * ck);
 }
+
+// The same on an RGBA frame (hdr_out.py: the copy that becomes the HDR picture). Same arguments; UV is not used.
+extern "C" __global__
+void band_rgba(uchar4* __restrict__ out, const void* UV, const float4* __restrict__ cells,
+               const int W, const int H, const int y0, const int C, const int CW, const int CH, const float level,
+               const float blur, const float gain)
+{
+    const int x = blockIdx.x * blockDim.x + threadIdx.x, dy = blockIdx.y * blockDim.y + threadIdx.y, y = y0 + dy;
+    const int bh = H - y0;
+    if (x >= W || dy >= bh) return;
+    const float p = prof((float)(H - 1 - y) / (float)bh), a = level * p;
+    if (a < 0.003f) return;
+    const float bw = blur * level * fminf(p / 0.4f, 1.f);
+    const float fx = (x + 0.5f) / (float)C - 0.5f, fy = (dy + 0.5f) / (float)C - 0.5f;
+    const float3 s0 = cell_at(cells, fx - 1.f, fy - 1.f, CW, CH), s1 = cell_at(cells, fx + 1.f, fy - 1.f, CW, CH);
+    const float3 s2 = cell_at(cells, fx - 1.f, fy + 1.f, CW, CH), s3 = cell_at(cells, fx + 1.f, fy + 1.f, CW, CH);
+    uchar4* q = out + (size_t)y * W + x;
+    const float r = q->x + bw * (0.25f * (s0.x + s1.x + s2.x + s3.x) - q->x);
+    const float g = q->y + bw * (0.25f * (s0.y + s1.y + s2.y + s3.y) - q->y);
+    const float b = q->z + bw * (0.25f * (s0.z + s1.z + s2.z + s3.z) - q->z);
+    const float l = luma709(r, g, b), ck = 1.f - 0.3f * a;
+    const float f = 0.06711056f * x + 0.00583715f * y, h = 52.9829189f * (f - floorf(f)), n = h - floorf(h) - 0.5f;     // (no steps in the dark slope)
+    const float d = l * (1.f - a) + n;
+    q->x = u8(d + ck * (r - l)); q->y = u8(d + ck * (g - l)); q->z = u8(d + ck * (b - l));
+}
 """
 
 
@@ -149,13 +174,15 @@ def target(lyr: Any) -> float:
 class LyricBand:
     """Render thread. ``step`` once a frame (the fade), ``draw`` when it is up."""
 
-    def __init__(self, w: int, h: int) -> None:
+    def __init__(self, w: int, h: int, rgba: bool = False) -> None:
+        """``rgba``: ``draw`` is given an RGBA frame (HDR), not NV12."""
         import cupy as cp
 
         from .gpu import raw_module
         mod = raw_module(_SRC)
         self.k_down = mod.get_function("band_down")
-        self.k_band = mod.get_function("band_nv12")
+        self.k_band = mod.get_function("band_rgba" if rgba else "band_nv12")
+        self.per = 1 if rgba else 2                  # pixels to a thread, each way
         self.w, self.h = int(w), int(h)
         bh = int(round(self.h * BAND_FRAC)) & ~1
         self.y0 = self.h - bh
@@ -186,7 +213,7 @@ class LyricBand:
                      np.int32(self.cw), np.int32(self.ch)))
         y, uv = nv12[: w * h], nv12[w * h:]
         bh = h - self.y0
-        self.k_band(((w // 2 + 31) // 32, (bh // 2 + 7) // 8, 1), (32, 8, 1),
+        self.k_band(((w // self.per + 31) // 32, (bh // self.per + 7) // 8, 1), (32, 8, 1),
                     (y, uv, self.cells, np.int32(w), np.int32(h), np.int32(self.y0), np.int32(self.c),
                      np.int32(self.cw), np.int32(self.ch), np.float32(level), np.float32(BLUR),
                      np.float32(max(gain, 1e-3))))

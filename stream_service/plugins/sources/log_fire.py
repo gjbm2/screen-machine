@@ -67,7 +67,7 @@ from stream_service.gpu import raw_module
 from stream_service.plugins.base import Source
 
 from stream_service.plugins._lib.cuda import HELPERS, launch_2d
-from stream_service.plugins._lib.own_hdr import MAP, PEAK_X, HdrSource
+from stream_service.plugins._lib.hdr_light import MAP, PEAK_X
 from stream_service.plugins._lib.logpile import make_pile, where_to_lay
 from stream_service.plugins._lib.params import num, standard_scene_params
 from stream_service.plugins._lib.upsample import internal_size, present
@@ -6611,7 +6611,7 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
     col.x = fmaxf(col.x, 0.f) * ex_; col.y = fmaxf(col.y, 0.f) * ex_; col.z = fmaxf(col.z, 0.f) * ex_;
     const float go = P[P_GAINOUT];
     float3 hot = f3(0.f, 0.f, 0.f);
-    if (more) {                                                  // the picture an HDR screen gets (own_hdr.py): its flames keep more of their colour
+    if (more) {                                                  // the picture an HDR screen gets (hdr_light.py): its flames keep more of their colour
         const float a = P[P_INSET], sp = P[P_SHP], k = 1.f - 3.f * a, s1 = a * (col.x + col.y + col.z);
         const float r = shoulder_to(k * col.x + s1, sp, top), g = shoulder_to(k * col.y + s1, sp, top), b = shoulder_to(k * col.z + s1, sp, top);
         const float s2 = a * (r + g + b), ik = 1.f / k;
@@ -8141,7 +8141,7 @@ def lay_coals(sites: np.ndarray, bed: np.ndarray, logs: np.ndarray) -> np.ndarra
     return c[ok][:MAXCO].astype(np.float32)
 
 
-class LogFire(HdrSource, Source):
+class LogFire(Source):
     name = "log_fire"
     label = "Log fire"
     description = "A hearth fire: simulated flames over a pile of logs, with embers, sparks and its own light."
@@ -8611,18 +8611,17 @@ class LogFire(HdrSource, Source):
         self._review_at = self.frame
         log.info("log_fire: zoom %.2f, vertical shift %+.2f: the picture traced again", self.zoom, self.vshift)
 
-    more = None                                          # how much more light an HDR screen gets (lf_comp, own_hdr.py)
+    more = None                                          # how much more light an HDR screen gets (lf_comp, hdr_light.py)
 
     def _more(self, w: int, h: int):
-        if not self.hdr_on:
+        if not getattr(self.ctx, "hdr", False):
             return np.uint64(0)
         if self.more is None or self.more.shape[:2] != (h, w):
             self.more = self.ctx.cp.zeros((h, w, 4), self.ctx.cp.uint8)
         return self.more
 
     def close(self) -> None:
-        self.hdr_close()
-        self.more = None
+        self.more = self.hdr_more = None
         if getattr(self, "pile", None) is not None:
             self.pile.close()                            # (its process ends with it)
             self.pile = None
@@ -10182,7 +10181,7 @@ class LogFire(HdrSource, Source):
         # (ctx.fps: the stream's, divided while it holds).  It was the shortest gap ever seen between renders: one
         # early render made every normal frame look late, and the physics dropped to 60 steps for good (owner, 22
         # Dec: "we had better flicking performance this morning").
-        fz = float(getattr(self.ctx, "fps", 0) or 0) / self.hdr_every
+        fz = float(getattr(self.ctx, "fps", 0) or 0)
         if fz > 0.0:
             self._fps_full = max(getattr(self, "_fps_full", 0.0), fz)
             self.dt_frame = 1.0 / self._fps_full
@@ -10338,7 +10337,6 @@ class LogFire(HdrSource, Source):
             present(self.ctx, self.buf, out)
             if self.mirror:
                 out[...] = out[:, ::-1].copy()
-        if self.hdr_on:
-            self.hdr_drawn(out, self.more[:, ::-1].copy() if self.mirror else self.more, w, h, dt)
+        self.hdr_more = None if self.more is None else (self.more, w, h, bool(self.mirror))
         self._detail_step(dt)
         self._frame_times(True)

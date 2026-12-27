@@ -58,6 +58,8 @@ stream_service/plugins/<kind>/<name>.presets.yaml   1–3 presets for your plug-
 
 **Frames:** CuPy `uint8` arrays of shape (H, W, 4), sRGB-encoded RGBA. Alpha is ignored; write 255. Blend in sRGB space like CSS, unless you have a reason not to.
 
+**HDR screens (27 Dec).** Both TVs are HDR and the renderer makes the HDR picture from your SDR one (`stream_service/hdr_out.py`): white is 203 nits, and a scene's sparks and glows near white get up to twice that. Nothing to do for that. A source that shows photographs, art or film says `hdr = "none"`. One that knows its own light can draw a map of the extra light (`hdr_more`; `_lib/hdr_light.py`, as `log_fire.py` does).
+
 **Source:**
 - `setup(ctx, params)`: call `super().setup(ctx, params)` first, then allocate everything.
 - `render(t_local, dt, out)`: call `p = self.step_params(dt)` once per frame to get the eased params, then draw into `out` (the output size).

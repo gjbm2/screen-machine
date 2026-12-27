@@ -388,6 +388,7 @@ class Ahead:
 
 class Aquarium(Source):
     name = "aquarium"
+    hdr = "film"
     entrance = "false-painting"
     label = "Aquarium"
     description = "A living reef behind the glass: shoals, rays, corals and sunlight, drawn as it happens."
@@ -408,11 +409,12 @@ class Aquarium(Source):
         return words(params["exhibit"])
 
     @classmethod
-    def load(cls, *, gpu: int, screen: str, width: int, height: int, fps: float, params: dict) -> Optional[Ahead]:
+    def load(cls, *, gpu: int, screen: str, width: int, height: int, fps: float, params: dict, hdr: bool = False) -> Optional[Ahead]:
         url = af.service_url()
         if not url:
             return None
         feed = af.acquire(gpu, screen, params["exhibit"], url, width, height, fps)
+        feed.set_hdr(hdr and not (params["exhibit"] in OUTDOOR and float(params["window"]) > 0.0))      # as want_hdr
         feed.set_params(**cls._asked(params))
         return Ahead(feed)
 
@@ -445,6 +447,8 @@ class Aquarium(Source):
         if url:
             events = [cp.cuda.Event(block=False, disable_timing=True) for _ in range(af.N_SLOTS)]
             self.feed = af.acquire(ctx.gpu, screen, exhibit, url, self.W, self.H, ctx.fps)
+            if getattr(ctx, "hdr", False):          # (asked for later, its view is opened twice)
+                self.want_hdr(True)
             self.reader = af.Reader(self.feed, events)
             self.feed.set_params(**self._asked(params))
             until = time.monotonic() + SETUP_WAIT_S

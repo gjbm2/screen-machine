@@ -506,6 +506,7 @@ class _ArtFeed:
 
 class LiveArtSource(Source):
     name = "live_art"
+    hdr = "none"
     label = "Live art"
     description = "The screen's current art, live from the art page, as a scene for effects to play on."
     params = {
