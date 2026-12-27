@@ -31,7 +31,7 @@ def test_the_curves_leave_the_middle_alone():
 def test_between_two_scenes_the_curve_is_there_before_the_end():
     from stream_service import renderer as r
     a, b = (r.SourceLayer(types.SimpleNamespace(hdr=h), 0.0) for h in ("lift", "none"))
-    curves = {"none": (np.zeros(256), 1.0), "lift": (np.ones(256), 1.0)}
+    curves = {"none": (np.zeros(256), 1.0, 0.0), "lift": (np.ones(256), 1.0, 1.0)}
     lay = r.TransitionLayer(a, b, types.SimpleNamespace(duration_s=1.0), 0, kind="out", tid=1, notify=lambda *_: None)
     at = [r.hdr_curve(lay, types.SimpleNamespace(n=n, fps=60), curves)[0][255] for n in (0, 21, 50, 60)]
     assert at[0] == 1.0 and at[1] == pytest.approx(0.51) and at[2:] == [0.0, 0.0]
@@ -82,18 +82,25 @@ def lin(code):
     return np.where(e <= 0.04045, e / 12.92, ((e + 0.055) / 1.055) ** 2.4)
 
 
-def shown(ctx, rgb, curve="none", more=None, level=1.0, lay=None, frames=1):
+def page(code):
+    """What the TV's own PC makes of the page's still (measured, 27 Dec)."""
+    return (np.asarray(code) / 255) ** 2.2
+
+
+def shown(ctx, rgb, curve="none", more=None, level=1.0, lay=None, frames=1, share=None):
     from stream_service.hdr_out import HdrOut
     cp = ctx.cp
     h = HdrOut(ctx)
     pic = np.zeros((H, W, 4), np.uint8)
     pic[..., :3] = rgb
+    if share is not None:
+        pic[..., 3] = share
     pic, out = cp.asarray(pic), cp.empty(W * H * 3 // 2, cp.uint16)
     for _ in range(frames):
         h.follow(h.curves[curve], more, 1 / 60)
         if lay is not None:
             lay(h.over(pic))
-        h.draw(pic, out, level, 1 / 60, lay is not None)
+        h.draw(pic, out, level, 1 / 60, lay is not None, masked=share is not None)
     return nits(out)
 
 
@@ -101,12 +108,25 @@ def shown(ctx, rgb, curve="none", more=None, level=1.0, lay=None, frames=1):
 @pytest.mark.parametrize("code", [(255, 255, 255), (128, 128, 128), (20, 20, 20), (0, 0, 0), (200, 40, 30), (30, 90, 220)])
 def test_below_white_it_is_the_sdr_picture(ctx, code):
     got = shown(ctx, code)[40:-40, 40:-40].mean((0, 1))
-    assert np.allclose(got, 203 * lin(code), atol=max(0.15, 0.02 * 203 * lin(code).max()))
+    assert np.allclose(got, 203 * page(code), atol=max(0.15, 0.02 * 203 * page(code).max()))
+    got = shown(ctx, code, "film")[40:-40, 40:-40].mean((0, 1))
+    if max(code) < 180:
+        assert np.allclose(got, 203 * lin(code), atol=max(0.15, 0.02 * 203 * lin(code).max()))
+
+
+@pytest.mark.gpu
+def test_under_a_painting_the_art_is_the_pages_and_the_scene_its_own(ctx):
+    share = np.zeros((H, W), np.uint8)
+    share[H // 2:] = 255                             # the painting has risen half way
+    got = shown(ctx, (16,) * 3, "film", share=share)
+    assert got[40:H // 2 - 40, 40:-40].mean() == pytest.approx(203 * page(16), rel=0.1)
+    assert got[H // 2 + 40:-40, 40:-40].mean() == pytest.approx(203 * lin(16), rel=0.1)
+    assert lin(16) > 2 * page(16)
 
 
 @pytest.mark.gpu
 def test_the_rooms_brightness_is_put_on_the_codes(ctx):
-    assert shown(ctx, (200,) * 3, level=0.5)[100:200, 100:200].mean() == pytest.approx(203 * lin(100), rel=0.03)
+    assert shown(ctx, (200,) * 3, level=0.5)[100:200, 100:200].mean() == pytest.approx(203 * page(100), rel=0.03)
 
 
 @pytest.mark.gpu
@@ -136,11 +156,11 @@ def test_a_scenes_map_comes_up_and_can_be_mirrored(ctx):
     m[:, :W // 4] = 153                              # one doubling, on the left half
     for flip in (False, True):
         more = (cp.asarray(m), W // 2, H // 2, flip)
-        got = shown(ctx, (128,) * 3, more=more, frames=100)
+        got = shown(ctx, (128,) * 3, "lift", more=more, frames=100)
         left, right = got[100:200, 60:200].mean(), got[100:200, -200:-60].mean()
         assert (right if flip else left) == pytest.approx(2 * 203 * lin(128), rel=0.03)
         assert (left if flip else right) == pytest.approx(203 * lin(128), rel=0.03)
-    assert shown(ctx, (128,) * 3, more=more, frames=2)[100:200, :].mean() < 1.05 * 203 * lin(128)      # not at once
+    assert shown(ctx, (128,) * 3, "lift", more=more, frames=2)[100:200, :].mean() < 1.05 * 203 * lin(128)      # not at once
 
 
 @pytest.mark.gpu

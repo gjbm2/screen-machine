@@ -141,7 +141,7 @@ MSG_FRAME = 0x02
 
 def hdr_curve(lay: Any, fc: FrameCtx, curves: dict) -> Optional[tuple]:
     """What the bright end of this picture is to do on an HDR screen (hdr_out.py): (doublings of light, whether by the brightest
-    channel), or None to go on as it was. Between two scenes, on its way from the one's to the other's."""
+    channel, how its codes are read), or None to go on as it was. Between two scenes, on its way from the one's to the other's."""
     if isinstance(lay, EffectLayer):
         return hdr_curve(lay.child, fc, curves)
     if isinstance(lay, SourceLayer):
@@ -154,7 +154,7 @@ def hdr_curve(lay: Any, fc: FrameCtx, curves: dict) -> Optional[tuple]:
         a, b = hdr_curve(lay.a, fc, curves), hdr_curve(lay.b, fc, curves)
         if a is None or b is None:
             return b or a
-        return a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p
+        return tuple(x + (y - x) * p for x, y in zip(a, b))
     return None
 
 
