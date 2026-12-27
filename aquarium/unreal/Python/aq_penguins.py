@@ -21,7 +21,8 @@ from aq_lib import log
 
 S = aq_scene.Scene("Penguins")
 W = aq_open_water.Water(S)
-A = aq_bubbles.Air(S, water=W)
+A = aq_bubbles.Air(S, water=W, quads=128)        # the air the birds drag under: 128 quads a point, not 256. 27 Dec, P4000, the live view: its 40 rows of 256 cost 7.4 ms of
+                                                 # 20.5 (translucency 3.0, velocity 4.4), all of them in use; through the bubble the birds are small (platform/bubbles.md: Q128 for a small or far scene)
 LOOKS = {"Bird_A": "A", "Bird_B": "B", "Bird_C": "C", "Bird_Young": "Young"}          # the spec's looks: a skin each
 FAR_CM = (150.0, 450.0)          # a bird further than these from the camera walks its middle line in 20, then 10 steps, not 80 (penguins_move.hlsl; penguins_move_check: within
                                  # 0.4 and 0.8 mm of the 80 steps' on a 65 cm bird). 27 Dec, 80 birds: the walk was most of the movement's cost
@@ -51,6 +52,8 @@ def bird():
     # far or near: by the instance's own origin (the point less its offset along the instance's axes), so that every point of one bird agrees
     far = g.custom("bird far", "float3 o = WP - (Ex * LP.x + Ey * LP.y + Ez * LP.z); float d = length(o - Cam); return d > %.1f ? 2.0 : d > %.1f ? 1.0 : 0.0;" % (FAR_CM[1], FAR_CM[0]),
                    {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"), "LP": lp, "Ex": ex, "Ey": ey, "Ez": ez}, 1)
+    far = g.was(far, g.node("Constant", r=2.0))         # where it was last frame (the velocity pass only): 10 steps, within 0.8 mm, a quarter of a pixel at 1 m; the drawn
+                                                        # pose keeps its own steps, so the passes' depths still agree (27 Dec, P4000: the velocity pass was the most)
     move = g.custom("bird move", S.code("penguins_move", **n["move"]),
                     {"LP": lp, "Nw": nw, "Part": g.node("TextureCoordinate", coordinate_index=1), "More": g.node("TextureCoordinate", coordinate_index=2), "VC": g.vertex_colour(),
                      "Ex": ex, "Ey": ey, "Ez": ez, "Bend": r["Bend"], "K": r["K"], "WL": four("wing left", *x[0:4]), "WR": four("wing right", *x[5:9]),
@@ -71,6 +74,19 @@ def bird():
     for look, k in LOOKS.items():
         S.instance(look, m, textures={"BodyC": "T_Penguins_Body_%s_C" % k})
     log("penguins: the bird and its", len(LOOKS), "skins")
+
+
+def bird_lods(sizes=None):
+    """The bird mesh's levels of detail: says their points and switch sizes; with `sizes` (one per level below the first), sets and saves them
+    (aq_scene only sets them when the mesh is brought in again; aquarium/tools/penguins_spec.py carries the same numbers)."""
+    ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    path = S.path("SM_Penguins_Humboldt")
+    sm = unreal.load_asset(path)
+    if sizes:
+        ed.set_lod_screen_sizes(sm, [1.0] + [float(s) for s in sizes])
+        unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
+    got = ed.get_lod_screen_sizes(sm) if hasattr(ed, "get_lod_screen_sizes") else "?"
+    log("penguins: bird lods", ed.get_lod_count(sm), [ed.get_number_verts(sm, i) for i in range(ed.get_lod_count(sm))], got, "radius", sm.get_bounds().sphere_radius)
 
 
 def set_():

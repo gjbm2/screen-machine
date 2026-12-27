@@ -173,7 +173,11 @@ def _uv(name, u, v):
 
 
 DETAIL = {0: dict(rings=(26, 44, 62), around=64, wing=26, across=13, toe=7, tails=16, eye=3, loft=9), 1: dict(rings=(10, 17, 26), around=28, wing=12, across=6, toe=4, tails=9, eye=1, loft=5),
-          2: dict(rings=(4, 7, 12), around=12, wing=6, across=4, toe=2, tails=1, eye=0, loft=3)}
+          2: dict(rings=(4, 7, 12), around=12, wing=6, across=4, toe=2, tails=1, eye=0, loft=3), 3: dict(rings=(7, 12, 19), around=20, wing=9, across=5, toe=3, tails=5, eye=1, loft=4)}
+# the scene's files and the level each is made at. 27 Dec, the bubble's wide camera: the plug-in draws every bird at the mesh's first level whatever its size on the
+# screen (a cost run with r.ForceLOD=1 cost 3.9 ms less on the P4000 and looked the same, the nearest birds too), so the first is level 1; 3 lies between 1 and 2.
+# Level 0 stays the skin's maps' measure (penguins_bird_skin) and the move check's.
+FILES = {"SM_Penguins_Humboldt": 1, "SM_Penguins_Humboldt_L1": 3, "SM_Penguins_Humboldt_L2": 2}
 
 
 along_ = along
@@ -405,7 +409,7 @@ class Bird:
 
     def _band(self, d):
         """The keepers' band: a loose loop of plastic round the root of the left wing, 7 mm wide, its colour the bird's own."""
-        na = {26: 30, 12: 14, 6: 7}[d["wing"]]
+        na = {26: 30, 12: 14, 9: 10, 6: 7}[d["wing"]]
         a = np.linspace(0, 2 * np.pi, na + 1)
         cs = lambda x, n: np.sign(x) * np.abs(x) ** n
         c, h = .0060 + .0318 * cs(np.cos(a), .9), .0102 * cs(np.sin(a), .8) - .0010
@@ -546,10 +550,9 @@ def export():
     from aquarium.tools import penguins_bird_skin as K
     from aquarium.tools import scene_glb as G
     out = G.folder("penguins")
-    for level in (0, 1, 2):
+    for name, level in FILES.items():
         b = Bird(level)
         uvs, col = b.data()
-        name = "SM_Penguins_Humboldt" + (f"_L{level}" if level else "")         # the name the scene's file has
         G.glb(out / f"{name}.glb", name, b.P, b.faces, G.smooth(b.P, b.faces), uvs, col)
         print("   size", np.round(np.ptp(b.P, axis=0), 3))
     K.export(out)
