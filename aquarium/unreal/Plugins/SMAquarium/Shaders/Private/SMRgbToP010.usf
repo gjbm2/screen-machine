@@ -46,44 +46,77 @@ float4 Spline(float T)
 	return float4(Far.x, Near, Far.y);
 }
 
-float3 Take(int2 At)
+// A group writes 16 x 16 pixels, and those need few of the picture's own (14 x 14 from 1440 lines to 2160): they are read once and shared.
+// Reading 16 for each pixel sent took the P4000 up to 1 ms a frame more (27 Dec).
+#define SPAN 20
+groupshared float4 Shared[SPAN * SPAN];		// the colour, and its light
+
+float2 From(float2 At)		// a place in what is sent, in pixels whose centres are whole numbers, as one in the picture
 {
-	const float2 From = (clamp(At, 0, SentSize - 1) + 0.5) * float2(PictureSize) / float2(SentSize) - 0.5;
-	const int2 First = int2(floor(From));
-	const float2 T = From - First;
-	const float4 Cx = Cubic(T.x), Cy = Cubic(T.y), Sx = Spline(T.x), Sy = Spline(T.y);
-	float3 Sharp = 0.0, Soft = 0.0, Low = 1.0, High = 0.0;
-	for (int Y = 0; Y < 4; ++Y)
-	{
-		for (int X = 0; X < 4; ++X)
-		{
-			const float3 V = Load(First + int2(X, Y) - 1);
-			Sharp += Cx[X] * Cy[Y] * V;
-			Soft += Sx[X] * Sy[Y] * V;
-			if ((X == 1 || X == 2) && (Y == 1 || Y == 2))
-			{
-				Low = min(Low, V);
-				High = max(High, V);
-			}
-		}
-	}
-	// the detail of the light alone: a colour's own would fringe
-	const float More = SHARPEN * dot(Sharp - Soft, float3(0.2627, 0.6780, 0.0593));
-	const float3 Slack = 0.12 * (High - Low) + 0.002;
-	return saturate(clamp(Sharp + More, Low - Slack, High + Slack));
+	return (At + 0.5) * float2(PictureSize) / float2(SentSize) - 0.5;
 }
 
-float3 Glance(int2 At)		// for the colours only, which are sent at half the size: a plain mean of four does
+int2 FirstOf(uint2 Group) { return int2(floor(From(float2(Group) * 16.0))) - 1; }
+
+float Light(int2 At, int2 First)
 {
-	const float2 From = (clamp(At, 0, SentSize - 1) + 0.5) * float2(PictureSize) / float2(SentSize) - 0.5;
-	const int2 First = int2(floor(From));
-	const float2 T = From - First;
-	return lerp(lerp(Load(First), Load(First + int2(1, 0)), T.x), lerp(Load(First + int2(0, 1)), Load(First + int2(1, 1)), T.x), T.y);
+	const float2 Place = From(At);
+	const int2 Pixel = int2(floor(Place));
+	const float2 T = Place - Pixel;
+	const float4 Cx = Cubic(T.x), Cy = Cubic(T.y), Sx = Spline(T.x), Sy = Spline(T.y);
+	const int2 Q = Pixel - First - 1;
+	float Sum = 0.0, Low = 1.0, High = 0.0;
+	for (int Y = 0; Y < 4; ++Y)
+	{
+		const int Row = (Q.y + Y) * SPAN + Q.x;
+		const float4 V = float4(Shared[Row].w, Shared[Row + 1].w, Shared[Row + 2].w, Shared[Row + 3].w);
+		Sum += (1.0 + SHARPEN) * Cy[Y] * dot(Cx, V) - SHARPEN * Sy[Y] * dot(Sx, V);
+		if (Y == 1 || Y == 2)
+		{
+			Low = min(Low, min(V.y, V.z));
+			High = max(High, max(V.y, V.z));
+		}
+	}
+	const float Slack = 0.12 * (High - Low) + 0.002;
+	return saturate(clamp(Sum, Low - Slack, High + Slack));
+}
+
+float3 Colour(float2 At, int2 First)		// for the colours only, which are sent at half the size: between four does
+{
+	const float2 Place = From(At);
+	const int2 Pixel = int2(floor(Place));
+	const float2 T = Place - Pixel;
+	const int2 Q = Pixel - First;
+	const int I = Q.y * SPAN + Q.x;
+	return lerp(lerp(Shared[I].rgb, Shared[I + 1].rgb, T.x), lerp(Shared[I + SPAN].rgb, Shared[I + SPAN + 1].rgb, T.x), T.y);
+}
+
+[numthreads(8, 8, 1)]
+void MainCS(uint2 Id : SV_DispatchThreadID, uint2 Group : SV_GroupID, uint Index : SV_GroupIndex)
+{
+	const float3 K = float3(0.2627, 0.6780, 0.0593);
+	const int2 First = FirstOf(Group);
+	const int2 Span = min(int2(floor(From(float2(Group) * 16.0 + 15.0))) + 3 - First, SPAN);
+	for (int N = Index; N < Span.x * Span.y; N += 64)
+	{
+		const int2 Q = int2(N % Span.x, N / Span.x);
+		const float3 V = Load(First + Q);
+		Shared[Q.y * SPAN + Q.x] = float4(V, dot(V, K));
+	}
+	GroupMemoryBarrierWithGroupSync();
+
+	const int2 Corner = int2(Id) * 2;
+	for (int I = 0; I < 4; ++I)
+	{
+		const int2 At = Corner + int2(I & 1, I >> 1);
+		OutLuma[At] = Hold(64.0 + 876.0 * Light(At, First), At, 0.0);
+	}
+	const float3 Mean = 0.5 * (Colour(Corner + float2(-0.5, 0.5), First) + Colour(Corner + float2(0.5, 0.5), First));
+	const float Y = dot(Mean, K);
+	const float Cb = (Mean.b - Y) / 1.8814, Cr = (Mean.r - Y) / 1.4746;
+	OutChroma[Id] = float2(Hold(512.0 + 896.0 * Cb, Id, 17.0), Hold(512.0 + 896.0 * Cr, Id, 41.0));
 }
 #else
-float3 Take(int2 At) { return Load(At); }
-float3 Glance(int2 At) { return Load(At); }
-#endif
 
 [numthreads(8, 8, 1)]
 void MainCS(uint2 Id : SV_DispatchThreadID)
@@ -93,9 +126,9 @@ void MainCS(uint2 Id : SV_DispatchThreadID)
 	float3 Sum = 0.0;
 	for (int Row = 0; Row < 2; ++Row)
 	{
-		const float3 Before = Glance(Corner + int2(-1, Row));
-		const float3 Even = Take(Corner + int2(0, Row));
-		const float3 Odd = Take(Corner + int2(1, Row));
+		const float3 Before = Load(Corner + int2(-1, Row));
+		const float3 Even = Load(Corner + int2(0, Row));
+		const float3 Odd = Load(Corner + int2(1, Row));
 		Sum += Before + 2.0 * Even + Odd;
 		OutLuma[Corner + int2(0, Row)] = Hold(64.0 + 876.0 * dot(Even, K), Corner + int2(0, Row), 0.0);
 		OutLuma[Corner + int2(1, Row)] = Hold(64.0 + 876.0 * dot(Odd, K), Corner + int2(1, Row), 0.0);
@@ -105,3 +138,4 @@ void MainCS(uint2 Id : SV_DispatchThreadID)
 	const float Cb = (Mean.b - Y) / 1.8814, Cr = (Mean.r - Y) / 1.4746;
 	OutChroma[Id] = float2(Hold(512.0 + 896.0 * Cb, Id, 17.0), Hold(512.0 + 896.0 * Cr, Id, 41.0));
 }
+#endif

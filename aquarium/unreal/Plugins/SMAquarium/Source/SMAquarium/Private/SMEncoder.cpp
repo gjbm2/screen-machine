@@ -16,6 +16,9 @@
 #include "nvEncodeAPI.h"
 #include "Windows/HideWindowsPlatformTypes.h"
 
+static TAutoConsoleVariable<int32> CVarHdrAq(TEXT("sm.HdrAq"), 12,
+	TEXT("How far NVENC moves bits to the flat parts of an HDR view, 1 to 15; 0: not at all. It runs on the card's own compute units. Read as a view opens."));
+
 static constexpr int32 NumPlaces = 3;
 static constexpr double HangSeconds = 10.0;
 
@@ -231,8 +234,9 @@ bool FSMEncoderCore::Open(const FSMVideoFormat& Format)
 	Rate.enableAQ = Rate.enableTemporalAQ = Rate.enableLookahead = 0;
 	if (Format.bHdr)
 	{
-		Rate.enableAQ = 1;
-		Rate.aqStrength = 12;
+		const int32 Strength = FMath::Clamp(CVarHdrAq.GetValueOnAnyThread(), 0, 15);
+		Rate.enableAQ = Strength > 0;
+		Rate.aqStrength = Strength;
 	}
 	Rate.multiPass = NV_ENC_MULTI_PASS_DISABLED;
 	NV_ENC_CONFIG_HEVC& Hevc = Config.encodeCodecConfig.hevcConfig;

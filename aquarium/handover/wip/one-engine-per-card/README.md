@@ -1,3 +1,16 @@
+**27 Dec: both cards run the packaged program (`tools/slot_program.py`), HDR sent at 4K, ray tracing on the RTX 4060 (free in open ocean; +150 MB).** Every scene on both TVs, settled, drawn right:
+
+| fps | open ocean | jellies | penguins | big tank | reef | planted | home reef | kelp | goldfish | deep sea | terrarium | cichlid |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| RTX 4060 (south) | 60 | 60 | 60 | 60 | 60 | 60 | 60 | 60 | 60 | 60 | 60 | 60 |
+| P4000 (north) | 55 to 60 | 60 | 55 | 55 | 48 | 45 | 44 | 43 | 41 | 36 | 33 | 29 |
+
+- Each engine fits its own share (`fit.py`): a better card in the P4000's place shows more with no setting changed.
+- Sending 4K costs the P4000 about 2 ms a frame (reef 53 -> 48 fps, penguins 60 -> 55). Not the encoder's preset, nor its adaptive quantisation (`sm.HdrAq`), nor, any more, the scaling pass.
+  Drawing at 0.42 instead of 0.5 won 4 fps in reef and none in penguins: not kept.
+- `r.PSOPrecache.GlobalShaders=0` is needed: without it the P4000's engine ends at its start (it cannot build the ray-tracing shaders).
+- `tools/scenes.sh SCENE...` measures scenes in turn on both TVs. Processor, whole PC, open ocean on both: 63 to 69 %.
+
 **26 Dec, 21:00: the driver stalled with no Unreal engine running** (both closed at 20:56; the monitors off at 20:57:29, the 5K gone at 21:00:09). So the split is not its cause.
 
 **26 Dec, 09:41: the driver stalled again, and Windows with it.** The monitors went off at 09:34:34. No aquarium was live and no screen had a session. What was running:

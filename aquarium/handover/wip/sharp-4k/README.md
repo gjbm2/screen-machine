@@ -1,3 +1,7 @@
+**27 Dec: the aquarium's HDR is sent at 4K (`--sent-hdr 3840x2160`), live on both TVs.** 1:1 crops of what the TVs play: eyes, gills and edges are there that 1440 lines smear.
+Both TVs show 60 of 60 frames, 67 Mbit/s in all, the TVs' chip 54 % drawing and 42 % decoding. The pass (`SMRgbToP010.usf`) reads each pixel once a block now, same picture.
+The first minute after a start can drop a few frames (57.6 fps once). The "to measure" list below is done.
+
 **26 Dec: `scenes-sharp.patch` is applied and committed.** `draw_size.py` (how large each scene can be drawn in its time; belongs in `stream_service/tools/`) is parked
 until each TV has its own card for the aquarium: that changes what there is room for (owner, 26 Dec). Nothing reads its results yet.
 
