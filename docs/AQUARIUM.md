@@ -234,7 +234,7 @@ after the tonemapper (`SMHdr.usf`), so exposure, grade and the film curve are th
 
 **The way to the TV** (`stream_service/direct.py`). While nothing lies over the scene, the engine's own pictures are sent on in fMP4, not drawn and encoded again. The scene goes on decoding them, and turns
 each into the SDR picture (`_lib/aquarium_hdr.py`), so the first slot with something over it is drawn as always, in the same stream and on the same clock. Drawn instead: another layer, a crossfade, the
-details panel or FPS, the lyric band, an effect, the window's edge (`window` above 0, so the reef until that is 0; it is not even asked for in HDR then), brightness under 0.05, and any player without HDR. A scene whose level has its tone curve off (the jellies), or blue correction and expand gamut on (the cichlid tank), says `hdr: false` in its record: it is never asked for in HDR.
+details panel or FPS, the lyric band, an effect, the window's edge (`window` above 0, so the reef until that is 0; it is not even asked for in HDR then), brightness under 0.05, and any player without HDR. Every scene is in HDR since 27 Dec (owner). The jellies' level has the tone curve off and rolls its own light off to white: the pass opens that end by the same curve (rims and threads to 800 nits, the rest as in SDR). The cichlid tank's blue correction and expand gamut are in the pass too. A record may still say `hdr: false`: it is then never asked for in HDR.
 
 **The page** says `{"type":"caps","hdr":true}` on the media socket when `(dynamic-range: high)` holds and it can play Main10 PQ. Where the picture changes between SDR and HDR it gets a new `config` with
 `"follows": true` and goes on in the same buffer with `changeType`.

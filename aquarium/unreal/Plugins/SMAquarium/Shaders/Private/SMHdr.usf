@@ -13,18 +13,23 @@ float FilmShoulder;
 float FilmBlackClip;
 float FilmWhiteClip;
 float ToneCurve;		// how much of the film curve the view has: 0 in a scene that turned it off, whose light is its picture as it is
+float BlueCorrection;	// how much of the engine's blue correction: colours go a little together before the film curve, and back after it
 float White;			// nits of SDR white
 float Peak;				// the most light, in SDR whites
 float Gain;				// the room's brightness, as stream_service puts it on SDR code values
 float KneeLog;			// log10 of the light from which the HDR curve is its own
 float CurveStep;		// decades between two entries
 uint CurveNum;
-StructuredBuffer<float> Curve;	// ln of display light, from KneeLog on
+StructuredBuffer<float> Curve;	// ln of display light, from KneeLog on; then, for a scene without the film curve, how much more light a picture of 0 to 1 gets
 uint Frame;
 
 // linear Rec.709 to ACES AP0, AP0 to AP1, and back
 static const float3x3 From709 = { 0.4396308647, 0.3829868853, 0.1773773364, 0.0897779265, 0.8134419155, 0.0967848481, 0.0175411906, 0.1115466602, 0.8709130905 };
 static const float3x3 Ap0ToAp1 = { 1.4514393161, -0.2365107469, -0.2149285693, -0.0765537734, 1.1762296998, -0.0996759264, 0.0083161484, -0.0060324498, 0.9977163014 };
+// the engine's blue correction (PostProcessCombineLUTs.usf), in AP0, and the way back
+static const float3x3 BlueIn = { 0.9404372683, -0.0183068787, 0.0778696104, 0.0083786969, 0.8286599939, 0.1629613092, 0.0005471261, -0.0008833746, 1.0003362486 };
+static const float3x3 BlueOut = { 1.06318, 0.0233956, -0.0865726, -0.0106337, 1.20632, -0.19569, -0.000590887, 0.00105248, 0.999538 };
+static const float3x3 Ap1ToAp0 = { 0.6954522414, 0.1406786965, 0.1638690622, 0.0447945634, 0.8596711185, 0.0955343182, -0.0055258826, 0.0040252103, 1.0015006723 };
 static const float3x3 To709 = { 1.7050619229, -0.6217884775, -0.0832553710, -0.1302603476, 1.1408020636, -0.0105494222, -0.0240030748, -0.1289687121, 1.1529713290 };
 static const float3x3 To2020 = { 0.627403896, 0.329283039, 0.043313066, 0.069097289, 0.919540395, 0.011362316, 0.016391439, 0.088013308, 0.895595253 };
 static const float3 LumaAp1 = float3(0.2722287168, 0.6740817658, 0.0536895174);
@@ -71,6 +76,11 @@ float Opened(float X, float Sdr)
 	return exp(lerp(Curve[I], Curve[I + 1], saturate(At - I)));
 }
 
+float3 Uncorrected(float3 V)		// AP1
+{
+	return lerp(V, mul(Ap0ToAp1, mul(BlueOut, mul(Ap1ToAp0, V))), BlueCorrection);
+}
+
 float3 Decode(float3 V) { return select(V <= 0.04045, V / 12.92, pow(max((V + 0.055) / 1.055, 0.0), 2.4)); }
 float3 Encode(float3 V) { return select(V <= 0.0031308, 12.92 * V, 1.055 * pow(max(V, 1e-9), 1.0 / 2.4) - 0.055); }
 float3 Pq(float3 Nits)
@@ -91,10 +101,11 @@ float3 Dither(float2 At)
 void MainPS(noperspective float4 UVAndScreenPos : TEXCOORD0, float4 At : SV_POSITION, out float4 Out : SV_Target0)
 {
 	const int2 Here = int2(At.xy) - OutputAt;
-	const float3 Scene = max(Picture.Load(int3(Here + InputAt, 0)).rgb, 0.0);
+	const float3 Scene = Picture.Load(int3(Here + InputAt, 0)).rgb;		// (below 0: a colour outside Rec.709, from the engine's "expand gamut")
 
 	// ACES' glow in the darks and its hold on strong reds, as the engine's curve has them
 	float3 P = mul(From709, Scene);
+	P = lerp(P, mul(BlueIn, P), BlueCorrection);
 	const float Most = max3(P.x, P.y, P.z), Least = min3(P.x, P.y, P.z);
 	const float Saturation = (max(Most, 1e-10) - max(Least, 1e-10)) / max(Most, 1e-2);
 	const float Chroma = sqrt(max(P.z * (P.z - P.y) + P.y * (P.y - P.x) + P.x * (P.x - P.z), 0.0));
@@ -114,10 +125,16 @@ void MainPS(noperspective float4 UVAndScreenPos : TEXCOORD0, float4 At : SV_POSI
 	float3 B = float3(Opened(Q.x, A.x), Opened(Q.y, A.y), Opened(Q.z, A.z));
 	A = lerp(dot(A, LumaAp1), A, 0.93);
 	B = lerp(dot(B, LumaAp1), B, 0.93);
+	A = Uncorrected(A);
+	B = Uncorrected(B);
 
 	const float3 Sdr = saturate(lerp(Scene, mul(To709, A), ToneCurve));
 	float Up = max(dot(mul(To709, B), Luma709) / max(dot(Sdr, Luma709), 1e-6), 1.0);
-	Up = lerp(1.0, min(Up, Peak / max(max3(Sdr.x, Sdr.y, Sdr.z), 1e-6)), ToneCurve);
+	// without the film curve the picture's own end is undone instead, by its brightest channel (the jellies' own rolls off to white as film does)
+	const float Shown = max3(Sdr.x, Sdr.y, Sdr.z), Entry = Shown * (CurveNum - 1);
+	const uint J = min(uint(Entry), CurveNum - 2);
+	const float Own = lerp(Curve[CurveNum + J], Curve[CurveNum + J + 1], saturate(Entry - J));
+	Up = min(lerp(Own, Up, ToneCurve), Peak / max(Shown, 1e-6));
 	float3 Light = Sdr * Up;
 	if (Gain < 0.9995)
 	{

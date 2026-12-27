@@ -25,6 +25,7 @@ class FSMHdrPS : public FGlobalShader
 		SHADER_PARAMETER(float, FilmBlackClip)
 		SHADER_PARAMETER(float, FilmWhiteClip)
 		SHADER_PARAMETER(float, ToneCurve)
+		SHADER_PARAMETER(float, BlueCorrection)
 		SHADER_PARAMETER(float, White)
 		SHADER_PARAMETER(float, Peak)
 		SHADER_PARAMETER(float, Gain)
@@ -109,6 +110,27 @@ struct FSMOpened
 			}
 			Ln[I] = float(Y);
 		}
+
+		// for a scene that ends its light itself (the jellies: no film curve): how much more light than SDR's a picture of 0..1 gets, by the same curve.
+		// So what turns an HDR picture back to SDR (stream_service, aquarium_hdr.py) is right for these too.
+		for (int32 I = 0; I < Num; ++I)
+		{
+			const double Shown = double(I) / (Num - 1);
+			double More = 1.0;
+			if (Shown > Knee)
+			{
+				double A = From, B = From + Decades;
+				for (int32 K = 0; K < 60; ++K)
+				{
+					const double Middle = 0.5 * (A + B);
+					(Film.At(Middle) < Shown ? A : B) = Middle;
+				}
+				const double At = FMath::Clamp((A - From) / Decades * (Num - 1), 0.0, Num - 1.001);
+				const int32 J = int32(At);
+				More = FMath::Max(FMath::Exp(FMath::Lerp(double(Ln[J]), double(Ln[J + 1]), At - J)) / Shown, 1.0);
+			}
+			Ln.Add(float(More));
+		}
 	}
 };
 
@@ -126,11 +148,6 @@ FScreenPassTexture FSMHdrExtension::Draw(FRDGBuilder& Graph, const FSceneView& V
 	const FSMHdrLook* Found = Looks.Find(View.GetViewKey());
 	const FSMHdrLook Look = Found ? *Found : FSMHdrLook();
 	const FFinalPostProcessSettings& Post = View.FinalPostProcessSettings;
-	if (Post.BlueCorrection > 0.f || Post.ExpandGamut > 0.f)
-	{
-		UE_CALL_ONCE([] { UE_LOG(LogSMAquarium, Warning, TEXT("an HDR view leaves out blue correction and expand gamut, which this level has on: its colours will not be SDR's")); });
-	}
-
 	// a few numbers, worked out once for each look: only the render thread comes here
 	static FSMOpened Opened;
 	const FSMFilm Film{Post.FilmSlope, Post.FilmToe, Post.FilmShoulder, Post.FilmBlackClip, Post.FilmWhiteClip};
@@ -158,6 +175,7 @@ FScreenPassTexture FSMHdrExtension::Draw(FRDGBuilder& Graph, const FSceneView& V
 	Pass->FilmBlackClip = Post.FilmBlackClip;
 	Pass->FilmWhiteClip = Post.FilmWhiteClip;
 	Pass->ToneCurve = FMath::Clamp(Post.ToneCurveAmount, 0.f, 1.f);
+	Pass->BlueCorrection = FMath::Clamp(Post.BlueCorrection, 0.f, 1.f);
 	Pass->White = Look.White;
 	Pass->Peak = float(Peak);
 	Pass->Gain = Look.Gain;
