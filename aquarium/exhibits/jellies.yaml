@@ -10,5 +10,7 @@ eye_strength: 0.0
 # Threads of light finer than a pixel, in sheets that lie over each other and move apart: all of the picture is drawn, and its edges are smoothed
 # within each frame (1). The usual smoothing over several frames (4) made fog of them as soon as they moved. Black water has no fog to draw.
 lines: 1440
+# In 4K, as far as each card can (owner, 27 Dec: "it would look a lot crisper"): from these lines up, a step at a time (service/fit.py).
+size: 3840x2160
 render: {r.AntiAliasingMethod: 1, r.VolumetricFog: 0}
 # In HDR (owner, 27 Dec): its level has the tone curve off and rolls its own light off to white (jellies_grade.hlsl), so the HDR pass opens that end up again: rims and threads to 750 nits.

@@ -287,7 +287,7 @@ class Engine:
             if not self.set_up or not self.link.control:
                 return
             mine = house.screens(self)
-            size = opts.size_shared if opts.size_shared and len(mine) > 1 else opts.size
+            size = opts.size_shared if opts.size_shared and len(mine) > 1 else house.exhibit.size or opts.size
             for s in self.open - mine | (self.open if size != self.view_size else set()):
                 await self._ask("view_close", view=house.hub.view(s).index)
                 self.open.discard(s)

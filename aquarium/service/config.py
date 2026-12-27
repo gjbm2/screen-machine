@@ -44,6 +44,7 @@ class Exhibit:
     eye_strength: float | None = None               # 0: each screen seen by somebody in front of it; 1: all from the room's one eye; None: --eye-strength
     around: dict | None = field(default=None, hash=False)     # {at: [x, y, z], turn: 90}: a room's screens look at one place (world metres) from sides so many degrees apart; None: along the wall
     lines: int | None = None                        # the picture's height as it is drawn, before the upscaler; None: --resolution of the view's
+    size: tuple[int, int] | None = None             # its views' own size while a card draws one screen alone: "3840x2160"; None: --size
     hdr: bool = True                                # may be drawn in HDR for a screen that asks; False: a level with its tone curve off, which has no light past white to show
     render: dict = field(default_factory=dict, hash=False)      # its own values for settings in aq_quality.py; the next scene puts them back
 
@@ -105,6 +106,7 @@ def load_exhibit(path: Path) -> Exhibit:
     if d.get("around") is not None:
         d["around"] = _around(d["around"])
     d["lines"] = None if d.get("lines") is None else int(d["lines"])
+    d["size"] = None if d.get("size") is None else tuple(int(n) for n in str(d["size"]).split("x"))
     if odd := set(d.get("render") or {}) - {k for q in quality().values() for k in q} - set(put_back()):
         raise ValueError(f"render has {sorted(odd)}, and only what every scene is given (aq_quality.py) is put back after it")
     return Exhibit(name=path.stem, **{k: v for k, v in d.items() if v is not None or k in ("day", "eye_back", "eye_drop")})

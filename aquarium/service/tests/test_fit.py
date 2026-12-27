@@ -54,3 +54,11 @@ def test_no_reading_changes_nothing():
     f = Fit()
     f.start(0.5, "reef")
     assert not any(f.look(0.0, 60.0, 60.0, i) for i in range(20)) and f.share == 0.5
+
+
+def test_the_first_pictures_of_a_scene_do_not_count():
+    f = Fit()
+    f.start(0.667, "jellies")
+    assert not any(f.look(25.7, 43.0, 60.0, t) for t in (0.0, 2.0, 4.0)) and f.share == 0.667
+    _, seen = run(lambda s: 7 + 11 * s * s, least=0.667)        # 12 ms at first, 18 whole
+    assert seen[-1] == 0.77 and seen == sorted(seen)

@@ -51,7 +51,7 @@ def test_a_scene_may_be_seen_from_in_front_of_each_screen(monkeypatch):
 
 def test_a_scene_may_be_drawn_finer_than_the_others(tmp_path):
     from aquarium.service import __main__ as M
-    (tmp_path / "fine.yaml").write_text("map: /Game/Aquarium/Fine\nlines: 1440\nrender: {r.VolumetricFog: 0}\n")
+    (tmp_path / "fine.yaml").write_text("map: /Game/Aquarium/Fine\nlines: 1440\nsize: 3840x2160\nrender: {r.VolumetricFog: 0}\n")
     (tmp_path / "odd.yaml").write_text("map: /Game/Aquarium/Odd\nrender: {r.Nanite: 0}\n")           # nothing would put it back
     found, left_out = config.load_exhibits(tmp_path)
     assert list(left_out) == ["odd.yaml"] and found["fine"].render == {"r.VolumetricFog": 0}
