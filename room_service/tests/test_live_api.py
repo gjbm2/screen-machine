@@ -256,7 +256,7 @@ async def test_thumb_names_and_lru(h: Harness):
 async def test_library_and_catalog_caches_drop_on_catalog_changed(h: Harness):
     st, lib = await h.api("GET", "/api/v1/library", token=None)
     assert st == 200
-    assert [s["name"] for s in lib["scenes"]] == ["fractal-zoom", "other-scene"]
+    assert [s["name"] for s in lib["scenes"]] == ["fractal-zoom", "other-scene", "the-reef"]
     assert lib["scenes"][0]["basic"] == {"zoom_rate": 0.25}
     assert lib["scenes"][0]["thumb"] == "/api/v1/thumb/fractal_zoom.png?v=17"
     assert {t["name"] for t in lib["transitions"]} == {"xfade", "crossfade-3s"} and lib["effects"][0]["stage"] == "light"

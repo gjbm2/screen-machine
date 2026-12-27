@@ -1152,6 +1152,10 @@ class ScreenController:
             settings.set(preset_name(spec), values)
         if new_scene:
             out["scene"] = self.scene_out(spec)              # (a press in a new scene goes nowhere: nothing is lit with one)
+        if new_scene and self.change_by_art(spec, body.get("transition"), rest):
+            if own:
+                await self.mgr.settings_changed(preset_name(spec), list(values), {})
+            return {"desired": self.desired}
         res = await self.mgr.stream.patch(sess["id"], out) if new_scene or not own or set(out) - {"transition"} else {}
         if own:
             await self.mgr.settings_changed(preset_name(spec), list(values), {} if new_scene else presses)
@@ -1821,8 +1825,31 @@ class ScreenController:
                 log.debug("%s: warm hint failed: %s", self.id, describe_exc(e))
         self._warm_task = spawn(go(), f"warm-{self.id}")
 
+    def _by_way_of_art(self, cur: dict, new: dict) -> bool:
+        """A change to a scene with an entrance of its own goes back to the art and in again from there, so that it loads as it
+        does from art: the art itself, with its mask, and the same sign on it (owner, 27 Dec)."""
+        spec = scene_with_params(new)
+        return (spec is not None and canonical_scene(scene_with_params(cur))[0] != canonical_scene(spec)[0]
+                and bool(self.mgr.scene_entrance(spec)))
+
+    def change_by_art(self, spec: Any, transition: Any = None, params: dict | None = None) -> bool:
+        """The live scene is changed for one that comes in from the art (above): asked for here. False: this one isn't, and the
+        stream changes it."""
+        before = self.desired["live"] if isinstance(self.desired, dict) else None
+        if before is None or not self._by_way_of_art((self.session or {}).get("live") or before, {"scene": spec}):
+            return False
+        scene, own = canonical_scene(spec)
+        live = {k: v for k, v in before.items() if k not in ("scene", "params", "transitions")}     # (those are the last scene's)
+        live["scene"] = scene
+        if params := self.mgr.settings.without_buttons(spec, {**own, **(params or {})}):
+            live["params"] = params
+        if transition not in (None, "", "default"):
+            live["transitions"] = {"in": copy.deepcopy(transition)}
+        self.set_desired({"live": live}, source="scene")
+        return True
+
     def _same_stream(self, cur: dict | None, new: dict) -> bool:
-        if not cur:
+        if not cur or self._by_way_of_art(cur, new):
             return False
         return (cur.get("profile") or self.cfg.profile) == (new.get("profile") or self.cfg.profile)
 

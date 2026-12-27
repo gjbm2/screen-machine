@@ -1120,6 +1120,32 @@ async def test_a_scene_that_loads_first_does_so_behind_the_art(harness: Harness)
     assert h.screen()._enter_s < 5.0                   # learned from this one
 
 
+@pytest.mark.parametrize("by", ["desired", "picker", "tile"])
+async def test_a_live_screen_goes_by_way_of_the_art_to_a_scene_that_loads(harness: Harness, by: str):
+    """From another scene (a mode's, or picked on the Room page): back to the art, and in from there as from art, with the sign."""
+    h = harness
+    page = await h.go_live()
+    first = h.screen().session["id"]
+    h.stream.ahead = {"ready": False, "done": 0.4, "left_s": 9.0}
+    if by == "desired":
+        await h.api("PUT", "/api/v1/screens/devtest", {"desired": REEF})
+    elif by == "picker":
+        st, _ = await h.api("PATCH", "/api/v1/screens/devtest/live", {"scene": "the-reef"})
+        assert st == 200
+    else:
+        st, _ = await h.api("POST", "/api/v1/screens/devtest/cue", {"to": "the-reef", "at": "now"})
+        assert st == 202
+    assert (await page.wait_for("art.loading", timeout=6))["label"] == "Loading the reef"
+    assert h.screen().layer == "art" and h.screen().phase == "loading"
+    assert not [b for _, p, b in h.stream.calls_of("PATCH", "/api/sessions") if "scene" in (b or {})]   # never in the stream
+    assert not [p for _, p, _ in h.stream.calls_of("POST", "/api/sessions") if p.endswith("/cue")]
+    h.stream.ahead = {"ready": True}
+    await h.wait(lambda: h.screen().layer == "live", 5, "live")
+    assert h.screen().session["id"] != first
+    assert h.stream.calls_of("POST", "/api/sessions")[-1][2]["transitions"]["in"] == "rise"
+    assert h.screen().desired["live"]["scene"] == "the-reef"
+
+
 async def test_back_to_art_while_it_loads_takes_the_sign_away(harness: Harness):
     h = harness
     page = await h.page()

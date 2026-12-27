@@ -574,6 +574,8 @@ def register(app: web.Application, svc: "RoomService") -> None:
         if not (isinstance(to, str) and to) and not isinstance(to, dict):
             raise _Fail(400, "bad_to", "to is a scene preset name, a scene spec or \"auto\"")
         sid = live_session(c)
+        if to != "auto" and c.change_by_art(to, body.get("transition")):
+            return web.json_response({"screen": c.id, "recorded": True}, status=202)
         # its kept settings go with it, under any params given here, and no press (scene_settings.py)
         out: dict[str, Any] = {"to": to if to == "auto" else c.mgr.settings.fold(to), "source": "panel"}
         tr = body.get("transition")

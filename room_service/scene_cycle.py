@@ -178,9 +178,10 @@ class SceneCycle:
     async def _show(self, room: str, cs: list, scene: str, every_min: int) -> None:
         """As a pick on the panel: a cue to each live screen. live_api.follow_scene records it when it comes on."""
         body = {"to": self.svc.screens.settings.fold(scene), "at": "now", "source": "mode"}
-        got = await asyncio.gather(*(self.svc.stream.cue(c.session["id"], body) for c in cs), return_exceptions=True)
+        cued = [c for c in cs if not c.change_by_art(scene)]
+        got = await asyncio.gather(*(self.svc.stream.cue(c.session["id"], body) for c in cued), return_exceptions=True)
         self._since[room] = self.now()
-        bad = [f"{c.id}: {r}" for c, r in zip(cs, got) if isinstance(r, Exception)]
+        bad = [f"{c.id}: {r}" for c, r in zip(cued, got) if isinstance(r, Exception)]
         for r in got:
             if isinstance(r, Exception) and not isinstance(r, StreamError):
                 raise r
