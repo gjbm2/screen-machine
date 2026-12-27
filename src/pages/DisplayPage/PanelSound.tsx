@@ -1,7 +1,7 @@
 // The motor of the false painting (owner, 27 Dec: "a whirring motor noise (like a blind rising and falling) on the device
 // where the transition is shown"; docs/SOUND.md). The renderer says when the picture before a scene begins to move
 // (session.panel), room_service passes it on when it should be heard (`sound.panel`), and this plays it in time with the
-// video's own frames. The sound device is opened while a scene loads and shut soon after the last move, so nothing holds
+// video's own frames. The sound device is opened while a scene loads and shut soon after the art is back, so nothing holds
 // it while art is up. Under the page's own mute (pageMute.ts).
 import { useEffect } from "react";
 
@@ -30,8 +30,14 @@ class Motor {
     if (!this.ctx) this.ctx = new AudioContext();
     if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => undefined);
     if (this.idle !== null) window.clearTimeout(this.idle);
-    this.idle = window.setTimeout(() => this.close(), IDLE_MS);
+    this.idle = window.setTimeout(() => this.rest(), IDLE_MS);
     return this.ctx;
+  }
+
+  /** Let the device go, but not while a scene is live: the picture comes back with no warning, and it should be heard from its start. */
+  private rest(): void {
+    if (this.ctl.store.getState().live) this.open();
+    else this.close();
   }
 
   async play(cue: PanelCue): Promise<void> {
