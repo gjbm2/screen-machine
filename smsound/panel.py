@@ -29,9 +29,9 @@ log = logging.getLogger("smsound.panel")
 
 RATE = 48000
 VERSION = 1
-LEVEL_DBFS = -36.0          # the steady run's RMS (owner, 27 Dec: -26 was "about 2x as loud as it ought to be")
+LEVEL_DBFS = -41.0          # the steady run's RMS (owner, 27 Dec: -26 was "about 2x as loud as it ought to be", then -36 30% too loud)
 SLOW = 0.7                  # the motor's pitch and loudness at a standstill, against full speed
-MADE = 2                    # goes up when the sound a move gets changes: pages keep the old one for an hour
+MADE = 3                    # goes up when the sound a move gets changes: pages keep the old one for an hour
 PEAK = 0.7
 XFADE_S = 0.06
 MIN_S, MAX_S = 0.4, 60.0
