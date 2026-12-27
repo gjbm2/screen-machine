@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import base64
 import json
 import logging
 import math
@@ -31,8 +32,9 @@ import sys
 import threading
 import time
 import urllib.parse
+import zlib
 from collections import deque
-from typing import Any, NamedTuple, Optional
+from typing import Any, Callable, NamedTuple, Optional
 
 import numpy as np
 
@@ -344,6 +346,9 @@ class AquariumFeed:
         self.lost = 0                                # access units not decoded, pictures with no free slot
         self.params: dict = {}
         self.hdr, self.gain = False, 1.0             # HDR pictures are asked for; how bright they are to be drawn
+        self.panel: Optional[dict] = None            # the text the engine is to write over them
+        self._panel_no = 0
+        self.panel_from: Optional[int] = None        # ... and the first of the pictures, up to the newest, that have it
         self.tap: deque[Packet] = deque(maxlen=TAP_MAX)      # HDR: the access units (they also go to the decoder)
         self._run = 0
         self._queue: deque[Packet] = deque()
@@ -391,6 +396,24 @@ class AquariumFeed:
         if self.hdr and gain != self.gain:
             self.gain = gain
             self._send({"op": "gain", "at": gain})
+
+    def set_panel(self, make: Optional[Callable[[], tuple]]) -> int:
+        """Text for the engine to write over the HDR pictures: ``make`` -> (x, y, a uint8 picture of 0-127 of ink and 128 more for a warning; hud.py),
+        called on this thread's own; None: none any more. -> the serial that its pictures will bear (encode.hdr.panel_of)."""
+        self._panel_no = n = (self._panel_no + 1) & 0x3FFF
+
+        def go():
+            msg = {"op": "panel"}
+            if make is not None:
+                try:
+                    x, y, ink = make()
+                    msg.update(x=x, y=y, w=ink.shape[1], h=ink.shape[0], serial=n, data=base64.b64encode(zlib.compress(ink.tobytes(), 1)).decode())
+                except Exception:
+                    log.exception("aquarium %s: the panel could not be drawn", self.screen)
+            self.panel = msg if "data" in msg else None
+            self._send(msg)
+        self._call(go)
+        return n
 
     def ask(self, at: Optional[float]) -> None:
         """This scene is wanted (since ``at``), or (None) nobody here uses it: the service may show another."""
@@ -470,6 +493,8 @@ class AquariumFeed:
                         await self._put(ws, {"op": "params", **self.params})
                     if self.hdr:
                         await self._put(ws, {"op": "gain", "at": self.gain})
+                        if self.panel:
+                            await self._put(ws, self.panel)
                         await self._put(ws, {"op": "hdr", "on": True})
                     stop = asyncio.ensure_future(self._stop_net.wait())
                     read = asyncio.ensure_future(self._read(ws, aiohttp.WSMsgType))
@@ -545,6 +570,10 @@ class AquariumFeed:
         self._queue.append(packet)
         if self.fmt.hdr:
             self.tap.append(packet)
+            if hdr_words.panel_of(data[protocol.HEADER_BYTES:][:2048]) < 0:
+                self.panel_from = None
+            elif self.panel_from is None:
+                self.panel_from = no
         elif self.tap:
             self.tap.clear()
         self._broken = False

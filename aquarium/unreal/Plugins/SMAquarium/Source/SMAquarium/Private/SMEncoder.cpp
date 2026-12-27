@@ -129,6 +129,7 @@ struct FSMEncoderCore
 		uint32 Seq = 0;
 		double Time = 0.0;
 		float Gain = 1.f;
+		int32 Panel = -1;		// the serial of the panel written over it
 	};
 
 	FPlace Places[NumPlaces];
@@ -380,7 +381,8 @@ bool FSMEncoderCore::Encode(FPlace& Place, bool bKey, const FSMVideoFormat& Form
 	}
 	uint8 Mastering[24], Levels[4];
 	uint8 Gain[18] = {'S', 'M', 'A', 'q', 'u', 'a', 'r', 'i', 'u', 'm', '.', 'g', 'a', 'i', 'n', '1'};		// (stream_service/encode/hdr.py reads it)
-	NV_ENC_SEI_PAYLOAD Said[3];
+	uint8 Panel[18] = {'S', 'M', 'A', 'q', 'u', 'a', 'r', 'i', 'u', 'm', '.', 'p', 'a', 'n', 'e', 'l'};
+	NV_ENC_SEI_PAYLOAD Said[4];
 	uint32 Num = 0;
 	if (bKey && Format.bHdr)
 	{
@@ -394,6 +396,12 @@ bool FSMEncoderCore::Encode(FPlace& Place, bool bKey, const FSMVideoFormat& Form
 		Gain[16] = uint8(0x80 | Value >> 7);			// never a zero byte
 		Gain[17] = uint8(0x80 | (Value & 0x7F));
 		Said[Num++] = {sizeof(Gain), 5, Gain};
+	}
+	if (Place.Panel >= 0)
+	{
+		Panel[16] = uint8(0x80 | (Place.Panel >> 7 & 0x7F));
+		Panel[17] = uint8(0x80 | (Place.Panel & 0x7F));
+		Said[Num++] = {sizeof(Panel), 5, Panel};
 	}
 	if (Num)
 	{
@@ -556,7 +564,8 @@ BEGIN_SHADER_PARAMETER_STRUCT(FSMCopyParameters, )
 	RDG_TEXTURE_ACCESS(Chroma, ERHIAccess::CopySrc)
 END_SHADER_PARAMETER_STRUCT()
 
-void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime, float Gain)
+void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime, float Gain,
+	const TSharedPtr<const FSMPanel, ESPMode::ThreadSafe>& Panel)
 {
 	check(Held != INDEX_NONE);
 	const int32 Index = Held;
@@ -565,9 +574,10 @@ void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uin
 	Place.Seq = Seq;
 	Place.Time = WorldTime;
 	Place.Gain = Gain;
+	Place.Panel = Format.bHdr && Panel ? Panel->Serial : -1;
 	Place.Fence = ++Core->NextInput;
 
-	ENQUEUE_RENDER_COMMAND(SMSubmit)([This = AsShared(), Picture, At, Index, &Place](FRHICommandListImmediate& RHICmdList)
+	ENQUEUE_RENDER_COMMAND(SMSubmit)([This = AsShared(), Picture, At, Index, &Place, Panel](FRHICommandListImmediate& RHICmdList)
 	{
 		{
 			FRDGBuilder Graph(RHICmdList, RDG_EVENT_NAME("SMAquarium"));
@@ -577,6 +587,10 @@ void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uin
 			if (This->Format.bHdr)
 			{
 				SMAddP010Pass(Graph, Drawn, At, Size, FIntPoint(This->Format.SentWidth, This->Format.SentHeight), Place.Seq, Luma, Chroma);
+				if (Panel)
+				{
+					SMAddPanelPass(Graph, *Panel, Luma, Chroma);
+				}
 			}
 			else
 			{

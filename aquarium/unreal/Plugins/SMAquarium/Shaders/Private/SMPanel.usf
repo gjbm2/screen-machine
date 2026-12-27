@@ -1,0 +1,45 @@
+// A panel of text over an HDR view (the FPS badge, the details: stream_service/hud.py, whose colours these are): written over the finished P010 planes, just
+// before the encoder. So the one picture that goes to the TV has it, and nobody has to encode a second one. It hides what is under it, and the room does not dim it.
+#include "/Engine/Public/Platform.ush"
+
+StructuredBuffer<uint> Cells;		// four pixels in each: 0 to 127 of the letter's ink, and 128 more where the line is a warning
+RWTexture2D<float> OutLuma;
+RWTexture2D<float2> OutChroma;
+int2 PanelAt;
+int2 PanelSize;
+
+float3 Code(int2 At)		// PQ, BT.2020
+{
+	const uint I = uint(At.y * PanelSize.x + At.x);
+	const uint V = (Cells[I >> 2] >> ((I & 3) * 8)) & 0xFF;
+	const float3 Ink = V > 127 ? float3(255.0, 230.0, 104.0) : float3(251.0, 251.0, 251.0);
+	const float3 E = lerp(float3(7.0, 7.0, 7.0), Ink, float(V & 127) / 127.0) / 255.0;
+	const float3 L = select(E <= 0.04045, E / 12.92, pow((E + 0.055) / 1.055, 2.4)) * (203.0 / 10000.0);
+	const float3 Wide = float3(dot(L, float3(0.627403896, 0.329283039, 0.043313066)), dot(L, float3(0.069097289, 0.919540395, 0.011362316)),
+		dot(L, float3(0.016391439, 0.088013308, 0.895595253)));
+	const float3 Y = pow(saturate(Wide), 0.1593017578125);
+	return pow((0.8359375 + 18.8515625 * Y) / (1.0 + 18.6875 * Y), 78.84375);
+}
+
+float Hold(float V) { return clamp(floor(V + 0.5), 0.0, 1023.0) * 64.0 / 65535.0; }
+
+[numthreads(8, 8, 1)]
+void MainCS(uint2 Id : SV_DispatchThreadID)
+{
+	const int2 Corner = int2(Id) * 2;
+	if (any(Corner >= PanelSize))
+	{
+		return;
+	}
+	const float3 K = float3(0.2627, 0.6780, 0.0593);
+	float3 Sum = 0.0;
+	for (int I = 0; I < 4; ++I)
+	{
+		const int2 At = Corner + int2(I & 1, I >> 1);
+		const float3 C = Code(At);
+		OutLuma[PanelAt + At] = Hold(64.0 + 876.0 * dot(C, K));
+		Sum += 0.25 * C;
+	}
+	const float Y = dot(Sum, K);
+	OutChroma[PanelAt / 2 + int2(Id)] = float2(Hold(512.0 + 896.0 * (Sum.b - Y) / 1.8814), Hold(512.0 + 896.0 * (Sum.r - Y) / 1.4746));
+}

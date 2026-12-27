@@ -12,6 +12,7 @@ COLR = (9, 16, 9, False)            # BT.2020, PQ, BT.2020 non-constant luminanc
 P3_D65 = ((13250, 34500), (7500, 3000), (34000, 16000), (15635, 16450))      # green, blue, red, white in 1/50000
 PEAK = 1000                         # nits: the most the engine draws
 _GAIN = b"SMAquarium.gain1"         # the engine's note on a picture drawn darker than full (SMEncoder.cpp)
+_PANEL = b"SMAquarium.panel"        # ... and on one with a panel of ours written over it: its serial
 
 
 def light_boxes(peak: int = PEAK) -> bytes:
@@ -32,3 +33,9 @@ def gain_of(au: bytes) -> float:
     if i < 0 or len(au) < i + 18:
         return 1.0
     return ((au[i + 16] & 0x7F) << 7 | au[i + 17] & 0x7F) / 16383.0
+
+
+def panel_of(au: bytes) -> int:
+    """The serial of the panel (hud.py) the engine wrote over this picture, or -1."""
+    i = au.find(_PANEL, 0, 2048)
+    return -1 if i < 0 or len(au) < i + 18 else (au[i + 16] & 0x7F) << 7 | au[i + 17] & 0x7F

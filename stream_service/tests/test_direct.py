@@ -1,8 +1,10 @@
 """A scene's own HDR video sent on (direct.py, encode/hdr.py, media.py and the engine's part of it). No GPU, no service, no engine."""
 from __future__ import annotations
 
+import base64
 import json
 import struct
+import zlib
 from collections import deque
 from types import SimpleNamespace
 
@@ -373,3 +375,62 @@ def test_a_fault_in_it_goes_back_to_drawing(rig):
     rig.scene.advance = lambda dt: 1 / 0
     assert not eng._send_on(SimpleNamespace(n=6, t=0.1, fps=60, step=1), 6, 0.0, 1)
     assert not eng.direct_ok and not eng.direct.on
+
+
+# -- a panel over it, written by the scene's own engine --------------------------------------------------------------------
+
+class Hud:
+    """hud.HudDraw as far as the choice goes."""
+    failed, fade, text = None, 0.0, (b"60fps", b"")
+
+    def __init__(self, on): self.on = on
+    def draw(self, *_): pass
+
+
+def test_a_panel_over_the_scenes_stream_does_not_stop_it(rig):
+    eng, scene, said = rig.eng, rig.scene, []
+    scene.has = False
+    scene.direct_panel = lambda hud, n: said.append(hud is not None) or scene.has
+    eng.direct_ok = True
+    rig.play(0, 39, 1)
+    eng.hud = Hud(True)
+    assert rig.play(40, 60, 41) == [] and set(said) == {True}      # asked for; the pictures go on until it is in them
+    scene.has = True
+    assert rig.play(61, 80, 62) == [] and eng.hud.fade == 1.0 and eng.direct_runs == 1
+    eng.hud.on = False
+    assert rig.play(81, 99, 82) == [] and said[-1] is False and eng.hud.fade == 0.0
+    assert said.count(False) == 1
+
+
+def test_an_engine_that_cannot_write_it_leaves_it_to_us(rig, monkeypatch):
+    eng, scene, clock = rig.eng, rig.scene, [0.0]
+    monkeypatch.setattr(R, "pace_clock", lambda: clock[0])
+    scene.direct_panel = lambda hud, n: False
+    eng.direct_ok = True
+    rig.play(0, 39, 1)
+    eng.hud = Hud(True)
+    assert rig.play(40, 41, 41) == []
+    clock[0] = 1.1
+    assert rig.play(42, 80, 43) == list(range(42, 81)) and not eng.direct.on
+    del scene.direct_panel
+    assert rig.play(81, 82, 82) == [81, 82]
+
+
+def test_the_feed_knows_which_pictures_have_the_panel():
+    f = feed()
+    f._call = lambda fn: fn()
+    f.hear({"state": "live", "epoch": 1, "w": 64, "h": 32, "fps": 60, "pixfmt": "p010", "matrix": "bt2020-pq"})
+    assert f.set_panel(lambda: (64, 32, np.full((2, 8), 5, np.uint8))) == 1
+    m = f.sent[-1]
+    assert (m["x"], m["y"], m["w"], m["h"], m["serial"]) == (64, 32, 8, 2, 1) and zlib.decompress(base64.b64decode(m["data"])) == b"\5" * 16 and f.panel is m
+    f.take(au(0, True))
+    assert f.panel_from is None
+    noted = b"\0\0\0\1\x4e\1\5\x12SMAquarium.panel\x81\x82"
+    assert hdr.panel_of(noted) == 130 and hdr.panel_of(b"au") == -1
+    f.take(protocol.pack_header(protocol.VIDEO, len(noted), seq=1) + noted)
+    f.take(protocol.pack_header(protocol.VIDEO, len(noted), seq=2) + noted)
+    assert f.panel_from == f._last_no - 1
+    f.set_panel(None)
+    assert f.sent[-1] == {"op": "panel"} and f.panel is None
+    f.take(au(3))
+    assert f.panel_from is None

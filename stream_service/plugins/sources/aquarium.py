@@ -430,6 +430,8 @@ class Aquarium(Source):
         self.front: Optional[af.Slot] = None         # the live picture on screen
         self.back: Optional[af.Slot] = None          # the poster, or a held picture (None: open water)
         self.t = float(np.random.default_rng().uniform(0.0, 600.0))
+        self.panel_key: Any = None                   # what the engine was last given to write (direct_panel), and when
+        self.panel_at = 0.0
         self.told = 0.0                              # when live_state was last replaced
         self.poster, self.broken = None, False
         self.feed: Optional[af.AquariumFeed] = None
@@ -545,6 +547,24 @@ class Aquarium(Source):
         p = self.easer.values()
         return (fmt.w * self.H == fmt.h * self.W and abs(float(p["intensity"]) - 1.0) < 0.01
                 and (self.portal is None or float(p["window"]) <= 0.0))
+
+    def direct_panel(self, hud: Any, n: int) -> bool:
+        """The panel (hud.HudDraw; None: no panel) is the engine's to write into its pictures, so that they can still be sent on as they are.
+        -> whether the picture on screen has it."""
+        feed, now = self.feed, time.monotonic()
+        if feed is None:
+            return hud is None
+        if hud is None:
+            if self.panel_key is not None:
+                self.panel_key = None
+                feed.set_panel(None)
+            return True
+        key = hud.now(n)
+        if key != self.panel_key and now - self.panel_at >= 0.1:
+            self.panel_key, self.panel_at = key, now
+            feed.set_panel(lambda: hud.picture(key))
+        start = feed.panel_from
+        return start is not None and self.direct_shown() >= start
 
     def direct_queue(self):
         return self.feed.tap

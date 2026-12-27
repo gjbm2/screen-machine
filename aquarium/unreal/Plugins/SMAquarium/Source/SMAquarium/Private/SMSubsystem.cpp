@@ -12,7 +12,9 @@
 #include "HAL/PlatformFileManager.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/Base64.h"
 #include "Misc/CommandLine.h"
+#include "Misc/Compression.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -302,7 +304,7 @@ TArray<FSMView*> USMSubsystem::GetViewsToDraw()
 
 void USMSubsystem::Submit(FSMView& View)
 {
-	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime, View.Hdr.Gain);
+	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime, View.Hdr.Gain, View.Panel);
 	View.bCut = false;
 	++View.FramesDrawn;
 	if (View.Format.View == Views.CreateConstIterator().Key())
@@ -400,6 +402,37 @@ void USMSubsystem::TakeShot(FSMView& View, const FString& Path, const TSharedPtr
 
 // ---------------------------------------------------------------- control
 
+static FString SetPanel(const FJsonObject& Request, FSMView& View)
+{
+	FString Data;
+	if (!Request.TryGetStringField(TEXT("data"), Data) || Data.IsEmpty())
+	{
+		View.Panel.Reset();
+		return FString();
+	}
+	const TSharedRef<FSMPanel, ESPMode::ThreadSafe> Panel = MakeShared<FSMPanel, ESPMode::ThreadSafe>();
+	FIntPoint& At = Panel->At;
+	FIntPoint& Size = Panel->Size;
+	int32 Serial = 0;
+	if (!View.Format.bHdr || !Request.TryGetNumberField(TEXT("x"), At.X) || !Request.TryGetNumberField(TEXT("y"), At.Y) || !Request.TryGetNumberField(TEXT("w"), Size.X)
+		|| !Request.TryGetNumberField(TEXT("h"), Size.Y) || !Request.TryGetNumberField(TEXT("serial"), Serial) || Serial < 0 || Serial > 0x3FFF
+		|| At.X < 0 || At.Y < 0 || Size.X < 4 || Size.Y < 2 || Size.X > View.Format.SentWidth - At.X || Size.Y > View.Format.SentHeight - At.Y
+		|| (At.X | At.Y | Size.Y) & 1 || Size.X & 3)
+	{
+		return TEXT("view_panel needs an HDR view, and an even x, y, w (by 4), h inside its picture, a serial and data");
+	}
+	TArray<uint8> Packed;
+	Panel->Serial = uint16(Serial);
+	Panel->Cells.SetNumUninitialized(Size.X * Size.Y / 4);
+	if (!FBase64::Decode(Data, Packed)
+		|| !FCompression::UncompressMemory(NAME_Zlib, Panel->Cells.GetData(), Size.X * Size.Y, Packed.GetData(), Packed.Num()))
+	{
+		return TEXT("view_panel: the data is not w x h bytes, zlib in base64");
+	}
+	View.Panel = Panel;
+	return FString();
+}
+
 void USMSubsystem::Handle(const FRequest& Request)
 {
 	const TSharedPtr<FJsonValue> Id = Request->TryGetField(TEXT("id"));
@@ -446,6 +479,10 @@ void USMSubsystem::Handle(const FRequest& Request)
 		{
 			Views[Index]->Hdr = Look;
 		}
+	}
+	else if (Op == TEXT("view_panel"))		// text over an HDR view: x, y, w, h in pixels of what is sent, serial, and data (zlib in base64, SMPanel.usf's bytes). Without data: none
+	{
+		Error = bHasView ? SetPanel(*Request, *Views[Index]) : NoView();
 	}
 	else if (Op == TEXT("set"))
 	{

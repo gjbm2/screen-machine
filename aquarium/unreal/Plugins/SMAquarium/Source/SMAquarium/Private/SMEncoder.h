@@ -6,6 +6,7 @@
 
 class FTextureRenderTargetResource;
 struct FSMEncoderCore;
+struct FSMPanel;
 
 /** The end of the process when the graphics driver will not answer: nothing else can free a thread stuck in it. */
 void SMDie(const TCHAR* Why);
@@ -70,8 +71,9 @@ public:
 	bool TakePlace(double WaitMs);
 	bool HoldsPlace() const { return Held != INDEX_NONE; }
 	/** Game thread: the picture just asked for, at At in that target, goes out as that frame. Uses up the place.
-	 *  Gain: the brightness an HDR picture is drawn with, said in the stream when it is not 1, so that whoever lays something over it can take it back. */
-	void Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime, float Gain);
+	 *  Gain: the brightness an HDR picture is drawn with, said in the stream when it is not 1, so that whoever lays something over it can take it back. Panel: text to write over it, said too. */
+	void Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime, float Gain,
+		const TSharedPtr<const FSMPanel, ESPMode::ThreadSafe>& Panel);
 	/** Game thread: no more frames. What is on its way is finished and everything freed on the encoder's thread. */
 	void Close();
 

@@ -145,6 +145,7 @@ class HudDraw:
         # state (loop thread writes on / pending; the render thread the rest)
         self.on = False
         self.pending: Optional[tuple[bytes, bytes]] = None
+        self.text: Optional[tuple[bytes, bytes]] = None      # the latest, for picture()
         self.active = 0
         self.ready = False
         self.fade = 0.0
@@ -156,7 +157,7 @@ class HudDraw:
 
     def set(self, grid: bytes, tone: bytes) -> None:
         """Loop thread: the next text (swapped in by reference)."""
-        self.pending = (grid, tone)
+        self.pending = self.text = (grid, tone)
 
     def draw(self, nv12, gate: float, frame_no: int, stream) -> None:
         """Render thread, after rgba_to_nv12.  ``gate``: the master bus's open level (0 = no panel)."""
@@ -213,6 +214,38 @@ class HudDraw:
         if time_it:
             self.t1.record(stream)
             self.timing = True
+
+    def now(self, frame_no: int) -> tuple:
+        """What picture() would draw: it changes with the text and, for the details, with the frame number and the beat's lamp."""
+        text = self.text or (b"", b"")
+        if len(text[1]) >= ROWS and text[1][ROWS - 1] == BIG:
+            return text, 0, 0
+        try:
+            lamp = round(8 * max(0.0, min(1.0, float(self.lamp() or 0.0)))) if self.lamp is not None else 0
+        except Exception:
+            lamp = 0
+        return text, frame_no, lamp
+
+    def picture(self, what: tuple) -> tuple[int, int, np.ndarray]:
+        """The panel as a scene's own engine writes it into its pictures (plugins/sources/aquarium.py): x, y, and 0-127 of ink for
+        each pixel, 128 more on a warning's line. As the kernels draw it (gpu.py, hud_nv12, hud_rgba)."""
+        (grid, tone), frame_no, lamp = what
+        big = len(tone) >= ROWS and tone[ROWS - 1] == BIG
+        atlas, cw, ch = bake_atlas(max(12, self.h // BIG_DIV) if big else max(10, self.h // CELL_DIV))
+        x0, y0, pw, ph, pad = (self.bx0, self.by0, self.bpw, self.bph, self.bpad) if big else (self.x0, self.y0, self.pw, self.ph, self.pad)
+        out = np.zeros((ph, pw // 4 * 4), np.uint8)
+        if len(grid) < ROWS * COLS:
+            return x0, y0, out
+        codes = np.minimum(np.frombuffer(grid, np.uint8, ROWS * COLS).reshape(ROWS, COLS), NGLYPH - 1)[:1 if big else ROWS].copy()
+        if not big:                                      # the first line's end: the frame's number, and the lamp
+            codes[0, COLS - 8:COLS - 1] = [16 + int(c) for c in f"{frame_no % 10_000_000:07d}"]
+        ink = atlas[codes].transpose(0, 2, 1, 3).reshape(codes.shape[0] * ch, COLS * cw) >> 1
+        if not big:
+            ink[:ch, (COLS - 1) * cw:] = 127 * lamp // 8
+        ink = ink | (np.repeat(np.frombuffer(tone, np.uint8, len(codes)) != 0, ch)[:, None] * np.uint8(128))
+        part = ink[:ph - pad, :out.shape[1] - pad]
+        out[pad:pad + part.shape[0], pad:pad + part.shape[1]] = part
+        return x0, y0, out
 
     def _read_timing(self) -> None:
         if not self.timing or not self.t1.done:

@@ -133,6 +133,7 @@ RECORD_KEEP = 4096
 # After a close, idle blocks beyond this go back to the driver (at most every POOL_TRIM_EVERY_S; a cudaFree syncs).
 POOL_IDLE_MAX_BYTES = 1 << 30
 POOL_TRIM_EVERY_S = 5.0
+PANEL_WAIT_S = 1.0    # the scene's engine has this long to write a panel just switched on into its pictures
 MAX_REPEAT_RUN = 3    # repeats in a row before a slot that would repeat is rendered anyway (a probe frame)
 MSG_INIT = 0x01
 MSG_FRAME = 0x02
@@ -434,6 +435,9 @@ class Engine:
         self.direct = Direct(self.frame_dur)          # render thread
         self.direct_frames = self.direct_runs = 0     # pictures sent on; times it began
         self._direct_key_at = 0.0
+        self._panel_src: Any = None                   # the scene whose engine was asked to write the panel (_panel_sent_on), and since when
+        self._panel_at: Optional[float] = None
+        self._panel_asked = False
         self._direct_idr = 0                          # the players' key requests answered in it
         self._stale = False                           # the last frame drawn is from before it: never to be repeated
         self._starts: dict[int, int] = {}             # frame id -> the id its sample starts from (the first one after it)
@@ -1326,10 +1330,10 @@ class Engine:
         if not self.direct_ok or self._gpu_enc is None or self._out_layer is not None or not self.bus.idle():
             return None
         hud, band, rt = self.hud, self.band, self.bus.runtime
-        if hud is not None and hud.failed is None and (hud.on or hud.fade > 0.0):
-            return None
         level = 1.0 if rt is None else float(rt.level)
         src.hdr_level(level)                          # drawn that dark, for an SDR frame is dimmed by our own kernel
+        if hud is not None and hud.failed is None and (hud.on or hud.fade > 0.0) and not self._panel_sent_on(src, hud):
+            return None
         if level < 0.05 or not src.direct_ready():
             return None
         if band is not None and band.failed is None and band.step(
@@ -1337,11 +1341,33 @@ class Engine:
             return None
         return lay
 
+    def _panel_sent_on(self, src: Any, hud: Any) -> bool:
+        """The FPS badge or the details over a scene that is sent on: the scene's engine writes them into its own pictures, so that one encoder does
+        (two at 4K are more than the P4000 has: the badge halved the rate it shows; owner, 27 Dec). False: they are to be drawn here."""
+        if not hasattr(src, "direct_panel"):
+            return False
+        if not hud.on:                                # no fade: they go with the first picture that is without them
+            hud.fade = 0.0
+            return True
+        now, self._panel_src, self._panel_asked = pace_clock(), src, True
+        if hud.text is None:
+            return self.direct.on
+        if src.direct_panel(hud, self.frames):
+            hud.fade, self._panel_at = 1.0, now       # (drawn here next, they are there at once)
+            return True
+        if self._panel_at is None or not self.direct.on:
+            self._panel_at = now if self.direct.on else now - PANEL_WAIT_S
+        return now - self._panel_at < PANEL_WAIT_S    # on its way: the pictures go on meanwhile
+
     def _send_on(self, fc: FrameCtx, n: int, slip: float, step: int) -> bool:
         """This slot from the scene's own stream, if that is the picture; else False: it is to be drawn."""
         d, first, sent = self.direct, False, False
         try:
+            self._panel_asked = False
             lay = self._direct_layer()
+            if self._panel_src is not None and not self._panel_asked:      # switched off, or something else is on: then it is drawn here, over everything
+                self._panel_src.direct_panel(None, 0)
+                self._panel_src = self._panel_at = None
             src = lay.source if lay is not None else None
             queue = src.direct_queue() if src is not None else None
             if queue is not None:

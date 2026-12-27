@@ -88,3 +88,36 @@ void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIn
 	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToP010 %dx%d to %dx%d", Size.X, Size.Y, Sent.X, Sent.Y),
 		TShaderMapRef<FSMRgbToP010CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel), Which), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
 }
+
+class FSMPanelCS : public FGlobalShader
+{
+	DECLARE_GLOBAL_SHADER(FSMPanelCS);
+	SHADER_USE_PARAMETER_STRUCT(FSMPanelCS, FGlobalShader);
+
+	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, Cells)
+		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float>, OutLuma)
+		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float2>, OutChroma)
+		SHADER_PARAMETER(FIntPoint, PanelAt)
+		SHADER_PARAMETER(FIntPoint, PanelSize)
+	END_SHADER_PARAMETER_STRUCT()
+
+	static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+	{
+		return IsD3DPlatform(Parameters.Platform) && IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM6);
+	}
+};
+
+IMPLEMENT_GLOBAL_SHADER(FSMPanelCS, "/Plugin/SMAquarium/Private/SMPanel.usf", "MainCS", SF_Compute);
+
+void SMAddPanelPass(FRDGBuilder& Graph, const FSMPanel& Panel, FRDGTextureRef Luma, FRDGTextureRef Chroma)
+{
+	auto* Pass = Graph.AllocParameters<FSMPanelCS::FParameters>();
+	Pass->Cells = Graph.CreateSRV(CreateStructuredBuffer(Graph, TEXT("SM.Panel"), Panel.Cells));
+	Pass->OutLuma = Graph.CreateUAV(Luma);
+	Pass->OutChroma = Graph.CreateUAV(Chroma);
+	Pass->PanelAt = Panel.At;
+	Pass->PanelSize = Panel.Size;
+	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.Panel %dx%d", Panel.Size.X, Panel.Size.Y),
+		TShaderMapRef<FSMPanelCS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), Pass, FComputeShaderUtils::GetGroupCount(Panel.Size / 2, 8));
+}

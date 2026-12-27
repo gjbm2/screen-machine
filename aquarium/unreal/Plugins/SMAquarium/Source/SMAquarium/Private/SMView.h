@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "SceneTypes.h"
+#include "SMConvert.h"
 #include "SMEncoder.h"
 #include "SMHdr.h"
 #include "UObject/StrongObjectPtr.h"
@@ -30,6 +31,7 @@ struct FSMView
 	FSMGlass Glass;
 	float Resolution = 0.5f;
 	FSMHdrLook Hdr;							// of an HDR view (Format.bHdr)
+	TSharedPtr<const FSMPanel, ESPMode::ThreadSafe> Panel;		// text over an HDR view (op view_panel), or none
 	bool bCut = true;						// the next frame has nothing to do with the last
 	int32 FramesDrawn = 0;
 
