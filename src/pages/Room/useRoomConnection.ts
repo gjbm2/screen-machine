@@ -305,28 +305,50 @@ export function useRoomConnection(baseUrl: string) {
       void refreshLibrary();
       metaInFlight = true;
       metaTriedAt = performance.now();
-      const [m, c, h] = await Promise.allSettled([api.modes(ac.signal), api.catalog(ac.signal), api.healthz(ac.signal)]);
+      for (const z of zoneIds) void refreshZoneModes(z, zoneRevs.get(z) ?? "");
+      // Each is shown as it arrives: the modes answer in a few ms and must not wait for the catalog (3.6 MB).
+      const readModes = async (): Promise<boolean> => {
+        try {
+          const m = await api.modes(ac.signal);
+          if (!alive) return false;
+          setModes(m?.modes ?? {});
+          setModesError(null);
+          return true;
+        } catch (e) {
+          if (!alive) return false;
+          // Keep the last good modes, but say the read failed (else "Loading modes…" forever).
+          setModesError(explainError(e));
+          reportError(e);
+          return false;
+        }
+      };
+      const readCatalog = async (): Promise<boolean> => {
+        try {
+          const c = await api.catalog(ac.signal);
+          if (!alive) return false;
+          setCatalog(c ?? {});
+          setCatalogError(null);
+          return true;
+        } catch (e) {
+          if (!alive) return false;
+          // Keep the last good catalog: the pickers stay usable if stream_service blips.
+          setCatalogError(explainError(e));
+          reportError(e);
+          return false;
+        }
+      };
+      const readVersion = async () => {
+        try {
+          const h = await api.healthz(ac.signal);
+          if (alive) patchConn({ version: h?.version ?? null });
+        } catch {
+          /* the version only */
+        }
+      };
+      const [modesOk, catalogOk] = await Promise.all([readModes(), readCatalog(), readVersion()]);
       metaInFlight = false;
       if (!alive) return;
-      if (m.status === "fulfilled") {
-        setModes(m.value?.modes ?? {});
-        setModesError(null);
-      } else {
-        // Keep the last good modes, but say the read failed (else "Loading modes…" forever).
-        setModesError(explainError(m.reason));
-        reportError(m.reason);
-      }
-      if (c.status === "fulfilled") {
-        setCatalog(c.value ?? {});
-        setCatalogError(null);
-      } else {
-        // Keep the last good catalog: the pickers stay usable if stream_service blips.
-        setCatalogError(explainError(c.reason));
-        reportError(c.reason);
-      }
-      if (h.status === "fulfilled") patchConn({ version: h.value?.version ?? null });
-      for (const z of zoneIds) void refreshZoneModes(z, zoneRevs.get(z) ?? "");
-      metaOk = m.status === "fulfilled" && c.status === "fulfilled";
+      metaOk = modesOk && catalogOk;
     };
 
     /**
