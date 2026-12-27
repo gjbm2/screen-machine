@@ -41,7 +41,7 @@ LOOK = {
     "Arm": (0.0036, 0.30, 2.8, 0.12),           # an arm's loose threads: half the width, light; the sheet's light; the veil round every thread, against the thread
     "Rim": (0.0040, 0.50, 0.50, 0.0),           # the rim's line as a ribbon: half the width, light; the line drawn in the sheet
     "Power": (1.1, 1.0, 2.2, 1.7),              # light: outer skin, under sheet, canals, horseshoes
-    "Lamp": (-57.0, 32.5, 67.0, 0.40),          # the lamp's pool of light: its middle from the eye, to the right and up (cm); its size (cm); the least light outside it
+    "Lamp": (1.0, 0.0, 0.0, 0.0),               # how much of the lamp's fall-off is drawn across one animal (the lamp itself: the world's, scene/jellies.json "lamp"); the rest free
     "Depth": (0.75, 0.45, 1.10, 1.0),          # how fast the light dies away behind the glass, a metre; where things begin to go out of focus, and over how far (m); how bright it all is
 }
 SCENE = {"Speck": 1.7, "Focus": 53.0, "Grain": 1.0, "Bloom": 0.13, "Wall": 600.0, "Tint": (0.0402, 0.1500, 1.0)}     # the specks' light; where the picture is sharp (cm behind the glass); the rest as aq_jellies.py uses them

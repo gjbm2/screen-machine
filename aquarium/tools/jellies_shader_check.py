@@ -89,9 +89,9 @@ VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth")
 NODES = {
     "jellies_place": (("jellies_noise", "jellies_move", "jellies_place"),
                       f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth"),
-                      "float3 Nrm, float4 Tell, float3 Mid", "vs ps"),
+                      "float3 Nrm, float4 Tell, float3 Lit", "vs ps"),
     "jellies_light": (("jellies_noise", "jellies_light"),
-                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Mid, float2 UV0, float2 UV1, float Front, float4 Tint, float Body, float Glow, " + V4("Gel", "Fold", "Arm", "Rim", "Power", "Depth"), "", "ps"),
+                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Lit, float2 UV0, float2 UV1, float Front, float4 Tint, float Body, float Glow, " + V4("Gel", "Fold", "Arm", "Rim", "Power", "Depth"), "", "ps"),
     "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far, float Focus, float Time",
                            "float2 Tell", "vs ps"),
     "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float4 Tint, float Specks, float Glow, float Bright", "", "ps"),
@@ -126,7 +126,7 @@ extern "C" void specks(int n, const float *uv0, const float *uv1, const float *p
 	for (int i = 0; i < n; i++) { float2 T; float3 o = jellies_speck_move(float3(0, 0, 0), e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), 0, P, S, float3(0, 1, 0), float3(0, 0, 1), k->Depth.x, e->Focus, e->Time, T);
 		memcpy(at + 3 * i, &o, 12); tell[2 * i] = T.x; tell[2 * i + 1] = T.y; }
 }
-// Triangles, added to what is there. V: position 3, normal 3, tell 4, uv0 2, uv1 2, mid 3 = 17 floats a corner. what 0: an animal, 1: specks.
+// Triangles, added to what is there. V: position 3, normal 3, tell 4, uv0 2, uv1 2, lit 3 = 17 floats a corner. what 0: an animal, 1: specks.
 // back: of what is drawn of the bell's two sheets, how much has a normal that disagrees with which side is seen (by area).
 extern "C" long draw(int what, int nt, const int *tri, const float *V, const Look *k, const View *e, float *img, long *back) {
 	long painted = 0;
@@ -239,7 +239,8 @@ def view(eye, f, size, centre, tint=None, t=0.0):
 def place(lib, uv0, uv1, home, row, points, K, E, old=0):
     at, nrm, tell, mid = (np.zeros((len(uv0), c), np.float32) for c in (3, 3, 4, 3))
     lib.place(len(uv0), ptr(f32(uv0)), ptr(f32(uv1)), ptr(f32(home)), ctypes.c_float(row), ctypes.c_float(old), ptr(points), ptr(K), ptr(E), ptr(at), ptr(nrm), ptr(tell), ptr(mid))
-    assert np.isfinite(at).all() and np.isfinite(nrm).all() and np.isfinite(tell).all()
+    assert np.isfinite(at).all() and np.isfinite(nrm).all() and np.isfinite(tell).all() and np.isfinite(mid).all()
+    place.lit = mid                                      # the third thing the vertex shader hands on (Lit: the way to the lamp, measured here)
     return at, nrm, tell
 
 
@@ -360,7 +361,7 @@ def picture(folder, a) -> bool:
     painted = 0
     for i in range(len(homes)):
         at, nrm, tell = place(lib, uv0, uv1, homes[i], i, points, K, E)
-        painted += lib.draw(0, len(tri), ptr(tri), ptr(f32(np.hstack([at, nrm, tell, uv0, uv1, np.tile(homes[i], (len(at), 1))]))), ptr(K), ptr(E), ptr(img), ptr(back))
+        painted += lib.draw(0, len(tri), ptr(tri), ptr(f32(np.hstack([at, nrm, tell, uv0, uv1, place.lit]))), ptr(K), ptr(E), ptr(img), ptr(back))
     m = ex.specks()
     uv0, uv1, tri = f32(m["uv0"]), f32(m["uv1"]), np.ascontiguousarray(m["faces"], np.int32)
     at, tell = np.zeros((len(uv0), 3), np.float32), np.zeros((len(uv0), 2), np.float32)

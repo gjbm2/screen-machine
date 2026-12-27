@@ -1,13 +1,17 @@
 // From the mesh and the instance to jellies_move, and back. UV0, UV1: jellies_export.py. LP: the vertex in the mesh; WP: the same in the world, so
 // WP - LP is where the animal is. Row: the instance's Variant. Old: 0, or 80 in the pass that asks where it was. Eye, Px: the camera, and the
-// tangent of half a pixel. Returns how far to move the vertex. Out: Nrm, outward; Tell = the light that reaches this animal, its own number,
-// how far its centre is from the eye (cm), and for a sheet the bell's radius (cm), for a ribbon how bright it is here; Mid = its centre in the world.
+// tangent of half a pixel. Returns how far to move the vertex. Out: Nrm, outward; Tell = the light that reaches this point, the animal's own number,
+// how far its centre is from the eye (cm), and for a sheet the bell's radius (cm), for a ribbon how bright it is here; Lit = the way to the lamp, L,
+// measured here: along L from the centre in bell radii, along L from the eye (cm), and the outward normal along L.
+// The lamp is a bar of black light above the water along the top front of the tank (aquarium/handover/jellies.md, "The lamp"). The world works out
+// the light at each animal's middle, x 40 (texel 7 w), and how fast it grows and which way, d ln(light) / d metre x 10 (texels 8-10 w). Lamp.x: how
+// much of that growth is drawn across one animal.
 JELLY j;
 j.row = int(Row + Old + 0.5);
 j.gel = Gel; j.fold = Fold; j.thread = Thread;
 j.open(Points);
 int part = int(UV1.x + 0.5);
-if (j.at(Points, 0).w <= 0.0) { Nrm = j.axis; Mid = WP - LP; Tell = float4(0.0, 0.0, 1.0, 1.0); return float3(0.0, 0.0, 0.0) - LP; }          // nobody in this row
+if (j.at(Points, 0).w <= 0.0) { Nrm = j.axis; Lit = float3(0.0, 0.0, 0.0); Tell = float4(0.0, 0.0, 1.0, 1.0); return float3(0.0, 0.0, 0.0) - LP; }          // nobody in this row
 float many = UV1.x > part ? (UV1.x - part) * 100.0 : 1.0;                                          // the far meshes have fewer threads, each of them brighter
 float3 home = WP - LP, eye = Eye - home, at, n = j.axis, way = j.axis;
 float side = 0.0, half_ = 0.0, gain = j.rad;
@@ -58,8 +62,13 @@ if (half_ > 0.0) {
 float deep = home.x + at.x;
 at.x = at.x + 0.5 * (sqrt(deep * deep + 0.36) - deep);
 Nrm = n;
-Mid = home;
-// The lamp: above the window and to its left, and the light dies away with the water in front of the animal.
-float ly = (home.y - Eye.y - Lamp.x) / Lamp.z, lz = (home.z - Eye.z - Lamp.y) / Lamp.z;
-Tell = float4(j.light * (Lamp.w + (1.45 - Lamp.w) * exp(-ly * ly - lz * lz)) * exp(-Depth.x * max(home.x * 0.01, 0.0)), j.seed, length(eye), gain);
+// The lamp's light here: what reaches the middle; along the arms and threads more towards the lamp and less away from it (the bell's lamp side is
+// its gel's and its sheets' own, in jellies_light); then it dies away with the water in front of the animal on the way to the eye. Without the
+// world's number (an older world) the old mean.
+float shine = j.at(Points, 7).w, rise = 0.0;
+float3 grow = float3(j.at(Points, 8).w, j.at(Points, 9).w, j.at(Points, 10).w) * 0.1, L = normalize(grow + float3(0.0, 0.0, 0.05));
+shine = shine > 0.0 ? shine * 0.025 : 0.8;
+if (part >= 2) rise = clamp(Lamp.x * dot(grow, at) * 0.01, -1.0, 1.0);                         // arms and threads; the bell's sheets keep its middle's, or its gel would not add up
+Lit = float3(dot(at, L) / j.rad, dot(home + at - Eye, L), dot(n, L));
+Tell = float4(j.light * shine * exp(rise) * exp(-Depth.x * max(home.x * 0.01, 0.0)), j.seed, length(eye), gain);
 return at - LP;

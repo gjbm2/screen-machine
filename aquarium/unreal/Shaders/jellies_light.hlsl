@@ -1,11 +1,11 @@
 // The light one sheet of a moon jelly gives off at one point: only ever added to what is there. A sheet seen edge on adds up along the line of sight.
-// Inputs: N, Tell, Mid (jellies_place), UV0, UV1, WP, Eye, Front (1 where the outside faces the eye, else -1), Tint Body Glow (MPC_Jellies), and the
+// Inputs: N, Tell, Lit (jellies_place), UV0, UV1, WP, Eye, Front (1 where the outside faces the eye, else -1), Tint Body Glow (MPC_Jellies), and the
 // material's vectors (jellies_export.py, LOOK). Needs jellies_noise.
 NOISE k;
 k.own = Tell.y;
 int part = int(UV1.x + 0.5);
 float3 to = WP - Eye, n = normalize(N);
-float D = length(to), c = abs(dot(n, to * (1.0 / D))), lit = 0.8 + 0.35 * dot(n, float3(-0.25, -0.35, 0.90)), I = 0.0;
+float D = length(to), c = abs(dot(n, to * (1.0 / D))), lit = 0.8 + 0.35 * Lit.z / max(length(N), 0.0001), I = 0.0;          // a sheet turned to the lamp takes more of it
 float fx = fwidth(UV0.x), fy = fwidth(UV0.y), soft_ = saturate((WP.x * 0.01 - Depth.y) / Depth.z);
 if (part <= 1) {
 	float r = UV0.x, turn = UV0.y, t = turn * 6.2831853, fr = fx + 0.004 + 0.012 * soft_, aa = fy * 6.2831853 * r + 0.012 * soft_;
@@ -41,7 +41,7 @@ if (part <= 1) {
 	// The gel between the two sheets glows through its whole thickness: every sheet adds or takes away its own distance, and what is left over all of
 	// them is the way through. (Gel.w 0: for an engine that will not take light away, the same for a shell of even bend, from the skin alone.)
 	// It glows more on the lamp's side: evenly more from one side of the animal to the other, which still adds up exactly along the line of sight.
-	float x = (D - Tell.z) / Tell.w, here = dot(WP - Mid, float3(-0.25, -0.35, 0.90)) / Tell.w, along = dot(to, float3(-0.25, -0.35, 0.90)) / D;
+	float x = (D - Tell.z) / Tell.w, here = Lit.x, along = Lit.y / D;
 	if (Gel.w > 0.5) I += Front * (part == 0 ? -1.0 : 1.0) * clamp(x * (1.0 + Gel.z * (here - 0.5 * x * along)), -2.0, 2.0) * Gel.y;
 	else if (part == 0) {
 		float h = Gel.x * pow(max(1.0 - r * r, 0.0), 0.75), b = 1.1 * c;

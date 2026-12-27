@@ -21,11 +21,13 @@ numba compiles all this the first time, which takes a minute or two; do it befor
 from __future__ import annotations
 
 import json
+import math
 import time as clock
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from numba import njit
 
 from aquarium.service import protocol as P
 from aquarium.service import shapes
@@ -100,6 +102,79 @@ def tanks(wins: list[dict], size: float, depth: float) -> list[np.ndarray]:
 
 def volume(box) -> float:
     return float((box[1] - box[0]) * (box[3] - box[2]) * (box[5] - box[4]))
+
+
+# ------------------------------------------------------------------------------------------------ the lamp
+# A black-light bar above the water along the top front of each tank, as the exhibits hang theirs: out of sight above the window, shining down
+# and a little back through the surface (aquarium/handover/jellies.md, "The lamp"). A bar is [low x, high x, depth, height, aim in depth, aim up,
+# beam, soft, water, scale, fill], metres: the light at a place is the bar's light in its beam, summed along its length (each piece as the
+# square of the distance), lost in the water on the way, plus what the water and the walls scatter everywhere; `scale` makes the tank's mean 1.
+LIGHT_MOST = 2.0                                        # an animal's light as the message carries it (x 40): more goes white in the grade, against one hue at a time
+UM = J.UNIT_M
+
+@njit(cache=True, fastmath=True)
+def _bar(x, d, y, b):
+    vd, vy = d - b[2], y - b[3]
+    r = math.sqrt(vd * vd + vy * vy) + 1e-6
+    c = max((vd * b[4] + vy * b[5]) / r, 0.0) ** b[6]
+    rs = math.sqrt(r * r + b[7] * b[7])
+    return (1 - b[10]) * b[9] * c * (math.atan((b[1] - x) / rs) - math.atan((b[0] - x) / rs)) / rs * math.exp(-b[8] * r) + b[10]
+
+
+@njit(cache=True, fastmath=True)
+def _lit(at, tank, bars, light, grad):
+    """The light at each animal's middle (units), and how it changes there: d ln(light) / d metre, in Unreal's axes (depth, right, up)."""
+    h = .02
+    for i in range(len(at)):
+        b = bars[tank[i]]
+        x, d, y = at[i, 0] * UM, at[i, 1] * UM, at[i, 2] * UM
+        e = _bar(x, d, y, b)
+        light[i] = e
+        grad[i, 0] = (math.log(_bar(x, d + h, y, b)) - math.log(_bar(x, d - h, y, b))) / (2 * h)
+        grad[i, 1] = (math.log(_bar(x + h, d, y, b)) - math.log(_bar(x - h, d, y, b))) / (2 * h)
+        grad[i, 2] = (math.log(_bar(x, d, y + h, b)) - math.log(_bar(x, d, y - h, b))) / (2 * h)
+
+
+@njit(cache=True, fastmath=True)
+def _shine(pos, live, bright, tumble, shine, group, tank, bars, eyes, glint, t, out):
+    """The specks as the message wants them: centimetres, Unreal's axes, and how bright (x 25). Each is a flake of food or dust that tumbles as it
+    drifts: it takes up more of the black light when it lies across the beam, and for a moment it throws the lamp's light at the eye, a glint,
+    when it turns just so. All of it as much as the lamp gives where it is."""
+    cm, k, peak = 100 * UM, glint[0], glint[1]
+    for n in range(len(pos)):
+        x, d, y = pos[n, 0] * UM, pos[n, 1] * UM, pos[n, 2] * UM
+        out[n, 0], out[n, 1], out[n, 2] = pos[n, 1] * cm, pos[n, 0] * cm, pos[n, 2] * cm
+        b, e = bars[tank[group[n]]], eyes[group[n]]
+        L = _bar(x, d, y, b)
+        lx, ld, ly = min(max(x, b[0]), b[1]) - x, b[2] - d, b[3] - y               # to the nearest of the bar
+        q = math.sqrt(lx * lx + ld * ld + ly * ly) + 1e-6
+        lx, ld, ly = lx / q, ld / q, ly / q
+        ex, ed, ey = e[0] - x, e[1] - d, e[2] - y
+        q = math.sqrt(ex * ex + ed * ed + ey * ey) + 1e-6
+        hx, hd, hy = lx + ex / q, ld + ed / q, ly + ey / q                        # the way a flake must face to throw the lamp at the eye
+        q = math.sqrt(hx * hx + hd * hd + hy * hy) + 1e-6
+        tb = tumble[n]
+        th = tb[0] * t + tb[1] + .7 * math.sin(tb[2] * t + tb[3])
+        ph = tb[4] * t + tb[5]
+        nx, nd, ny = math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)
+        across = abs(nx * lx + nd * ld + ny * ly)
+        g = abs(nx * hx + nd * hd + ny * hy) / q
+        s = live[n, 0]
+        out[n, 3] = 25 * bright[n] * min(L, 3.5) * (.7 + .6 * across + peak * shine[n] * g ** k) * s * s * (3 - 2 * s)
+
+
+def bars(boxes: list[np.ndarray], s: dict) -> np.ndarray:
+    """The lamp of each tank, from the scene's numbers (`lamp` in jellies.json), its light scaled so that the tank's mean is 1."""
+    out = np.zeros((len(boxes), 11))
+    a = math.radians(s["tilt"])
+    for k, box in enumerate(boxes):
+        wide = box[1] - box[0]
+        out[k] = [box[0] + s["ends"] * wide, box[1] - s["ends"] * wide, box[2] + s["back"] * (box[3] - box[2]), box[5] + s["above"], math.sin(a), -math.cos(a),
+                  s["beam"], s["soft"], s["water"], 1.0, 0.0]
+        g = [np.linspace(lo + .06 * (hi - lo), hi - .06 * (hi - lo), 9) for lo, hi in ((box[0], box[1]), (box[2], box[3]), (box[4], box[5]))]
+        mean = np.mean([_bar(x, d, y, out[k]) for x in g[0] for d in g[1] for y in g[2]])
+        out[k, 9], out[k, 10] = 1 / mean, s["fill"]
+    return out
 
 
 class Shoal:
@@ -200,6 +275,9 @@ class World:
         want = [self.each * (volume(b) / one[0]) ** s["how_many"]["fill"] for b in self.boxes]
         over = min(1.0, min(s["how_many"]["most"], self.cast.n) / sum(want))
         self.want = [max(1, int(w * over + .5 * (over == 1))) for w in want]
+        self.lamps = bars(self.boxes, s["lamp"])                  # where each tank's lamp is to be; `lit`: where it is, as a size change eases in
+        if getattr(self, "lit", None) is None or self.lit.shape != self.lamps.shape:
+            self.lit = self.lamps.copy()
 
     def _in(self, at, box) -> float:
         """How far a place is outside a box."""
@@ -225,19 +303,55 @@ class World:
                 self._wall(i, None)
 
     def _come(self, i: int, k: int, first: bool) -> None:
-        """An animal that nobody sees is put where there is most room, and its light comes up: when the scene opens anywhere, later at the back."""
+        """An animal that nobody sees is put where there is most room, and its light comes up: later at the back. When the scene opens, anywhere in
+        the tank as it is seen: across the whole of the glass and at every distance from it, from just behind the glass to the back wall (owner,
+        27 Dec: "shouldn't all start in the middle of the tank, but all over, and at varying distances"). A place picked evenly in the box's volume
+        lies in the back half as often as not, and from 1.5 m in front the back half is seen squeezed into the middle of the picture."""
         w = self.walls[k]
-        lo, hi = w[::2] + 1.2, w[1::2] - 1.2
-        if not first:
+        if first:
+            room = 1.05 * self.sizes[i]                           # its own bell's radius and a little: the glass and the walls are solid
+            at, eye = self._sights(k, w[::2] + room, w[1::2] - room, 8)     # the best of a few: spread out, never pushed to the corners
+            if self.rng.random() < .5:                            # but the edges of the picture are near the glass: every other one anywhere in the water
+                at = self.rng.uniform(np.minimum(w[::2] + room, w[1::2] - room), np.maximum(w[::2] + room, w[1::2] - room), (8, 3))
+            seen = lambda p: self._seen(p, eye)                   # noqa: E731
+        else:
+            lo, hi = w[::2] + 1.2, w[1::2] - 1.2
             lo[1] = (lo[1] + hi[1]) / 2
-        at = self.rng.uniform(np.minimum(lo, hi), np.maximum(lo, hi), (60, 3))
+            at = self.rng.uniform(np.minimum(lo, hi), np.maximum(lo, hi), (60, 3))
+            seen = lambda p: p                                    # noqa: E731
         them = [self._at(j) for j in np.flatnonzero(self.wanted | (self.light > 0)) if j != i]
         if them:
-            at = at[np.argmax(np.min(np.linalg.norm(at[:, None] - np.array(them), axis=2), 1))][None]
+            at = at[np.argmax(np.min(np.linalg.norm(seen(at)[:, None] - seen(np.array(them)), axis=2), 1))][None]
         shoal, lane = self.shoals[i // J.LANES], i % J.LANES
         shoal.put[lane] = shoal.at[lane] = at[0]
         self.home[i], self.wanted[i], self.new[i], self.count[i] = k, True, True, 0
         self._wall(i, None)
+
+    def _sights(self, k: int, lo: np.ndarray, hi: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
+        """n places in tank k (units, within lo..hi), as one standing in front of a window of it sees them: each on a line of sight through a point picked
+        evenly on the tank's front, at a distance picked evenly along that line where it is in the tank. And that window's eye."""
+        lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+        box = self.walls[k]
+        mine = [w for w in self.wins if box[0] <= w["x"] / J.UNIT_M <= box[1]] or self.wins
+        e = mine[int(self.rng.integers(len(mine)))]
+        eye = np.array([e["x"], -1.5, e["y"] - .065]) / J.UNIT_M  # across, depth (in front of the glass), up: where one stands, never the viewer's own eye
+        on = np.column_stack([self.rng.uniform(box[0], box[1], n), np.zeros(n), self.rng.uniform(box[4], box[5], n)])
+        way = (on - eye) / -eye[1]                                # a unit of depth along each line
+        near, far = np.full(n, lo[1]), np.full(n, hi[1])
+        for q in (0, 2):                                          # where each line is within the walls at the sides, and above and below
+            with np.errstate(divide="ignore", invalid="ignore"):
+                a, b = (lo[q] - eye[q]) / way[:, q] + eye[1], (hi[q] - eye[q]) / way[:, q] + eye[1]
+            a, b = np.where(np.abs(way[:, q]) > 1e-9, np.minimum(a, b), -np.inf), np.where(np.abs(way[:, q]) > 1e-9, np.maximum(a, b), np.inf)
+            near, far = np.maximum(near, a), np.minimum(far, b)
+        far = np.maximum(far, near)
+        d = self.rng.uniform(near, far)
+        return np.clip(eye + way * (d - eye[1])[:, None], lo, hi), eye
+
+    def _seen(self, p: np.ndarray, eye: np.ndarray) -> np.ndarray:
+        """Places as the eye sees them: where the line to them goes through the glass, and their depth (a little less)."""
+        p = np.atleast_2d(p)
+        k = -eye[1] / (p[:, 1] - eye[1])
+        return np.column_stack([eye[0] + (p[:, 0] - eye[0]) * k, .7 * p[:, 1], eye[2] + (p[:, 2] - eye[2]) * k])
 
     def _at(self, i: int) -> np.ndarray:
         return self.shoals[i // J.LANES].at[i % J.LANES]
@@ -291,6 +405,7 @@ class World:
                     continue
                 self._next(b)
                 shoal.ahead = max(shoal.ahead + self.step_s, 0.0)          # behind by more than a step: it is slower for once, it does not hurry
+        self.lit += (self.lamps - self.lit) * min(1.0, DT / 4.0)     # a lamp that moves with a larger tank goes there in some seconds
         self._dust()
         self._draw()
 
@@ -307,14 +422,18 @@ class World:
             o[:, 0], o[:, 1], o[:, 2], o[:, 3] = self.sizes[ids] * CM, 100 * ax[1], 100 * ax[0], 100 * ax[2]
             o[:, 4], o[:, 5], o[:, 6] = 100 * self.light[ids], 100 * np.clip((SHUT - shoal.open[lanes]) / FOLD, 0, 1), 100 * self.own[ids]
             self.out[ids, :7, 3] = o
+        light, grad = np.zeros(len(here)), np.zeros((len(here), 3))
+        _lit(self.middle[here], self.home[here], self.lit, light, grad)
+        self.out[here, 7, 3] = 40 * np.minimum(light, LIGHT_MOST)        # the lamp's light at its middle, and how it changes across it (x 10, a metre)
+        self.out[here, 8:11, 3] = np.clip(10 * grad, -100, 100)
 
     # ------------------------------------------------------------------------------------------------ the dust
 
     def _reach(self) -> tuple[np.ndarray, np.ndarray]:
         """The water each window's specks fill: its tank, as far as anybody at the glass can see into it; half way each where two windows' meet."""
-        lo, hi = [], []
-        for w in self.wins:
-            k = int(np.argmin([self._in(np.array([w["x"], 0, w["y"]]) / J.UNIT_M, box) for box in self.walls]))
+        lo, hi, self.reach = [], [], np.zeros(len(self.wins), np.int64)
+        for n, w in enumerate(self.wins):
+            k = self.reach[n] = int(np.argmin([self._in(np.array([w["x"], 0, w["y"]]) / J.UNIT_M, box) for box in self.walls]))
             b, wide = self.walls[k], 1 + self.boxes[k][3] / max(w["eye"][2], .3)
             x, y, a, c = w["x"] / J.UNIT_M, w["y"] / J.UNIT_M, w["w"] / J.UNIT_M * wide, w["h"] / J.UNIT_M * wide
             lo.append([max(b[0], x - a), b[2], max(b[4], y - c)])
@@ -332,7 +451,11 @@ class World:
         self.big = r.random(n) ** 13                              # nearly all are very fine
         low, high, most = s["bright"]
         self.bright = np.minimum(r.uniform(low, high, n) * (1 + 2 * self.big), most)
-        self.glint = np.stack([r.uniform(.35, 1.65, n), r.uniform(0, 2 * np.pi, n)], -1)
+        g = s["glint"]                                            # each one tumbles its own way, some fast; most are flakes that can glint
+        self.tumble = np.stack([r.choice([-1, 1], n) * r.uniform(*g["turns"], n), r.uniform(0, 2 * np.pi, n), r.uniform(.3, 1.0, n), r.uniform(0, 2 * np.pi, n),
+                                r.choice([-1, 1], n) * r.uniform(.4, .8, n) * r.uniform(*g["turns"], n), r.uniform(0, 2 * np.pi, n)], -1)
+        self.shine = np.where(r.random(n) < g["flakes"], r.uniform(.35, 1.0, n), 0.0) * (1 + self.big)
+        self.eyes = np.array([[w["x"], -1.5, w["y"] - .065] for w in self.wins])          # metres: across, depth, up. Where one stands at each window, not the viewer's own eye: the world is the same whoever looks
         self.live = np.stack([np.ones(n), r.uniform(0, s["life"][1], n)], -1)
         self.live[~self._shown(), :] = 0
         self.speck_rows = np.zeros((SPECK_ROWS, WIDTH, 4), np.float32)
@@ -362,7 +485,9 @@ class World:
             self.speck[dark] = self.rng.uniform(self.lo[g], self.hi[g])
             self.live[dark, 1] = self.rng.uniform(*life, len(dark))
             self.svel[dark] = self.sturn[dark] = 0
-        J.show_specks(self.speck, self.live, self.big, self.bright, self.glint, self.t, self.speck_rows.reshape(-1, 4))
+        g = self.cast.scene["specks"]["glint"]
+        _shine(self.speck, self.live, self.bright, self.tumble, self.shine, self.group, self.reach, self.lit, self.eyes, np.array([g["sharp"], g["peak"]]),
+               self.warm + self.t, self.speck_rows.reshape(-1, 4))
 
     # ------------------------------------------------------------------------------------------------ the interface
 

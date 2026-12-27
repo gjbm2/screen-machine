@@ -4,8 +4,10 @@
           "size": 1.0, "depth": 1.2, "ease": 0.03},
  "how_many": {"about": "Animals in a tank the size of the screen. A tank `r` times that volume has r ** `fill` times as many; `most` in all.",
               "each": 12, "fill": 0.5, "most": 64, "fade_s": 8},
- "specks": {"about": "The dust the lamp lights: about `each` in a tank the size of the screen, never more than the two rows of the message hold. `life`: seconds a speck lasts, shortest and longest; `bright`: of the faintest and the brightest fine ones, and of the few big ones.",
-            "each": 1500, "fill": 0.7, "life": [40, 160], "bright": [0.27, 0.57, 0.95]},
+ "lamp": {"about": "The black light: a bar above the water along the top of each tank, `back` of the way from the glass to the back wall, `ends` of the width short at each end, `above` metres over the water, aimed `tilt` degrees back from straight down, its beam the cosine to the power `beam`, as wide as `soft` metres. `water`: how much of its light the water takes, a metre (UV-A in aquarium water, 0.3 to 1). `fill`: the share that the water and the walls scatter everywhere. Its light is 1 on the mean of the tank.",
+          "back": 0.15, "ends": 0.06, "above": 0.22, "tilt": 30, "beam": 1.2, "soft": 0.05, "water": 0.45, "fill": 0.3},
+ "specks": {"about": "The dust the lamp lights: about `each` in a tank the size of the screen, never more than the two rows of the message hold. `life`: seconds a speck lasts, shortest and longest; `bright`: of the faintest and the brightest fine ones, and of the few big ones. `glint`: each tumbles (`turns`, radians a second, slowest and fastest); `flakes` of them are flat and glint when they turn just so, `peak` times brighter at best, for as long as they face within about 1 / sqrt(`sharp`) radians of it.",
+            "each": 1500, "fill": 0.7, "life": [40, 160], "bright": [0.27, 0.57, 0.95], "glint": {"turns": [1.2, 3.6], "flakes": 0.7, "peak": 16.0, "sharp": 150}},
  "species": [
   {"id": 0, "name": "moon", "latin": "Aurelia aurita", "mesh": "/Game/Aquarium/Jellies/SM_JellyMoon", "capacity": 64, "wpo_cm": 90,
    "about": "`size`: smallest, usual, largest, times an open bell 26 cm across. `strength`: how hard the muscle pulls; `rest`: how long it pauses between beats; each between these two.",

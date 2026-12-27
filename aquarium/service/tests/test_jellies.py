@@ -90,7 +90,8 @@ def test_message(run):
     for q, o in zip(rows, [*w.out[here], *w.speck_rows]):
         assert np.abs(q[3] - o).max() <= q[2] / 32767
     assert np.allclose(a[:, 0, 3], 13 * w.sizes[here], atol=.01) and np.allclose(np.linalg.norm(a[:, 1:4, 3], axis=1), 100, atol=.5)
-    assert np.allclose(a[:, 4, 3], 100, atol=.01) and (a[:, 5:7, 3] >= 0).all() and (a[:, 5:7, 3] <= 100.01).all() and not a[:, 7:, 3].any()
+    assert np.allclose(a[:, 4, 3], 100, atol=.01) and (a[:, 5:7, 3] >= 0).all() and (a[:, 5:7, 3] <= 100.01).all() and not a[:, 11:, 3].any()
+    assert (a[:, 7, 3] > 0).all() and (a[:, 7, 3] <= 100.01).all() and (np.abs(a[:, 8:11, 3]) <= 100.01).all()      # the lamp's light, and its slope
     size = a[:, 0, 3]
     bell, arms, threads = a[:, :320, :3].reshape(-1, 32, 10, 3), a[:, 320:880, :3].reshape(-1, 4, 28, 5, 3), a[:, 880:, :3].reshape(-1, 32, 11, 3)
     assert np.abs(bell.mean((1, 2))).max() < .02 * 13, "a bell is not round its middle"
@@ -99,7 +100,8 @@ def test_message(run):
     assert (np.linalg.norm(threads[:, :, 0] - bell[:, :, 9], axis=-1) < .16 * size[:, None]).all(), "a thread does not start at the rim"
     assert (np.linalg.norm(arms[:, :, 0], axis=-1).max((1, 2)) < size).all() and np.linalg.norm(arms, axis=-1).max() < 5 * 13
     dust = np.stack([q[3] for q in rows[-2:]])
-    assert 0 < dust[..., 3].max() <= 100 and (dust[..., 3] > 0).mean() > .9
+    g = w.cast.scene["specks"]
+    assert 0 < dust[..., 3].max() <= 25 * g["bright"][2] * 3.5 * (1.3 + 2 * g["glint"]["peak"]) and (dust[..., 3] > 0).mean() > .9
 
 
 def test_all_well(run):
@@ -165,3 +167,73 @@ def test_report(run):
     w.set_night(1.0)
     with pytest.raises(ValueError):
         w.event("whale")
+
+
+def test_the_lamp(run):
+    """A bar of black light above the water at the top front: brighter near it, up and to the front, and 1 on the tank's mean; an animal's light
+    is the lamp's where its middle is, and its slope points to the lamp."""
+    w, box, bar = run.w, run.w.boxes[0], run.w.lit[0]
+    assert np.allclose(w.lit, w.lamps) and bar[3] > box[5] and box[2] < bar[2] < box[3] / 3 and box[0] < bar[0] < bar[1] < box[1]
+    at = lambda x, d, y: W._bar(x, d, y, bar)                                                     # noqa: E731
+    mid, top, low, front, back = (box[0] + box[1]) / 2, box[5] - .1, box[4] + .1, .15, box[3] - .1
+    assert at(mid, front, top) > 2 * at(mid, front, low) and at(mid, front, 0) > 1.5 * at(mid, back, 0) and at(mid, front, 0) > at(box[0] + .05, front, 0)
+    g = [np.linspace(lo + .06 * (hi - lo), hi - .06 * (hi - lo), 7) for lo, hi in ((box[0], box[1]), (box[2], box[3]), (box[4], box[5]))]
+    assert abs(np.mean([at(x, d, y) for x in g[0] for d in g[1] for y in g[2]]) - 1) < .05
+    here = w._here()
+    light, grad = np.zeros(len(here)), np.zeros((len(here), 3))
+    W._lit(w.middle[here], w.home[here], w.lit, light, grad)
+    assert np.allclose(w.out[here, 7, 3], 40 * np.minimum(light, W.LIGHT_MOST), atol=1e-3) and (light > .2).all()
+    m = w.middle[here] * J.UNIT_M
+    low = m[:, 2] < np.array([w.boxes[k][4] for k in w.home[here]]) + .3
+    assert (grad[low, 2] > 0).all(), "near the bottom the light grows upwards"
+
+
+def test_the_specks_glint():
+    """Each speck takes the lamp's light where it is, and the flakes among them glint now and then: brief, and many times their own light."""
+    w = W.World(None, 9, VIEWS[:1], warm=1, threads=0)
+    seen = []
+    for _ in range(300):
+        w.step()
+        seen.append(w.speck_rows.reshape(-1, 4)[:, 3].copy())
+    b = np.array(seen)
+    on = (b > 0).all(0) & (w.shine > 0)
+    base = np.median(b[:, on], 0)
+    peak = b[:, on] / base
+    assert (peak.max(0) > 3).mean() > .1, "few flakes glint in five seconds"
+    assert (peak > 3).mean() < .03, "a glint is not brief"
+    up = w.speck[:, 2] * J.UNIT_M > w.boxes[0][5] - .2
+    down = w.speck[:, 2] * J.UNIT_M < w.boxes[0][4] + .2
+    keep = (b > 0).all(0)
+    assert np.median(b[:, keep & up]) > 1.5 * np.median(b[:, keep & down]), "the specks near the lamp are not brighter"
+
+
+def test_the_opening_is_all_over():
+    """When the scene opens the animals are all over the picture and at every distance, not in its middle (owner, 27 Dec)."""
+    xs, ys, ds = [], [], []
+    for seed in (1, 2, 3):
+        w = W.World(None, seed, VIEWS, threads=0)
+        here = w._here()
+        for k, win in enumerate(w.wins):
+            a, e = w.middle[here[w.home[here] == k]] * J.UNIT_M, win["eye"]
+            s = e[2] / (e[2] + a[:, 1])
+            xs += list((e[0] + (a[:, 0] - e[0]) * s - win["x"]) / win["w"])
+            ys += list((e[1] + (a[:, 2] - e[1]) * s - win["y"]) / win["h"])
+            ds += list(a[:, 1])
+    x, y, d = map(np.array, (xs, ys, ds))
+    assert ((np.abs(x) > .5) | (np.abs(y) > .5)).mean() > .4 and (np.abs(y) > .5).mean() > .15
+    assert (d < .25).mean() > .2 and (d > .7).mean() > .15
+
+
+def test_a_pickle_goes_on_the_same():
+    import pickle
+    w = W.World(None, 11, VIEWS, threads=0)
+    for _ in range(5):
+        w.step()
+    v = pickle.loads(pickle.dumps(w, 5))
+    for n in range(30):
+        w.step()
+        v.step()
+        if w.message(n, n / 60) != v.message(n, n / 60):
+            d = {k: float(np.abs(getattr(w, k) - getattr(v, k)).max()) for k in ("out", "middle", "speck", "speck_rows", "light")}
+            d["blocks"] = [float(np.abs(a.block.st.X - b.block.st.X).max()) for a, b in zip(w.shoals, v.shoals)]
+            raise AssertionError(f"tick {n}: {d}")

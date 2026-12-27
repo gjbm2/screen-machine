@@ -10,8 +10,9 @@ The owner, 24 Dec: stop testing in a page, build the scene on what the other aqu
 
 **Points (W = 1,232 a row).** Rows 0-63 one animal each, centimetres from the animal's centre, Unreal's axes (`protocol.unreal_pos`): bell 0-319 (meridian m of 32 x ring q of 10: `m*10 + q`, q 0 = crown), four arms
 320-879 (`320 + (a*28 + i)*5 + j`, i along 0 = mouth, j across), rim threads 880-1231 (strand m of 32, point k of 11, 0 = nearest the rim: `880 + m*11 + k`). `w` of texels 0-7: 0 the open bell's radius (cm); 1-3 the axis,
-crown-ward, x 100; 4 light 0..1 x 100; 5 how far closed 0..1 x 100; 6 the animal's own number 0..1 x 100 (lobes, brightness, lock lengths differ by it); 7 free. All other `w` 0. Rows 64-65: specks, 1,232 a row, absolute places in cm, `w` = brightness x 100, 0 while
-one jumps from side to side. The instance's custom data 11 (`Variant`) is the row, as before.
+crown-ward, x 100; 4 light 0..1 x 100; 5 how far closed 0..1 x 100; 6 the animal's own number 0..1 x 100 (lobes, brightness, lock lengths differ by it); 7 the lamp's light at its middle x 40 (0..2;
+0: an older world, the shader takes 0.8); 8-10 how that light grows, d ln(light) / d metre x 10, in Unreal's axes (its direction is the way to the lamp). All other `w` 0 (27 Dec). Rows 64-65: specks, 1,232 a row, absolute places in cm, `w` = brightness x 25
+(the lamp's light and the glint already in it, up to about 24), 0 while one jumps from side to side. The instance's custom data 11 (`Variant`) is the row, as before.
 
 **Nothing staged** (owner, 23 Dec). No programme, no turns, no animal sent to the glass: the old `_programme`, `_near` and the events `near` and `gather` are gone, and the record lists no events. An animal comes close because it swam there. `event()` raises ValueError for any name.
 

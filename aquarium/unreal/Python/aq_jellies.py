@@ -162,12 +162,12 @@ def moon(velocity=True):
     ins = shared(g)
     move = g.custom("jelly", S.code("jellies_noise", "jellies_move", "jellies_place"),
                     {"LP": g.node("LocalPosition"), **ins, "Row": g.own(ROW), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth")}},
-                    3, [("Nrm", 3), ("Tell", 4), ("Mid", 3)])
+                    3, [("Nrm", 3), ("Tell", 4), ("Lit", 3)])
     g.moved(move, REACH, "return")
     # Side: 1, or -1 if the engine calls the other face the front
     front = g.custom("front", "return Sign * Side;", {"Sign": g.node("TwoSidedSign"), "Side": g.scalar("Side", 1.0)}, 1)
     light = g.custom("jelly light", S.code("jellies_noise", "jellies_light"),
-                     {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Mid": g.vertex(move, "Mid"),
+                     {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Lit": g.vertex(move, "Lit"),
                       "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, **{n: g.mpc(n) for n in ("Tint", "Body", "Glow")},
                       **{n: k[n] for n in ("Gel", "Fold", "Arm", "Rim", "Power", "Depth")}}, 3)
     g.outputs(light, EMISSIVE_COLOR="")
