@@ -47,6 +47,7 @@ class FalsePainting(Transition):
     description = "The picture slides up like a painting on a hidden panel, and the new one is the window behind it."
     default_duration_s = 3.0
     covers = True
+    sound = "motor"
     params = {
         "edge": {"type": "number", "minimum": 0.0, "maximum": 0.05, "default": 0.012,
                  "x-ui": {"label": "Panel edge", "step": 0.001, "widget": "slider"}},

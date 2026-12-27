@@ -3302,6 +3302,11 @@ class Session(EngineListener):
             self.emit("session.ready")
         self.media.on_frame(frame_id, key, msg)
 
+    def on_panel(self, way: str, pts: float, seconds: float, sound: str) -> None:
+        """The picture that covers the scene moves "up" or "down" from ``pts`` for ``seconds``, with that ``sound``."""
+        if self.state not in ("ended", "failed"):
+            self.emit("session.panel", way=way, pts=round(pts, 6), seconds=round(seconds, 3), sound=sound)
+
     def on_transition(self, kind: str, phase: str, pts: float, tid: int, superseded: bool) -> None:
         if self.state in ("ended", "failed"):
             return

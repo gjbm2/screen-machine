@@ -49,6 +49,11 @@ declare -A PID
 # never told about HDR at all. (KIOSK_TELL_ALL=1: tell it, as the first version did.)
 tell() { if [[ $1 == on || -n ${KIOSK_TELL_ALL:-} ]]; then echo "$CHROME"; else echo "${CHROME/=DBusDaemon/=DBusDaemon,WaylandWpColorManagerV1}"; fi; }
 declare -A CMD=([north]=$(tell "$KIOSK_HDR_NORTH") [south]=$(tell "$KIOSK_HDR_SOUTH"))
+# A TV's own HDMI sound device: its page may then play sound without anybody touching it, and only on that TV. Unset: silent.
+for n in north south; do
+    v=KIOSK_SOUND_${n^^}
+    [[ -n ${!v:-} ]] && CMD[$n]+=" --alsa-output-device=${!v} --autoplay-policy=no-user-gesture-required"
+done
 launch() {  # launch <name> <workspace> <port> <dir> <url>
     local name=$1 ws=$2 port=$3 dir=$4 url=$5
     swaymsg -q "workspace $ws"

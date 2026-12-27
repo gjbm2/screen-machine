@@ -551,6 +551,9 @@ class Black:
         else:
             _from_black(fc, scene, out, p)
 
+    def moves(self, fc: FrameCtx, way: str) -> None:
+        """It begins to come "down" over a scene or go "up" from it on this frame."""
+
     def close(self, fc: FrameCtx) -> None:
         pass
 
@@ -559,10 +562,16 @@ class Cover(Black):
     """The same with a picture in place of black (the screen's art) and a transition that ``covers`` (plugins/base.py): played
     forwards it takes the picture away from the scene, backwards it puts it there."""
 
-    def __init__(self, picture: Layer, transition: Any, down: float = 1.0, up: float = 1.0, own: bool = True):
+    def __init__(self, picture: Layer, transition: Any, down: float = 1.0, up: float = 1.0, own: bool = True,
+                 say: Optional[Callable[[str, float, float, Any], None]] = None):
         self.picture, self.transition, self.own = picture, transition, own
+        self.say = say                      # (way, pts, seconds, transition): told as it begins to move
         self.down_s, self.up_s = down * float(transition.duration_s), up * float(transition.duration_s)
         self.failed = False
+
+    def moves(self, fc: FrameCtx, way: str) -> None:
+        if self.say is not None:
+            self.say(way, fc.t, self.down_s if way == "down" else self.up_s, self.transition)
 
     def draw(self, fc: FrameCtx, scene: Optional[Layer], out: Any, p: float) -> None:
         if scene is None or p <= 0.0:
@@ -602,6 +611,7 @@ class BlackoutLayer(Layer):
         self.n_start = n_start
         self.fade_s = self.cover.down_s if fade_s is None else fade_s
         self.dark = False
+        self.moving = False
 
     def give_cover(self) -> Black:
         """The cover, for the switch that follows (it closes it)."""
@@ -617,6 +627,9 @@ class BlackoutLayer(Layer):
         elif p <= 0.0:
             self.a.render(fc, out)
         else:
+            if not self.moving:
+                self.moving = True
+                self.cover.moves(fc, "down")
             self.cover.draw(fc, self.a, out, 1.0 - p)
 
     def collapse(self, fc: FrameCtx) -> Layer:
@@ -740,6 +753,7 @@ class DarkSwitchLayer(TransitionLayer):
             if ran >= DIP_SETTLE_S[1] or (ran >= DIP_SETTLE_S[0] and self._settled()):
                 self.n_up = fc.n
                 self._cover(False)
+                self.a.cover.moves(fc, "up")
             return
         p = (fc.n - self.n_up) / max(1.0, self.a.cover.up_s * fc.fps)
         if p < 1.0:

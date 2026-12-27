@@ -210,6 +210,7 @@ class RoomService:
         from . import scene_sound                # a scene's sound: made because screen control has it on a screen
         self.scene_sounds = scene_sound.make(self, self.ambience.scene_sounds)
         self.scene_sounds.start(self.stream)
+        self.stream.on_event(self.ambience.on_stream_event)      # ... and the motor of a picture that moves before one
         self.scene_cycle = SceneCycle(self)      # a mode's scenes taking turns by themselves
         if self.dmx is not None:
             await self.dmx.start()

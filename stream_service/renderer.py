@@ -225,6 +225,7 @@ class EngineListener:
     def on_encoder_config(self, cfg: StreamConfig, config_msg: dict, init_msg: bytes) -> None: ...
     def on_media(self, frame_id: int, key: bool, msg: bytes) -> None: ...
     def on_transition(self, kind: str, phase: str, pts: float, tid: int, superseded: bool) -> None: ...
+    def on_panel(self, way: str, pts: float, seconds: float, sound: str) -> None: ...
     def on_failed(self, detail: str) -> None: ...
     def on_plugin_error(self, info: dict) -> None: ...
     def on_fx(self, info: dict) -> None: ...   # {"retired": [ids]} | {"bus": "open"|"closed"}
@@ -985,7 +986,7 @@ class Engine:
                     self._start_transition(fc, self._scheduled.pop(0))
                 cover = None
                 if cmd.picture is not None and cmd.transition is not None:
-                    cover = Cover(SourceLayer(cmd.picture, fc.t), cmd.transition, COVER_DOWN, COVER_UP)
+                    cover = Cover(SourceLayer(cmd.picture, fc.t), cmd.transition, COVER_DOWN, COVER_UP, say=self._panel)
                     if getattr(self.root, "dark", False):     # hidden already, behind its own
                         cover.close(fc)
                 self.root = hide(self.root, fc.n, cover)
@@ -1025,8 +1026,10 @@ class Engine:
         layer = DarkSwitchLayer if cmd.kind == "scene" and cmd.dip else TransitionLayer
         if cmd.kind == "in" and getattr(cmd.transition, "covers", False):      # the art is the cover: it goes when the scene is there
             layer = DarkSwitchLayer
-            self.root = BlackoutLayer(None, fc.n, 0.0, Cover(self.root, cmd.transition, own=False))
+            self.root = BlackoutLayer(None, fc.n, 0.0, Cover(self.root, cmd.transition, own=False, say=self._panel))
         self.root = layer(self.root, b, cmd.transition, fc.n, kind=cmd.kind, tid=cmd.tid, notify=self._notify)
+        if cmd.kind == "out" and getattr(cmd.transition, "covers", False):
+            self._panel("down", fc.t, float(cmd.transition.duration_s), cmd.transition)
         if cmd.kind == "out":
             # the bus fades out within the exit and is sealed on the frame it completes (B.4)
             self._out_layer = self.root
@@ -1076,6 +1079,12 @@ class Engine:
                 self.post(self.listener.on_fx, {"bus": "open"})
         if not self.stop_evt.is_set():  # tear-down closes unfinished transitions: not worth reporting
             self.post(self.listener.on_transition, kind, phase, pts, tid, superseded)
+
+    def _panel(self, way: str, pts: float, seconds: float, transition: Any) -> None:
+        """A picture that covers the scene begins to move (layers.Cover): the screen's page plays its sound."""
+        sound = getattr(transition, "sound", None)
+        if sound and seconds > 0 and not self.stop_evt.is_set():
+            self.post(self.listener.on_panel, way, pts, seconds, sound)
 
     def _report(self, kind: str, obj: Any, exc: BaseException, action: str) -> None:
         """A plug-in failed during render and was substituted (render thread; C.1).  Counted per (kind, name);

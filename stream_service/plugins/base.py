@@ -350,6 +350,8 @@ class Transition(Plugin):
     # `a` is a picture that stands before `b` and is taken away: played backwards it comes back, and it can stay there while
     # `b` is made ready (layers.Cover)
     covers: ClassVar[bool] = False
+    # what that picture sounds like as it moves (smsound/panel.py SOUNDS; the screen's page plays it), or None: silent
+    sound: ClassVar[Optional[str]] = None
     # True if progress 0 shows exactly `a` and progress 1 exactly `b`: the layer tree then skips rendering
     # the unused side at the ends.
     pure_endpoints: ClassVar[bool] = True

@@ -26,6 +26,10 @@ Members:
           Room page's mode editor offers the outputs by name.
 
 The value is held here (persisted in state_dir/ambience.json, contract rule 10), so read() is what was last applied.
+  motor   the motor of a picture that moves before a scene (the false painting; smsound/panel.py), always on the page of the
+          screen it moves on, in time with it (a "sound.panel" message, from the renderer's session.panel):
+            "screen" (the default) | "off" | {"volume": 0..100}
+          Silent while the Sonos in that room, karaoke or the piano plays music.
 """
 from __future__ import annotations
 
@@ -35,6 +39,8 @@ import logging
 import time
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+import aiohttp
 
 import smconfig
 from smsound import outputs as O
@@ -51,6 +57,10 @@ FIRE_TITLE = "Log fire"
 FADE_S = 3.0
 STATE_FILE = "ambience.json"
 MSG = "sound.ambience"
+PANEL_MSG = "sound.panel"
+PANEL_PATH = "/audio/panel/"                     # + <sound>-<way>-<ms>.wav
+BUSY_WAIT_S = 0.5                                # the music's own services get this long to say whether they play
+BUSY_KEEP_S = 10.0
 
 
 def sound_path(session: str) -> str:
@@ -65,7 +75,7 @@ class AmbienceAdapter(Adapter):
     subsystem = "ambience"
     subsystem_label = "Ambient sound"
     kind = "level"
-    members = ["fire"]
+    members = ["fire", "motor"]
     poll_s = 5.0
     change_time_s = 20.0
     category = "device"
@@ -76,7 +86,9 @@ class AmbienceAdapter(Adapter):
         self.broadcast = broadcast
         self.sonos = sonos if sonos is not None and not getattr(sonos, "placeholder", False) else None
         self.lan_url = lan_url or _lan_url
-        self.value: dict[str, Any] = {"fire": ON_SCREEN}
+        self.value: dict[str, Any] = {"fire": ON_SCREEN, "motor": ON_SCREEN}
+        self._busy: dict[str, tuple[float, Optional[str]]] = {}     # screen -> (when, what music was playing)
+        self._cues: set[asyncio.Task] = set()
         self.fires: dict[str, str] = {}          # session id -> the screen its fire is on (scene_sound.py's)
         self.playing: dict[str, str] = {}        # output id -> the sound's path it plays
         self.kept: dict[str, Any] = {}           # sonos zone -> {"playback", "volume"} from before the fire, or None
@@ -88,11 +100,13 @@ class AmbienceAdapter(Adapter):
             raw = json.loads(self.path.read_text())
         except (OSError, ValueError):
             return
-        v = raw.get("value", {}).get("fire") if isinstance(raw, dict) else None
-        try:
-            self.value["fire"] = self.normalize("fire", v) if v is not None else ON_SCREEN
-        except ValueError:
-            pass
+        kept = raw.get("value") if isinstance(raw, dict) else None
+        for m in self.members:
+            v = kept.get(m) if isinstance(kept, dict) else None
+            try:
+                self.value[m] = self.normalize(m, v) if v is not None else ON_SCREEN
+            except ValueError:
+                pass
         self.kept = raw.get("kept") if isinstance(raw.get("kept"), dict) else {}
 
     def _save(self) -> None:
@@ -151,11 +165,76 @@ class AmbienceAdapter(Adapter):
                 notes.append(await self._start(out, path, volume))
         return [n for n in notes if n]
 
+    # -- the false painting's motor: a sound on the screen's own page, in time with its picture
+    def on_stream_event(self, evt: dict) -> None:
+        if evt.get("type") == "session.panel" and evt.get("screen"):
+            t = asyncio.get_running_loop().create_task(self._panel(evt))
+            self._cues.add(t)
+            t.add_done_callback(self._cues.discard)
+
+    async def _panel(self, evt: dict) -> None:
+        v = self.value.get("motor")
+        if v == "off":
+            return
+        screen, way = str(evt["screen"]), str(evt.get("way"))
+        why = await self._music(screen)
+        if why:
+            log.info("%s: the painting moves in silence (%s)", screen, why)
+            return
+        ms = int(round(1000 * float(evt.get("seconds") or 0)))
+        self.broadcast(screen, PANEL_MSG, {
+            "session": evt.get("session"), "way": way, "pts": evt.get("pts"), "seconds": ms / 1000,
+            "volume": v.get("volume", 100) if isinstance(v, dict) else 100,
+            "path": f"{PANEL_PATH}{evt.get('sound')}-{way}-{ms}.wav"})
+
+    async def _music(self, screen: str) -> Optional[str]:
+        """What music plays in the screen's room, or None (also when nobody answers in time)."""
+        now = time.monotonic()
+        at, what = self._busy.get(screen, (-1e9, None))
+        if now - at < BUSY_KEEP_S:
+            return what
+        got = await asyncio.gather(*(asyncio.wait_for(f, BUSY_WAIT_S) for f in self.music_checks(screen)),
+                                   return_exceptions=True)
+        what = next((g for g in got if isinstance(g, str)), None)
+        self._busy[screen] = (now, what)
+        return what
+
+    def music_checks(self, screen: str) -> list:
+        async def sonos() -> Optional[str]:
+            room = O.room_of(f"{O.SCREEN_PREFIX}{screen}")
+            zones = [z for z in (smconfig.rooms().get(room) or {}).get("sonos") or [] if room]
+            members = [m for z in zones if (m := f"{z}.playback") in self.sonos.members]
+            now = await self.sonos.read(members) if members else {}
+            return "music on the Sonos" if any(isinstance(r.value, dict) and not _is_fire(r.value)
+                                               for r in now.values()) else None
+
+        async def get(url: str) -> dict:
+            async with aiohttp.ClientSession() as s, s.get(url) as r:
+                return await r.json()
+
+        async def karaoke() -> Optional[str]:
+            d = await get(smconfig.url("flask") + "/api/karaoke/now")
+            return "karaoke" if (d.get("player") or {}).get("state") == "playing" else None
+
+        async def piano() -> Optional[str]:
+            base = smconfig.url("show") + "/api/v1/"
+            player, tests = await asyncio.gather(get(base + "player"), get(base + "test"))
+            on = any((s or {}).get("state") == "playing" for s in (tests.get("sources") or {}).values())
+            return "the piano" if on or player.get("state") == "playing" else None
+        return ([sonos()] if self.sonos is not None else []) + [karaoke(), piano()]
+
     # -- the contract
     def label(self, member: str) -> str:
-        return "Fire sound plays on" if member == "fire" else member
+        return {"fire": "Fire sound plays on", "motor": "Painting's motor sound"}.get(member, member)
 
     def value_schema(self, member: str) -> dict:
+        if member == "motor":
+            return {"oneOf": [
+                {"const": ON_SCREEN, "title": "On the screen"},
+                {"const": "off", "title": "Off"},
+                {"type": "object", "title": "At a volume", "required": ["volume"], "additionalProperties": False,
+                 "properties": {"volume": range_schema(0, 100, "Volume", unit="%", ends=("Silent", "Loud"))}},
+            ], "default": ON_SCREEN, "x-ui": {"label": self.label(member), "default_policy": "ignore"}}
         try:
             rows = [r for r in O.static_outputs() if r["kind"] in KINDS and r["kind"] != "none"]
         except Exception:                                  # noqa: BLE001 - a config that doesn't read: no outputs
@@ -172,12 +251,17 @@ class AmbienceAdapter(Adapter):
         ], "default": ON_SCREEN, "x-ui": {"label": "Fire sound plays on", "default_policy": "ignore"}}
 
     def normalize(self, member: str, value: Any) -> Any:
-        if member != "fire":
+        if member not in self.members:
             raise ValueError(f"no such ambient sound: {member}")
         if value == "off":
             return "off"
         if value in (ON_SCREEN, None):
             return ON_SCREEN
+        if member == "motor":
+            vol = value.get("volume") if isinstance(value, dict) and set(value) == {"volume"} else None
+            if not isinstance(vol, int) or isinstance(vol, bool) or not 0 <= vol <= 100:
+                raise ValueError('"screen", "off" or {"volume": 0-100}')
+            return {"volume": vol}
         if not isinstance(value, dict) or set(value) - {"output", "volume"}:
             raise ValueError('"screen", "off" or {"output": "<output id>", "volume"?: 0-100}')
         k = O.kind(value.get("output"))
@@ -196,6 +280,8 @@ class AmbienceAdapter(Adapter):
         return out
 
     def show(self, member: str, value: Any) -> str:
+        if member == "motor":
+            return "Off" if value == "off" else f"At {value['volume']}%" if isinstance(value, dict) else "On the screen"
         if value == "off":
             return "Nowhere"
         if not isinstance(value, dict):
@@ -213,11 +299,16 @@ class AmbienceAdapter(Adapter):
         results: dict[str, Outcome] = {}
         async with self._lock:
             for m, v in desired.items():
-                if m != "fire":
+                if m not in self.members:
                     results[m] = Outcome("failed", "no such ambient sound", retry=False)
                     continue
                 try:
-                    results[m] = await self._fire(self.normalize(m, v))
+                    if m == "motor":
+                        self.value[m] = self.normalize(m, v)
+                        self._save()
+                        results[m] = Outcome("ok")
+                    else:
+                        results[m] = await self._fire(self.normalize(m, v))
                 except ValueError as e:
                     results[m] = Outcome("failed", str(e), retry=False)
                 except Exception as e:                     # noqa: BLE001 - a device that didn't answer

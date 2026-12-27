@@ -18,6 +18,11 @@ KIOSK_MODE_SOUTH=3840x2160@60Hz
 # Lower = darker art. sway leaves HDR content alone, but Chrome probably scales HDR video along with it. 40 to 1000.
 KIOSK_SDR_WHITE_NITS=203
 
+# Sound per TV: the ALSA device of its HDMI, or nothing for a silent page (and then the page may not play any). This mini-PC's:
+# north (HDMI-A-1, DDI B, pin 6) is DEV=1, south (HDMI-A-2, DDI A, pin 4) is DEV=0.
+#KIOSK_SOUND_NORTH=hdmi:CARD=PCH,DEV=1
+#KIOSK_SOUND_SOUTH=hdmi:CARD=PCH,DEV=0
+
 # As /etc/default/kiosk-wayland: zerocopy or copy
 KIOSK_VIDEO=zerocopy
 

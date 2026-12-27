@@ -300,3 +300,22 @@ def test_going_back_to_the_art_plays_it_backwards():
     root = TransitionLayer(SourceLayer(Const(200), 0.0), SourceLayer(Const(10), 0.0), Slide(1.0), 0, kind="out", tid=1, notify=Recorder())
     _, vals = _run(root, 0, 12)
     assert vals[0] == 200 and vals[-1] == 10 and vals == sorted(vals, reverse=True)
+
+
+def test_the_cover_says_when_it_moves_which_way_and_for_how_long():
+    """session.panel: the page plays the painting's motor from these."""
+    said = []
+    a, b, art = Const(10), Heavy(20), Const(99)
+    way = Slide(2.0)
+    cover = Cover(SourceLayer(art, 0.0), way, 0.5, 0.75, say=lambda w, pts, s, t: said.append((w, round(pts, 3), s, t is way)))
+    root = hide(SourceLayer(a, 0.0), 0, cover)
+    root, *_ = _run(root, 0, 12)
+    assert said == [("down", 0.1, 1.0, True)]
+    root = DarkSwitchLayer(root, SourceLayer(b, 1.2), Mix(1.0), 12, kind="scene", tid=1, notify=Recorder())
+    for i in range(12, 60):
+        root, *_ = _run(root, i, i + 1)
+        if len(said) > 1:
+            break
+    assert said[1:] == [("up", round(i / 10, 3), 1.5, True)]
+    _run(root, i + 1, 90)
+    assert len(said) == 2

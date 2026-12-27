@@ -43,6 +43,13 @@ are still listed, marked `available: false` with `why`. The pickers:
     and what was there are put back). On a screen, room_service tells that screen's display pages (`sound.ambience`
     on the control socket, and in the welcome) and the page plays it (`src/pages/DisplayPage/AmbienceSound.tsx`; a
     browser needs one click on the page first).
+- **The false painting's motor** (27 Dec) is always heard on the screen the painting moves on: its own display page plays
+  it, in time with its picture. The renderer says when the painting begins to move, which way and for how long
+  (`session.panel`; any transition that covers the scene and names a `sound`), room_service passes it to that screen's
+  pages (`sound.panel`) unless the room row `ambience.motor` is `"off"` (or sets `{"volume": 0-100}`), or the Sonos in
+  that room, karaoke or the piano is playing, and `src/pages/DisplayPage/PanelSound.tsx` starts `GET
+  /audio/panel/<sound>-<way>-<ms>.wav` (`smsound/panel.py`: two BBC recordings, cut to the move's length) on the move's
+  own frame. A page nobody has clicked is silent, except where the browser is started allowed to play.
 - **Settings › Sound & timing** lists them all.
 
 ## Latency (`smsound/latency.py`)

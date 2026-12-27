@@ -42,6 +42,7 @@ import type { ArtFlags, Role } from "./control/protocol";
 import type { Overlay } from "./OverlayContainer";
 import { roomSocketBase } from "./secureUrls";
 import { AmbienceSound } from "./AmbienceSound";
+import { PanelSound } from "./PanelSound";
 
 declare global {
   interface Window {
@@ -791,6 +792,7 @@ function DisplayPage() {
       {/* The room's ambient sound when it plays on this screen (the fire; docs/SOUND.md) */}
       <LayerBoundary name="ambience">
         <AmbienceSound ctl={ctl} roomBase={searchParams.get("ctl") ?? DEFAULT_CTL} />
+        <PanelSound ctl={ctl} roomBase={searchParams.get("ctl") ?? DEFAULT_CTL} />
       </LayerBoundary>
       {/* Controls Overlay */}
       {showControls && !quiet && (

@@ -10,7 +10,7 @@ import { MaskPoller } from "./MaskPoller";
 import { ReloadScheduler } from "./ReloadScheduler";
 import { probeCaps } from "./caps";
 import { createCtlStore, type CtlStore } from "./store";
-import type { Ack, Ambience, ArtFlags, ArtLoading, ArtState, Envelope, Fid, Hello, KioskState, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
+import type { Ack, Ambience, ArtFlags, ArtLoading, ArtState, Envelope, Fid, Hello, KioskState, PanelCue, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
 import { LEGACY_FADE, MaskController } from "../art/MaskController";
 import { LiveController } from "../live/LiveController";
 
@@ -300,6 +300,18 @@ export class DisplayController {
   }
   private readonly ambienceListeners = new Set<(a: Ambience) => void>();
   private ambience: Ambience | null = null;
+  /** The false painting's motor (`sound.panel`): the picture before a scene is about to move. */
+  onPanel(fn: (cue: PanelCue) => void): () => void {
+    this.panelListeners.add(fn);
+    return () => this.panelListeners.delete(fn);
+  }
+  private readonly panelListeners = new Set<(cue: PanelCue) => void>();
+
+  /** performance.now() when that session's frame at stream time `pts` is (or was) on the screen; null: not known yet. */
+  shownAt(session: string, pts: number): number | null {
+    return this.live.shownAt(session, pts);
+  }
+
   private tellAmbience(a: Ambience | undefined): void {
     if (!a || typeof a.play !== "boolean") return;
     this.ambience = a;
@@ -404,6 +416,10 @@ export class DisplayController {
         break;
       case "sound.ambience":
         this.tellAmbience(d as unknown as Ambience);
+        break;
+      case "sound.panel":
+        if (typeof d.path === "string" && typeof d.pts === "number")
+          for (const fn of this.panelListeners) fn(d as unknown as PanelCue);
         break;
       case "hb":
         break;
@@ -750,7 +766,7 @@ export class DisplayController {
     console.info(`[DisplayPage/ctl] ${msg}`, detail ?? "");
   };
 
-  private event(kind: string, detail: Record<string, unknown> = {}): void {
+  event(kind: string, detail: Record<string, unknown> = {}): void {
     if (COUNTED_ONLY.has(kind)) {
       this.eventCounts[kind] = (this.eventCounts[kind] ?? 0) + 1;
       return;

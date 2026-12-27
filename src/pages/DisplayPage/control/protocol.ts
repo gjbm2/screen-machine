@@ -68,6 +68,17 @@ export interface Ambience {
   path?: string;
 }
 
+/** `sound.panel`: the picture before a scene begins to move at stream time `pts`; play room_service's `path`. */
+export interface PanelCue {
+  session: string;
+  way: "up" | "down";
+  pts: number;
+  seconds: number;
+  /** 0..100 */
+  volume: number;
+  path: string;
+}
+
 export interface ArtFlags {
   nomask: boolean;
   nocolour: boolean;
