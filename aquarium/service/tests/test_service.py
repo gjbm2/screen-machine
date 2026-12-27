@@ -198,6 +198,10 @@ def test_a_view_is_opened_in_hdr_only_when_its_viewer_says_so_and_goes_back():
         assert op == "view_open" and hdr == {**sdr, "hdr": True, "gain": 0.5, "bitrate": 80_000_000}   # opened again, never closed
         assert await says(op="gain", at=0.25) == [("view_gain", {"view": view.index, "gain": 0.25})]
         assert await says(op="gain", at=0.25) == [] and await says(op="gain", at="nan") == [] and await says(op="hdr") == []
+        text = {"x": 64, "y": 64, "w": 8, "h": 2, "serial": 3, "data": "eJw="}
+        assert await says(op="panel", **text) == [("view_panel", {"view": view.index, **text})]      # the FPS badge, written over it by the engine
+        assert await says(op="panel", x="a", data="b") == [] and await says() == []
+        assert await says(op="panel") == [("view_panel", {"view": view.index})] and await says(op="panel") == []
         assert await says(op="hdr", on="yes") == [("view_open", sdr)]           # only a plain true is a yes
         assert await says() == []
         assert [f["bitrate"] for _, f in await says(op="hdr", on=True)] == [80_000_000]

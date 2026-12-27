@@ -34,6 +34,7 @@ class Viewer:
         self.real = real                # a screen that the renderer is drawing for, not somebody's test or tool
         self.params: dict = {}
         self.hdr, self.gain = False, 1.0                # it takes HDR pictures (it says so itself), and how bright it wants them: 1 is full
+        self.panel: dict | None = None                  # text it wants written over its HDR picture (the FPS badge), or none
         self.queue: deque[str | bytes] = deque()
         self.frames = 0                 # of the queue
         self.waiting, self.had_frames = True, False
@@ -141,6 +142,10 @@ class Hub:
     def gain(self, view: View) -> float:
         """How bright an HDR view is drawn: an SDR one is dimmed by whoever shows it."""
         return min((v.gain for v in self._decide(view)), default=1.0)
+
+    def panel(self, view: View) -> dict | None:
+        """The text to write over an HDR view."""
+        return next((v.panel for v in self._decide(view) if v.panel), None)
 
     def of(self, view: View) -> list[Viewer]:
         return [v for v in view.viewers if v.exhibit == self.exhibit]

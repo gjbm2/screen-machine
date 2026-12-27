@@ -69,6 +69,7 @@ class Engine:
         self.moving: float | None = None                        # when this engine got its level's first state: from there things move
         self.view_size = house.opts.size                        # what the open views are drawn at
         self.seen_from: dict[str, float] = {}                   # where the viewers stand, as each open view was last told it
+        self.panels: dict[str, dict | None] = {}                # the text it was last given to write over a view
         self.in_hdr: dict[str, bool] = {}                       # and whether it was asked to draw it in HDR
         self.fit = Fit()                                        # how much of its views' height it draws itself
         self.shares: dict[str, float] = {}                      # ... as each open view was last told it
@@ -184,6 +185,13 @@ class Engine:
     def tell(self, op: str, **fields) -> None:
         self.house.spawn(self._ask(op, **fields))
 
+    def say_panel(self, view) -> None:
+        """The text over an HDR view, when it is another one than the engine has."""
+        s, panel = view.screen, self.house.hub.panel(view)
+        if s in self.open and self.in_hdr.get(s) and self.panels.get(s) is not panel:
+            self.panels[s] = panel
+            self.tell("view_panel", view=view.index, **(panel or {}))
+
     async def _set_up(self) -> None:
         house = self.house
         async with self.syncing:
@@ -289,6 +297,8 @@ class Engine:
                                    **house.windows()[s], **({"hdr": True, "gain": gain, **house.sent(w, h)} if hdr else {}), timeout=60.0):
                     self.open.add(s)
                     self.seen_from[s], self.in_hdr[s], self.shares[s] = stand, hdr, share
+                    self.panels.pop(s, None)                         # (a view that was opened anew has none)
+                    self.say_panel(view)
                     if hdr and house.hub.gain(view) != gain:         # it was turned meanwhile
                         await self._ask("view_gain", view=view.index, gain=house.hub.gain(view))
                 else:

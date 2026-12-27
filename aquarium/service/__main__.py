@@ -417,7 +417,7 @@ class Service:
             raise web.HTTPConflict(text="this deployment has no live screen\n")
         # a preview or test under another name looks through the first screen's window: no second picture to draw
         screen = q.get("screen") if q.get("screen") in screens else screens[0]
-        ws = web.WebSocketResponse(heartbeat=20, compress=False, max_msg_size=1 << 16)
+        ws = web.WebSocketResponse(heartbeat=20, compress=False, max_msg_size=1 << 20)
         await ws.prepare(request)
         view, viewer = self.hub.join(screen, exhibit, asked, q.get("real") == "1")
         self._choose()
@@ -437,6 +437,7 @@ class Service:
         finally:
             pump.cancel()
             self.hub.leave(view, viewer)
+            self.drawn.get(screen, self.engines[0]).say_panel(view)
             log.info("viewer for %s left: %d watching, it got %d frames, %d dropped", screen, self.hub.viewers, viewer.sent,
                      viewer.dropped)
             self.follow()
@@ -461,6 +462,9 @@ class Service:
                 engine = self.drawn.get(view.screen, self.engines[0])
                 if (now := self.hub.gain(view)) != before and view.screen in engine.open and engine.in_hdr.get(view.screen):
                     engine.tell("view_gain", view=view.index, gain=now)
+            elif msg["op"] == "panel":              # text to write over its HDR picture, or (without data) none
+                viewer.panel = {**{k: int(msg[k]) for k in ("x", "y", "w", "h", "serial")}, "data": str(msg["data"])} if msg.get("data") else None
+                self.drawn.get(view.screen, self.engines[0]).say_panel(view)
             elif msg["op"] == "params":
                 viewer.params = msg
                 if viewer.exhibit == self.exhibit.name and self.hub.may_ask(viewer):
