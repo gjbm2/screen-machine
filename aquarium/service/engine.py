@@ -18,7 +18,7 @@ import smconfig
 from . import config, protocol as P
 from .fit import Fit
 from .link import Link
-from .supervisor import LIVE, STARTING, EngineProcess, Supervisor
+from .supervisor import IDLE, LIVE, STARTING, EngineProcess, Supervisor
 
 log = logging.getLogger("aquarium")
 
@@ -32,6 +32,7 @@ SLOW_S = 90.0               # nor do they wait longer than this for a start, whi
 # MiB on the card of a second engine. On 25 Dec one ran on the P4000 beside the build session, with 500 left: the graphics driver froze on both
 # cards and the PC had to be reset. One engine takes 2700 to 3700
 NEED_MB, KEEP_MB = 3800, 1000
+ROOM_S, AGAIN_S = 4.0, 60.0 # while people watch, it starts when there has been room for so long; and for so long after it had to leave a full card
 CARDS_S = 1.0               # between two readings: a level that loads takes a gigabyte a second
 
 
@@ -55,7 +56,10 @@ class Engine:
     def __init__(self, house, adapter: int | None = None, first: bool = True):
         self.house, self.adapter = house, adapter
         self.second = not first                                 # it runs beside another one, and only where there is room (NEED_MB)
-        self.crowded = ""                                       # why it may not, until everybody has left or the scene changes
+        self.crowded = ""                                       # why it may not, until there is room again (look_at_card), everybody has left or the scene changes
+        self.coming = False                                     # there is room again: it starts out of sight, and takes its screens when it is ready
+        self.room_at: float | None = None                       # since when there is
+        self.room_s = ROOM_S
         self.name = "" if first else f"_{adapter}"              # of its log files: the first one's are named as they always were
         self.link = Link(self, house.door)
         self.proc = EngineProcess(self._command, smconfig.state("logs", f"aquarium_engine{self.name}.log"), on_quit=self._quit,
@@ -318,12 +322,27 @@ class Engine:
     # -- the service's rounds
 
     def look_at_card(self) -> None:
-        """Another reading of the cards has come: a second engine leaves its card before that is full."""
+        """Another reading of the cards has come: a second engine leaves its card before that is full, and comes back when there is room, also
+        while people watch (the owner, 27 Dec: the other card had all the work until everybody had left)."""
         free = self.house.free.get(self.adapter)
-        if self.second and self.proc.alive and not self.crowded and free is not None and free < KEEP_MB:
+        if not self.second or free is None:
+            return
+        if self.proc.alive and (self.coming or not self.crowded) and free < KEEP_MB:
             self._crowd(f"only {free} MiB are left on card {self.adapter}")
+            self.coming, self.room_at, self.room_s = False, None, AGAIN_S
             self.sup.stop()
             self.house.follow()
+        elif self.coming:
+            if self.sup.state == IDLE and self.set_up:
+                log.info("card %s has room again: it draws its own screens", self.adapter)
+                self.coming, self.crowded = False, ""
+                self.house.follow()
+        elif self.crowded and not self.proc.alive and self.house.hub.viewers:
+            now = time.monotonic()
+            self.room_at = None if free < NEED_MB + KEEP_MB else self.room_at or now
+            if self.room_at and now - self.room_at >= self.room_s:
+                self.coming, self.room_at, self.room_s = True, None, ROOM_S
+                self.sup.start()
 
     def _crowd(self, why: str) -> None:
         self.crowded = why
@@ -366,6 +385,7 @@ class Engine:
         self.leaving, self.set_up = self.proc.alive, False
         self.swap, self.sent_epoch = None, None
         self.problems, self.day_run, self.said, self.crowded = {}, None, None, ""
+        self.coming, self.room_at, self.room_s = False, None, ROOM_S
 
     def follow(self) -> None:
         if (self.set_up and (self.open != self.house.screens(self) or self._to_open()) and not self.syncing.locked()

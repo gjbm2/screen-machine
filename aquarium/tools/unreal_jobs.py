@@ -134,10 +134,26 @@ def narrow(pid: str, on: bool) -> str:
     return "; ".join(r.stdout.split("\n")).strip("; \r")
 
 
-def make_way(screens: list[str], every_s: float = 3.0) -> None:
+WANTED = threading.Event()      # the live aquarium needs the memory of the build session's card: it comes first
+
+
+def crowded(adapter: int | None) -> bool:
+    """Does the live aquarium say that its engine has no room on this card? (Only while somebody watches: service/engine.py.)"""
+    import smconfig
+    if adapter is None:
+        return False
+    try:
+        with urllib.request.urlopen(smconfig.url("aquarium") + "/api/v1/status", timeout=3) as r:
+            return any(e.get("adapter") == adapter and e.get("crowded") for e in json.load(r).get("engines") or [])
+    except (OSError, ValueError):
+        return False
+
+
+def make_way(screens: list[str], adapter: int | None = None, every_s: float = 3.0) -> None:
     """For as long as the runner lives: whoever watches comes before a job that is already running."""
     done: tuple | None = None
     while True:
+        (WANTED.set if crowded(adapter) else WANTED.clear)()
         try:
             pid = (workspace() / "unreal" / "session.pid").read_text().strip()
             now = (pid, bool(live(screens)))
@@ -175,11 +191,11 @@ def used() -> tuple[str, float]:
         return "", 0.0
 
 
-def close_idle(gone: str) -> str:
-    """Close a session that nobody has used for IDLE_S. ``gone``: the last one known to have ended; returns the same for next time."""
+def close_idle(gone: str, now: bool = False) -> str:
+    """Close a session that nobody has used for IDLE_S, or that has no job ``now``. ``gone``: the last one known to have ended; returns the same for next time."""
     from aquarium.tools import unreal_server
     pid, at = used()
-    if not pid or pid == gone or time.time() - at < IDLE_S:
+    if not pid or pid == gone or not now and time.time() - at < IDLE_S:
         return gone
     with open(LOCK, "a") as lock:
         try:
@@ -190,7 +206,7 @@ def close_idle(gone: str) -> str:
             return gone
         try:
             if unreal_server.alive():
-                print(f"{time.strftime('%T')} the build session is closed: nobody has used it for {(time.time() - at) / 60:.0f} min", flush=True)
+                print(f"{time.strftime('%T')} the build session is closed: {'the live aquarium needs its card' if now else f'nobody has used it for {(time.time() - at) / 60:.0f} min'}", flush=True)
                 unreal_server.stop()
                 t0 = time.time()
                 while unreal_server.alive():
@@ -235,7 +251,7 @@ def new_session(why: str, adapter: int, end: bool = False) -> bool:
 
 
 def run_job(job: dict) -> dict:
-    """Every step, one after the other, its output in done/<id>.txt. The lock is held."""
+    """Every step, one after the other, its output in done/<id>.txt. The lock is held. ``gave_way``: stopped for the live aquarium, to be done again."""
     d, job["began"] = folder(), time.time()
     steps = job["steps"]
     with open(d / "done" / f"{job['id']}.txt", "w") as out:
@@ -244,12 +260,17 @@ def run_job(job: dict) -> dict:
             out.flush()
             p = subprocess.Popen([sys.executable, "-m", *shlex.split("aquarium.tools." + s)], cwd=REPO, stdout=out,
                                  stderr=subprocess.STDOUT, start_new_session=True)
-            try:
-                code = p.wait(max(3.0, 2 * job["minutes"]) * 60 - (time.time() - job["began"]))
-            except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
-                code = "stopped: it took more than twice its minutes"
+            end = job["began"] + max(3.0, 2 * job["minutes"]) * 60
+            while (code := p.poll()) is None:
+                if WANTED.is_set() or time.time() > end:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    p.wait()
+                    if WANTED.is_set():
+                        out.write("stopped: the live aquarium needs the card; it is done again later\n")
+                        return {**job, "gave_way": True, "ended": time.time()}
+                    code = "stopped: it took more than twice its minutes"
+                    break
+                time.sleep(0.5)
             if code:
                 job["failed"] = f"{s}: {code if isinstance(code, str) else f'exit {code}'}"
                 out.write(f"FAILED {job['failed']}\n")
@@ -275,8 +296,12 @@ def runner(screens: list[str], adapter: int | None = None) -> None:
     tried = looked = 0.0
     shut = ""
     if screens:
-        threading.Thread(target=make_way, args=(screens,), daemon=True).start()
+        threading.Thread(target=make_way, args=(screens, adapter), daemon=True).start()
     while True:
+        if WANTED.is_set() and adapter is not None:
+            shut = close_idle(shut, now=True)
+            time.sleep(3)
+            continue
         next_ones = in_turn(jobs("waiting"), ordered(), ran)
         rest = rest_s(last, time.time()) if next_ones else 0.0
         busy = live(screens) if rest else []
@@ -323,7 +348,13 @@ def runner(screens: list[str], adapter: int | None = None) -> None:
             except FileNotFoundError:                       # taken back
                 continue
             print(f"{time.strftime('%T')} {job['id']} ({job['who']}, about {job['minutes']:g} min)", flush=True)
-            job = last = run_job(job)
+            job = run_job(job)
+            if job.get("gave_way"):
+                here.rename(d / "waiting" / here.name)
+                print(f"{time.strftime('%T')} {job['id']} is stopped and waits: the live aquarium needs the card", flush=True)
+                kill()                                      # it is in the middle of something; the next job opens a new one
+                continue
+            last = job
             here.unlink(missing_ok=True)
             ran.append(job["scene"])
             print(f"{time.strftime('%T')} {job['id']}: {job.get('failed') or 'ok'}, {(job['ended'] - job['began']) / 60:.1f} min", flush=True)

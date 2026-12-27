@@ -98,6 +98,8 @@ def run(monkeypatch, scenario, *flags):
     monkeypatch.setattr(S, "RETRY_S", (0.05,))
     monkeypatch.setattr(config, "cards", lambda: {A: 0, B: 1})
     monkeypatch.setattr(E, "CARDS_S", 0.02)
+    monkeypatch.setattr(E, "ROOM_S", 0.2)
+    monkeypatch.setattr(E, "AGAIN_S", 0.6)
     monkeypatch.setattr(M, "CARDS_S", 0.02)
     free = {0: 400, 1: 7000}                    # the first card is as full as it is in the house: it is never asked
 
@@ -306,13 +308,14 @@ def test_a_second_engine_never_starts_on_a_card_without_room(monkeypatch, left):
         await until(lambda: a.frames and b.frames)
         assert svc.drawn[B] is svc.engines[0] and not h.fakes[svc.engines[1]] and svc.engines[1].sup.starts == 0
         if left is not None:
-            h.free[1] = 7000                        # there is room later: the picture that is on is not broken for it
-            await asyncio.sleep(0.3)
-            assert svc.drawn[B] is svc.engines[0] and "needs" in svc.status()["engines"][1]["crowded"]
-            h.leave(A, a), h.leave(B, b)
-            await until(lambda: not svc.engines[1].crowded)
-            b = h.join(B)
-            await until(lambda: svc.drawn[B] is svc.engines[1] and b.frames)
+            assert "needs" in svc.status()["engines"][1]["crowded"]
+            h.free[1] = 7000                        # there is room later, and people still watch: it starts out of sight, then takes its screen
+            await until(lambda: h.fakes[svc.engines[1]])
+            assert svc.drawn[B] is svc.engines[0] and svc.engines[1].crowded
+            await until(lambda: svc.drawn[B] is svc.engines[1])
+            drain(a, b)
+            await until(lambda: got(a) and got(b))
+            assert not svc.engines[1].crowded and svc.engines[1].sup.starts == 1 and svc.engines[0].sup.starts == 1
     run(monkeypatch, go)
 
 
@@ -323,10 +326,13 @@ def test_a_second_engine_leaves_its_card_before_that_is_full(monkeypatch):
         live = a.live
         h.free[1] = E.KEEP_MB - 1
         await until(lambda: svc.engines[1].sup.state == S.OFF and not svc.engines[1].proc.alive)
-        h.free[1] = 7000                            # its own memory is free again, and that is no reason to come back
+        h.free[1] = 7000                            # its own memory is free again, and that is no reason to come back at once
         drain(a, b)
         await until(lambda: got(a) and got(b))
         assert svc.drawn[B] is svc.engines[0] and len(h.fakes[svc.engines[1]]) == 1 and svc.engines[0].sup.state == S.LIVE and live["state"] == "live"
+        await until(lambda: svc.drawn[B] is svc.engines[1])                             # but when there has been room for a while
+        drain(b)
+        await until(lambda: got(b))
     run(monkeypatch, go)
 
 

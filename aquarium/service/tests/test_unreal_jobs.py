@@ -183,3 +183,63 @@ def test_no_room_beside_the_live_aquarium(monkeypatch):
         raise OSError
     monkeypatch.setattr(Q.urllib.request, "urlopen", nobody)
     assert Q.no_room(1) == "", "the service is down: jobs run as before"
+
+
+def test_the_live_aquarium_gets_the_card_at_once(monkeypatch, tmp_path):
+    """27 Dec 2026: an idle build session held the P4000, and the other card drew both TVs. A job is stopped, waits, and is done again."""
+    import io
+    for sub in ("waiting", "running", "done"):
+        (tmp_path / sub).mkdir()
+    (tmp_path / "waiting" / "a.json").write_text(json.dumps(dict(id="a", scene="reef", who="x", minutes=1, steps=["x"], asked=1.0)))
+    did = []
+
+    def job(j):
+        did.append("job")
+        if did.count("job") == 1:
+            Q.WANTED.set()
+            return {**j, "gave_way": True, "ended": 2.0}
+        (tmp_path / "done" / "a.txt").write_text("")
+        return {**j, "began": 1.0, "ended": 2.0}
+
+    def close(gone, now=False):
+        if did.count("job") == 2:
+            raise Over
+        did.append(("close", now))
+        assert (tmp_path / "waiting" / "a.json").exists()
+        Q.WANTED.clear()
+        return "77"
+
+    def nap(s):
+        if did.count("job") == 2:
+            raise Over
+    monkeypatch.setattr(Q, "folder", lambda: tmp_path)
+    monkeypatch.setattr(Q, "LOCK", tmp_path / "lock")
+    monkeypatch.setattr(Q, "session", lambda: True)
+    monkeypatch.setattr(Q, "kill", lambda: did.append("kill"))
+    monkeypatch.setattr(Q, "close_idle", close)
+    monkeypatch.setattr(Q, "run_job", job)
+    monkeypatch.setattr(Q.time, "sleep", nap)
+    try:
+        with pytest.raises(Over):
+            Q.runner([], 1)
+    finally:
+        Q.WANTED.clear()
+    assert did[:4] == ["job", "kill", ("close", True), "job"]
+
+    engines = [{"adapter": 0, "crowded": None}, {"adapter": 1, "crowded": "4786 MiB are free"}]
+    monkeypatch.setattr(Q.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps({"engines": engines}).encode()))
+    assert Q.crowded(1) and not Q.crowded(0) and not Q.crowded(None)
+
+
+def test_a_job_that_runs_is_stopped_for_the_live_aquarium(monkeypatch, tmp_path):
+    (tmp_path / "done").mkdir()
+    monkeypatch.setattr(Q, "folder", lambda: tmp_path)
+    monkeypatch.setattr(Q.sys, "executable", "/bin/sleep")
+    real = Q.subprocess.Popen
+    monkeypatch.setattr(Q.subprocess, "Popen", lambda cmd, **k: real(["/bin/sleep", "30"], **k))
+    Q.WANTED.set()
+    try:
+        out = Q.run_job(dict(id="a", scene="reef", who="x", minutes=1, steps=["x"], asked=1.0))
+    finally:
+        Q.WANTED.clear()
+    assert out["gave_way"] and "failed" not in out and not (tmp_path / "done" / "a.json").exists()
