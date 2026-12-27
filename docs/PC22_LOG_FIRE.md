@@ -470,8 +470,10 @@ Then finsbury's mode is yours to make right. What is known about the one in git:
    do not know about a fireplace's cheeks, canopy or bars. A new log arrives straight down with nothing carrying
    it (the owner: an animation "if needed later"). Heat between logs reaches 4 cm; the ember bed's reaches further
    (`F_BEDR`). The `embers` setting does nothing in the two grates. A thin blue line can show along log edges.
-   Log edges are stepped at less than full render scale. True HDR or wide gamut would be a change to the encoder
-   and the page, not the scene.
+   Log edges are stepped at less than full render scale. (HDR: done 27 Dec, `plugins/_lib/own_hdr.py`. `lf_comp`
+   also writes how much more light each pixel has past white, and the scene encodes its own Main10 PQ stream, which the
+   renderer sends on as it does the aquarium's. A card without the time sends every second picture and tries again
+   after 5 s. SDR while anything lies over the fire. A change to `own_hdr.py` needs `scripts/ctl restart stream`.)
 7. Laptop timings after 19:09:31 on 21 Dec are worthless: from then its GPU was under the laptop's own power cap
    (12 to 20 W, 180 to 500 MHz; 50 W and 2700 MHz before), with its battery at 9%. That is the laptop, not the
    fire: the fire then alternated between 10 ms a render and 300 to 480 ms, and the renderer between 30 and

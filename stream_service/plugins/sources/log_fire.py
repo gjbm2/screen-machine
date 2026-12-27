@@ -67,6 +67,7 @@ from stream_service.gpu import raw_module
 from stream_service.plugins.base import Source
 
 from stream_service.plugins._lib.cuda import HELPERS, launch_2d
+from stream_service.plugins._lib.own_hdr import MAP, PEAK_X, HdrSource
 from stream_service.plugins._lib.logpile import make_pile, where_to_lay
 from stream_service.plugins._lib.params import num, standard_scene_params
 from stream_service.plugins._lib.upsample import internal_size, present
@@ -568,7 +569,7 @@ FP_PXM = FP_VL - 1
 assert len(_FP) <= FP_PXM
 _DEFS += f"#define FP_PXM {FP_PXM}\n"
 
-_SRC = HELPERS + _DEFS + r"""
+_SRC = HELPERS + MAP + _DEFS + r"""
 // Half floats for the big per-frame buffers (flame light, the picture's pre-pass): half the bytes moved, maths in float.
 #include <cuda_fp16.h>
 struct __align__(8) h4 { __half2 a, b; };
@@ -5695,6 +5696,12 @@ __device__ __forceinline__ float shoulder(float x, float p) {
     const float t = (x - 0.5f) * 2.f;
     return 0.5f + 0.5f * t * __powf(1.f + __powf(t, p), -1.f / p);
 }
+// The same for a screen that goes on past white, to `top` (HDR): the same knee and the same roll-off, over the light there is room for.
+__device__ __forceinline__ float shoulder_to(float x, float p, float top) {
+    if (x < 0.5f) return x;
+    const float t = (x - 0.5f) / (top - 0.5f);
+    return 0.5f + (top - 0.5f) * t * __powf(1.f + __powf(t, p), -1.f / p);
+}
 // LIVE SHADOWS.  fp_soft with the pieces from a cell's own list (pm: lf_lv0), and what of the flames' light comes
 // down through a grate's bottom bars (ub: the bed of embers lies on them).
 __device__ float lv_fp(const float* __restrict__ FP, const float3 p, const float3 L, const float R, const unsigned* pm, const float ub)
@@ -6321,7 +6328,7 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
              const h4* __restrict__ g4, const float4* __restrict__ FA, const float4* __restrict__ FB,
              const float4* __restrict__ bed, const unsigned char* __restrict__ dil,
              const unsigned char* __restrict__ smd, const h4* __restrict__ g5, const h4* __restrict__ gic,
-             const uint2* __restrict__ g6, const float* __restrict__ CP)
+             const uint2* __restrict__ g6, const float* __restrict__ CP, uchar4* __restrict__ more, const float top)
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= W || y >= H) return;
@@ -6602,14 +6609,22 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
         ? 255.f * fminf(fmaxf(own, 0.f) / fmaxf(0.2126f * col.x + 0.7152f * col.y + 0.0722f * col.z, 1e-9f), 1.f) + 0.5f : 255.f;
     const float ex_ = P[P_EXPO];
     col.x = fmaxf(col.x, 0.f) * ex_; col.y = fmaxf(col.y, 0.f) * ex_; col.z = fmaxf(col.z, 0.f) * ex_;
+    const float go = P[P_GAINOUT];
+    float3 hot = f3(0.f, 0.f, 0.f);
+    if (more) {                                                  // the picture an HDR screen gets (own_hdr.py): its flames keep more of their colour
+        const float a = P[P_INSET], sp = P[P_SHP], k = 1.f - 3.f * a, s1 = a * (col.x + col.y + col.z);
+        const float r = shoulder_to(k * col.x + s1, sp, top), g = shoulder_to(k * col.y + s1, sp, top), b = shoulder_to(k * col.z + s1, sp, top);
+        const float s2 = a * (r + g + b), ik = 1.f / k;
+        hot = f3(fminf(fmaxf((r - s2) * ik, 0.f) * go, top), fminf(fmaxf((g - s2) * ik, 0.f) * go, top), fminf(fmaxf((b - s2) * ik, 0.f) * go, top));
+    }
     {
         const float a = P[P_INSET], sp = P[P_SHP], k = 1.f - 3.f * a, s1 = a * (col.x + col.y + col.z);
         const float r = shoulder(k * col.x + s1, sp), g = shoulder(k * col.y + s1, sp), b = shoulder(k * col.z + s1, sp);
         const float s2 = a * (r + g + b), ik = 1.f / k;
         col.x = fmaxf((r - s2) * ik, 0.f); col.y = fmaxf((g - s2) * ik, 0.f); col.z = fmaxf((b - s2) * ik, 0.f);
     }
-    const float go = P[P_GAINOUT];
     col.x = fminf(col.x * go, 1.f); col.y = fminf(col.y * go, 1.f); col.z = fminf(col.z * go, 1.f);
+    if (more) more[y * W + x] = make_uchar4(hdr_more(hot.x, col.x), hdr_more(hot.y, col.y), hdr_more(hot.z, col.z), 255);
     col.x = col.x <= 0.0031308f ? 12.92f * col.x : 1.055f * __powf(col.x, 0.41667f) - 0.055f;
     col.y = col.y <= 0.0031308f ? 12.92f * col.y : 1.055f * __powf(col.y, 0.41667f) - 0.055f;
     col.z = col.z <= 0.0031308f ? 12.92f * col.z : 1.055f * __powf(col.z, 0.41667f) - 0.055f;
@@ -8126,7 +8141,7 @@ def lay_coals(sites: np.ndarray, bed: np.ndarray, logs: np.ndarray) -> np.ndarra
     return c[ok][:MAXCO].astype(np.float32)
 
 
-class LogFire(Source):
+class LogFire(HdrSource, Source):
     name = "log_fire"
     label = "Log fire"
     description = "A hearth fire: simulated flames over a pile of logs, with embers, sparks and its own light."
@@ -8596,7 +8611,18 @@ class LogFire(Source):
         self._review_at = self.frame
         log.info("log_fire: zoom %.2f, vertical shift %+.2f: the picture traced again", self.zoom, self.vshift)
 
+    more = None                                          # how much more light an HDR screen gets (lf_comp, own_hdr.py)
+
+    def _more(self, w: int, h: int):
+        if not self.hdr_on:
+            return np.uint64(0)
+        if self.more is None or self.more.shape[:2] != (h, w):
+            self.more = self.ctx.cp.zeros((h, w, 4), self.ctx.cp.uint8)
+        return self.more
+
     def close(self) -> None:
+        self.hdr_close()
+        self.more = None
         if getattr(self, "pile", None) is not None:
             self.pile.close()                            # (its process ends with it)
             self.pile = None
@@ -10156,7 +10182,7 @@ class LogFire(Source):
         # (ctx.fps: the stream's, divided while it holds).  It was the shortest gap ever seen between renders: one
         # early render made every normal frame look late, and the physics dropped to 60 steps for good (owner, 22
         # Dec: "we had better flicking performance this morning").
-        fz = float(getattr(self.ctx, "fps", 0) or 0)
+        fz = float(getattr(self.ctx, "fps", 0) or 0) / self.hdr_every
         if fz > 0.0:
             self._fps_full = max(getattr(self, "_fps_full", 0.0), fz)
             self.dt_frame = 1.0 / self._fps_full
@@ -10297,7 +10323,7 @@ class LogFire(Source):
                                       self.buf, np.int32(w), np.int32(h), np.int32(sz[0]), np.int32(sz[1]),
                                       np.int32(sz[2]), np.int32(sz[3]), self.P, self.mu, self.g3, self.g4,
                                       self.fA, self.fB, self.bed, self.edil, self.smd, self.g5,
-                                      self.gi_o, self.g6, self.camp))
+                                      self.gi_o, self.g6, self.camp, self._more(w, h), np.float32(PEAK_X)))
         W, H = self.ctx.width, self.ctx.height
         if self.det is not None and self.det_k > 0.0:    # (what is built, at the output's own pixels: the detail layer)
             kd = np.float32(self.det_k * self.det_k * (3.0 - 2.0 * self.det_k))
@@ -10312,5 +10338,7 @@ class LogFire(Source):
             present(self.ctx, self.buf, out)
             if self.mirror:
                 out[...] = out[:, ::-1].copy()
+        if self.hdr_on:
+            self.hdr_drawn(out, self.more[:, ::-1].copy() if self.mirror else self.more, w, h, dt)
         self._detail_step(dt)
         self._frame_times(True)
