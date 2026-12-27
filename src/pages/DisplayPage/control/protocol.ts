@@ -122,6 +122,12 @@ export interface ArtLoading {
   left_s?: number | null;
 }
 
+/** ... and its end (`label` null): at once, or with the frame of `session` at stream time `pts` (the painting begins to move). */
+export interface ArtLoaded {
+  session: string;
+  pts: number;
+}
+
 export type ArtVisibleReason = "exit" | "exit-timeout" | "stall" | "abort" | "error";
 
 export type Ack =

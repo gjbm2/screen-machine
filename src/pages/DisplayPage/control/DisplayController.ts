@@ -10,7 +10,7 @@ import { MaskPoller } from "./MaskPoller";
 import { ReloadScheduler } from "./ReloadScheduler";
 import { probeCaps } from "./caps";
 import { createCtlStore, type CtlStore } from "./store";
-import type { Ack, Ambience, ArtFlags, ArtLoading, ArtState, Envelope, Fid, Hello, KioskState, PanelCue, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
+import type { Ack, Ambience, ArtFlags, ArtLoaded, ArtLoading, ArtState, Envelope, Fid, Hello, KioskState, PanelCue, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
 import { LEGACY_FADE, MaskController } from "../art/MaskController";
 import { LiveController } from "../live/LiveController";
 
@@ -285,11 +285,11 @@ export class DisplayController {
   private readonly artPlayListeners = new Set<(url: string) => void>();
 
   /** What is loading behind the art (`art.loading`): the next live scene's words and how far it is; null: nothing. */
-  onArtLoading(fn: (l: ArtLoading | null) => void): () => void {
+  onArtLoading(fn: (l: ArtLoading | null, end?: ArtLoaded) => void): () => void {
     this.artLoadingListeners.add(fn);
     return () => this.artLoadingListeners.delete(fn);
   }
-  private readonly artLoadingListeners = new Set<(l: ArtLoading | null) => void>();
+  private readonly artLoadingListeners = new Set<(l: ArtLoading | null, end?: ArtLoaded) => void>();
 
   /** The ambient sound this page should play (`sound.ambience`, or the welcome's `ambience`): told now, and on every
    *  change. The room's ambience.fire row with a "screen:<this screen>" output (docs/SOUND.md). */
@@ -412,7 +412,10 @@ export class DisplayController {
         if (typeof d.url === "string") for (const fn of this.artPlayListeners) fn(d.url);
         break;
       case "art.loading":
-        for (const fn of this.artLoadingListeners) fn(typeof d.label === "string" ? (d as unknown as ArtLoading) : null);
+        for (const fn of this.artLoadingListeners) {
+          if (typeof d.label === "string") fn(d as unknown as ArtLoading);
+          else fn(null, typeof d.session === "string" && typeof d.pts === "number" ? (d as unknown as ArtLoaded) : undefined);
+        }
         break;
       case "sound.ambience":
         this.tellAmbience(d as unknown as Ambience);

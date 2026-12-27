@@ -1106,6 +1106,14 @@ async def test_a_scene_that_loads_first_does_so_behind_the_art(harness: Harness)
     body = h.stream.calls_of("POST", "/api/sessions")[0][2]
     assert body["transitions"] == {"in": "rise", "out": "xfade"}
     assert h.screen().desired == REEF                  # what was asked for is not rewritten
+    # the sign stays through the freeze, the still and the start (owner, 27 Dec), until the painting begins to move
+    signs = [d for t, d in page.received if t == "art.loading"]
+    assert signs and all(s["label"] == "Loading the reef" for s in signs)
+    await h.wait(lambda: h.screen().phase == "entering", 2, "entering")
+    sid = h.screen().session["id"]
+    h.stream.emit({"type": "session.panel", "session": sid, "screen": "devtest", "way": "up", "pts": 1.5, "seconds": 3.0})
+    end = await page.wait_for("art.loading", timeout=1, pred=lambda d: d["label"] is None)
+    assert end == {"label": None, "session": sid, "pts": 1.5}
 
 
 async def test_back_to_art_while_it_loads_takes_the_sign_away(harness: Harness):

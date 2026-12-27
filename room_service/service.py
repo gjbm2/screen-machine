@@ -189,7 +189,8 @@ class RoomService:
                                zones=layout or None)
         from .adapters.ambience import AmbienceAdapter       # where a scene's sound is heard (docs/SOUND.md)
         self.ambience = AmbienceAdapter(cfg.state_dir, self.pages.broadcast,
-                                        sonos=next((a for a in built if a.subsystem == "sonos"), None))
+                                        sonos=next((a for a in built if a.subsystem == "sonos"), None),
+                                        to_glass=lambda *a: self.screens.to_glass(*a))
         self.ambience.restore()
         adapters = list({a.subsystem: a for a in built + [self.ambience] + self._extra_adapters}.values())
         self.adapters = adapters

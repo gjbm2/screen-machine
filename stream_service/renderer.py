@@ -1081,9 +1081,10 @@ class Engine:
             self.post(self.listener.on_transition, kind, phase, pts, tid, superseded)
 
     def _panel(self, way: str, pts: float, seconds: float, transition: Any) -> None:
-        """A picture that covers the scene begins to move (layers.Cover): the screen's page plays its sound."""
+        """A picture that covers the scene begins to move (layers.Cover): the screen's page plays its sound, if it has one, and
+        the loading sign comes off it."""
         sound = getattr(transition, "sound", None)
-        if sound and seconds > 0 and not self.stop_evt.is_set():
+        if seconds > 0 and not self.stop_evt.is_set():
             self.post(self.listener.on_panel, way, pts, seconds, sound)
 
     def _report(self, kind: str, obj: Any, exc: BaseException, action: str) -> None:

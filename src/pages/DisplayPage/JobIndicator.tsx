@@ -59,26 +59,46 @@ function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boole
   );
 }
 
-const LOADING_STALE_MS = 10_000; // room_service says it twice a second
+const LOADING_STALE_MS = 25_000; // room_service says it twice a second, then at each step of the switch (up to ~10 s apart)
+const LOADED_WAIT_MS = 4000;
 
-/** The same pill while a live scene loads behind the art (owner, 26 Dec): gone the moment the switch begins. */
-export function LoadingIndicator({ controller, hidden }: { controller: DisplayController; hidden: boolean }) {
+/** The same pill while a live scene loads behind the art (owner, 26 Dec), until the art begins to move (27 Dec: it went away
+ *  part way): over the art, then over the live picture that still shows that art. */
+export function LoadingIndicator({ controller }: { controller: DisplayController }) {
   const [loading, setLoading] = React.useState<ArtLoading | null>(null);
-  React.useEffect(() => controller.onArtLoading(setLoading), [controller]);
+  React.useEffect(() => {
+    let timer = 0;
+    const off = controller.onArtLoading((l, end) => {
+      window.clearTimeout(timer);
+      if (l || !end) return setLoading(l);
+      const until = performance.now() + LOADED_WAIT_MS;
+      const look = () => {
+        const at = controller.shownAt(end.session, end.pts);
+        const now = performance.now();
+        if ((at !== null && now >= at) || now > until) setLoading(null);
+        else timer = window.setTimeout(look, at === null ? 30 : Math.min(100, Math.max(4, at - now)));
+      };
+      look();
+    });
+    return () => {
+      window.clearTimeout(timer);
+      off();
+    };
+  }, [controller]);
   React.useEffect(() => {
     if (!loading) return;
     const t = window.setTimeout(() => setLoading(null), LOADING_STALE_MS);
     return () => window.clearTimeout(t);
   }, [loading]);
-  if (!loading || hidden) return null;
+  if (!loading) return null;
   return (
-    <>
+    <div data-sm-loading style={{ position: "fixed", inset: 0, zIndex: 3, pointerEvents: "none" }}>
       <style>{KEYFRAMES}</style>
-      <div data-sm-loading style={pillStyle}>
+      <div style={pillStyle}>
         <Ring fraction={loading.done ?? 0} waiting={!loading.done} />
         <div>{loading.label}</div>
       </div>
-    </>
+    </div>
   );
 }
 

@@ -26,8 +26,9 @@ Members:
           Room page's mode editor offers the outputs by name.
 
 The value is held here (persisted in state_dir/ambience.json, contract rule 10), so read() is what was last applied.
-  motor   the motor of a picture that moves before a scene (the false painting; smsound/panel.py), always on the page of the
-          screen it moves on, in time with it (a "sound.panel" message, from the renderer's session.panel):
+  motor   the motor of a picture that moves before a scene (the false painting; smsound/panel.py), always on the
+          screen it moves on and nowhere else: the page that is that screen, not one that watches it (the Room page's
+          previews), in time with its picture (a "sound.panel" message, from the renderer's session.panel):
             "screen" (the default) | "off" | {"volume": 0..100}
           Silent while the Sonos in that room, karaoke or the piano plays music.
 """
@@ -81,9 +82,11 @@ class AmbienceAdapter(Adapter):
     category = "device"
 
     def __init__(self, state_dir: str | Path, broadcast: Callable[[str, str, dict], int],
-                 sonos: Optional[Adapter] = None, lan_url: Optional[Callable[[str], str]] = None) -> None:
+                 sonos: Optional[Adapter] = None, lan_url: Optional[Callable[[str], str]] = None,
+                 to_glass: Optional[Callable[[str, str, dict], bool]] = None) -> None:
         self.path = Path(state_dir) / STATE_FILE
         self.broadcast = broadcast
+        self.to_glass = to_glass or (lambda *a: False)      # only the page that is the screen, never one that watches it
         self.sonos = sonos if sonos is not None and not getattr(sonos, "placeholder", False) else None
         self.lan_url = lan_url or _lan_url
         self.value: dict[str, Any] = {"fire": ON_SCREEN, "motor": ON_SCREEN}
@@ -167,7 +170,7 @@ class AmbienceAdapter(Adapter):
 
     # -- the false painting's motor: a sound on the screen's own page, in time with its picture
     def on_stream_event(self, evt: dict) -> None:
-        if evt.get("type") == "session.panel" and evt.get("screen"):
+        if evt.get("type") == "session.panel" and evt.get("screen") and evt.get("sound"):
             t = asyncio.get_running_loop().create_task(self._panel(evt))
             self._cues.add(t)
             t.add_done_callback(self._cues.discard)
@@ -182,7 +185,7 @@ class AmbienceAdapter(Adapter):
             log.info("%s: the painting moves in silence (%s)", screen, why)
             return
         ms = int(round(1000 * float(evt.get("seconds") or 0)))
-        self.broadcast(screen, PANEL_MSG, {
+        self.to_glass(screen, PANEL_MSG, {
             "session": evt.get("session"), "way": way, "pts": evt.get("pts"), "seconds": ms / 1000,
             "volume": v.get("volume", 100) if isinstance(v, dict) else 100,
             "path": f"{PANEL_PATH}{evt.get('sound')}-{way}-{ms}.wav"})

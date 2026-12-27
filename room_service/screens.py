@@ -89,6 +89,7 @@ def _reap(task: "asyncio.Future") -> None:
         log.info("an abandoned call finished late: %s", describe_exc(task.exception()))
 
 
+SIGNED = ("loading", "freezing", "snapshot", "starting", "attaching", "entering")     # the loading sign stays through these
 LOAD_POLL_S = 0.5        # how often a scene loading behind the art is asked how far it is
 PHASES = ("idle", "loading", "freezing", "snapshot", "starting", "attaching", "entering", "live",
           "exiting", "leaving", "failed")
@@ -271,6 +272,7 @@ class ScreenController:
         self._timer: asyncio.TimerHandle | None = None
         self._entering_timer: asyncio.TimerHandle | None = None
         self._warm_task: asyncio.Task | None = None
+        self._signed: dict | None = None         # the loading sign on the art now
         self._load: dict | None = None           # the scene loading while the art stays on: {key, since, over}
         self.anchor_png: bytes | None = None
         self.target_png: bytes | None = None
@@ -393,9 +395,9 @@ class ScreenController:
     def _set_phase(self, phase: str, detail: str = "") -> None:
         if phase == self.phase and detail == self.detail:
             return
-        if self.phase == "loading" and phase != "loading":
-            self._sign(None)
         self.phase, self.detail = phase, detail
+        if self._signed and phase != "loading":     # the art stays up, frozen, for some seconds more: so does the sign, until
+            self._sign(self._signed if phase in SIGNED else None)       # the painting moves (on_stream_event)
         log.info("%s: phase %s%s", self.id, phase, f" ({detail})" if detail else "")
         self.mgr.events.emit("screen.phase", {"screen": self.id, "phase": phase, "detail": detail})
         self._changed()
@@ -1503,6 +1505,8 @@ class ScreenController:
         typ = evt.get("type")
         if typ == "session.state":
             self.session["state"] = evt.get("state")
+        if typ == "session.panel" and evt.get("way") == "up" and self._signed:     # off with the painting's first moving frame
+            self._sign({"label": None, "session": evt["session"], "pts": evt.get("pts")})
         if self._handshake is not None:
             return                       # the handshake watches its own session
         lost = typ in ("session.error", "session.ended") or (
@@ -1759,7 +1763,9 @@ class ScreenController:
             return False
         if not isinstance(got, dict) or not got.get("loads"):
             return False
-        if got.get("ready"):
+        if got.get("ready"):                     # the switch still takes some seconds: the sign says so (done)
+            if got.get("label"):
+                self._sign({"label": got["label"], "done": 1.0, "left_s": 0})
             return False
         if self._now() - ld["since"] > self.t.load_in_art_s:
             ld["over"] = True
@@ -1772,9 +1778,13 @@ class ScreenController:
 
     def _sign(self, data: dict | None) -> None:
         """art.loading: the small sign on the art while the next scene loads (None: take it away)."""
+        self._signed = data if data and data.get("label") else None
         page = self._page()
         if page is not None:
-            page.send("art.loading", data or {"label": None})
+            try:
+                page.send("art.loading", data or {"label": None})
+            except PageGone:
+                pass
 
     def _ways(self, live: dict) -> dict:
         """The session's transitions in and out: as asked, and the scene's own entrance for either where none was."""
@@ -2744,6 +2754,17 @@ class ScreensManager:
         if client.glass:
             self.controllers[client.screen].on_page_closed(client)
         self.events.mark_dirty()
+
+    def to_glass(self, screen: str, type_: str, data: dict) -> bool:
+        """Send to the one page that is the screen (the TV), not to those that watch it. False: there is none."""
+        c = self.controllers.get(screen)
+        page = c._page() if c is not None else None
+        try:
+            if page is not None:
+                page.send(type_, data)
+        except PageGone:
+            page = None
+        return page is not None
 
     def is_frozen(self, screen: str) -> bool:
         c = self.controllers.get(screen)

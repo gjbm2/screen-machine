@@ -25,7 +25,8 @@ def test_a_sound_is_as_long_as_the_move_and_never_silent_or_clipped(way, seconds
 
 def make(tmp_path, playing=None):
     sent = []
-    ad = A.AmbienceAdapter(tmp_path, lambda s, t, d: sent.append((s, t, d)) or 1)
+    ad = A.AmbienceAdapter(tmp_path, lambda *a: pytest.fail("sent to every page of the screen"),
+                           to_glass=lambda s, t, d: sent.append((s, t, d)) or True)
 
     async def says():
         return playing
@@ -46,6 +47,7 @@ def tell(ad, evt):
 def test_the_screens_page_is_told_when_the_painting_moves(tmp_path):
     ad, sent = make(tmp_path)
     tell(ad, {**EVT, "type": "session.transition"})
+    tell(ad, {**EVT, "sound": None})                             # a painting that makes no sound
     assert sent == []
     tell(ad, EVT)
     assert sent == [("north-screen", A.PANEL_MSG, {"session": "s-1", "way": "up", "pts": 12.5, "seconds": 2.1, "volume": 100,
