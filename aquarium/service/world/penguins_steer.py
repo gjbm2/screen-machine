@@ -38,12 +38,13 @@ class Will(NamedTuple):
     dodge: np.ndarray           # radians of climb to pass over or under another
     turn: np.ndarray            # what it asked last: eased
     run: np.ndarray             # metres along over which it means to glide up to breathe, this dive
-    left: np.ndarray            # coming up: metres of that still to go
+    left: np.ndarray            # coming up: metres of that still to go. In the air on a porpoise: below 0 until it is out, counting up to 0
+    porpoise: np.ndarray        # bool: travelling fast, it breathes on the move: up through the surface in an arc and straight back in, no stop
 
 
 def will(n) -> Will:
     z, no = lambda v=0.0: np.full(n, float(v)), lambda: np.zeros(n, bool)      # noqa: E731
-    return Will(np.zeros(n, np.int64), z(), z(.3), z(.6), no(), no(), no(), no(), z(1), z(25), z(1.5), z(), z(1), no(), z(), z(), z(3.5), z())
+    return Will(np.zeros(n, np.int64), z(), z(.3), z(.6), no(), no(), no(), no(), z(1), z(25), z(1.5), z(), z(1), no(), z(), z(), z(3.5), z(), no())
 
 
 @fast
@@ -63,6 +64,13 @@ class Ways(NamedTuple):
     behind: float               # radians: what lies further round than this it turns right round for
     bend: float                 # radians a second: the quickest it bends its way otherwise
     ease: float                 # and how much slower it is content to go then: it glides through a bend
+    sweep: float                # metres: the tightest circle of an ordinary bend; a fast bird sweeps round wide, it does not jink (only a turn round is tight)
+    swing: float                # radians a second a second: how fast an ordinary bend comes on and goes off, so that it banks in and out of it
+    settle: float               # seconds in which it takes up a new heading, an ordinary bend
+    arc: float                  # metres along in which it takes up a new depth: it rises and dives in long arcs, not at a slope set by how far off it is
+    tilt: float                 # radians a second: how fast the slope of its path may change
+    leap_pace: float            # m/s: how fast it comes up when it porpoises
+    leap_slope: float           # radians: and how steeply, the last metre and a half
 
 
 @fast
@@ -144,37 +152,54 @@ def steer(dt, who, X, f, m, q, S):
         yaw = math.atan2(f.fwd[i, 0], -f.fwd[i, 2])
         err = wrap(m.way[i] - yaw)
         under = mode == UNDER or mode == UP
-        if under and (abs(err) > q.behind or m.open[i] < .40 and abs(err) > .9 or m.round[i] and abs(err) > .9):
+        if under and (abs(err) > q.behind or m.open[i] < .40 and abs(err) > .9 or m.round[i] and abs(err) > .9 or f.u[i] < .45 and abs(err) > 1.2):     # slow, it turns on the spot
             m.hard[i] = True
         elif not under or abs(err) < .45:
             m.hard[i] = False
             if abs(err) < .45:
                 m.round[i] = False
-        most = (4.5 if m.hard[i] else q.bend) if under else .8
-        ask = _clip((2.6 if under else 1.6) * err, -most, most) if mode < LEAP else 0.0
-        if mode == FLOAT and m.pace[i] < .05 and abs(err) < .5:                     # it lies there and does not mind which way it points
-            ask = 0.0
-        m.turn[i] += (ask - m.turn[i]) * min(dt / (.05 if m.hard[i] else .15), 1.0)
+        if under and not m.hard[i]:                                                 # an ordinary bend: a wide sweep, banked into and out of
+            most = min(q.bend, max(f.u[i], .2) / q.sweep + 1.5 * max(.8 - f.u[i], 0.0))      # wide when fast; a slow bird may pivot
+            ask = _clip(err / q.settle, -most, most)
+            m.turn[i] += _clip(ask - m.turn[i], -q.swing * dt, q.swing * dt)
+        else:
+            most = 4.5 if m.hard[i] else .8
+            ask = _clip((2.6 if under else 1.6) * err, -most, most) if mode < LEAP else 0.0
+            if mode == FLOAT and m.pace[i] < .05 and abs(err) < .5:                 # it lies there and does not mind which way it points
+                ask = 0.0
+            m.turn[i] += (ask - m.turn[i]) * min(dt / (.05 if m.hard[i] else .15), 1.0)
         f.turn[i] = m.turn[i]
         f.afloat[i] = mode == FLOAT or mode == WADE
         if mode == FLOAT or mode == WADE:
             f.speed[i], f.climb[i] = m.pace[i], 0.0
-        elif mode == LEAP:
-            f.speed[i], f.climb[i] = 0.0, -.6
+        elif mode == LEAP:                                                          # off the ledge: head first, steeply; out of a porpoise: back in along its arc
+            f.speed[i], f.climb[i] = 0.0, -.25 if m.porpoise[i] else -.6
         elif mode == UP:
             m.left[i] = max(m.left[i] - f.u[i] * dt, 0.0)
-            f.speed[i], f.climb[i] = m.pace[i], rising(q.top, X[j, 1], m.left[i])
+            if m.porpoise[i]:                                                       # fast and steep at the end, so that it comes out of the water
+                f.speed[i] = max(m.pace[i], q.leap_pace)
+                f.climb[i] = max(rising(q.top, X[j, 1], m.left[i]), q.leap_slope if q.top - X[j, 1] < 1.5 else 0.0)
+            else:
+                f.speed[i], f.climb[i] = m.pace[i], rising(q.top, X[j, 1], m.left[i])
         else:
             x, z, on = X[j, 0], X[j, 2], .5 * max(f.u[i], .4)
             bed = max(SO.floor(x, z, 0, S), SO.floor(x + on * f.fwd[i, 0], z + on * f.fwd[i, 2], 0, S), SO.floor(x + 2 * on * f.fwd[i, 0], z + 2 * on * f.fwd[i, 2], 0, S))
-            level = min(max(q.top - m.deep[i], bed + .36), q.top - .24)
-            f.climb[i] = _clip(1.9 * (level - X[j, 1]) + m.dodge[i], -.80, .45)
+            want = q.top - m.deep[i]
+            level = min(max(want, bed + .36), q.top - .24)
+            if level > want + .01:                                                  # the floor rises ahead: over it as before, briskly
+                c = _clip(1.9 * (level - X[j, 1]), -.80, .45)
+            else:                                                                   # its own depth: a long arc to it
+                c = _clip(math.atan2(level - X[j, 1], q.arc), -.80, .45)
+            c = _clip(c + m.dodge[i], -.80, .45)
+            slow = level <= want + .01 and X[j, 1] < q.top - .35                    # (a dive from the surface goes down at once, steeply, as the film's)
+            f.climb[i] += _clip(c - f.climb[i], -q.tilt * dt, q.tilt * dt) if slow else c - f.climb[i]
             f.speed[i] = 0.0 if m.glide[i] else m.pace[i] * (.62 if m.hard[i] and abs(err) > 1.0 else 1.0 if m.hard[i] else 1.0 - q.ease * min(abs(m.turn[i]) / q.bend, 1.0)) * (.7 + .3 * m.open[i])
 
 
 @fast
 def modes(dt, who, X, xi, clear, m, q, S, now):
-    """Under and up again. now[i]: 1 it has just gone under, 2 come up, 3 fallen in, 4 it floats off the beach, 5 it is on it, 6 out of the water."""
+    """Under and up again. now[i]: 1 it has just gone under, 2 come up, 3 fallen in, 4 it floats off the beach, 5 it is on it, 6 out of the water,
+    7 out of the water in a porpoise."""
     for j in range(who.shape[0]):
         i = who[j]
         y, mode = X[j, 1], m.mode[i]
@@ -190,12 +215,21 @@ def modes(dt, who, X, xi, clear, m, q, S, now):
             m.breath[i] -= dt / m.hold[i]
             if m.breath[i] <= 0 or not m.dive[i]:
                 m.mode[i], m.left[i] = UP, m.run[i]
+                if not m.dive[i]:                                                   # it means to stay up there: no porpoise
+                    m.porpoise[i] = False
         elif mode == UP:
             m.breath[i] = max(m.breath[i] - dt / m.hold[i], 0.0)
-            if y > q.top - .14:
+            if m.porpoise[i] and m.dive[i] and xi[j, 1] > .45 and water > 1.0:       # it drives on up through the top: out in an arc, a breath in the air,
+                if y > q.top - .03:                                                 # and straight back in
+                    m.mode[i], now[i], m.left[i], m.breath[i] = LEAP, 7, -1.0, 1.0
+            elif y > q.top - .14:
                 m.mode[i], now[i] = FLOAT, 2
         elif mode == LEAP:
-            if y < q.top - .10:
+            if m.left[i] < 0:                                                       # a porpoise: once it is out, and if it never gets out, in again soon
+                m.left[i] += dt
+                if y > q.top - .02 or m.left[i] > -.4:
+                    m.left[i] = 0.0
+            if m.left[i] >= 0 and y < q.top - .10:
                 m.mode[i], now[i] = UNDER, 3
         elif mode == WADE:
             if m.land[i]:

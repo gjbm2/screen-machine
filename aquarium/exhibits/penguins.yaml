@@ -17,7 +17,8 @@ world: aquarium.service.world.penguins:World
 cast: aquarium.service.world.penguins:Cast
 events: aquarium.service.world.penguins:EVENTS
 scale: 1.0
-# As in aquarium/scene/penguins.json's `eye` (owner 24 Dec, 09:35): a person standing in front of each screen, the same for both TVs.
-eye_back: 1.5
+# As in aquarium/scene/penguins.json's `eye` (27 Dec): the ENGINE's camera, 40 cm in front of each TV, so its picture takes in all the bubble bends the view to;
+# the window's pass (penguins_bubble.hlsl) draws from it what a person standing 1.5 m in front of each screen sees (owner 24 Dec, 09:35; `window.stand`).
+eye_back: 0.40
 eye_drop: 0.065
 eye_strength: 0.0

@@ -174,7 +174,7 @@ class Swim(_Under):
     numbers = {"for_s": [9, 24], "back_s": 20}
 
     def start(self, life, i, u):
-        self.w.down(i)
+        self.w.down(i, "swim")
         life.mem[i]["to"] = self.w.somewhere(i, *self.w.row["swim"]["leg_m"])
         return self.until(life, i, u)
 
@@ -187,7 +187,9 @@ class Swim(_Under):
             life.note("turns back", i)
         far, f = w.toward(i, m["to"]), life.fwd[i]
         d = m["to"] - life.X[i]
-        if far < .9 or far < 2.6 and d[0] * f[0] + d[2] * f[2] < .2 * far:     # there, or past it: nobody goes back for a place it has missed
+        on = (d[0] * f[0] + d[2] * f[2]) / max(far * math.hypot(f[0], f[2]), 1e-6)
+        if far < .9 or far < 2.6 and on < .2 or on < -.35 or w.inside(i, m["to"][None])[0]:     # there, or past it (near by or swept wide of it), or so close
+            # aside that only a turn round would reach it: nobody goes back for a place it has missed
             m["to"] = w.somewhere(i, *w.row["swim"]["leg_m"])
             w.level(i)
         return True
@@ -207,7 +209,7 @@ class Follow(_Under):
         j = min(near, key=lambda j: np.linalg.norm(life.X[j] - life.X[i]))
         self.w.leader[i] = j
         life.mem[i].update(j=j, side=life.rng.choice([-1.0, 1.0]) * life.rng.uniform(.7, 1.0), back=life.rng.uniform(.1, .7))
-        self.w.down(i)
+        self.w.down(i, "follow")
         life.note("follows", i, loud=True)
         return self.until(life, i, u)
 
@@ -270,7 +272,7 @@ class Chase(_Under):
             return False
         j = int(life.rng.choice(near))
         life.mem[i]["j"] = j
-        self.w.down(i)
+        self.w.down(i, "chase")
         w.pace[i] = life.rng.uniform(1.9, 2.2)
         life.startle(j, life.X[i].copy(), .8, by=i)
         life.note("chases", i, loud=True)
@@ -308,7 +310,7 @@ class Lap(_Under):
         w = self.w
         if len(w.who) < 3:
             return False
-        w.down(i)
+        w.down(i, "lap")
         w.will.deep[i] = life.draw(w.row["swim"]["lap_deep"])
         w.will.pace[i] = life.rng.uniform(1.15, 1.45)
         if not (w.lapping > 0).any():
@@ -327,8 +329,9 @@ class Lap(_Under):
         along /= max(np.hypot(*along), 1e-6)
         back = -d / max(np.hypot(*d), 1e-6) * (r - 1) * 1.6
         go = along + np.clip(back, -.8, .8)
-        others = [j for j in w.who if j != i and w.lapping[j] > 0 and np.linalg.norm(life.X[j] - life.X[i]) < 2.2]
-        if others:
+        near = w.who[(w.lapping[w.who] > 0) & (w.who != i)]                       # those going round with it, within 2.2 m
+        others = near[np.einsum("ij,ij->i", life.X[near] - life.X[i], life.X[near] - life.X[i]) < 2.2 * 2.2] if len(near) else near
+        if len(others):
             v = life.vel[others].mean(0)
             go += .5 * np.array([v[0], -v[2]]) / max(np.hypot(v[0], v[2]), .3)
         w.will.aim[i] = math.atan2(go[0], go[1])
@@ -337,16 +340,19 @@ class Lap(_Under):
 
     def stop(self, life, i, u):
         self.w.lapping[i] = 0.0
+        self.w.lapped[i] = life.t
         super().stop(life, i, u)
 
 
 class Join(Lap):
     """Others go round: with them."""
     ready, again = True, (2, 6)
-    numbers = {"within_m": 4.0, "odds": .35, "for_s": [45, 160]}
+    numbers = {"within_m": 4.0, "odds": .35, "for_s": [45, 160], "rest_s": 300}
 
     def start(self, life, i, u):
         w = self.w
+        if life.t - w.lapped[i] < u.get("rest_s", 0):                       # it has just been round with them: it has had its swim (else, with many in the
+            return False                                                   # water, those that finish join those still going and a flock never ends)
         on = [j for j in w.who if w.lapping[j] > 0 and np.linalg.norm(life.X[j] - life.X[i]) < u["within_m"]]
         if not on or life.rng.uniform() > u["odds"]:
             return False
@@ -437,7 +443,8 @@ class World(base.World):
         middles = [g.gc[0] for g in self.glass.values()]
         self.S = self.pool.solids(middles)
         s = row["swim"]
-        self.ways = ST.Ways(self.top, s["look_ahead_s"], *s["look_ahead_m"], s["apart_m"], math.radians(s["behind_deg"]), s["bend"], s["ease"])
+        self.ways = ST.Ways(self.top, s["look_ahead_s"], *s["look_ahead_m"], s["apart_m"], math.radians(s["behind_deg"]), s["bend"], s["ease"], s["sweep_m"], s["swing"],
+                            s["settle_s"], s["arc_m"], s["tilt"], s["porpoise"]["pace"], math.radians(s["porpoise"]["slope_deg"]))
         at, weight = [], []
         for t in row["things"]:                                            # the windows come first
             if t["at"] == "window":
@@ -458,6 +465,7 @@ class World(base.World):
         self.will = ST.will(n)
         self.leader, self.lapping, self.sense, self.off = np.full(n, -1), np.zeros(n), 1.0, np.full(n, -9.0)      # off: when it last went under
         self.leapt = np.full(n, -9.0)                                       # and when it last fell in
+        self.lapped = np.full(n, -1e9)                                      # and when it last stopped going round with a flock
         self.pushes, self.now = {}, np.zeros(n, np.int64)                   # the legs' push off the ledge: bird -> [seconds left, newtons a kilogram, turning]
         self.who, self.swim, self.meets, self._one = np.zeros(0, np.int64), None, None, None
         self.felt = SimpleNamespace(counts=np.zeros((1, 9), np.int64))
@@ -473,7 +481,9 @@ class World(base.World):
         self.air = bubbles.Bubbles({k: v for k, v in sc["bubbles"].items() if k != "why"}, surface=self.top, seed=self.seed)
         self.coats = self.air.coats(n, self.cast.length)
         dark = self.night > .5
-        first = [] if dark else [int(i) for i in rng.choice(n, max(1, round(.25 * n)), replace=False)]
+        u = row["urges"]
+        share = u["go_out"]["need"]["rise_s"] / (u["go_out"]["need"]["rise_s"] + u["go_in"]["need"]["rise_s"])      # by day: as many as its habits keep in the water
+        first = [] if dark else [int(i) for i in rng.choice(n, max(1, round(share * n)), replace=False)]
         new = []
         for i in first:                                                    # by day a quarter of them are in the water when it begins
             for _ in range(60):
@@ -501,8 +511,15 @@ class World(base.World):
         far = np.hypot(d[:, 0], d[:, 2])
         f = self.life.fwd[i]
         ahead = (d[:, 0] * f[0] + d[:, 2] * f[2]) / np.maximum(far, 1e-6)
-        score = self.life.rng.gumbel(size=len(far)) + self.row["swim"]["onward"] * ahead - 6.0 * ((far < least) | (far > most))
+        score = self.life.rng.gumbel(size=len(far)) + self.row["swim"]["onward"] * ahead - 6.0 * ((far < least) | (far > most) | self.inside(i, self.places))
         return self.places[int(np.argmax(score))]
+
+    def inside(self, i, P_):
+        """Which of the places P_ (m, 3) lie inside the circles it would sweep round, turning either way at its widest: only a turn round reaches them."""
+        f, r = self.life.fwd[i], self.ways.sweep * .9
+        side = np.array([-f[2], f[0]]) / max(math.hypot(f[0], f[2]), 1e-6)
+        d = (P_ - self.X[i])[:, [0, 2]]
+        return (np.hypot(*(d - r * side).T) < r) | (np.hypot(*(d + r * side).T) < r)
 
     def toward(self, i, place) -> float:
         """It heads for a place; metres to it, along the water."""
@@ -516,13 +533,15 @@ class World(base.World):
 
     def surface(self, i, pace):
         w = self.will
-        w.dive[i], w.pace[i], w.glide[i] = False, pace, False
+        w.dive[i], w.pace[i], w.glide[i], w.porpoise[i] = False, pace, False, False
         self.reflex.side[i], self.reflex.head[i] = 0.0, -.05
         w.aim[i] = self.life.yaw(i)
 
-    def down(self, i):
+    def down(self, i, how=None):
+        """It goes under. `how`: the habit, by which it may breathe on the move (porpoise) rather than stop at the top."""
         w, s = self.will, self.row["swim"]
         w.dive[i], w.pace[i], w.glide[i], w.land[i] = True, self.life.draw(s["pace"]), False, False
+        w.porpoise[i] = self.life.rng.uniform() < s["porpoise"]["odds"].get(how, 0.0)
         w.run[i] = self.life.draw(s["rise_m"])
         w.aim[i] = self.life.yaw(i)
         self.level(i)
@@ -597,6 +616,7 @@ class World(base.World):
         w = self.will
         w.aim[i] = w.way[i] = yaw
         w.turn[i], w.open[i], w.hard[i], w.round[i], w.dodge[i], w.land[i], w.glide[i], w.breath[i] = 0.0, 1.0, False, False, 0.0, False, False, 1.0
+        w.porpoise[i], w.left[i] = False, 0.0
         w.hold[i] = self.life.draw(self.row["swim"]["breath_s"])
         if how == "plunge":
             g = self.row["leap"]
@@ -730,6 +750,19 @@ class World(base.World):
                 a = min(max(30.0 * (.55 - float(sw.xi[j, :3] @ way)), 0.0), 13.0)
                 push[j * per:(j + 1) * per] += (mu[j * per:(j + 1) * per] * a)[:, None] * way
 
+    def _over(self, i):
+        """Out of the water in a porpoise: it turns over in the air so that it goes back in head first along its arc, as the plunge's feet turn it.
+        The turn it needs: from its path's slope up to the same slope down, in the time gravity gives it out there; what it already turns is not given again."""
+        sw = self.swim
+        j = int(np.flatnonzero(self.who == i)[0])
+        f, v = -sw.R[j, :, 2], sw.xi[j, :3]
+        flat = max(math.hypot(v[0], v[2]), .3)
+        slope = math.atan2(max(v[1], .05), flat)
+        down = np.array([0.0, -1.0, 0.0]) + f * f[1]
+        axis = np.cross(f, down / max(np.linalg.norm(down), 1e-6))
+        rate = 2 * slope / max(2 * max(v[1], .05) / W.G, .15) - float(sw.xi[j, 3:6] @ axis)
+        self.pushes[i] = [.08, np.zeros(3), axis * rate / .08]
+
     def _changes(self, them):
         w, s, draw = self.will, self.row["swim"], self.life.draw
         for i in them:
@@ -745,6 +778,10 @@ class World(base.World):
                 self.reflex.at.side[i], self.reflex.at.head[i] = 0.0, -.05
             elif now == 2:
                 self.note("comes_up", i, quiet=True)
+            elif now == 7:
+                w.hold[i] = draw(s["breath_s"])
+                self._over(i)
+                self.note("porpoises", i, quiet=True)
             elif now == 6:
                 self._go_out(i)
 
@@ -787,7 +824,7 @@ class World(base.World):
 
     def doing(self):
         w, on = self.will, self.life.on
-        return {int(i): "plunge" if w.mode[i] == LEAP else "wade" if w.mode[i] == WADE else on[i] or "float" for i in self.who}
+        return {int(i): ("porpoise" if w.porpoise[i] else "plunge") if w.mode[i] == LEAP else "wade" if w.mode[i] == WADE else on[i] or "float" for i in self.who}
 
     def stats(self):
         w = self.will

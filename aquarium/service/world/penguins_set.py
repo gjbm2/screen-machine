@@ -1,6 +1,7 @@
 """The penguins' pool: its numbers (aquarium/scene/penguins.json, `set` and `window`) as a floor, as solids for the birds, and as what a round window shows.
 
-One pool behind the wall, a round window for each TV. Metres; x to the viewer's right, 0 midway between the TVs; y up, 0 the TVs' middle; the TV's
+One pool behind the wall, a window for each TV: London Zoo's underwater viewing bubble, an acrylic hemisphere that bulges out into the pool, seen from its hollow
+side (aquarium/handover/penguins.md, "The window, 27 Dec"). Metres; x to the viewer's right, 0 midway between the TVs; y up, 0 the TVs' middle; the TV's
 surface is z = 0 and the pool lies behind it. In the file, heights are from the glass's middle and `out` is metres out from the pool's near wall.
 """
 from __future__ import annotations
@@ -19,15 +20,36 @@ def ss(x, a, b):
 
 
 def panes_of(scene: dict) -> dict:
-    """Each TV's window by this view's own eye: written once, in the scene's file."""
+    """Each TV's window by the eye the picture is drawn for: somebody standing in front of it (`window.stand`; the engine's own camera is `eye`, closer)."""
     from aquarium.service import panes
     e = scene["eye"]
-    return panes.panes(scale=1.0, eye_back=e["back"], eye_drop=e["drop"], strength=e["strength"])
+    return panes.panes(scale=1.0, eye_back=scene["window"].get("stand", e["back"]), eye_drop=e["drop"], strength=e["strength"])
 
 
-def ring_middle(window: dict, mid_y: float, width: float) -> float:
-    """The height of the round opening's middle on a TV whose own middle is at `mid_y`; the glass's middle is as high."""
-    return mid_y + width * ASPECT / 2 - window["ring_top"] - window["ring"] / 2
+def ring_middle(window: dict, mid_y: float = 0.0, width: float = 1.65) -> float:
+    """The height of the glass's middle in the pool (room metres): the pool's surface less `set.level`, written as `window.middle`."""
+    return float(window["middle"])
+
+
+def outer(window: dict) -> float:
+    """The radius of the whole round window as the room sees it: the glass, the acrylic's flange, the ochre lip."""
+    return window["ring"] / 2 + window["flange"] + window["lip"]
+
+
+def away(window: dict, tall: float) -> float:
+    """How far the standing eye is from the bubble's mouth for the whole round window to take `fill` of a TV `tall` high."""
+    return 2 * outer(window) * window["stand"] / (window["fill"] * tall)
+
+
+def rock_shape(s: dict, r: dict) -> tuple[np.ndarray, float]:
+    """A rock of `set.rocks` as its solid: (half sizes along x, y, z; how high its middle stands over the floor). Its shape's radii times its size, turned by its
+    `yaw` (quarter turns only, so the solid stays upright and square to the pool)."""
+    radii, up = s["shapes"][r["shape"]]
+    k = r.get("size", 1.0)
+    half = np.array(radii, float) * k
+    if round(r.get("yaw", 0) / 90) % 2:
+        half = half[[2, 1, 0]]
+    return half, up * k
 
 
 class Pool:
@@ -39,9 +61,9 @@ class Pool:
         self.top = gy + s["level"]
         self.rocks = []
         for r in s["rocks"]:
-            x, out, half = r["x"], r["out"], np.array(r["half"], float)
+            x, out, (half, up) = r["x"], r["out"], rock_shape(s, r)
             z = -(self.deep + out)
-            self.rocks.append((np.array([x, float(self.floor(np.array([x]), np.array([z]))[0]) + r["up"] * half[1], z]), half))
+            self.rocks.append((np.array([x, float(self.floor(np.array([x]), np.array([z]))[0]) + up, z]), half))
         p = s["pipe"]
         z = -(self.deep + p["out"])
         self.pipe = (np.array([p["x"], float(self.floor(np.array([p["x"]]), np.array([z]))[0]), z]), p["radius"], p["high"])
@@ -73,9 +95,14 @@ class Pool:
     def dist(self, p):
         return np.minimum.reduce(self.parts(p))
 
-    def domes(self, middles) -> list[np.ndarray]:
-        """The middle of each window's glass, on the near wall; `middles`: the x of each TV's middle."""
+    def bases(self, middles) -> list[np.ndarray]:
+        """The middle of each bubble's mouth, in the pool's near wall; `middles`: the x of each TV's middle."""
         return [np.array([x, self.gy, -self.deep]) for x in middles]
+
+    def domes(self, middles) -> list[np.ndarray]:
+        """The front of each window's glass, as far out as the bubble reaches: what a bird comes to look into."""
+        reach = self.w["bulge"] * self.w["glass"] / 2
+        return [b - np.array([0, 0, reach]) for b in self.bases(middles)]
 
     def solids(self, middles) -> SO.Set:
         """The pool as the birds meet it. Room 0: the pool, open above. Room 1: ashore, where a standing bird meets nothing. `what`: 1 rock, 2 the pipe, 3 a
@@ -89,7 +116,7 @@ class Pool:
         out.append({"form": "capsule", "from": c, "to": c + [0, h - r, 0], "radius": r, "what": 2})
         a = self.w["glass"] / 2
         if self.w["bulge"] > 0:
-            out += [{"form": "ellipsoid", "at": g, "half": (a, a, self.w["bulge"] * a), "what": 3} for g in self.domes(middles)]
+            out += [{"form": "ellipsoid", "at": g, "half": (a, a, self.w["bulge"] * a), "what": 3} for g in self.bases(middles)]
         return SO.make(rooms=[{"box": (x0, x1, None, self.top, z0, z1), "air": True, "bed": {"x0": x0, "z0": z0, "cell": cell, "h": self.floor(X, Z)}},
                               {"box": None, "air": True}], solids=out)
 
@@ -125,19 +152,29 @@ def _unit(a):
 
 
 class Glass:
-    """One TV's porthole: where a point in the pool is seen on the TV, by real rays (the bore, the dome's bend)."""
+    """One TV's bubble: where a point in the pool is seen on the TV, by real rays (the hemisphere's bend, air to water).
+
+    The picture is the standing viewer's (`pane`, whose eye is `window.stand` in front of the TV): the bubble's mouth stands `away()` from that eye, straight
+    ahead, its middle on the line from the eye through the TV's middle, so the round window is centred and takes `fill` of the TV's height. In the pool the
+    bubble is where the world has it (`gc`: its mouth's middle, `rim_deep` behind the TV, at `middle`); the picture's frame is the pool's moved by `shift`,
+    and everything below works in the picture's frame (`_gc`, points less `shift`)."""
 
     def __init__(self, pane: dict, window: dict):
         ll, lr, ul = (np.asarray(pane[k], float) for k in ("ll", "lr", "ul"))
         self.pane, self.eye, self.w = pane, np.asarray(pane["eye"], float), window
         self.width, self.mid = float(np.linalg.norm(lr - ll)), (lr + ul) / 2
         assert abs(ll[2]) < 1e-6 and self.eye[2] > 0, "the panes lie in z = 0"
-        self.rc = np.array([self.mid[0], ring_middle(window, self.mid[1], self.width)])      # the opening's middle on the TV: it is seen straight on, so the glass's is behind it
-        self.gc = np.array([*self.rc, -window["rim_deep"]])
+        self.away = away(window, self.width * ASPECT)
+        drop = self.mid[1] - self.eye[1]
+        self.gc = np.array([self.mid[0], ring_middle(window), -window["rim_deep"]])           # in the pool
+        self.rc = np.array([self.mid[0], self.eye[1] + drop * self.away / self.eye[2]])      # the mouth's middle as the picture has it: centred on the TV
+        self._gc = np.array([*self.rc, self.eye[2] - self.away])
+        self.shift = self.gc - self._gc
 
     def ray(self, o2):
+        """From places on the TV: (those places, where each ray leaves the glass, its way on in the water), in the picture's frame."""
         o = np.concatenate([o2, np.zeros((len(o2), 1))], 1)
-        return o, *dome(o, _unit(o - self.eye), self.gc, self.w["glass"], self.w["bulge"])
+        return o, *dome(o, _unit(o - self.eye), self._gc, self.w["glass"], self.w["bulge"])
 
     def body(self, P):
         """`seen` for the points of one body: solved in full for one in thirty, whose answers, as a smooth function of place, start the rest."""
@@ -153,7 +190,7 @@ class Glass:
     def seen(self, P, start=None, rounds=9, full=False):
         """For points in the pool: (where a flat picture through the pane must have them to draw them where the dome shows them, which are seen); with
         `full`, also the place on the TV's surface (x, y)."""
-        P = np.asarray(P, float)
+        P = np.asarray(P, float) - self.shift
         o2 = self.rc + (self.eye[:2] + (P[:, :2] - self.eye[:2]) * (self.eye[2] / (self.eye[2] - P[:, 2]))[:, None] - self.rc) * .55
         o2 = o2 if start is None else start
 
@@ -176,7 +213,7 @@ class Glass:
         ok = (np.linalg.norm(r0, axis=1) < .004 + .004 * along) & (along > 0) & np.isfinite(o2).all(1)
         way = _unit(o - self.eye)
         far = np.linalg.norm(o - self.eye, axis=1) + np.linalg.norm(ph - o, axis=1) + along
-        V = self.eye + way * far[:, None]
+        V = self.eye + way * far[:, None]                                  # for a flat camera at the standing eye
         V[~ok] = self.eye + np.array([0, 0, 1.0])                          # behind the eye: its triangles are not drawn
         return (V, ok, o2) if full else (V, ok)
 
@@ -184,7 +221,7 @@ class Glass:
         """(place on the TV from its lower left corner, metres; metres of water between the dome's flat base and the thing; whether the glass shows it)."""
         P = np.asarray(P, float)
         _, ok, o2 = self.seen(P, full=True)
-        wall = self.eye + (np.concatenate([o2, np.zeros((len(o2), 1))], 1) - self.eye) * ((self.eye[2] - self.gc[2]) / self.eye[2])      # where that sight line is at the rim's depth
-        ok = ok & (np.linalg.norm(wall[:, :2] - self.gc[:2], axis=1) < self.w["glass"] / 2)                       # not cut off by the rim
+        wall = self.eye + (np.concatenate([o2, np.zeros((len(o2), 1))], 1) - self.eye) * ((self.eye[2] - self._gc[2]) / self.eye[2])      # where that sight line meets the mouth
+        ok = ok & (np.linalg.norm(wall[:, :2] - self._gc[:2], axis=1) < self.w["glass"] / 2)                     # not cut off by the flange
         ok &= np.abs(o2[:, 1] - self.mid[1]) < self.width * ASPECT / 2                                            # nor by the TV's edge
         return o2 - (self.mid[:2] - [self.width / 2, self.width * ASPECT / 2]), np.linalg.norm(P - self.gc, axis=1), ok

@@ -123,6 +123,8 @@ class Gains(NamedTuple):
     foot: float = .7                          # ... and how much harder the outer foot then rows than the inner
     bow: float = 0.0                          # how much of a full curl a full lean bows the body by, short of turning round
     scull: float = 0.0                        # radians a hanging or laid wing moves with the paddling, afloat
+    bank: float = .22                         # radians of roll, belly to the inside, a full lean asks for: it banks into a bend
+    burst: float = 0.0                        # under water, the least stroke it beats with (0 cruising .. 1 a start's): a few strong strokes, then a long glide
 
 
 class Pose(NamedTuple):
@@ -356,13 +358,14 @@ def _act(dt, who, m, b, g, attack, sink, righting):
         m.hz[i] += (_clip(1.49 + .36 * want + .6 * max(short, g.haste * abs(hard)), 1.4, 2.8) * (1 - g.quick * b.big[i]) - m.hz[i]) * min(dt / .3, 1.0)
         if m.beating[i]:                                                       # (the measured line, quicker when it is well short of its speed)
             b.phase[i] += m.hz[i] * dt
-            if math.floor(b.phase[i] - BOTTOM) > before and ((m.u[i] > g.stop * want and abs(hard) < .5) or not fly):       # the end of a downstroke
+            if math.floor(b.phase[i] - BOTTOM) > before and ((max(m.u[i], m.felt[i]) > g.stop * want and abs(hard) < .5) or not fly):       # the end of a downstroke: by the
+                #                                                                  speed it feels now, not the one it has been going at
                 m.beating[i] = False
         if not m.beating[i] and fly and m.air[i] < g.ready and (m.now[i] < g.go * want or abs(hard) > .5):   # in a hard turn the outer wing rows it round
             b.phase[i] = .95 if abs(hard) > .5 else g.first                    # a turn starts on the downstroke: the film's outer wing sweeps straight down;
             m.beating[i] = True                                                # otherwise the wings rise to the top first
         beating = m.beating[i]
-        b.big[i] += ((max(short, g.row * abs(hard)) if beating else 0.0) - b.big[i]) * min(dt / .25, 1.0)
+        b.big[i] += ((max(short, g.row * abs(hard), g.burst if fly else 0.0) if beating else 0.0) - b.big[i]) * min(dt / .25, 1.0)
         # the blade gives to the water: on each stroke its leading edge turns into the stroke until the blade meets the water at its working
         # angle (felt at seven tenths of the span, on the step just gone). Before a first beat it starts from where a cruising bird's is.
         felt = (attack[i, NS + 2] * b.mix[i, 0] + attack[i, NS + STRIPS + 2] * b.mix[i, 1]) / max(b.mix[i, 0] + b.mix[i, 1], .1)
@@ -384,7 +387,7 @@ def _act(dt, who, m, b, g, attack, sink, righting):
         err = m.climb[i] - m.path[i]
         m.aoa[i] = _clip(m.aoa[i] + g.k_trim * err * dt, -.6, .3) if fly else 0.0
         tip = m.tip[i] = g.k_pitch * (m.climb[i] + g.k_path * err + m.aoa[i] - m.pitch[i]) - g.k_rate * m.rates[i, 0]
-        tilt = 1.4 * (m.roll[i] - .22 * lean) + .35 * m.rates[i, 2]            # belly to the inside of a turn: the right side raised, turning right
+        tilt = 1.4 * (m.roll[i] - g.bank * lean) + .35 * m.rates[i, 2]         # belly to the inside of a turn: the right side raised, turning right
         trim = _clip(.5 * tip, -.5, .5)
         b.reach[i] += _clip((_clip(.9 * tip, -1.0, 1.0) if fly else 0.0) - b.reach[i], -6 * dt, 6 * dt)   # the stroke leant over when it must tip itself
         # wings that are not beating: keels afloat; out while steering; back when it has been going straight
