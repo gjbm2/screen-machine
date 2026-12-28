@@ -96,7 +96,71 @@ One kind of animal. Numbers are from the research note unless marked "film".
 98 % of the time and a bird at least 25 cm long on the TV passes about 3.6 times a minute. Run 2 counts this for the real layout.
 In the film's 16 seconds four birds came within a metre of the glass. That was a busy sunny day and is not a rate to copy.
 
-## The window, 27 Dec
+## The window, 28 Dec
+
+**The owner, 27 Dec, on the bubble live:** "the hemispherical thing is just distracting because so much of the screen around it is dead space and also FUGLY dead
+space"; "instead of a strict concave hemisphere, let's make an extruded concave glass shape that projects into the penguin's enclosure 50cm or something with an
+appropriate optical transform effect as a result, but which goes to the edge of the window (less rounded corners than you'd presumably need in the glass
+manufacture)"; "something weird and ugly with pixelation of middle of window ... Surely Unreal can cope elegantly enough with an optical transform at output
+without a shitty lossy pixelation??"
+
+**Real curved viewing panels** (found 27-28 Dec):
+- Big curved aquarium windows are cast acrylic, thermoformed in ovens to the shape (Reynolds Polymer forms spheres, barrels, cones, curved tunnels; its Churchill
+  seal exhibit has "concave demi-tunnels", and it makes pop-up panels children put their heads into): https://www.reynoldspolymer.com/capabilities/forming/ ,
+  https://www.reynoldspolymer.com/wp-content/uploads/2020/12/Acrylic-in-Modern-Aquarium-Exhibits.pdf (tunnel walls 6 inches thick for a polar bear pool; flat
+  mega-panels 15 inches; panels designed to 800 psi membrane stress, a safety factor of about 11).
+- Hydrosight's Ozeaneum window: one spherically curved panel about 13 m wide, formed to the radius of its concrete opening, no posts or joints:
+  https://www.hydrosight.com/projects/curved-aquarium-window-ozeaneum . Panels are frameless, sealed straight into a rebate in the concrete:
+  https://www.hydrosight.com/other/public-aquariums ; builders hide the sealant joint as far as they can: https://www.poolspanews.com/?p=28570 . So the room sees a
+  thin dark joint at the edge, no frame.
+- Bend radius: cold bending needs about 300 to 330 times the sheet's thickness (https://www.acrylite.co/resources/knowledge-base/article/what-is-the-minimum-raduis-acrylite-acrylic-sheet-can-be-cold-bent);
+  hot forming goes much tighter, and no published minimum for thick cast sheet was found. A panel this small (1.65 x 0.93 m, 0.5 m deep, in 2 m of water) would be
+  about 50 mm thick: corners of a few cm are taken as what forming allows.
+
+**The optics, and why the bubble pixelated.** Through a curved panel the pool's light bends where it leaves the glass (air to water), so the panel shows a wider
+view than its opening, squeezed toward the edges. The bubble drew a wide picture from a camera 40 cm in front of the TV and then re-drew it through the glass: in
+the middle that enlarged the engine's picture about 1.9 times, and the live engine (TAA, half the lines, upscaled after) enlarged it again. That is the blocky
+middle. Measured on 28 Dec (`<scratchpad>` traces, kept in this note's numbers): for any panel this deep on a window 0.93 m high, the middle needs the camera of a
+viewer 2 m back (flat water magnifies 1.33 times), while the edges need the same sharpness across a field 2 to 3 times wider. One camera and a re-draw enlarges the
+middle 2 to 3 times; a second camera for the edges still leaves them 2.5 to 3 times enlarged even at full size; rendering it all sharply costs 6 to 9 times the
+pixels. So the bend is not drawn after the picture: **each point is moved to where the glass shows it, and the engine draws the bent view at the picture's own
+pixels**, as the platform already does for tank glass (`aq_tank_shell.squash`).
+
+**What is built** (`aquarium/scene/penguins.json`, `window` and `eye`; `aquarium/service/world/penguins_set.py`, `panel`, `Glass`):
+- One acrylic panel per TV, its mouth the TV's whole face, bulging 0.5 m into the pool. Across it the depth is 1 - r^4 of 0.5 m, r measured to the edge along a
+  superellipse of power 12: a broad, nearly flat middle, edges rolling back steeply to the frame, corners about 5 x 3 cm round. The pool's near wall is the TV's
+  plane (`rim_deep` 0); the pool's numbers are unchanged, so everything stands 0.5 m nearer the viewer than with the bubble's mouth.
+- Seen from a standing eye 1.5 m in front (the camera too): 39 degrees to either side and about 36 up and down in the water (a flat window would show 22 and 13),
+  the floor curving up and the surface curving down at the sides. A bird 1 m beyond the glass's front is about 34 cm long on the TV (the bubble's 15). Glass
+  95 % of the picture; the dark joint (1.2 cm) round the edge, and the frame's corners, the rest.
+- **In Unreal:** the camera is the standing viewer's (`eye.back` 1.5, the exhibit record's `eye_back` must be 1.5 too), its picture exactly the TV's pane. Every
+  surface material of the scene, the shared water's surface and backdrop and the bubbles included, has `penguins_lens.hlsl` on its world position offset (put on
+  by `aq_penguins._lensed`, which wraps the scene's `graph`): for each point, where on the glass the light from it to the eye goes through (Fermat) is read
+  from a table of the converged solve (`T_Penguins_Lens`, made by `aquarium/tools/penguins_lens.py` when the spec is written: 192 x 128 x 32 whole floats, by
+  the slopes of the point's straight line from the eye and its depth; one table for both TVs) and made exact by one Newton step (none in shadow passes, through
+  a Shadow Pass Switch, and none for the bubbles and specks); the point is drawn that far from the eye along the line through that place. Which TV: the eye nearest the view's line (in shadow passes the light's view
+  is centred on the camera). A post pass (`penguins_panel.hlsl`, `M_Penguins_Panel`) reads each pixel at its own place and adds only the glass's own light: the
+  room in the acrylic (Fresnel, strongest where the edge turns away), a faint green where the light crosses more acrylic, the joint and the acrylic's lit edge.
+  `M_Penguins_Bubble` is no longer used. The shadows and fog are worked out on the moved points (as the tank shell's are).
+- Test: `aq_penguins.grid(screen)` puts a 3 x 1.8 m checked board (5 cm squares, red every 25 cm) 1.5 m beyond the glass.
+- **Cost, P4000, the right TV, 1280 x 720 at 60 % of the lines, 90 frames, all 80 birds of the moment at 476 s** (the same job as the bubble's 40.1 ms):
+  **23.3 ms**; shadows 6.1 (11.8), movement 6.2 (10.9), base pass 3.2 (9.0); the bend on every point costs less than the wide camera's extra pool did.
+  That job is not the live view. **Live** (28 Dec; `penguins_tree_cost`, a private copy of the live slot `unreal/AquariumPanel`, the north TV as the service opens
+  it: 2560 x 1440, half the lines, HDR, TAA, the birds builder's cvars, the 80 birds): the bubble 13.9 ms, 60 a second; the panel with the solve in the shader
+  **27.4 ms, 35 a second**: velocities 8.6 (1.7), translucency 3.9 (1.3), shadows 2.6 (0.35), base pass 1.5 (0.44). The solve (march, six Newton steps,
+  halvings: 85 sums of the glass's shape a point) ran in every vertex pass, the velocity pass twice. With the table and two Newton steps: 19.0 ms, 52 a second.
+  With one step (none for shadows, bubbles, specks and birds) and the set kept out of the velocity pass and its shadow pages kept
+  (`world_position_offset_writes_velocity` False, shadow cache `Rigid`: it never moves): **15.8 ms, 60 a second** (59.4 pictures, 12 gaps; the profile's
+  median 16.2): velocities 2.7 (1.7), translucency 1.8 (1.3), post 1.8 (1.7), shadows 0.4 (0.35). What is left over the bubble is mostly the birds, now
+  twice as large on the TV.
+  The table alone is p90 1.6 px out; one step makes it p99 0.18 px (the old shader's own solve was p99 12.7 px out: the corner streaks).
+  The pg world sends its first state 27 to 56 s after the engine opens (a cold build; saved.py keeps it after); a cost run must settle longer than that.
+- Seen at 100 %: the middle is drawn at the picture's own pixels (birds, floor and grid sharp). In the last few pixels round the edge, most at the corners,
+  where both edges roll at once, the pool is squeezed hard and its light (worked out on the moved points) streaks: the glass's edge, as a real one blurs.
+- Stills of the TVs are taken with `view_panel.json` (the cameras from this window's eye, written by `scene_glb.view_doc` from the pg copy) until the repo's
+  `aquarium/scene/penguins.json` has the new `window` and `eye`: scene_still writes view.json from the repo's at every job.
+
+## The window, 27 Dec (the bubble: replaced 28 Dec, above)
 
 **The owner, 27 Dec:** "the penguins are meant to be behind a fisheye glass window -- like the one in london zoo ... we're meant to see far more"; "it's a big concave
 hemisphere that kids climb into"; "because of the concavity of the glass, it also has a slightly fisheye effect"; "tank too small & featureless".

@@ -152,18 +152,25 @@ def steer(dt, who, X, f, m, q, S):
         yaw = math.atan2(f.fwd[i, 0], -f.fwd[i, 2])
         err = wrap(m.way[i] - yaw)
         under = mode == UNDER or mode == UP
-        if under and (abs(err) > q.behind or m.open[i] < .40 and abs(err) > .9 or m.round[i] and abs(err) > .9 or f.u[i] < .45 and abs(err) > 1.2):     # slow, it turns on the spot
+        if under and (abs(err) > q.behind or m.open[i] < .40 and abs(err) > .9 or m.round[i] and abs(err) > .9 or f.u[i] < .25 and abs(err) > 1.2):     # stopped, it turns on the spot
+            # (at .45, 28 Dec, every slow bird, a pottering one most of all, spun round on the spot for anything 70 degrees off, rowing: a quarter of
+            # its time under water; moving at all, it sweeps round in a bend at its slow speed: owner 28 Dec 'too frenetic')
             m.hard[i] = True
-        elif not under or abs(err) < .45:
+        elif not under or abs(err) < .45 or m.hard[i] and f.u[i] > .45 and abs(err) < .9:
+            # once it is moving and heading roughly the new way it lets the turn go and sweeps out of it in a gliding bend (owner, 28 Dec: 'too
+            # frenetic'; held until it was within 25 degrees, a bird that had come round rowed on through the last of it: a third of its tight turns)
             m.hard[i] = False
             if abs(err) < .45:
                 m.round[i] = False
         if under and not m.hard[i]:                                                 # an ordinary bend: a wide sweep, banked into and out of
             most = min(q.bend, max(f.u[i], .2) / q.sweep + 1.5 * max(.8 - f.u[i], 0.0))      # wide when fast; a slow bird may pivot
             ask = _clip(err / q.settle, -most, most)
-            m.turn[i] += _clip(ask - m.turn[i], -q.swing * dt, q.swing * dt)
+            fast = q.swing if abs(m.turn[i]) <= most + .05 else 4.0                 # out of a turn round it straightens at once, then sweeps
+            m.turn[i] += _clip(ask - m.turn[i], -fast * dt, fast * dt)
         else:
-            most = 4.5 if m.hard[i] else .8
+            most = min(4.5, max(1.5, 1.0 + 2.5 * f.u[i])) if m.hard[i] else .8      # turning round: a fast bird whips round in a C (FILM 0:57.5, 0.9 s);
+            #   a slow one comes round over a second or two on its bent body and a held wing, without a stroke (owner, 28 Dec: 'too frenetic'; at
+            #   4.5 every slow bird spun round on the spot, rowing: a quarter of its time under water, nine tenths of it beating)
             ask = _clip((2.6 if under else 1.6) * err, -most, most) if mode < LEAP else 0.0
             if mode == FLOAT and m.pace[i] < .05 and abs(err) < .5:                 # it lies there and does not mind which way it points
                 ask = 0.0

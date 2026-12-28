@@ -8,7 +8,7 @@ from __future__ import annotations
 from aquarium.service.world import base
 from aquarium.tools import scene_glb as G
 
-SET_MAPS = ("Stone", "Floor")          # the wall, lip and flange are drawn by the window's own pass (penguins_bubble.hlsl) on the stone's map
+SET_MAPS = ("Stone", "Floor")
 
 
 def placed() -> dict:
@@ -32,10 +32,17 @@ def placed() -> dict:
 
 
 def tvs() -> list:
-    """Each TV for the window's pass: its middle's x and y, its width and height (room metres)."""
+    """Each TV for the panel (aq_penguins.lens): its middle's x and y, its width and height (room metres)."""
     from aquarium.tools import penguins_sketch as K
     p = K.panes()[0]
     return [[float(p[n]["mid"][0]), float(p[n]["mid"][1]), float(p[n]["width"]), float(p[n]["width"] * 9 / 16)] for n in ("south-screen", "north-screen")]
+
+
+def eyes() -> list:
+    """Each TV's standing viewer (room metres): the camera, and the eye the panel bends the pool for."""
+    from aquarium.tools import penguins_sketch as K
+    p = K.panes()[0]
+    return [[float(v) for v in p[n]["eye"]] for n in ("south-screen", "north-screen")]
 
 
 def write():
@@ -43,7 +50,8 @@ def write():
     # a bird's four looks are its four skins; the levels: a bird 1 m behind the glass is a third of the TV high
     meshes = {"SM_Penguins_Humboldt": dict(material="Bird_A", uv_sets=3, looks={1: "Bird_B", 2: "Bird_C", 3: "Bird_Young"},
                                            lods=[("SM_Penguins_Humboldt_L1.glb", .20), ("SM_Penguins_Humboldt_L2.glb", .06)]),
-              "SM_Penguins_Floor": dict(material="Floor"), "SM_Penguins_Grille": dict(material="Iron"), "SM_Penguins_Inlet": dict(material="Iron"), "SM_Penguins_Leaf": dict(material="Leaf")}
+              "SM_Penguins_Floor": dict(material="Floor"), "SM_Penguins_Grille": dict(material="Iron"), "SM_Penguins_Inlet": dict(material="Iron"), "SM_Penguins_Leaf": dict(material="Leaf"),
+              "SM_Penguins_Grid": dict(material="Grid")}                                     # the test board (aq_penguins.grid)
     meshes |= {f"SM_Penguins_Rock_{r}": dict(material="Stone", lods=[(f"SM_Penguins_Rock_{r}_L1.glb", .12)]) for r in sc["set"]["shapes"]}
     maps = {f"T_Penguins_Body_{k}_C": (f"T_Penguins_Body_{k}_C.png", "color") for k in ("A", "B", "C", "Young")}
     maps |= {"T_Penguins_Limbs_C": ("T_Penguins_Limbs_C.png", "color")}
@@ -55,14 +63,16 @@ def write():
     from aquarium.tools.open_water import ambient
     ambient("penguins")
     maps |= {"T_Penguins_Ambient": ("ambient.hdr", "hdr")}
-    # the hero: a bird a metre beyond each bubble's front (the mouth 0.5 m in, 0.8 m deep), mid-stroke, crossing; room metres
-    hero = [G.pose("SM_Penguins_Humboldt", at=(-1.90, -0.40, -2.30), length=1.0, yaw=95, k=(0, .1, 0), x=(-.25, -.35, .5, 0, 0, -.25, -.35, .5, 0, 0, .1, .1, .4, .4, .5)),
-            G.pose("SM_Penguins_Humboldt", at=(1.95, -0.30, -2.60), length=1.0, yaw=-85, k=(0, .1, 0), x=(-.5, -.6, .8, 0, 0, -.5, -.6, .8, 0, 0, .1, .1, .3, .3, .2), variant=1)]
+    # where each point is seen through the panel (penguins_lens.py): made again only when the window changed
+    from aquarium.tools import penguins_lens
+    penguins_lens.make()
+    maps |= {"T_Penguins_Lens": ("lens.exr", "hdr", "clamp")}
+    # the hero: a bird about a metre beyond each panel's front (0.5 m out from the TV), mid-stroke, crossing; room metres
+    hero = [G.pose("SM_Penguins_Humboldt", at=(-1.90, -0.25, -1.55), length=1.0, yaw=95, k=(0, .1, 0), x=(-.25, -.35, .5, 0, 0, -.25, -.35, .5, 0, 0, .1, .1, .4, .4, .5)),
+            G.pose("SM_Penguins_Humboldt", at=(1.95, -0.15, -1.85), length=1.0, yaw=-85, k=(0, .1, 0), x=(-.5, -.6, .8, 0, 0, -.5, -.6, .8, 0, 0, .1, .1, .3, .3, .2), variant=1)]
     from aquarium.tools.penguins_move_check import numbers as move
     row = sc["species"][0]
-    from aquarium.service.world import penguins_set as PS
-    tv = tvs()
-    numbers = {"window": sc["window"], "set": sc["set"], "placed": placed(), "tvs": tv, "away": PS.away(sc["window"], tv[0][3]), "outer": PS.outer(sc["window"]), "move": move(), "bands": [[c / 255 for c in b] for b in row["bands"]], "wpo_cm": row["wpo_cm"]}
+    numbers = {"window": sc["window"], "set": sc["set"], "placed": placed(), "tvs": tvs(), "eyes": eyes(), "move": move(), "lens": penguins_lens.numbers(), "bands": [[c / 255 for c in b] for b in row["bands"]], "wpo_cm": row["wpo_cm"]}
     return G.write_spec("penguins", meshes, maps, numbers=numbers, poses={"hero": hero})
 
 

@@ -2,13 +2,13 @@
 --width 640, 30 s at 960 (minutes of waiting on a crowded PC).
 
     chrt -i 0 taskset -c 14-19 nice -n 19 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH=. \
-        ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.penguins_sketch [--marker] [--bulge 1.0] [--ring 1.6] [--out sketch.jpg]
+        ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.penguins_sketch [--marker] [--depth 0.5] [--out sketch.jpg]
 
-One pool behind the wall, London Zoo's underwater viewing bubble before each TV (docs/AQUARIUM_VIEWS.md, `penguins`; aquarium/handover/penguins.md, "The window,
-27 Dec"). Each ray leaves the eye of somebody standing in front of that TV (`window.stand`), crosses the TV's surface, and either stops on the rock wall, the ochre
-lip or the acrylic's flange, or goes into the hemisphere's hollow, bends where it leaves the glass (air to water: Snell, the acrylic's thickness left out) and goes
-on through the pool to its floor, rocks, walls or the surface from below. Water by distance. Prints each window's shares of the picture. The engine draws the
-same (aquarium/unreal/Shaders/penguins_bubble.hlsl).
+One pool behind the wall, and before each TV one curved acrylic panel whose mouth is the TV's whole face, bulging out into the pool (docs/AQUARIUM_VIEWS.md,
+`penguins`; aquarium/handover/penguins.md, "The window, 28 Dec"). Each ray leaves the eye of somebody standing in front of that TV (`window.stand`), crosses the
+TV's surface, and either stops on the frame's seal or goes into the panel's hollow, bends where it leaves the glass (air to water: Snell, the acrylic's thickness
+left out) and goes on through the pool to its floor, rocks, walls or the surface from below. Water by distance. Prints each window's shares of the picture. The
+engine draws the same by moving each point it draws to where the glass shows it (aquarium/unreal/Shaders/penguins_lens.hlsl).
 
 Metres. x to the viewer's right, 0 midway between the TVs; y up, 0 the TVs' middle; the TV's surface is z = 0 and the pool is behind it.
 The layout's numbers are in aquarium/scene/penguins.json (`eye`, `window`, `set`); the pool itself is aquarium/service/world/penguins_set.py.
@@ -24,14 +24,13 @@ from PIL import Image, ImageDraw
 from aquarium.service import views
 from aquarium.service.world import base
 from aquarium.service.world import penguins_set as PS
-from aquarium.service.world.penguins_set import dome                    # noqa: F401  the glass's bend, where the world keeps it
 from aquarium.tools.common import renders
 
 # Every number of the layout is in aquarium/scene/penguins.json (`eye`, `window`, `set`): the birds live in what is drawn here.
 SCENE = base.read("penguins")
 _W, _S = SCENE["window"], SCENE["set"]
 EYE_BACK, EYE_DROP, STRENGTH = (SCENE["eye"][k] for k in ("back", "drop", "strength"))      # somebody standing in front of that TV (owner, 24 Dec, 09:35)
-RING, BULGE, RIM_DEEP, GLASS = (_W[k] for k in ("ring", "bulge", "rim_deep", "glass"))
+DEPTH, RIM_DEEP = _W["depth"], _W["rim_deep"]
 GRILLE = _S["grille"]
 READ = 9.0             # metres of water through which a thing still reads as itself (nearly half its green left): beyond, it counts as open water
 LOSS, VEIL = np.array(_S["loss"]), np.array(_S["veil"])      # of a thing's own light, per metre; what the water itself sends back
@@ -43,8 +42,8 @@ def panes() -> tuple[dict[str, dict], None]:
     return PS.panes_of(SCENE), None
 
 
-KINDS = ("rock wall", "rim", "floor", "open water", "surface", "set", "marker")
-ROCKWALL, RIM, FLOORK, OPEN, SURF, SET, MARK = range(7)
+KINDS = ("frame", "seal", "floor", "open water", "surface", "set", "marker")
+FRAME, SEAL, FLOORK, OPEN, SURF, SET, MARK = range(7)
 
 
 def march(o, d, dist, far=40.0, steps=260):
@@ -81,44 +80,32 @@ def shade(pool, o, d, t, hit):
 
 
 def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
-    """One TV's picture (h, w, 3 linear), each pixel's kind, and some numbers. The standing viewer's picture, as penguins_bubble.hlsl draws it."""
+    """One TV's picture (h, w, 3 linear), each pixel's kind, and some numbers. The standing viewer's picture, as the engine draws it."""
     w, h = a.width, a.width * 9 // 16
     wide, tall = pane["width"], pane["width"] * views.ASPECT
     mid, eye = pane["mid"], pane["eye"]
-    g = PS.Glass(pane, {**_W, "ring": a.ring, "glass": a.ring, "bulge": a.bulge})
+    g = PS.Glass(pane, {**_W, "depth": a.depth})
     u, v = (q.ravel() for q in np.meshgrid((np.arange(w) + .5) / w - .5, .5 - (np.arange(h) + .5) / h))
     o = np.stack([mid[0] + u * wide, mid[1] + v * tall, np.zeros_like(u)], 1)
-    d = o - eye
-    d /= np.linalg.norm(d, axis=1)[:, None]
-    R, gc = a.ring / 2, g._gc                                                       # the picture's frame
-    ra, ro = R + _W["flange"], PS.outer({**_W, "ring": a.ring})
     pool = PS.Pool(SCENE, g.gc[1])
     img = np.zeros((len(u), 3))
-    kind = np.full(len(u), ROCKWALL)
+    kind = np.full(len(u), FRAME)
+    _, _, _, r = PS.panel(g.w, o[:, 0] - mid[0], o[:, 1] - mid[1], g.half)
+    seal = _W["seal"]
+    edge = np.minimum(wide / 2 - np.abs(u * wide), tall / 2 - np.abs(v * tall))
+    img[:] = 0.012                                                                  # the frame's corners: the wall the panel is set in
+    sl = (r < 1) & (edge < seal)
+    img[sl] = 0.004                                                                 # the dark silicone joint
+    kind[sl] = SEAL
 
-    # the wall's face, the ochre lip and the acrylic's flange, all in the mouth's plane
-    t = (gc[2] - eye[2]) / d[:, 2]
-    H = eye + t[:, None] * d
-    rel = H[:, :2] - gc[:2]
-    rr = np.linalg.norm(rel, axis=1)
-    lump = np.sin(2.1 * H[:, 0] + 2 * np.sin(1.3 * H[:, 1])) * np.sin(1.7 * H[:, 1] + 1.7 * np.sin(1.2 * H[:, 0] + 1))
-    face = np.clip(0.050 + 0.022 * lump, 0.012, 1)
-    spill = 0.10 * np.exp(-np.clip(rr - ro, 0, 9) / 0.25)
-    img[:] = face[:, None] * np.array([1.0, .62, .45]) + spill[:, None] * np.array([.45, .95, 1.0])
-    lip = (rr > ra) & (rr <= ro)
-    q = (rr - ra) / (ro - ra)
-    img[lip] = (0.22 + 0.25 * np.sin(np.pi * q[lip]))[:, None] * np.array([.58, .30, .03])
-    kind[lip] = RIM
-    fl = (rr > R) & (rr <= ra)
-    img[fl] = (0.30 + 0.30 * ((ra - rr[fl]) / (ra - R)))[:, None] * np.array([.30, .68, .61])
-    kind[fl] = RIM
-
-    # through the glass: the hemisphere, air to water, then the pool (in its own frame)
-    i = np.flatnonzero(rr <= R)
-    ph, dw = PS.dome(o[i], d[i], gc, a.ring, a.bulge)
-    cos_in = np.abs(((ph - gc) / R * d[i]).sum(1)) if a.bulge > 0 else np.abs(d[i, 2])
+    # through the glass: the panel, air to water, then the pool
+    i = np.flatnonzero((r < 1) & (edge >= seal))
+    _, ph, dw = g.ray(o[i, :2])
+    _, n, _ = g.surface(ph[:, :2])
+    d = PS._unit(ph - eye)
+    cos_in = np.abs((n * d).sum(1))
     fres = 0.04 + 0.96 * (1 - cos_in) ** 5
-    ph = ph + g.shift + 0.02 * dw
+    ph = ph + 0.02 * dw
     t, hit = march(ph, dw, pool.dist)
     own, kd = shade(pool, ph, dw, t, hit)
     up = dw[:, 1] > 1e-4
@@ -142,12 +129,12 @@ def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
     kd = np.where(top, SURF, kd)
     kd = np.where(np.where(top, ts, path) > READ, OPEN, kd)
     info = {"glass_mid": g.gc, "marker_cm": None}
-    mid_ray = np.argmin(np.linalg.norm(o[i, :2] - g.rc, axis=1))
+    mid_ray = np.argmin(np.linalg.norm(o[i, :2] - mid[:2], axis=1))
     info["sight"] = np.degrees(np.arctan2(dw[mid_ray, 0], -dw[mid_ray, 2]))
     info["looks"] = (np.degrees(np.arcsin(dw[:, 1].max())), np.degrees(np.arcsin(-dw[:, 1].min())),
                      np.degrees(np.arctan2(dw[:, 0], -dw[:, 2]).min()), np.degrees(np.arctan2(dw[:, 0], -dw[:, 2]).max()))
     if a.marker:                                                                   # a bird's size and place: 1 m out from the glass's front, side on
-        cm = g.gc + np.array([0, 0, -(a.bulge * R + 1.0)])
+        cm = np.array([mid[0], mid[1], -(RIM_DEEP + a.depth + 1.0)])
         r = np.array(BIRD) / 2
         oq, dq = (ph - cm) / r, dw / r
         qa, qb, qc = (dq * dq).sum(1), (oq * dq).sum(1), (oq * oq).sum(1) - 1
@@ -164,8 +151,6 @@ def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
             xs = o[i][on][:, 0]
             info["marker_cm"] = 100 * (xs.max() - xs.min() + wide / w)
     img[i], kind[i] = c, kd
-    top_px = (g.rc[1] + ro * eye[2] / g.away) - (mid[1] + tall / 2)
-    info["circle_shown"] = 1.0 if top_px <= 0 else 1 - top_px / (2 * ro * eye[2] / g.away)
     info["far"] = None
     return np.clip(img, 0, 1).reshape(h, w, 3), kind.reshape(h, w), info
 
@@ -173,14 +158,10 @@ def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--width", type=int, default=800)
-    ap.add_argument("--ring", type=float, default=RING)
-    ap.add_argument("--glass", type=float, default=0.0, help="across; default keeps its share of the ring")
-    ap.add_argument("--bulge", type=float, default=BULGE)
-    ap.add_argument("--deep", type=float, default=RIM_DEEP)
+    ap.add_argument("--depth", type=float, default=DEPTH, help="how far the panel's middle stands out into the pool, metres")
     ap.add_argument("--marker", action="store_true", help="a bird-sized grey body 1 m out in each window, and its size on the TV")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
-    a.glass = a.glass or a.ring * GLASS / RING
     tvs, _ = panes()
     shots = []
     for name, side in (("south-screen", "left TV (south)"), ("north-screen", "right TV (north)")):
@@ -188,8 +169,7 @@ def main() -> None:
         img, kind, info = window(pane, a)
         share = {k: float((kind == n).mean()) for n, k in enumerate(KINDS)}
         water = sum(share[k] for k in ("floor", "open water", "surface", "set", "marker"))
-        print(f"{side}: eye {np.round(pane['eye'] - np.array([pane['mid'][0], pane['mid'][1], 0]), 3)} from the pane's middle; "
-              f"{info['circle_shown']:.0%} of the circle's height on the TV")
+        print(f"{side}: eye {np.round(pane['eye'] - np.array([pane['mid'][0], pane['mid'][1], 0]), 3)} from the pane's middle")
         print("   of the whole picture: " + ", ".join(f"{k} {share[k]:.1%}" for k in KINDS if share[k] or k != "marker")
               + f"; through the glass {water:.1%}")
         print("   of what is through the glass: " + ", ".join(f"{k} {share[k] / water:.0%}" for k in ("floor", "open water", "surface", "set")))
@@ -205,7 +185,7 @@ def main() -> None:
     draw = ImageDraw.Draw(sheet)
     for n, (side, img) in enumerate(shots):
         sheet.paste(Image.fromarray((255 * img ** (1 / 2.2)).astype(np.uint8)), (n * (w + gap), 0))
-        draw.text((n * (w + gap) + 8, h + 10), f"{side}: bubble {a.ring:.2f} m across, dome {a.bulge:.2f}", fill=(210, 210, 210))
+        draw.text((n * (w + gap) + 8, h + 10), f"{side}: panel {a.depth:.2f} m deep", fill=(210, 210, 210))
     out = Path(a.out) if a.out else renders() / "penguins_sketch.jpg"
     sheet.save(out, quality=92)
     print(out)

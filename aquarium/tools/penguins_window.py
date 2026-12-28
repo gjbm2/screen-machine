@@ -1,15 +1,13 @@
-"""The penguins' window and pool as meshes and maps: the rock wall that the TV is the face of, the worn rim, the pool's floor, its rocks, grille and inlet, the leaf.
+"""The penguins' pool as meshes and maps: its floor, its rocks, grille and inlet, the leaf, and a test board (the window itself is the TV's curved panel, which the
+engine draws as a bend of everything else: aquarium/unreal/Shaders/penguins_lens.hlsl).
 
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_window export      # meshes and maps into <workspace>/assets/penguins/
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_window export-rim  # only the rim's three maps
-    (pictures: aquarium/tools/penguins_look.py window)
 
 Where everything stands is the scene's file (aquarium/scene/penguins.json) and its pool (aquarium/service/world/penguins_set.py), not repeated here. What it looks like is from the owner's picture of London's window (dark red-brown sculpted rock,
 cracked, a slab course above; a pale concrete rim, pitted and stained, with an arc of ochre round its top; a pale floor scoured in streaks; a leaf on the surface), from
 its film at 2:43 (the same window), and from the open photographs in references/photos-set.jpg.
 
-Metres; x to the viewer's right, y up, z towards the viewer, the TV's surface at z = 0. Wall and rim are made round the middle of their own window's opening and stay
-behind z = 0. Rocks stand on y = 0 at their own middle.
+Metres; x to the viewer's right, y up, z towards the viewer, the TV's surface at z = 0. Rocks stand on y = 0 at their own middle.
 """
 from __future__ import annotations
 
@@ -28,10 +26,8 @@ from aquarium.tools import scene_film as F
 
 rgb = lambda *v: np.array(v, np.float32)
 SET = K.SCENE["set"]
-WALL = 1.84, 1.07                             # what of the wall is made: a little more than the TV shows
 WALL_MAP, RIM_MAP, STONE_MAP = (2048, 4096), (1024, 4096), (2048, 2048)       # rows, columns
 STONE_SIDE, FLOOR_SIDE = 1.2, 3.0             # metres over which the stone's and the floor's maps repeat
-LIP = .036                                    # the band of rim that lies in the wall's face, round the opening
 
 
 def ss(a, b, x):
@@ -119,169 +115,7 @@ def _blend(c, other, amount):
     return c + (other - c) * np.clip(amount, 0, 1)[..., None]
 
 
-# ------------------------------------------------------------------------------------------------------------- the wall
-
-def centre():
-    """The old porthole's opening, from the middle of the TV (x, y): the wall and rim below are no longer made (27 Dec: the bubble's pass draws them)."""
-    return 0.0, PS.ring_middle(K.SCENE["window"])
-
-
 @functools.lru_cache(2)
-def wall(side):
-    """One window's rock: {"colour", "normal", "deep" (metres behind the TV's face), "wet"} over WALL, rows from the top. `side` 0 left TV, 1 right."""
-    h, w = WALL_MAP
-    y, x = np.meshgrid(WALL[1] / 2 - (np.arange(h, dtype=np.float32) + .5) / h * WALL[1], (np.arange(w, dtype=np.float32) + .5) / w * WALL[0] - WALL[0] / 2, indexing="ij")
-    k = 5 + 40 * side
-    big = fbm(h, w, 5, 3, 4, .5, k, False, 1.4)
-    edge, own = cells(h, w, 5, 3, k + 3, 1.1)                                   # the slabs it was sculpted in
-    e2, own2 = cells(h, w, 14, 8, k + 9, .9)
-    rough = fbm(h, w, 22, 13, 6, .55, k + 1, False, .8)
-    ridge = fbm(h, w, 9, 5, 5, .5, k + 2, True, 1.2)
-    grit = fbm(h, w, 160, 96, 3, .6, k + 4, False, 0)
-    pit = ss(.70, .80, fbm(h, w, 64, 38, 3, .5, k + 5, False, .5))
-    crack = ss(.030, .004, edge * (1 + .8 * (rough - .5))) * ss(.46, .66, fbm(h, w, 7, 4, 2, .5, k + 6, False, 0))
-    fine = ss(.020, .003, e2) * ss(.62, .76, fbm(h, w, 6, 4, 2, .5, k + 7, False, 0))
-    slab = ss(.004, .012, np.abs(y - (.385 + .012 * (big - .5) + .010 * np.sin(3 * x + side * 2))))             # a course of stone lies along the top
-    deep = .012 + .026 * (1 - big) + .020 * own + .010 * (1 - ridge) + .016 * crack + .006 * fine + .0085 * (1 - rough) + .0028 * pit + .0019 * (1 - grit) + .010 * (1 - slab) - .006 * ss(.385, .40, y)
-    deep = np.clip(deep, .002, .07)
-    cx, cy = centre()
-    r = np.hypot(x - cx, y - cy)
-    bed = ss(K.RING / 2 + LIP + .055, K.RING / 2 + LIP + .004, r + .010 * (rough - .5))                          # it is dressed back to the rim
-    deep = deep * (1 - bed) + (.0085 + .003 * rough) * bed
-    c = rgb(.074, .031, .020) * (.55 + .9 * big)[..., None] * (.75 + .5 * own)[..., None]
-    c = _blend(c, rgb(.135, .062, .040), .75 * ss(.45, .8, ridge) * ss(.35, .7, rough))                          # worn crests are paler
-    c = _blend(c, rgb(.030, .021, .019), .8 * ss(.55, .25, rough))
-    c = _blend(c, rgb(.060, .056, .050), .40 * ss(.56, .76, fbm(h, w, 6, 3, 4, .5, k + 12, False, 1.0)))       # grey, where the render shows
-    c = c * (.66 + .68 * grit)[..., None]
-    c = c * (1 - .80 * np.maximum(crack, .7 * fine))[..., None] * (1 - .45 * pit)[..., None] * (1 - .5 * (1 - slab))[..., None]
-    run = fbm(h, w, 60, 3, 4, .5, k + 14, False, .4)                           # water has run down it from the top and out of the cracks
-    c = c * (1 - .45 * ss(.55, .75, run) * ss(-.45, .4, y))[..., None]
-    c = _blend(c, rgb(.15, .135, .110), .20 * ss(.66, .80, fbm(h, w, 46, 3, 4, .5, k + 15, False, .5)) * ss(.42, .60, big))
-    c = _blend(c, rgb(.035, .045, .022), .45 * ss(.55, .75, fbm(h, w, 9, 6, 5, .55, k + 16, False, .8)) * ss(-.15, -.45, y))                # green low down
-    wet = np.clip(.72 - .22 * ss(.5, .75, run) + .12 * (rough - .5), .3, .95)
-    return {"colour": np.clip(c, .002, 1), "normal": tilt(-deep, WALL[0] / w, WALL[1] / h, False), "deep": deep.astype(np.float32), "wet": wet.astype(np.float32)}
-
-
-def wall_mesh(side, around=360, out=60):
-    """The wall round the opening: rings of points from the rim's lip out to the TV's edges and just past them."""
-    m = wall(side)["deep"]
-    h, w = m.shape
-    cx, cy = centre()
-    a = np.arange(around) / around * 2 * np.pi
-    d = np.stack([np.cos(a), np.sin(a)], 1)
-    r0 = K.RING / 2 + LIP
-    d = np.where(np.abs(d) < 1e-9, 1e-9, d)
-    with np.errstate(divide="ignore"):
-        far = np.minimum(np.where(d[:, 0] > 0, (WALL[0] / 2 - cx) / d[:, 0], (-WALL[0] / 2 - cx) / d[:, 0]), np.where(d[:, 1] > 0, (WALL[1] / 2 - cy) / d[:, 1], (-WALL[1] / 2 - cy) / d[:, 1]))
-    far = np.maximum(far, r0 + .002)
-    t = np.linspace(0, 1, out) ** 1.25
-    r = r0 + (far - r0)[None] * t[:, None]
-    x, y = cx + r * d[:, 0], cy + r * d[:, 1]
-    u, v = x / WALL[0] + .5, .5 - y / WALL[1]
-    soft = gaussian_filter(m, 7)
-    z = -soft[np.clip((v * h).astype(int), 0, h - 1), np.clip((u * w).astype(int), 0, w - 1)]
-    P = np.stack([x, y, z], -1).reshape(-1, 3)
-    i, j = np.meshgrid(np.arange(out - 1), np.arange(around), indexing="ij")
-    a_, b_, c_, d_ = i * around + j, i * around + (j + 1) % around, (i + 1) * around + j, (i + 1) * around + (j + 1) % around
-    f = np.concatenate([np.stack([a_, d_, b_], -1), np.stack([a_, c_, d_], -1)]).reshape(-1, 3)
-    return P, f, np.stack([u.ravel(), v.ravel()], 1)
-
-
-# ------------------------------------------------------------------------------------------------------------- the rim
-
-def rim_profile():
-    """From the wall in to the glass: (radius, depth behind the TV's face, metres run)."""
-    R, r, deep = K.RING / 2, K.GLASS / 2, K.RIM_DEEP
-    a = np.linspace(0, np.pi / 2, 9)
-    p = [(R + LIP, .016), (R + LIP, .0055), (R + LIP - .003, .003)]
-    p += [(R + .016, .0028)]
-    p += [(R + .016 - .016 * np.sin(t), .0028 + .016 * (1 - np.cos(t))) for t in a[1:]]
-    for t in np.linspace(0, 1, 26)[1:]:
-        p.append((R + (r + .004 - R) * t, .0188 + (deep - .012 - .0188) * t))
-    p += [(r + .0015, deep - .010), (r - .004, deep - .006), (r - .012, deep - .002), (r - .014, deep + .004)]        # the seal, and the acrylic's edge
-    p = np.array(p)
-    run = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
-    return p, run
-
-
-@functools.lru_cache(1)
-def rim():
-    """The rim's maps, unrolled: columns round it (0 at the right, a quarter at the top), rows from the wall in to the glass."""
-    h, w = RIM_MAP
-    p, run = rim_profile()
-    long = run[-1]
-    q = ((np.arange(h, dtype=np.float32) + .5) / h * long)[:, None]            # metres from its outer edge
-    a = ((np.arange(w, dtype=np.float32) + .5) / w * 2 * np.pi)[None]
-    top, low = np.sin(a), np.clip(-np.sin(a), 0, 1)
-    big, mid = fbm(h, w, 24, 3, 5, .5, 101, False, 1.0), fbm(h, w, 90, 8, 4, .55, 102, False, .6)
-    grit, sand = fbm(h, w, 700, 60, 3, .6, 103, False, 0), fbm(h, w, 256, 24, 3, .5, 104, False, .4)
-    pit = ss(.71, .80, sand) * ss(.42, .66, mid) + .8 * ss(.76, .83, fbm(h, w, 420, 36, 2, .5, 105, False, 0))
-    chip = ss(.66, .72, fbm(h, w, 60, 6, 4, .5, 106, False, .8) + .10 * low - .16 * ss(.01, .07, q)) * ss(.20, .02, q)
-    # smooth painted render, as the owner's picture of London's window shows it (engine.md, run 6): the weathering here was at twice to three times this and read as
-    # corroded metal in the engine
-    c = rgb(.56, .555, .515) * (.80 + .40 * big)[..., None] * (.93 + .14 * grit)[..., None]
-    drip = fbm(h, w, 340, 2, 3, .5, 107, False, .3)                            # stains run round and down: along the bore
-    c = _blend(c, rgb(.26, .27, .235), .22 * ss(.52, .74, drip) * ss(.45, .65, mid))
-    c = _blend(c, rgb(.62, .63, .60), .3 * ss(.60, .78, mid))
-    c = _blend(c, rgb(.19, .22, .15), .30 * ss(.52, .72, big + .30 * low - .12) * low * ss(.02, .10, q))         # algae where water lies
-    tide = np.exp(-((q - (.180 + .015 * np.sin(5 * a) * .5 + .02 * (big - .5))) / .006) ** 2) * ss(.35, .6, mid)
-    c = _blend(c, rgb(.30, .27, .19), .25 * tide)
-    # the ochre arc: an old coat of paint or rust on the outer edge, from about twenty past to twenty to, broken along its inner side
-    arc = ss(.02, .34, top + .10 * (fbm(h, w, 12, 1, 3, .5, 108, False, 0) - .5))
-    inner = .066 + .018 * (big - .5) + .020 * (mid - .5) - .014 * (1 - arc)
-    paint = arc * ss(.003, -.003, q - inner) * ss(.80, .66, sand + .20 * ss(-.03, 0, q - inner))
-    ochre = rgb(.40, .165, .026) * (.80 + .40 * mid)[..., None]
-    ochre = _blend(ochre, rgb(.13, .055, .020), .35 * ss(.50, .70, big) + .5 * ss(.022, .006, q))
-    c = _blend(c, ochre, .95 * paint)
-    c = _blend(c, rgb(.055, .034, .025), .85 * ss(.012, .004, q + .008 * (mid - .5)) + .85 * ss(LIP + .016, LIP - .010, q + .016 * (mid - .5) + .010 * (big - .5)) * (1 - arc))                          # its outer edge is lost in the rock
-    c = c * (1 - .22 * np.clip(pit, 0, 1))[..., None]
-    c = _blend(c, rgb(.33, .31, .27), .5 * chip)
-    seal = ss(long - .0215, long - .0190, q) * ss(long - .0060, long - .0080, q)
-    c = _blend(c, rgb(.10, .11, .105), .9 * seal)
-    edge = ss(long - .0085, long - .0070, q)                                   # the acrylic's edge holds the pool's light
-    c = _blend(c, rgb(.80, .97, .96), edge)
-    relief = .0016 * (big - .5) + .0010 * (mid - .5) + .00020 * (grit - .5) - .0005 * np.clip(pit, 0, 1) - .0012 * chip + .00035 * paint
-    wet = np.clip(.62 - .15 * low + .2 * (mid - .5) - .4 * edge - .2 * seal, .1, .95)
-    return {"colour": np.clip(c, .002, 1), "normal": tilt(relief, 2 * np.pi * K.RING / 2 / w, long / h), "wet": wet.astype(np.float32), "edge": np.broadcast_to(edge, (h, w)).astype(np.float32)}
-
-
-def rim_mesh(around=320):
-    p, run = rim_profile()
-    cx, cy = centre()
-    u = np.linspace(0, 1, around + 1)
-    a = u * 2 * np.pi
-    P = np.stack([cx + p[:, :1] * np.cos(a), cy + p[:, :1] * np.sin(a), np.repeat(-p[:, 1:], around + 1, 1)], -1).reshape(-1, 3)
-    n = around + 1
-    i, j = np.meshgrid(np.arange(len(p) - 1), np.arange(around), indexing="ij")
-    a_, b_, c_, d_ = i * n + j, i * n + j + 1, (i + 1) * n + j, (i + 1) * n + j + 1
-    f = np.concatenate([np.stack([a_, b_, d_], -1), np.stack([a_, d_, c_], -1)]).reshape(-1, 3)
-    return P, f, np.stack([np.tile(u, len(p)), np.repeat(run / run[-1], n)], 1)
-
-
-def glow(P, N, floor=.030, chunk=4000):
-    """How much of the pool's light falls on each point of wall and rim, 0..1 of what the glass itself sends out: the glass as many small lamps, brighter toward the
-    floor and the surface than straight on. `floor`: what comes back from the room and the other sides of the bore."""
-    cx, cy = centre()
-    g = K.GLASS / 2 - .015
-    a = np.linspace(0, 2 * np.pi, 48, endpoint=False)
-    r = (np.arange(7) + .5) / 7 * g
-    L = np.stack([cx + np.outer(r, np.cos(a)), cy + np.outer(r, np.sin(a)), np.full((7, 48), -K.RIM_DEEP - .002)], -1).reshape(-1, 3)
-    size = np.repeat(r * (g / 7) * (2 * np.pi / 48), 48)
-    out = np.empty(len(P))
-    for k in range(0, len(P), chunk):
-        d = L[None] - P[k:k + chunk, None]
-        far = np.einsum("abi,abi->ab", d, d) + 4e-4
-        way = d / np.sqrt(far)[..., None]
-        here = np.clip(np.einsum("abi,ai->ab", way, N[k:k + chunk]), 0, 1)
-        there = np.clip(-way[..., 2], 0, 1) ** .6
-        out[k:k + chunk] = (here * there / far * size / np.pi).sum(1)
-    bounce = .30 * ss(.004, .20, -P[:, 2]) * (np.hypot(P[:, 0] - cx, P[:, 1] - cy) < K.RING / 2 + .01)
-    return out + bounce + floor
-
-
-# ------------------------------------------------------------------------------------------------------------- the pool's stone and floor
-
-@functools.lru_cache(1)
 def stone():
     """The pool's rockwork, a square that repeats: sculpted concrete, brown grey, slimed with algae."""
     h, w = STONE_MAP
@@ -330,6 +164,19 @@ def floor_map():
 
 def the_pool():
     return PS.Pool(K.SCENE, PS.ring_middle(K.SCENE["window"]))
+
+
+def grid_mesh(wide=3.0, tall=1.8, cell=.025):
+    """The test board (aq_penguins.grid): flat, facing the viewer (+z), its middle at its origin, a point every 2.5 cm so that the panel's bend, which moves
+    points, shows inside each 5 cm square as it would on anything else; UV 0..1 across it."""
+    x, y = np.arange(-wide / 2, wide / 2 + 1e-6, cell), np.arange(-tall / 2, tall / 2 + 1e-6, cell)
+    Y, X = np.meshgrid(y, x, indexing="ij")
+    P = np.stack([X, Y, np.zeros_like(X)], -1).reshape(-1, 3)
+    n = len(x)
+    i, j = np.meshgrid(np.arange(len(y) - 1), np.arange(n - 1), indexing="ij")
+    a, b, c, d = i * n + j, i * n + j + 1, (i + 1) * n + j, (i + 1) * n + j + 1
+    f = np.concatenate([np.stack([a, b, d], -1), np.stack([a, d, c], -1)]).reshape(-1, 3)
+    return P, f, np.stack([(P[:, 0] + wide / 2) / wide, 1 - (P[:, 1] + tall / 2) / tall], 1)
 
 
 def floor_mesh(pool, step=(.16, .13)):
@@ -525,27 +372,14 @@ def export():
         put(name, P, f, P[:, [0, 2]])
     P, f, uv, col = leaf()
     put("Leaf", P, f, uv, np.concatenate([np.clip(col, 0, 1) ** (1 / 2.2), np.ones((len(P), 1))], 1))
+    put("Grid", *grid_mesh())
     names = {"stone": "T_Penguins_Stone", "floor": "T_Penguins_Floor"}
     for k, a in maps().items():
         base, _, kind = k.partition("_")
         Image.fromarray(a).save(out / f"{names[base]}_{kind.upper() or 'C'}.png")
 
 
-def export_rim():
-    """Only the rim's three maps (T_Penguins_Rim_C, _N, _M), as maps() writes them: for a change to the rim alone, then penguins_spec and bring(['T_Penguins_Rim'])."""
-    from aquarium.tools import scene_glb as G
-    q = rim()
-    out = G.folder("penguins")
-    more = q.get("edge", np.zeros_like(q["wet"]))
-    Image.fromarray(srgb(q["colour"])).save(out / "T_Penguins_Rim_C.png")
-    Image.fromarray((q["normal"] * 255 + .5).astype(np.uint8)).save(out / "T_Penguins_Rim_N.png")
-    Image.fromarray((np.stack([q["wet"], np.full_like(q["wet"], .5), 0 * more], -1) * 255 + .5).astype(np.uint8)).save(out / "T_Penguins_Rim_M.png")
-
-
 if __name__ == "__main__":
-    if sys.argv[1:] == ["export-rim"]:
-        export_rim()
-        raise SystemExit(0)
     if sys.argv[1:] != ["export"]:
         raise SystemExit(__doc__)
     export()

@@ -1,6 +1,6 @@
 # FIRST VERSION, not yet in aquarium/exhibits/ (the lead puts it there once the engine stage has a level that is right).
-# Humboldt penguins in their pool, seen through a round window in each TV (aquarium/handover/penguins.md). The screen is the window's wall;
-# each TV looks through its own porthole into the one shared pool. Its world reads the repo's own scene file (aquarium/scene/penguins.json),
+# Humboldt penguins in their pool, seen through a curved acrylic panel that fills each TV and bulges 50 cm into the pool (aquarium/handover/penguins.md,
+# "The window, 28 Dec"); each TV looks through its own panel into the one shared pool. Its world reads the repo's own scene file (aquarium/scene/penguins.json),
 # so it has no files of its own in the slot.
 #
 # Published, exactly (publish --only, by the lead): Content/Aquarium/Penguins
@@ -10,6 +10,9 @@
 #   all were in the live slot on 25 Dec 20:50 (Bubbles published with it by the lead). Check: grep -rhaoE "/Game/[A-Za-z0-9_/]+" Content/Aquarium/Penguins | sort -u.
 #   Checked again 27 Dec (the bubble): the same folders. New in Penguins: M_Penguins_Bubble (the window's pass, on the level's post volume), SM_Penguins_Rock_Ledge, _Island;
 #   the old wall and rim (SM_Penguins_Wall_*, SM_Penguins_Rim, M_Penguins_Room and its instances, T_Penguins_Wall*, T_Penguins_Rim_*) are no longer in the level.
+#   Checked again 28 Dec (the panel): the same folders (Penguins, Bubbles, Mesh, Tex, MPC, Reef). New in Penguins: M_Penguins_Panel (the glass's pass, on the
+#   post volume), M_Penguins_Grid and SM_Penguins_Grid (a test grid for stills only, not in the level); M_Penguins_Bubble is no longer in the level.
+#   Later on 28 Dec: T_Penguins_Lens (the panel's table, 32-bit floats, 12.6 MB; made by aquarium/tools/penguins_lens.py when the spec is written), in Penguins.
 #   Checked in Unreal by the engine stage (25 Dec, wip/penguins/engine.md): bring, materials, both TVs' levels and stills. The level's own poses
 #   ('hero', 'moment', 'strip') are for stills only; live, the plug-in moves the world's birds. The water block carries its own exposure (-0.25), so no `render`
 #   line is needed; the level keeps its tone curve, so `hdr` stays as the default (its headroom: engine.md). `lines` left to the default (half): not yet seen moving.
@@ -19,9 +22,9 @@ world: aquarium.service.world.penguins:World
 cast: aquarium.service.world.penguins:Cast
 events: aquarium.service.world.penguins:EVENTS
 scale: 1.0
-# As in aquarium/scene/penguins.json's `eye` (27 Dec): the ENGINE's camera, 40 cm in front of each TV, so that its picture takes in all the bubble bends the view to;
-# the window's pass (penguins_bubble.hlsl) draws from it what a person standing 1.5 m in front of each screen sees (owner 24 Dec, 09:35; `window.stand`). With 1.5 here
-# the bubble's outer part has nothing to draw from and smears.
-eye_back: 0.40
+# As in aquarium/scene/penguins.json's `eye` (28 Dec): the camera is a person's standing 1.5 m in front of each screen (owner 24 Dec, 09:35; `window.stand`), its
+# picture the TV's pane; every material bends the pool for that eye (penguins_lens.hlsl), so the picture is drawn at its own pixels. It must be 1.5: the bend is
+# worked out for that eye, and another camera would show the pool from the wrong place.
+eye_back: 1.5
 eye_drop: 0.065
 eye_strength: 0.0

@@ -171,12 +171,19 @@ class _Under(_Do):
 
 class Swim(_Under):
     """Flies about under water: from place to place, at its own depth; now and then it turns right round."""
-    numbers = {"for_s": [9, 24], "back_s": 20}
+    numbers = {"for_s": [9, 24], "back_s": 20, "dash_odds": 0.0, "dash": [2.2, 3.0]}
 
     def start(self, life, i, u):
         self.w.down(i, "swim")
         life.mem[i]["to"] = self.w.somewhere(i, *self.w.row["swim"]["leg_m"])
+        self.pace(life, i, u)
         return self.until(life, i, u)
+
+    def pace(self, life, i, u):
+        """Most legs at an easy speed; now and then one flat out, for nothing but itself (27 Dec, OWNER: 'some swim by fast')."""
+        if life.rng.uniform() < u["dash_odds"]:
+            self.w.will.pace[i] = life.draw(u["dash"])
+            life.note("dashes", i)
 
     def on(self, life, i, u, dt, m):
         w = self.w
@@ -192,13 +199,15 @@ class Swim(_Under):
             # aside that only a turn round would reach it: nobody goes back for a place it has missed
             m["to"] = w.somewhere(i, *w.row["swim"]["leg_m"])
             w.level(i)
+            w.will.pace[i] = life.draw(w.row["swim"]["pace"])
+            self.pace(life, i, u)
         return True
 
 
 class Follow(_Under):
     """A neighbour has just gone under: after it, beside it, at its speed. Nobody follows a follower."""
     ready, again = True, (.4, .8)
-    numbers = {"within_m": 2.6, "odds": .4, "for_s": [6, 16]}
+    numbers = {"within_m": 2.6, "odds": .4, "for_s": [6, 16], "catch": .35, "keep_m": 1.2}
 
     def start(self, life, i, u):
         w = self.w.will
@@ -221,9 +230,17 @@ class Follow(_Under):
         s = max(float(np.linalg.norm(v)), .2)
         f = v / s
         place = life.X[j] + v * .7 + m["side"] * np.array([-f[2], 0, f[0]]) - f * m["back"]
-        far = self.w.toward(i, place)
+        # it keeps loosely to its place, which it judges over a second: aimed at where the leader's every bend put it this moment, it turned hard
+        # a third of its time and beat nearly all of that (owner, 28 Dec: 'too frenetic')
+        m["at"] = place if "at" not in m else m["at"] + (place - m["at"]) * min(dt / 1.0, 1.0)
+        far = self.w.toward(i, m["at"])
         w.deep[i] = max(self.w.top - life.X[j, 1] + .1 * m["side"], .28)
-        w.pace[i] = min(s + .5 * (far - .7 * s), self.w.row["swim"]["pace"][1] * 1.3)
+        # the leader's own easy speed, not the one it has this moment: that rises and falls with its strokes, and a follower that matched it beat
+        # three quarters of its time (27 Dec); a little more while it is behind its place, a little less while ahead
+        w.pace[i] = min(max(w.pace[j] + u["catch"] * (far - .5), .6 * w.pace[j]), max(w.pace[j], self.w.row["swim"]["pace"][1]) * 1.3)
+        # near its place it goes as its companion goes: it glides while the other glides (owner, 28 Dec, 'too frenetic': rowing to keep its place
+        # while the other slid along, a follower beat nearly three fifths of its time)
+        w.glide[i] = far < u["keep_m"] and not self.w.reflex.at.beating[j]
         return True
 
     def stop(self, life, i, u):
@@ -262,8 +279,57 @@ class LookIn(_Under):
         return True
 
 
+class Potter(_Under):
+    """Noses about, slowly, low down: by the floor, the rocks, the glass. A short way to the next thing, a slide up to it and a look, its head turning
+    this way and that; then the next (27 Dec, OWNER: 'others should potter, explore a bit'). Nothing tells it where: what is near, and chance."""
+    numbers = {"for_s": [20, 50], "pace": [.5, .9], "leg_m": [1.0, 3.5], "floor_m": [.25, .6], "look_s": 1.1, "thing_odds": .4, "by_s": [1.0, 2.5]}
+
+    def start(self, life, i, u):
+        if self.w.will.breath[i] < .5:
+            return False
+        self.w.down(i, "potter")
+        self.next(life, i, u, life.mem[i])
+        life.note("potters", i)
+        return self.until(life, i, u)
+
+    def next(self, life, i, u, m):
+        w, T = self.w, self.w.things
+        far = np.linalg.norm(T.at - life.X[i], axis=1)
+        p = T.weight * np.exp(-far / 2.5) * (far > .9) * (far < 6.0)
+        if p.sum() > 1e-3 and life.rng.uniform() < u["thing_odds"]:      # a thing near by: up to it, short of it
+            at = T.at[int(life.rng.choice(len(p), p=p / p.sum()))]
+            d = (at - life.X[i]) * [1, 0, 1]
+            m["to"] = at - d / max(float(np.linalg.norm(d)), 1e-6) * life.rng.uniform(.6, .9)
+            low = w.top - at[1]
+        else:                                                              # or a little way on, near the floor
+            m["to"] = w.somewhere(i, *u["leg_m"])
+            low = w.top - float(w.pool.floor(np.array([m["to"][0]]), np.array([m["to"][2]]))[0]) - life.draw(u["floor_m"])
+        w.will.deep[i] = min(max(low, .3), 2.0)
+        w.will.pace[i] = life.draw(u["pace"])
+        w.will.glide[i] = False
+        m["by"] = 0.0
+
+    def on(self, life, i, u, dt, m):
+        w, f = self.w, self.w.reflex
+        if life.rng.uniform() < dt / u["look_s"]:                          # a glance one way, back, the other
+            f.side[i] = life.rng.uniform(-.6, .6) if f.side[i] == 0 else 0.0
+        if m["by"] > 0:
+            if life.t > m["by"]:
+                self.next(life, i, u, m)
+            return True
+        far = w.toward(i, m["to"])
+        if far < .5 or (far < 1.5 and w.inside(i, m["to"][None])[0]):
+            w.will.glide[i] = True                                         # it slides up to it and looks
+            m["by"] = life.t + life.draw(u["by_s"])
+        return True
+
+    def stop(self, life, i, u):
+        self.w.reflex.side[i] = 0.0
+        super().stop(life, i, u)
+
+
 class Chase(_Under):
-    numbers = {"within_m": 3.5, "for_s": [2.5, 6]}
+    numbers = {"within_m": 3.5, "for_s": [2.5, 6], "pace": [1.9, 2.2]}
 
     def start(self, life, i, u):
         w = self.w.will
@@ -273,7 +339,7 @@ class Chase(_Under):
         j = int(life.rng.choice(near))
         life.mem[i]["j"] = j
         self.w.down(i, "chase")
-        w.pace[i] = life.rng.uniform(1.9, 2.2)
+        w.pace[i] = life.draw(u["pace"])
         life.startle(j, life.X[i].copy(), .8, by=i)
         life.note("chases", i, loud=True)
         return self.until(life, i, u)
@@ -286,12 +352,12 @@ class Chase(_Under):
 
 
 class Flee(_Do):
-    numbers = {"for_s": [1.2, 2.6]}
+    numbers = {"for_s": [1.2, 2.6], "pace": [1.8, 2.2]}
 
     def start(self, life, i, u):
         w, d = self.w.will, life.X[i] - life.cause[i]
         self.w.down(i)
-        w.pace[i] = life.rng.uniform(1.8, 2.2)
+        w.pace[i] = life.draw(u["pace"])
         w.aim[i] = wrap(math.atan2(d[0], -d[2]) + life.rng.uniform(-.6, .6))
         life.note("flees", i, loud=True)
         return self.until(life, i, u)
@@ -411,7 +477,7 @@ class GoIn(_Do):
         return True
 
 
-HABITS = {"stand": Stand, "float": Float, "paddle": Paddle, "peer": Peer, "preen": Preen, "swim": Swim, "follow": Follow, "look_in": LookIn, "chase": Chase, "join": Join,
+HABITS = {"stand": Stand, "float": Float, "paddle": Paddle, "peer": Peer, "preen": Preen, "swim": Swim, "potter": Potter, "follow": Follow, "look_in": LookIn, "chase": Chase, "join": Join,
           "lap": Lap, "go_out": GoOut, "go_in": GoIn, "flee": Flee}
 
 
@@ -541,6 +607,7 @@ class World(base.World):
         """It goes under. `how`: the habit, by which it may breathe on the move (porpoise) rather than stop at the top."""
         w, s = self.will, self.row["swim"]
         w.dive[i], w.pace[i], w.glide[i], w.land[i] = True, self.life.draw(s["pace"]), False, False
+        self.reflex.side[i] = 0.0
         w.porpoise[i] = self.life.rng.uniform() < s["porpoise"]["odds"].get(how, 0.0)
         w.run[i] = self.life.draw(s["rise_m"])
         w.aim[i] = self.life.yaw(i)

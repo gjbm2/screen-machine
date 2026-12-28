@@ -13,13 +13,14 @@
 #   line is needed; the level keeps its tone curve, so `hdr` stays as the default (its headroom: engine.md). `lines` left to the default (half): not yet seen moving.
 map: /Game/Aquarium/Penguins/Penguins
 label: the penguins
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
 world: aquarium.service.world.penguins:World
 cast: aquarium.service.world.penguins:Cast
 events: aquarium.service.world.penguins:EVENTS
 scale: 1.0
 # As in aquarium/scene/penguins.json's `eye` (27 Dec): the ENGINE's camera, 40 cm in front of each TV, so its picture takes in all the bubble bends the view to;
 # the window's pass (penguins_bubble.hlsl) draws from it what a person standing 1.5 m in front of each screen sees (owner 24 Dec, 09:35; `window.stand`).
-eye_back: 0.40
+eye_back: 1.5                            # 28 Dec: the curved panel; the lens (penguins_lens.hlsl) draws from the standing viewer's own eye, 1.5 m back
 eye_drop: 0.065
 eye_strength: 0.0
 # TAA, not TSR (27 Dec): 2.4-2.7 ms less on the P4000 in the live view and as sharp, since the bubble pass shrinks the picture about 2x anyway (penguins_engine_cost.py)
