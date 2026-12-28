@@ -229,6 +229,12 @@ def test_the_live_aquarium_gets_the_card_at_once(monkeypatch, tmp_path):
     engines = [{"adapter": 0, "crowded": None}, {"adapter": 1, "crowded": "4786 MiB are free"}]
     monkeypatch.setattr(Q.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps({"engines": engines}).encode()))
     assert Q.crowded(1) and not Q.crowded(0) and not Q.crowded(None)
+    engines[1] = {"adapter": 1, "crowded": None, "screens": ["north-screen"], "free_mb": 2100}      # a scene opens on it: before it is thrown off
+    assert Q.crowded(1)
+    engines[1]["free_mb"] = 3900                                                                    # it is alone there
+    assert not Q.crowded(1)
+    engines[1].update(screens=[], free_mb=2100)                                                     # nobody watches: the job goes on
+    assert not Q.crowded(1)
 
 
 def test_a_job_that_runs_is_stopped_for_the_live_aquarium(monkeypatch, tmp_path):

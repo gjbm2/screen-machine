@@ -422,5 +422,6 @@ class Engine:
                     self.follow()
 
     def status(self) -> dict:
-        return {**self.sup.status(), "adapter": self.adapter, "screens": sorted(self.house.screens(self)), "crowded": self.crowded or None, "run": self.link.run or None,
+        return {**self.sup.status(), "adapter": self.adapter, "screens": sorted(self.house.screens(self)), "crowded": self.crowded or None,
+                "free_mb": self.house.free.get(self.adapter), "run": self.link.run or None,
                 "pid": self.proc.pid, "stats": self.stats or None, "resolution": round(self.fit.share, 2), "problems": self.problems or None, "log": str(self.proc.log_file)}

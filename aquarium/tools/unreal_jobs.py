@@ -47,6 +47,7 @@ STUCK = "FAILED: Unreal still plays a render"      # scene_still.py's own words
 IDLE_S = 600.0                  # as the live aquarium's own (--idle-s)
 QUIT_S = 60.0                   # it is ended the hard way when it has not gone by then
 ROOM_MB = 3400 + 1000           # a build session's own, and what the aquarium's engine wants left on its card (KEEP_MB in service/engine.py)
+CLEAR_MB = 1000 + 2400           # below this the aquarium's engine may be thrown off its card (KEEP_MB) while it goes from resting to a scene on the screens
 NARROW = 2                      # logical processors for the build session while somebody watches
 
 
@@ -138,18 +139,21 @@ WANTED = threading.Event()      # the live aquarium needs the memory of the buil
 
 
 def crowded(adapter: int | None) -> bool:
-    """Does the live aquarium say that its engine has no room on this card? (Only while somebody watches: service/engine.py.)"""
+    """Does the live aquarium's engine on this card need the memory? When it says that it has no room, and before that: when somebody has opened a
+    scene that it draws, and little is left. (28 Dec, 01:20: a job started 10 s before the TVs opened a scene, and by the time it was stopped the
+    live engine had left the card. It takes about 8 s from the first viewer to that.)"""
     import smconfig
     if adapter is None:
         return False
     try:
         with urllib.request.urlopen(smconfig.url("aquarium") + "/api/v1/status", timeout=3) as r:
-            return any(e.get("adapter") == adapter and e.get("crowded") for e in json.load(r).get("engines") or [])
+            mine = [e for e in json.load(r).get("engines") or [] if e.get("adapter") == adapter]
+        return any(e.get("crowded") or (e.get("screens") and (e.get("free_mb") or CLEAR_MB) < CLEAR_MB) for e in mine)
     except (OSError, ValueError):
         return False
 
 
-def make_way(screens: list[str], adapter: int | None = None, every_s: float = 3.0) -> None:
+def make_way(screens: list[str], adapter: int | None = None, every_s: float = 1.0) -> None:
     """For as long as the runner lives: whoever watches comes before a job that is already running."""
     done: tuple | None = None
     while True:
@@ -226,13 +230,15 @@ def no_room(adapter: int) -> str:
     try:
         with urllib.request.urlopen(smconfig.url("aquarium") + "/api/v1/status", timeout=3) as r:
             engines = json.load(r).get("engines") or []
-        if not any(e.get("adapter") == adapter and e.get("pid") for e in engines):
+        mine = [e for e in engines if e.get("adapter") == adapter and e.get("pid")]
+        if not mine:
             return ""
+        need = ROOM_MB - 1000 + CLEAR_MB if any(e.get("screens") for e in mine) else ROOM_MB         # with less it would be stopped again at once (crowded)
         free = int(subprocess.run([shutil.which("nvidia-smi") or "/usr/lib/wsl/lib/nvidia-smi", "-i", str(adapter), "--query-gpu=memory.free",
                                    "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return ""                                       # nobody can say: as before
-    return f"the aquarium is on card {adapter} and {free} MB are free, {ROOM_MB} are needed" if free < ROOM_MB else ""
+    return f"the aquarium is on card {adapter} and {free} MB are free, {need} are needed" if free < need else ""
 
 
 def new_session(why: str, adapter: int, end: bool = False) -> bool:
