@@ -34,10 +34,21 @@ def ring_middle(window: dict, mid_y: float = 0.0, width: float = 1.65) -> float:
 
 def panel(window: dict, x, y, half):
     """The glass at places (x, y) from a window's middle: (its z, dz/dx, dz/dy, r). `half`: the TV's half width and half height. r < 1 on the glass;
-    beyond (the frame's corners) z is 0. The same sums as aquarium/unreal/Shaders/penguins_lens.hlsl."""
+    beyond it z is 0. The same sums as aquarium/unreal/Shaders/penguins_lens.hlsl and penguins_panel.hlsl (`glass`).
+    form "pillow" (28 Dec, owner: the first shape's bend crowded into a band at the edge, "not intuitive"): z = -D (1 - |x/a|^p)(1 - |y/b|^p), one even curve
+    over the whole panel, meeting all four edges of the frame by itself (square corners, no knee); r = max(|x/a|, |y/b|).
+    Otherwise (the first panel): z = -D (1 - r^p), r = ((x/a)^q + (y/b)^q)^(1/q), a flat middle and edges rolling back steeply, corners rounded by q."""
     a, b = half
-    q, p, D = window["corner"], window["roll"], window["depth"]
+    p, D = window["roll"], window["depth"]
     ux, uy = np.maximum(np.abs(x) / a, 1e-9), np.maximum(np.abs(y) / b, 1e-9)
+    if window.get("form") == "pillow":
+        r = np.maximum(ux, uy)
+        on = r < 1
+        gx, gy = 1 - np.minimum(ux, 1) ** p, 1 - np.minimum(uy, 1) ** p
+        zx = np.where(on, D * gy * p * ux ** (p - 1) / a * np.sign(x), 0.0)
+        zy = np.where(on, D * gx * p * uy ** (p - 1) / b * np.sign(y), 0.0)
+        return np.where(on, -D * gx * gy, 0.0), zx, zy, r
+    q = window["corner"]
     m = ux ** q + uy ** q
     r = m ** (1 / q)
     on = r < 1
