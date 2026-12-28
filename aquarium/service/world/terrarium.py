@@ -201,11 +201,34 @@ class World(base.World):
         b.want[self.glides] *= .35
         for _ in range(SUBSTEPS):
             b.step(h, there, self.felt.press(b.swim, self.S, h))
+        self._clear(b)
         self.touched_by(self.felt)
-        if self.tick % 6 == 0:                                                                          # a turtle comes at it: out of its way at once
+        if self.tick % 6 == 0:                                                                         # a turtle comes at it: out of its way at once
             self._from_turtles()
         for _, what, i in life.news():
             self.note(what.replace(" ", "_"), int(self.F[i]), quiet=True)
+
+    def _clear(self, b):
+        """A fish's middle is never in what is around it. Every touch on a body bears an equal share (solids.press), so a fish caught between two things
+        was pressed into one of them: a turtle rising under one at the surface lifted it out, its middle 1.6 mm over the water at the north shore, and
+        one pinned on the bed went up to 11 mm into it (28 Dec, every step of ten minutes; the tests look every 30th). A real one is not lifted or buried:
+        it slips aside. Its middle is put back a twentieth of its length clear of the nearest (the surface, the bed, the glass, the set; a turtle's own
+        touch and the fish's startle see to that) and it loses its speed into it; twice, for one in a corner. Its momentum is left alone: taking it again
+        from the velocity (swim.Pi = None) threw fish 75 mm into the bed."""
+        clear = .05 * b.L
+        for _ in range(2):
+            gap, way, kind, _ = SO.nearest_many(b.X, self.F_room, self.S)
+            j = np.flatnonzero((gap < clear) & (kind != SO.STEM))
+            if not len(j):
+                break
+            way = way[j]
+            b.X[j] += way * (clear[j] - gap[j])[:, None]
+            into = np.minimum((b.xi[j, :3] * way).sum(1), 0.0)
+            b.xi[j, :3] -= into[:, None] * way
+        top = np.array([q[3] for q in self.box])[self.F_room] - clear                    # and last the surface, whatever else is nearer (a turtle under it)
+        j = np.flatnonzero(b.X[:, 1] > top)
+        b.X[j, 1] = top[j]
+        b.xi[j, 1] = np.minimum(b.xi[j, 1], 0.0)
 
     def _from_turtles(self):
         """A shell that moves and is nearly at a fish startles it: the look round is for things that keep still."""

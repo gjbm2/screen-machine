@@ -79,3 +79,16 @@ P4000 GPU ms a frame (2560 x 1440 at 60 %, moment a, 120 frames, `cost_read.py`)
 - Leg sheet, before over after: `legs_before_after.jpg`.
 - Cost stills: `terrarium_legs2_cost_south` and `terrarium_legs2_cost_north`.
 - The tape's `points.exr` was put back afterwards, and the boa's still material was rebuilt from it (job 28-034409).
+
+## 28 Dec, after going live (Live_b)
+
+- **Fish kept out of things** (`terrarium.World._clear`, in the live file): every touch on a body bears an equal share in `solids.press`, so a fish caught between two things was pressed into one of them. Checked at every step over ten minutes:
+  - a turtle rising under a fish lifted it 1.6 mm out of the water;
+  - a fish pinned on the bed went up to 11 mm into it. The tests look only every 30th step, which hid this.
+  - Now, after its substeps, a fish's middle is moved back 0.05 L clear of whatever is nearest (except a turtle) and loses its speed into it. This runs twice, then a final hold under the surface. Its momentum is left alone: resetting it (`swim.Pi = None`) threw fish 75 mm into the bed.
+  - Every step: fish in the set 0, worst 2.1 mm under the water, fish in a turtle 11.7 mm, step median 2.6 ms.
+- **The bank's section against the front glass** (`terrarium_set.hlsl`, `aq_terrarium.SKIRT`): it was near black over a quarter of the left TV. It now glows with the lamps' level times its own colour times 0.8. That is full at the top edge, falling every 8 cm to 0.35, and never black (the goldfish gravel's answer).
+  - It is on only for the Ground instances, through the material vector `Skirt`, which says where the section starts in V.
+  - Face brightness (mean luminance) went from 0.014 to about 0.04 in the south, which is wet soil under the waterline, and from 0.15 to 0.19 in the north.
+  - P4000 GPU ms: south 37.9, north 40.1, unchanged.
+  - Stills: `terrarium_face2_cost_south`, `terrarium_face2_cost_north`.

@@ -36,6 +36,8 @@ THIN = ("Leaves", "Moss")                                     # single sheets: t
 GAIN = {"Leaves": (1.0, .55), "Moss": (1.0, .30)}             # (the colour's gain, light through it); the rest (1, 0)
 DAMP = 2.5                                                    # cm above the waterline that stays damp
 EXPOSURE = aq_tank_shell.EXPOSURE                             # the shell's number for lamp-lit tanks; a still says which it had
+# the ground's section against the front glass (terrarium_ground.ground): where it begins in the map's V, depth / (depth + SKIRT), and its height, SKIRT
+SKIRT = {"Ground_South": (0.95 / 1.32, 0.37, 1.0), "Ground_North": (0.95 / 1.32, 0.37, 1.0)}
 
 
 def _record(name, default):
@@ -60,11 +62,13 @@ def set_():
         c = g.custom("terrarium set", S.code("terrarium_set", DAMP=DAMP),
                      {"UV": g.node("TextureCoordinate"), "WP": g.once("WorldPosition"), "Water": g.vector("Water", _water()), "Gain": g.vector("Gain", (1.0, 0.0)),
                       "BaseTex": g.texture("BaseTex", "T_Terrarium_Log_C"), "NormalTex": g.texture("NormalTex", "T_Terrarium_Log_N", "NORMAL"),
-                      "RoughTex": g.texture("RoughTex", "T_Terrarium_Log_R", "LINEAR_COLOR")}, 3, [("Nrm", 3), ("Rough", 1), ("Sss", 3)])
-        g.outputs(c, BASE_COLOR="return", NORMAL="Nrm", ROUGHNESS="Rough", **({"SUBSURFACE_COLOR": "Sss"} if thin else {}))
+                      "RoughTex": g.texture("RoughTex", "T_Terrarium_Log_R", "LINEAR_COLOR"), "Skirt": g.vector("Skirt", (0.0, 0.0, 0.0)),
+                      "Level": g.once("CollectionParameter", collection=eal.load_asset(aq_tank_shell.OWN + "/MPC_TankShell"), parameter_name="Lamp")}, 3,
+                     [("Nrm", 3), ("Rough", 1), ("Sss", 3), ("Glow", 3)])
+        g.outputs(c, BASE_COLOR="return", NORMAL="Nrm", ROUGHNESS="Rough", EMISSIVE_COLOR="Glow", **({"SUBSURFACE_COLOR": "Sss"} if thin else {}))
         made[thin] = g.done()                                 # no offset: the squash is in the meshes (terrarium_export.squash)
     for m in sorted(set(_maps().values())):
-        S.instance(m, made[m in THIN], vectors={"Gain": GAIN.get(m, (1.0, 0.0)), "Water": _water()},
+        S.instance(m, made[m in THIN], vectors={"Gain": GAIN.get(m, (1.0, 0.0)), "Water": _water(), "Skirt": SKIRT.get(m, (0.0, 0.0, 0.0))},
                    textures={"BaseTex": "T_Terrarium_%s_C" % m, "NormalTex": "T_Terrarium_%s_N" % m, "RoughTex": "T_Terrarium_%s_R" % m})
 
 
