@@ -7,6 +7,8 @@ world: aquarium.service.world.open_ocean:World
 cast: aquarium.service.world.open_ocean:Cast
 events: aquarium.service.world.open_ocean:EVENTS
 scale: 1.0
+# Its hours and its weather (owner, 27 Dec: time of day and wind as the reef has them): aquarium/scene/open-ocean-day.yaml.
+day: open-ocean-day.yaml
 # As in aquarium/scene/open-ocean.json's `eye`: near the glass and low, so that the school stands above you against the surface. Not 0: the two screens look
 # a little apart, and both hold the school most of the time.
 eye_back: 1.1

@@ -92,6 +92,7 @@ class Service:
         self.day = self._its_day()
         self.settings: dict = {}                                # the scene's own, as its viewers set them: for its world
         self.breeze = Breeze()
+        self._take_wind()
         self.tasks: set[asyncio.Task] = set()
         self.builder = None                                     # the process that builds the next start's world ahead
         self.tried: set = set()                                 # ... and the files it was started for
@@ -266,6 +267,15 @@ class Service:
             return load(self.exhibit.light)(smconfig.deployment().location)
         return Day(smconfig.read_data(config.SCENE_DIR / self.exhibit.day), smconfig.deployment().location) if self.exhibit.day else NoDay()
 
+    def _take_wind(self) -> None:
+        """The scene's own wind, in its day file (`wind`), or the reef's (breeze.py). A wind that cannot be read is said and left out."""
+        spec = getattr(self.day, "spec", None)
+        try:
+            self.breeze.scene(spec.get("wind") if isinstance(spec, dict) else None)
+        except (TypeError, ValueError) as e:
+            log.warning("%s: its wind cannot be read, the reef's blows instead: %s", self.exhibit.name, e)
+            self.breeze.scene(None)
+
     def _choose(self) -> None:
         """Follow the viewer who asked last, once that has held for a moment."""
         want, now = self.hub.wanted(), time.monotonic()
@@ -291,6 +301,7 @@ class Service:
         self.sets = {}
         self.viewpoint = None
         self.day, self.settings = self._its_day(), {}
+        self._take_wind()
         mine = [v for view in self.hub.views.values() for v in self.hub.of(view)]
         for viewer in sorted(mine, key=lambda v: v.asked):      # what they asked of it before it was here
             if self.hub.may_ask(viewer):

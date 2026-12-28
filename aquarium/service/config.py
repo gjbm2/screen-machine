@@ -50,7 +50,7 @@ class Exhibit:
 
 
 DEFAULT = "reef"
-_REEF = Exhibit(DEFAULT, "/Game/Aquarium/Reef", "the coral reef", events=EVENTS, files=("reef.json", "reef_sdf.npz"), day="day.yaml", scale=SCALE)
+_REEF = Exhibit(DEFAULT, "/Game/Aquarium/Reef", "the coral reef", events=EVENTS, files=("reef.json", "reef_sdf.npz"), day="day.yaml", scale=SCALE, size=(3840, 2160))
 _FIELDS = set(Exhibit.__dataclass_fields__) - {"name"}
 
 

@@ -12,7 +12,7 @@ import numpy as np
 from aquarium.service.world import base, flow
 from aquarium.service.world.open_ocean_school import School
 from aquarium.tools.open_ocean_fish import overhead
-from aquarium.tools.open_ocean_sharks import Sharks
+from aquarium.tools.open_ocean_sharks import HUNGRY_S, Sharks
 
 VIEW = "open-ocean"
 EVENTS = base.events(VIEW)
@@ -20,6 +20,12 @@ SHADE = 24                                      # ticks between two looks at how
 
 
 CABIN = 1.2                                     # m from a window's glass to the back of the cabin that somebody looks out of: the eye is in it
+# By night (scene/open-ocean-day.yaml, `night`) a school of sardines comes apart into a loose, slow layer that hardly keeps one heading, and forms its
+# tight, quick ball again at first light (Blaxter & Hunter 1982; Freon & Misund 1999). Times the school's own numbers, all of it by full night;
+# nothing else changes: a shark close by still frightens them together.
+LOOSE = {"apart": 2.1, "near": 1.25, "align": 0.45, "gather": 0.35, "skin": 0.4, "follow": 0.5, "shy": 0.4}
+# Reef sharks hunt most at dusk and dawn, more by night than by day: how much sooner one is hungry, round half dark and at full night.
+DUSK, AT_NIGHT = 2.5, 1.3
 
 
 def cabins(views) -> np.ndarray:
@@ -56,6 +62,26 @@ class World(base.World):
         self.shaded = self.shade.copy()
         self.about = self.school.middle[None]
         self._met = self._rushes = self._bumped = 0
+        self._day = {k: self.school.row[k] for k in LOOSE}
+        self._hungry, self._keen = tuple(self.scene.get("sharks", {}).get("hungry") or HUNGRY_S), 1.0
+        self._by_night()
+
+    def set_night(self, level):
+        super().set_night(level)
+        self._by_night()
+
+    def _by_night(self):
+        """The school's and the sharks' own numbers for this much darkness: nothing more is done to them."""
+        k = float(np.clip((self.night - .2) / .7, 0, 1))
+        k = k * k * (3 - 2 * k)
+        r = self.school.row
+        r.update({n: v * (1 + (LOOSE[n] - 1) * k) for n, v in self._day.items()})
+        self.school.usual = 1 / (1.35 * (r["apart"] * self.school.size) ** 3)          # how many about is usual, for where they thin out
+        keen = 1 + (DUSK - 1) * float(np.exp(-((self.night - .55) / .22) ** 2)) + (AT_NIGHT - 1) * float(np.clip((self.night - .6) / .4, 0, 1))
+        for a in self.sharks.all:
+            a.hungry = (self._hungry[0] / keen, self._hungry[1] / keen)
+            a.grows *= keen / self._keen
+        self._keen = keen
 
     def live(self):
         self.sharks.step(self.dt, self.school, self.water.at_time(self.t))

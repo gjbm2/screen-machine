@@ -27,9 +27,23 @@ SWELL = (0.03, 1.0, 1.6)                # at 0 the water stands still
 NIGHT_CALM = 0.35                       # how much of the wind goes at night when it wanders by itself
 
 
-def settings(level: float) -> tuple[dict[str, float], float]:
-    """(the sea's console variables, the swell) at a level."""
-    return {n: round(float(np.interp(level, AT, v)), 3) for n, (v, _) in SEA.items()}, float(np.interp(level, AT, SWELL))
+def settings(level: float, table: dict | None = None) -> tuple[dict[str, float], float]:
+    """(the sea's console variables, the swell) at a level. table: a scene's own (its day file's `wind`, as check() has it); None: the reef's."""
+    at, sea, swell = (table["at"], {n: table[n] for n in SEA}, table["swell"]) if table else (AT, {n: v for n, (v, _) in SEA.items()}, SWELL)
+    return {n: round(float(np.interp(level, at, v)), 3) for n, v in sea.items()}, float(np.interp(level, at, swell))
+
+
+def check(table: dict) -> dict:
+    """A scene's own wind: `at` (levels 0..1, rising) and, at each, every one of SEA's settings and the swell. Every one: the next scene is told
+    the same four again, so nothing of this one's stays behind."""
+    if set(table) != {"at", "swell", *SEA}:
+        raise ValueError(f"a scene's wind has at, swell and {', '.join(SEA)}; this one has {sorted(table)}")
+    at = [float(x) for x in table["at"]]
+    if at[0] != 0.0 or at[-1] != 1.0 or any(b <= a for a, b in zip(at, at[1:])):
+        raise ValueError(f"the wind's `at` goes up from 0 to 1, not {at}")
+    if any(len(table[k]) != len(at) for k in table):
+        raise ValueError("the wind has a value for every level in `at`")
+    return {k: [float(x) for x in v] for k, v in table.items()}
 
 
 def wander(clock: float) -> float:
@@ -49,6 +63,7 @@ class Breeze:
     def __init__(self, clock=time.time):
         self.clock = clock
         self.follows: float | str = 0.5          # until a scene says otherwise
+        self.table: dict | None = None            # the scene's own sea at each level; None: the reef's
         self.level = self.goal(0.0)
         self.swell = settings(self.level)[1]
         self.sent: dict[str, float] = {}
@@ -62,6 +77,10 @@ class Breeze:
                 raise ValueError(f"the breeze is 0..1 or 'auto', not {value}")
         self.follows = value
 
+    def scene(self, table: dict | None) -> None:
+        """Another scene: its own wind (its day file's `wind`), or None for the reef's. What it is told follows from the next step."""
+        self.table = None if table is None else check(table)
+
     def new_engine(self) -> None:
         self.sent = {}
         self.next = 0.0
@@ -74,7 +93,7 @@ class Breeze:
         dt, self.was = 0.0 if self.was is None else max(0.0, now - self.was), now
         to = self.goal(night)
         self.level = to if at_once else _ease(self.level, to, dt, *((RISE_S, FALL_S) if self.follows == "auto" else (BY_HAND_S, BY_HAND_S)))
-        sea, below = settings(self.level)
+        sea, below = settings(self.level, self.table)
         self.swell = below if at_once else _ease(self.swell, below, dt, *((SWELL_RISE_S, SWELL_FALL_S) if self.follows == "auto" else (SWELL_BY_HAND_S, SWELL_BY_HAND_S)))
         if now < self.next and not at_once:
             return {}
@@ -85,7 +104,7 @@ class Breeze:
         return out
 
     def status(self) -> dict:
-        return {"follows": self.follows, "level": round(self.level, 3), "wind_ms": round(float(np.interp(self.level, AT, SEA["sm.Sea.Wind"][0])), 1),
+        return {"follows": self.follows, "level": round(self.level, 3), "wind_ms": round(settings(self.level, self.table)[0]["sm.Sea.Wind"], 1),
                 "swell": round(self.swell, 2)}
 
 
