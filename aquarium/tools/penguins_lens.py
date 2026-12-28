@@ -121,7 +121,8 @@ def make(force: bool = False):
     window, tv, eye = base.read("penguins")["window"], PS.tvs()[0], PS.eyes()[0]
     out = G.folder("penguins") / "lens.exr"
     stamp = out.with_suffix(".json")
-    key = hashlib.sha1(json.dumps([window, tv, eye, NX, NY, NZ, TX, TMAX, SMAX], sort_keys=True, default=str).encode()).hexdigest()
+    shape = {k: window.get(k, 0.0) for k in ("depth", "roll", "corner", "rim_deep")}             # the glass's shape only: not its seal, nor its words
+    key = hashlib.sha1(json.dumps([shape, tv, eye, NX, NY, NZ, TX, TMAX, SMAX], sort_keys=True, default=str).encode()).hexdigest()
     if not force and out.exists() and stamp.exists() and json.loads(stamp.read_text()).get("key") == key:
         return out
     exr(out, Panel(window, tv, eye).table())

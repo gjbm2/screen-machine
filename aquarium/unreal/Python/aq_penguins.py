@@ -237,7 +237,14 @@ def dress(st, screen):
     pp.set_editor_property("settings", s)
 
 
-bring, materials, level, _still, live, leave = S.steps(dress, {**W.materials, **A.materials, "bird": bird, "set": set_, "leaf": leaf, "panel": panel, "grid": grid_material})
+_bring, materials, level, _still, live, leave = S.steps(dress, {**W.materials, **A.materials, "bird": bird, "set": set_, "leaf": leaf, "panel": panel, "grid": grid_material})
+
+
+def bring(only=()):
+    """The scene's own bring; the lens's table then made whole floats again (an import gives it half floats: 0.5 mm, a pixel, out)."""
+    _bring(only)
+    if unreal.EditorAssetLibrary.does_asset_exist(S.path("T_Penguins_Lens")):
+        lens_map()
 
 
 def still(out_dir, width=1280, height=720, cvars=None, exr=False, **more):

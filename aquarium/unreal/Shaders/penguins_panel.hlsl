@@ -12,11 +12,13 @@ struct PenguinPanel
     {
         float2 rel = q - M;
         float2 u = max(abs(rel) / float2(@PL_A@, @PL_B@), 1e-6);
-        float r = pow(pow(u.x, @PL_Q@) + pow(u.y, @PL_Q@), 1.0 / @PL_Q@);
+        float m = max(u.x, u.y);                                 // r taken over its larger part: u^Q alone underflows near the middle
+        float r = m * pow(pow(u.x / m, @PL_Q@) + pow(u.y / m, @PL_Q@), 1.0 / @PL_Q@);
         if (r >= 1.0)
             return float4(-@PL_RIM@, 0.0, 0.0, r);
-        float k = @PL_P@ * pow(max(r, 1e-4), @PL_P@ - @PL_Q@) * @PL_D@;
-        return float4(-@PL_D@ * (1.0 - pow(r, @PL_P@)) - @PL_RIM@, k * pow(u.x, @PL_Q@ - 1.0) / @PL_A@ * sign(rel.x), k * pow(u.y, @PL_Q@ - 1.0) / @PL_B@ * sign(rel.y), r);
+        float k = @PL_P@ * @PL_D@ * pow(r, @PL_P@ - 1.0);       // dz/dr; dr/du = (u/r)^(Q-1), never over 1 (r^(P-Q) alone overflows: a NaN, 28 Dec)
+        float2 dr = pow(u / r, @PL_Q@ - 1.0) / float2(@PL_A@, @PL_B@);
+        return float4(-@PL_D@ * (1.0 - pow(r, @PL_P@)) - @PL_RIM@, k * dr.x * sign(rel.x), k * dr.y * sign(rel.y), r);
     }
 };
 
@@ -33,10 +35,14 @@ float pre = View.PreExposure;
 float edge = min(@PL_A@ - abs(q.x - L.M.x), @PL_B@ - abs(q.y - L.M.y));
 float4 s = L.glass(q);
 float glow = dot(seen, float3(0.2126, 0.7152, 0.0722));
+glow = isfinite(glow) ? max(glow, 0.0) : 0.0;                                       // the picture's last row can hold no light, or none that is real
+// Never black (owner 27 Dec: the glass "goes to the edge of the window"): outside the panel's rounded corners, the wall it is set in, and round its edge
+// the silicone joint, both lit as the room's wall is, with a little of the pool's light on them from the glass beside.
+float3 wall = float3(0.060, 0.058, 0.054) * pre + 0.10 * glow * float3(0.75, 1.0, 0.90);
 if (s.w >= 1.0)
-    return float3(0.010, 0.011, 0.012) * pre;                                       // the frame's corners: the wall the panel is set in, in the room's light
+    return wall;                                                                     // the frame's corners: a few cm of the wall
 if (edge < @PL_SEAL@)
-    return float3(0.003, 0.0035, 0.004) * pre + 0.04 * glow * saturate(1.0 - (@PL_SEAL@ - edge) / 0.004);    // the joint, a little of the glass's light at its inner side
+    return lerp(float3(0.030, 0.031, 0.032) * pre + 0.12 * glow * float3(0.75, 1.0, 0.90), wall, 0.3);    // the joint: grey silicone, a few pixels
 
 // where the viewer's sight meets the glass
 float3 d = normalize(float3(q, 0.0) - E);

@@ -128,11 +128,13 @@ pixels**, as the platform already does for tank glass (`aq_tank_shell.squash`).
 
 **What is built** (`aquarium/scene/penguins.json`, `window` and `eye`; `aquarium/service/world/penguins_set.py`, `panel`, `Glass`):
 - One acrylic panel per TV, its mouth the TV's whole face, bulging 0.5 m into the pool. Across it the depth is 1 - r^4 of 0.5 m, r measured to the edge along a
-  superellipse of power 12: a broad, nearly flat middle, edges rolling back steeply to the frame, corners about 5 x 3 cm round. The pool's near wall is the TV's
+  superellipse of power 24 (was 12): a broad, nearly flat middle, edges rolling back steeply to the frame, corners about 2.4 x 1.3 cm round. The pool's near wall is the TV's
   plane (`rim_deep` 0); the pool's numbers are unchanged, so everything stands 0.5 m nearer the viewer than with the bubble's mouth.
 - Seen from a standing eye 1.5 m in front (the camera too): 39 degrees to either side and about 36 up and down in the water (a flat window would show 22 and 13),
   the floor curving up and the surface curving down at the sides. A bird 1 m beyond the glass's front is about 34 cm long on the TV (the bubble's 15). Glass
-  95 % of the picture; the dark joint (1.2 cm) round the edge, and the frame's corners, the rest.
+  to the screen's edge: a grey silicone joint of 2 mm (a few pixels) round it, and the wall it is set in at the corners, both lit by the room and a
+  little by the pool beside them, never black. 28 Dec, live at 04:17: the 1.2 cm joint and power 12's 5 x 3 cm corners read as black bands down each side and a
+  wedge along the top and bottom; the owner asked for glass that "goes to the edge of the window". (That change is in wip/penguins/next2 until published.)
 - **In Unreal:** the camera is the standing viewer's (`eye.back` 1.5, the exhibit record's `eye_back` must be 1.5 too), its picture exactly the TV's pane. Every
   surface material of the scene, the shared water's surface and backdrop and the bubbles included, has `penguins_lens.hlsl` on its world position offset (put on
   by `aq_penguins._lensed`, which wraps the scene's `graph`): for each point, where on the glass the light from it to the eye goes through (Fermat) is read
