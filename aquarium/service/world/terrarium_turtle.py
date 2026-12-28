@@ -60,11 +60,16 @@ NECK, HEAD = .20, .18
 # -- legs: front left, front right, hind left, hind right
 SIDE = np.array([-1.0, 1.0, -1.0, 1.0])
 HIP = np.array([[-.27, -.075, -.31], [.27, -.075, -.31], [-.25, -.075, .33], [.25, -.075, .33]])
-LEG = np.array([.36, .36, .40, .40])
-FOOT_AREA = np.array([.022, .022, .034, .034])            # shell lengths squared: the spread foot and the lower leg behind it (hind feet are the big paddles)
+LEG = np.array([.27, .27, .30, .30])                      # a leg's reach from HIP to the wrist or ankle (v2, 27 Dec: the bones below, from ROOT, less the little way ROOT lies inside HIP)
+BONE = np.array([[.170, .145], [.170, .145], [.190, .160], [.190, .160]])     # v2 (27 Dec): upper arm and forearm; thigh and shank, shell lengths. From the albino slider swimming
+                                                          # (wVoaepcY0iE) and the slider walking onto its platform (iJ6XFNv29n4): a stretched arm reaches about half a shell
+                                                          # past its shoulder with the hand; the old legs were .22 + .22 bones and a hand of .078: hoses with small feet
+REC_HIP = np.array([[-.27, -.075, -.31], [.27, -.075, -.31], [-.25, -.075, .33], [.25, -.075, .33]])     # the record's own frame for the ankles (terrarium.py's header):
+REC_LEG = np.array([.36, .36, .40, .40])                                                                 # unchanged, so that the message is what it was
+FOOT_AREA = np.array([.030, .030, .046, .046])            # shell lengths squared: the spread foot and the lower leg behind it (hind feet are the big paddles; v2: the real, bigger hands and feet)
 AZ0 = np.radians([28.0, 28.0, 78.0, 78.0])                # rowing: the foot's place round the hip, seen from above: 0 is straight ahead, 90 straight out
 AZ1 = np.radians([128.0, 128.0, 166.0, 166.0])
-EL_DOWN, EL_LIFT = np.radians(-27.0), np.radians(30.0)    # the sweep runs this far below level; the foot's arc on its way forward
+EL_DOWN, EL_LIFT = np.radians(-14.0), np.radians(26.0)    # the sweep runs this far below level; the foot's arc on its way forward
 STROKE, DUTY = 1.0, .45                                   # strokes a second at full effort; the share of a cycle that is the stroke back
 LAID = .12                                                # a lying turtle's leg lets go once it bears less than this share of its weight (or the shell lies on three points)
 GLIDE, PACE = .10, .35                                    # stroke and glide (mend, 25 Dec): a stroke is made at its own speed, and less effort is a longer glide
@@ -73,9 +78,9 @@ GLIDE, PACE = .10, .35                                    # stroke and glide (me
                                                           # hold, swept back; under PACE of effort the stroke itself slows too, to nothing at none
 ROW_F = np.array([.88, .88, .20, .20])                    # on a hold: a foot's furthest reach ahead of its hip, leg lengths
 ROW_R = np.array([-.62, -.62, -.97, -.97])                # and behind it at the end of the stroke
-STANCE = .30                                              # shell lengths: how far out from the middle line a foot stands
+STANCE = .40                                              # shell lengths: how far out from the middle line a foot stands
 UNDER = (.34, .46)                                        # shell lengths: the plan under the plastron (half wide, half long), where no foot takes or keeps a hold
-STAND_AT = .07                                            # the hip above the foot's hold when it walks (the plastron hangs .06 under the hip): it all but drags its belly, as the film's do
+STAND_AT = .115                                           # the hip above the foot's hold when it walks (the plastron hangs .06 under the hip). v2 (27 Dec): it carries its shell a thumb clear of the ground, forearms upright under sideways upper arms (iJ6XFNv29n4); was .07, the belly all but dragged
 TIPS, BRACE = .22, .35                                    # radians a second: going over an edge faster than this it holds back with the legs that are still behind the edge; how much faster until they
                                                           # do nothing else (the film's big one takes 4 s over the lip, held on the edge)
 HIGH = .05                                                # how much higher it stands to turn on the spot on open ground: with its belly down its claws only rake the sand
@@ -102,7 +107,9 @@ GIVE = .004                                               # metres a point sinks
 
 
 KICK = .45                                     # on its edge and stuck: how hard a leg shoves the rim off what it lies against (weights): GUESS
-RIGHTS = (.38, -.15, .66, 2.8)                 # on its back: where the head is set down (to the side, forward), how far down it reaches, how hard it thrusts (weights): GUESS
+CROSS_SLOPE = .55                               # the steepest a way out of the water may lean across: tan 29 degrees (v2: GUESS)
+TRY_SIDE = (6.0, 1e-3)                          # on its back, seconds it thrusts to one side before it tries the other (v2: GUESS)
+RIGHTS = (.38, -.15, .90, 2.8)                 # on its back: where the head is set down (to the side, forward), how far down it reaches, how hard it thrusts (weights): GUESS
 
 
 def _contacts():
@@ -125,8 +132,9 @@ PER = CON + 3                                             # three more pieces th
 HAND = np.array([[0.0, 0, 0], [1.0, 0, 0], [0, 0, 1.0]])  # where those are, shell lengths
 ROW, REACH, HOLD = 0, 1, 2
 # -- a foot as it is drawn (terrarium_turtle.pose in aquarium/tools builds the skin from this), shell lengths: ankle to toes, ankle to ball, the ankle over what it stands on
-FOOT_LONG, FOOT_BALL, FOOT_HIGH = np.array([.078, .078, .104, .104]), np.array([.044, .044, .057, .057]), np.array([.030, .030, .036, .036])
-ROOT = HIP + np.stack([-SIDE * .11, 0 * SIDE, np.array([.07, .07, -.07, -.07])], 1)          # where a leg's bone begins: well inside the shell
+FOOT_LONG, FOOT_BALL, FOOT_HIGH = np.array([.125, .125, .160, .160]), np.array([.062, .062, .080, .080]), np.array([.026, .026, .032, .032])     # v2: wrist to the web's edge; to the ball; the wrist over the ground
+ROOT = HIP + np.stack([-SIDE * .05, 0 * SIDE, np.array([.03, .03, -.03, -.03])], 1)          # the shoulder and the hip joint, just inside the shell's opening (v2; was .11 in)
+ARM_REACH = .97 * BONE.sum(1)                                 # the furthest a wrist or ankle is drawn from ROOT: the bones straight, less a little
 RUBS = np.array([RUB["sand"], RUB["wood"], RUB["rock"], RUB["glass"]])
 
 
@@ -550,7 +558,8 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
             fx, fy, fz = fx - m * dx, -m * dy, fz - m * dz
             m = max(np.sqrt(fx * fx + fy * fy + fz * fz), 1e-6)
             fx, fy, fz = fx / m, fy / m, fz / m
-            pr[e, 0], pr[e, 1], pr[e, 2] = q[i, j, 0], q[i, j, 1], q[i, j, 2]
+            mid = .5 * FOOT_LONG[j] * Li                                                      # the paddle is the webbed foot past the ankle: it pushes the water at its middle (v2)
+            pr[e, 0], pr[e, 1], pr[e, 2] = q[i, j, 0] + dx * mid, q[i, j, 1] + dy * mid, q[i, j, 2] + dz * mid
             pt[e, 0], pt[e, 1], pt[e, 2] = dx, dy, dz
             pn[e, 0], pn[e, 1], pn[e, 2] = fx, fy, fz
             pb[e, 0], pb[e, 1], pb[e, 2] = dy * fz - dz * fy, dz * fx - dx * fz, dx * fy - dy * fx
@@ -659,9 +668,17 @@ def _live(awake, dt, t, wl, X, R, xi, L, Wt, sroom, geos, K,
         sd = 1.0 if Ri[1, 0] + .35 * np.sin(.41 * t + i) >= 0 else -1.0           # the side that is up already; now and then the other
         if Ri[1, 1] < .40 and wside * (1.0 if Ri[1, 0] >= 0 else -1.0) > 0:       # but its raised edge is against glass or a wall (world round 4, in a corner): the other way, for a while
             rock[i] = -8.0 if Ri[1, 0] >= 0 else 8.0
+        over = Ri[1, 1] < .40 and under[i] < .7
         if rock[i] != 0.0:
             sd = 1.0 if rock[i] > 0 else -1.0
-            rock[i] = max(rock[i] - dt, 0.0) if rock[i] > 0 else min(rock[i] + dt, 0.0)
+            if not over:
+                rock[i] = 0.0
+            elif abs(rock[i]) <= TRY_SIDE[1]:                                 # that side has not brought it over: the other one (v2: one lay on its back in the
+                rock[i] = -sd * TRY_SIDE[0]                                   # gully between the log and the bank for four minutes, thrusting always one way)
+            else:
+                rock[i] = max(rock[i] - dt, TRY_SIDE[1]) if rock[i] > 0 else min(rock[i] + dt, -TRY_SIDE[1])
+        elif over:
+            rock[i] = sd * TRY_SIDE[0]
         rising = sd * (oz * Ri[0, 0] - ox * Ri[2, 0])                             # how fast that side's edge rises, radians a second
         if Ri[1, 1] < .40 and under[i] < .7 and rising > -.15:                   # (afloat its lungs right it)
             hx, hz = sd * RIGHTS[0] * Li, RIGHTS[1] * Li
@@ -745,7 +762,7 @@ def _ways(j, L, f, az, h, n, up, ankle, toe, palm):
     t0, t1, t2 = a0 - n[0] * b, a1 - n[1] * b, a2 - n[2] * b
     m = np.sqrt(t0 * t0 + t1 * t1 + t2 * t2)
     toe[0], toe[1], toe[2] = d0 * (1 - h) + t0 / m * h, d1 * (1 - h) + t1 / m * h, d2 * (1 - h) + t2 / m * h
-    palm[0], palm[1], palm[2] = p0 * (1 - h) - n[0] * h, -n[1] * h, p2 * (1 - h) - n[2] * h
+    palm[0], palm[1], palm[2] = p0 * (1 - h) - n[0] * h, -.55 * (1 - h) - n[1] * h, p2 * (1 - h) - n[2] * h      # free: back along the stroke and down (v2: the albino slider's hands, from below)
     for v in (toe, palm):
         m = max(np.sqrt(v[0] ** 2 + v[1] ** 2 + v[2] ** 2), 1e-6)
         v[0], v[1], v[2] = v[0] / m, v[1] / m, v[2] / m
@@ -785,6 +802,12 @@ def _feet(dt, awake, X, R, L, sroom, geos, state, q, az, nH, firm, sole, ankle, 
             else:
                 n[0], n[1], n[2] = n[0] / m, n[1] / m, n[2] / m
             _ways(j, Li, q[i, j], az[i, j], firm[i, j], n, up, a, t, p)
+            # no further from its shoulder than its bones reach (v2: the skin is drawn on real bones, which do not stretch)
+            rx, ry, rz = a[0] - ROOT[j, 0] * Li, a[1] - ROOT[j, 1] * Li, a[2] - ROOT[j, 2] * Li
+            m = np.sqrt(rx * rx + ry * ry + rz * rz)
+            if m > ARM_REACH[j] * Li:
+                k = ARM_REACH[j] * Li / m
+                a[0], a[1], a[2] = ROOT[j, 0] * Li + rx * k, ROOT[j, 1] * Li + ry * k, ROOT[j, 2] * Li + rz * k
             # the shell is no place for a foot: one that is under or in it is put out beside it
             x, y, z = a[0] / Li, a[1] / Li, a[2] / Li
             far = np.sqrt((x / .35) ** 2 + (z / .47) ** 2)
@@ -900,6 +923,65 @@ class Pool:
         return one(u, d), (one(u + .03, d) - one(u - .03, d)) / .06, (one(u, d + .03) - one(u, d - .03)) / .06
 
 
+@fast
+def _head_at(X, R, Li, yaw, pitch, out, pts):
+    """The drawn neck's bend, the head's middle and its snout, in the world (terrarium_turtle.pose's neck, the same line): pts 3 x 3."""
+    nx, ny, nz = np.sin(yaw) * np.cos(pitch), np.sin(pitch), -np.cos(yaw) * np.cos(pitch)
+    ux, uy, uz = R[1, 0], R[1, 1], R[1, 2]                     # the world's up in the body's frame
+    reach = .05 + out * NECK
+    p1y, p1z = NECK_AT[1] + .005, NECK_AT[2] + .07 - (.07 + reach * .15)
+    p3x, p3y, p3z = (nx * .8) * reach * .7, p1y + ny * .8 * reach * .7, p1z + (nz * .8 - .2) * reach * .7
+    c = nx * ux + ny * uy + nz * uz
+    hx, hy, hz = nx - .75 * c * ux, ny - .75 * c * uy, nz - .75 * c * uz
+    m = max(np.sqrt(hx * hx + hy * hy + hz * hz), 1e-6)
+    hx, hy, hz = hx / m, hy / m, hz / m
+    p4x, p4y, p4z = p3x + (.6 * hx + .4 * nx) * .06, p3y + (.6 * hy + .4 * ny) * .06, p3z + (.6 * hz + .4 * nz) * .06
+    for k in range(3):
+        f = (0.0, .08, .17)[k]
+        bx, by, bz = (p3x, p3y, p3z) if k == 0 else (p4x + hx * f, p4y + hy * f, p4z + hz * f)
+        for c3 in range(3):
+            pts[k, c3] = X[c3] + (R[c3, 0] * bx + R[c3, 1] * by + R[c3, 2] * bz) * Li
+
+
+@fast
+def _head_clear(dt, awake, X, R, L, sroom, geos, look, out, lift):
+    """v2 (28 Dec): the head and neck as drawn are kept out of wood, ground, rock and other shells. Inside something, the head is lifted (lift[:, 0], added
+    to its look's pitch) and, once lifted as far as it goes, the neck drawn in (lift[:, 1], taken off `out`); the lift is let down only as far as the head
+    stays clear. Before, nothing kept the head out: 95 % of samples within 4 to 5 cm, the worst 13 cm inside the log or the bank (terrarium_contact)."""
+    N = len(L)
+    sC, sR, sRot = np.empty((N, 3)), np.empty((N, 3)), np.empty((N, 3, 3))
+    for i in range(N):
+        for c in range(3):
+            sC[i, c] = X[i, c] + R[i, c, 1] * .045 * L[i]
+            for d in range(3):
+                sRot[i, c, d] = R[i, c, d]
+        sR[i, 0], sR[i, 1], sR[i, 2] = .38 * L[i], .18 * L[i], .50 * L[i]
+    pts = np.empty((3, 3))
+    RAD = (.045, .065, .030)
+    for i in range(N):
+        if not awake[i]:
+            continue
+        geo = geos[0] if sroom[i] == 0 else geos[1]
+        Li = L[i]
+        for trial in range(2):                                    # 0: as it is now; 1: with the lift let down a little
+            l0 = lift[i, 0] if trial == 0 else max(lift[i, 0] - .5 * dt, 0.0)
+            l1 = lift[i, 1] if trial == 0 else max(lift[i, 1] - .4 * dt, 0.0)
+            _head_at(X[i], R[i], Li, look[i, 0], min(look[i, 1] + l0, 1.2), max(out[i] - l1, .05), pts)
+            deep = -1.0
+            for k in range(3):
+                d = _solid(pts[k, 0], pts[k, 1], pts[k, 2], geo, False, i, sC, sR, sRot, sroom)[0] + RAD[k] * Li
+                deep = max(deep, d)
+            if trial == 0 and deep > 0:
+                rate = 3.0 * min(deep / (.02 * Li), 1.0) * dt
+                if look[i, 1] + lift[i, 0] < 1.15:
+                    lift[i, 0] += rate
+                else:
+                    lift[i, 1] = min(lift[i, 1] + rate * .5, .7)
+                break
+            if trial == 1 and deep <= -.004 * Li:
+                lift[i, 0], lift[i, 1] = l0, l1
+
+
 # ---------------------------------------------------------------------------------------------------------------- what a turtle wants
 
 ASKS = ("go", "turn", "side", "lie", "pitch", "air", "out", "yaw", "nod", "rears", "swims", "down", "loose")
@@ -1010,6 +1092,8 @@ class Mind:
             h, su, sd = self.pool.top(p[0], -p[2])
             if h > self.pool.wl + .02 and su * way[0] - sd * way[1] < -.6:
                 return True
+            if h > self.pool.wl + .04 and abs(su * way[1] + sd * way[0]) > CROSS_SLOPE:      # nor slantwise across a steep flank: there it walks heeled over
+                return True                                                                    # (v2: from high on the tilted log it went down the front of it so, and fell)
         return False
 
     def fright(self, s=6.0):
@@ -1158,7 +1242,8 @@ class Mind:
                     ahead, across = d @ fwd, d[0] * np.cos(yaw) + d[2] * np.sin(yaw)
                     if 0 < ahead < 1.6 * L and abs(across) < .8 * L and abs(d[1]) < .4 * L:
                         aside -= np.copysign(.8, across) * (1 - ahead / (1.6 * L))
-                        level = max(min(level - np.copysign(.10, d[1]), wl - .16 * L), wl - pool.water(X[0], -X[2]) + .2 * L)
+                        if self.urge != "breathe":                # (one that needs air goes round it, not under: v2, one waited under another at the
+                            level = max(min(level - np.copysign(.10, d[1]), wl - .16 * L), wl - pool.water(X[0], -X[2]) + .2 * L)     # surface for two minutes)
                 if self.urge == "roam":                           # the bottom coming up ahead of it: toward the deeper side
                     ahead = [pool.water(X[0] + .9 * L * np.sin(yaw + a), -X[2] + .9 * L * np.cos(yaw + a)) for a in (-.6, 0.0, .6)]
                     if ahead[1] < .42 * L:
@@ -1169,7 +1254,7 @@ class Mind:
                 want_pitch = clip(np.arctan2(level - X[1], max(flat, .25)), -.5, .5)
                 go = (.8 if flat > .3 else .5) * (u["roam"]["ease"] if self.urge == "roam" else 1.0)
                 if self.urge == "breathe":
-                    go, turn = (.25 if X[1] < wl - .3 * L else 0.0), 0.0
+                    go, turn = (.25 if X[1] < wl - .3 * L else 0.0), clip(aside, -1, 1)
                 if self.shy > 0:
                     go = 1.0
                 self.heaving, self.debt = True, max(self.debt - dt, 0.0)
@@ -1180,7 +1265,7 @@ class Mind:
                     turn = clip(turn + clip(1.2 * roll, -.5, .5), -1, 1)       # crept off the log's low side and fell on its back)
                     side = clip(side + 1.5 * roll, -.8, .8)
                 down = 1.0
-                go = 1.0 if self._breath_back(dt, effort, .5 if self.shy <= 0 else 0.0) else 0.0
+                go = 1.0 if self._breath_back(dt, effort, .12 if self.shy <= 0 else 0.0) else 0.0           # v2: going in costs it little (downhill, level): it walks to the edge and slides in, seldom stopping (films: seconds, not a minute)
             else:
                 turn = clip(turn + clip(1.2 * roll, -.5, .5), -1, 1)                                   # toward the side that is higher: so it keeps to the top of a log
                 off = float(to @ self.right) / max(float(np.linalg.norm(to)), .15)                    # how far to its side the warm place lies: felt by the shell,
@@ -1333,6 +1418,7 @@ class Turtles:
         self.met, self.deepest, self.shoved = np.zeros((n, 5), np.int64), np.zeros((n, 5)), np.zeros(n)
         self.touching, self.apart, self.touches = np.zeros((n, 5), bool), np.full((n, 5), 9.0), np.zeros((n, 5), np.int64)
         self.ask, self.nerve, self.rates, self.look = np.zeros((n, len(ASKS))), np.zeros((n, len(ASKS))), np.zeros((n, 3)), np.tile([0.0, .2], (n, 1))
+        self.lift = np.zeros((n, 2))                                    # v2: the head lifted, the neck drawn in, to keep them out of things (_head_clear)
         for i, m in enumerate(self.minds):
             self.nerve[i, ASKS.index("lie")], self.nerve[i, ASKS.index("out")], self.nerve[i, ASKS.index("air")] = m.urge == "lie", .6, 0.0 if m.urge == "lie" else -FLOAT
         self.awake, self.quiet = np.ones(n, np.int64), np.zeros(n)
@@ -1430,6 +1516,9 @@ class Turtles:
             sw.step(h, push=self.push)
             self.t += h
         _feet(dt, self.awake, sw.X, sw.R, self.L, self.room, geos, s["state"], s["q"], s["az"], s["nH"], self.firm, self.sole, self.ankle, self.toe, self.palm)
+        if getattr(self, "lift", None) is None:                     # a world kept from before v2
+            self.lift = np.zeros((self.n, 2))
+        _head_clear(dt, self.awake, sw.X, sw.R, self.L, self.room, geos, self.look, self.nerve[:, ASKS.index("out")].copy(), self.lift)
         now = self.met > 0
         self.touches += now & ~self.touching & (self.apart > .5)
         self.apart = np.where(now, 0.0, self.apart + dt)
@@ -1450,7 +1539,8 @@ class Turtles:
     def frame(self) -> dict:
         """What a picture needs of this moment beyond the places."""
         s = self.s
-        return {"foot": s["q"].copy(), "az": s["az"].copy(), "ankle": self.ankle.copy(), "toe": self.toe.copy(), "palm": self.palm.copy(), "spread": s["spread"].copy(), "out": self.nerve[:, ASKS.index("out")].copy(), "lids": self.lids.copy(), "look": self.look.copy()}
+        return {"foot": s["q"].copy(), "az": s["az"].copy(), "ankle": self.ankle.copy(), "toe": self.toe.copy(), "palm": self.palm.copy(), "spread": s["spread"].copy(), "out": np.maximum(self.nerve[:, ASKS.index("out")] - (self.lift[:, 1] if getattr(self, "lift", None) is not None else 0.0), .05), "lids": self.lids.copy(),
+                "look": self.look + np.stack([0 * self.lift[:, 0], self.lift[:, 0]], 1) if getattr(self, "lift", None) is not None else self.look.copy()}
 
     @property
     def doing(self) -> list[str]:

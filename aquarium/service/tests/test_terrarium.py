@@ -122,7 +122,7 @@ def test_the_record_comes_back(scene):
     rec = groups[0][2]
     X = np.stack([rec["p"][:, 1], rec["p"][:, 2], -rec["p"][:, 0]], 1) / 100
     assert np.abs(X - t.swim.X - w.middle[w.T_room]).max() < 1e-4 and np.abs(axes(rec["q"] / 32767.0) - t.swim.R).max() < 2e-3
-    feet = rec["x"][:, 3:15].reshape(-1, 4, 3) / 127 * 1.25 * TT.LEG[None, :, None] * t.L[:, None, None] + TT.HIP[None] * t.L[:, None, None]
+    feet = rec["x"][:, 3:15].reshape(-1, 4, 3) / 127 * 1.25 * TT.REC_LEG[None, :, None] * t.L[:, None, None] + TT.REC_HIP[None] * t.L[:, None, None]
     assert np.abs(feet - t.ankle).max() < .003
     rows = {r[0]: r[3] for r in shapes.unpack_shapes(*got[1])}
     line, thick = w.boa.line()

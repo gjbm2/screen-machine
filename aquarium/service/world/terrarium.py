@@ -300,7 +300,7 @@ class World(base.World):
         c, t = self.cast, self.turtles
         s, R, L = t.s, t.swim.R, t.L[:, None, None]
         X = t.swim.X + self.middle[self.T_room]
-        feet = (t.ankle - TT.HIP[None] * L) / (1.25 * TT.LEG[None, :, None] * L)
+        feet = (t.ankle - TT.REC_HIP[None] * L) / (1.25 * TT.REC_LEG[None, :, None] * L)
         frame = t.frame()
         x = np.column_stack([frame["out"], frame["look"] / 1.2, feet.reshape(t.n, 12), t.toe.reshape(t.n, 12), t.palm.reshape(t.n, 12), t.wet, t.lids])
         base.write_bodies(records["turtle"], X, R, phase=s["ph"][:, 0], amp=t.mean, k=s["spread"][:, :3], bend=s["spread"][:, 3], x=x)

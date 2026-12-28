@@ -5,7 +5,7 @@ Each enclosure has its own frame: u to the viewer's right from the middle of its
 (a point is (u, y, -d)). In the scene's file heights are `h`, metres above the waterline, and places are (u, h, d). The front glass is the TV's
 whole picture (owner, 24 Dec), so the frame is the pane's own.
 
-    tanks[k]: ground {edge: {base, steps, bumps, waves}, land, deep, slope, cut, level_to}   where the water ends (metres behind the glass, along u), and the
+    tanks[k]: ground {edge: {base, steps, bumps, waves}, land, deep, slope, cut, cut_below, level_to}   where the water ends (metres behind the glass, along u), and the
               bank's and the pool's shape from there: `height()`
               solids [{name, from, to, r}] a round limb, [{name, at, half}] a rock; plants [{at, size, n, seed, lean}], vines [{at, width, n, top, seed}]: leaves and hanging roots, which stop nobody
 """
@@ -40,10 +40,13 @@ def edge(e: dict, u):
     return out
 
 
-def rise(s, land, deep, slope, cut=0.05):
-    """Height above the waterline, from the distance s inland of the water's edge: a cut bank, then land rising; a shelf, then the pool's floor."""
+def rise(s, land, deep, slope, cut=0.05, below=None):
+    """Height above the waterline, from the distance s inland of the water's edge: a cut bank, then land rising; a shelf, then the pool's floor.
+    `below`: the cut's depth under the water where it differs from its height above (v2 of the turtles' legs: the south bank's lip above the water
+    softened so that they walk out, the drop under it kept, where the fish turn)."""
+    below = cut if below is None else below
     up = cut * smooth(s / 0.05) + land * smooth((s - 0.04) / 0.7)
-    down = -cut * smooth(-s / 0.05) - np.minimum(deep - cut, slope * np.maximum(-s - 0.03, 0))
+    down = -below * smooth(-s / 0.05) - np.minimum(deep - below, slope * np.maximum(-s - 0.03, 0))
     return np.where(s >= 0, up, down)
 
 
@@ -105,7 +108,7 @@ class Enclosure:
         d, near = -P[:, 2], g.get("level_to", 0.0)
         if near:                                              # the bed runs level up to the glass: a bank that fell to it made a slot a turtle could stand in on its edge
             d = np.where(d < near + .06, near + .12 * smooth_floor((d - near) / .12), d)
-        return self.wl + rise(d - edge(g["edge"], P[:, 0]), g["land"], g["deep"], g["slope"], g["cut"])
+        return self.wl + rise(d - edge(g["edge"], P[:, 0]), g["land"], g["deep"], g["slope"], g["cut"], g.get("cut_below"))
 
     def solids(self, leaves=True) -> list[dict]:
         """Wood and rock, in the file's order; then, with `leaves`, the plants and the hanging roots."""
