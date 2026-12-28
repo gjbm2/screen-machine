@@ -275,12 +275,14 @@ extern "C" void lights(int n, const float* D, float depth, float* v, float* r) {
 """
 
 
-def build(w: dict, folder: Path, above="open_water_above") -> ctypes.CDLL:
-    """The shaders of this water as a library."""
+def build(w: dict, folder: Path, above="open_water_above", storm=None) -> ctypes.CDLL:
+    """The shaders of this water as a library. storm: as aq_open_water.Water's; then weather() sets how much."""
     A = _aq()
-    W, n, num = A.Water(A._S, water=w, above=above), A.numbers(w), A.number
+    W, n, num = A.Water(A._S, water=w, above=above, storm=storm), A.numbers(w), A.number
     node = lambda name, args, text, before="": f"{before}\nfloat3 {name}({args})\n{{\n{text}\n}}\n"      # noqa: E731
-    parts = [node("N_volume", f"{_SEE}, float3& Albedo, {_LIGHT}", W.code("open_water_volume")),
+    volume = (node("N_volume", f"{_SEE}, float3& Albedo, {_MAP('Caustic', 'Slope')}, {_LIGHT}", W.code("open_water_volume", sea=True)) if storm
+              else node("N_volume", f"{_SEE}, float3& Albedo, {_LIGHT}", W.code("open_water_volume")))
+    parts = [volume,
              node("N_backdrop", f"{_SEE}, {_LIGHT}", W.code("open_water_backdrop")),
              node("N_surface", f"float3 Calm, {_SEE}, float4 S0, float Phase, float4 SunColor, {_MAP('Move', 'Slope')}, {_LIGHT}", W.code("open_water_surface")),
              node("N_sun", f"float3 WP, float3 Cam, float Clear, float Rays, {_MAP('Caustic', 'Slope')}, {_LIGHT}", W.code("open_water_sun", sea=True)),
@@ -298,7 +300,14 @@ def build(w: dict, folder: Path, above="open_water_above") -> ctypes.CDLL:
            "SCATTER": float(w["shafts"]["strength"]) / A.THIN, "HASFLOOR": int(bool(w.get("floor"))), "FLOOR": n["FLOOR"], "TOSUN": f"float3({num(list(A.to_sun(w['sun'])))})",
            "SUNC": f"float3({num([float(v) for v in A.linear(w['sun']['colour'])])})"}
     folder.mkdir(parents=True, exist_ok=True)
-    text = _shim() + _cpp(sea) + _cpp("\n".join(parts)) + "".join(f"#define {k} {v if isinstance(v, str) else num(v)}\n" for k, v in own.items()) + _MAIN + "}\n"
+    main = _MAIN.replace("float4 Sun(TOSUN, 1), Sky(1)", "float4 Sun(TOSUN, SUNW), Sky(SKY[0], SKY[1], SKY[2], SKY[3])").replace("SUNC * (STRENGTH * lf", "SUNC * SUNCOL * (STRENGTH * SUNW * lf")
+    main = main.replace("Al * SUNC * float3(FOG * 3.14159265f * STRENGTH * ray", "Al * SUNC * SUNCOL * float3(FOG * 3.14159265f * STRENGTH * SUNW * SHAFTS * ray")
+    if storm:
+        main = main.replace("N_volume(q * 100, C, fwd, near_ * 100, Al, Sun, Sky, T)", "N_volume(q * 100, C, fwd, near_ * 100, Al, CA, SS, SL, SS, Sun, Sky, T)")
+    weather = ("static float Storm = 0, SUNW = 1, SHAFTS = 1, SKY[4] = {1, 1, 1, 1}; static float3 SUNCOL(1);\n"
+               "extern \"C\" void weather(float storm, float sun, float shafts, const float* col, const float* sky) { Storm = storm; SUNW = sun; SHAFTS = shafts; "
+               "SUNCOL = float3(col[0], col[1], col[2]); for (int k = 0; k < 4; k++) SKY[k] = sky[k]; }\n")
+    text = _shim() + weather + _cpp(sea) + _cpp("\n".join(parts)) + "".join(f"#define {k} {v if isinstance(v, str) else num(v)}\n" for k, v in own.items()) + main + "}\n"
     src, lib = folder / "water.cpp", folder / f"water_{abs(hash(text)):x}.so"
     src.write_text(text)
     p = subprocess.run(["g++", "-std=gnu++17", "-O2", "-ffast-math", "-fsingle-precision-constant", "-w", "-shared", "-fPIC", "-o", str(lib), str(src)], capture_output=True, text=True)
@@ -355,10 +364,17 @@ def bodies(kind: str, seed=3) -> np.ndarray:
     return np.array(out, np.float32).reshape(-1, 16)
 
 
-def picture(w: dict, things="", size=(480, 270), look=0.0, turn=0.0, half=22.0, eye=(-1.5, 0, 0), near=1.5, sea="round_b050", t=100.0, pane=None, above="open_water_above", folder=None):
-    """Scene light (h, w, 3) and what each pixel is. look, turn: degrees up and to the right; half: degrees from the middle to the top edge; or pane: a TV's (service/panes.py)."""
+def picture(w: dict, things="", size=(480, 270), look=0.0, turn=0.0, half=22.0, eye=(-1.5, 0, 0), near=1.5, sea="round_b050", t=100.0, pane=None, above="open_water_above", folder=None,
+            storm=None, weather=None, swell=1.0):
+    """Scene light (h, w, 3) and what each pixel is. look, turn: degrees up and to the right; half: degrees from the middle to the top edge; or pane: a TV's (service/panes.py).
+    storm: as aq_open_water.Water's. weather: {"storm": 0..1, "sun": times the level's, "shafts": the same, "color": [r, g, b] times the level's sun, "sky": [r, g, b, level]}:
+    the collection's Sun and Sky as the plug-in writes them, the engine's sun as a day sets it. swell: times the scene's own."""
     import tempfile
-    lib = build(w, Path(folder or tempfile.mkdtemp(prefix="open-water-")), above)
+    lib = build(w, Path(folder or tempfile.mkdtemp(prefix="open-water-")), above, storm)
+    if weather:
+        g = {"storm": 0.0, "sun": 1.0, "shafts": 1.0, "color": [1.0, 1.0, 1.0], "sky": [1.0, 1.0, 1.0, 1.0], **weather}
+        col, sky = np.array(g["color"], np.float32), np.array(g["sky"], np.float32)
+        lib.weather(ctypes.c_float(g["storm"]), ctypes.c_float(g["sun"]), ctypes.c_float(g["shafts"]), _ptr(col), _ptr(sky))
     kept = give_maps(lib, renders() / "sea" / sea)
     if pane is not None:
         cam, ll, lr, ul = (_unreal(np.asarray(pane[k], float)) for k in ("eye", "ll", "lr", "ul"))
@@ -372,7 +388,9 @@ def picture(w: dict, things="", size=(480, 270), look=0.0, turn=0.0, half=22.0, 
     B = bodies(things) if things else np.zeros((0, 16), np.float32)
     out, kind = np.zeros((size[1], size[0], 3), np.float32), np.zeros((size[1], size[0]), np.float32)
     from aquarium.service.world import flow
-    s = flow.Flow(w, 1).params(t)
+    fl = flow.Flow(w, 1)
+    fl.swell = swell
+    s = fl.params(t)
     s0 = np.array([-s[1], s[0], 100 * s[2], s[3] / 100], np.float32)
     lib.draw(size[0], size[1], _ptr(e), ctypes.c_float(t), len(B), _ptr(B), 64, ctypes.c_float(float(s[4]) * t - float(s[5])), _ptr(s0), _ptr(out), _ptr(kind))
     del kept

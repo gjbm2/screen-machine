@@ -27,3 +27,11 @@
 #endif
 		return lerp(1, c, @OW_CAUSTIC@ * exp(-d / @OW_CAUSTIC_FADE@));      // light scattered on the way fills the dark between the lines
 	}
+	// how much of the sea over q is white water, 0..1, blurred over about `wide` metres: the two longer tiles' foam. Only a storm reads it.
+	float whitewater(Texture2DArray Slope, SamplerState SlopeSampler, float2 q, float wide) {
+		float n, h, k;
+		Slope.GetDimensions(n, h, k);
+		float a = Slope.SampleLevel(SlopeSampler, float3(SMSeaUV(q, 0), 0), max(log2(wide * n / 23.0), 0.0)).w;
+		float b = Slope.SampleLevel(SlopeSampler, float3(SMSeaUV(q, 1), 1), max(log2(wide * n / 7.3), 0.0)).w;
+		return saturate(a + b);
+	}

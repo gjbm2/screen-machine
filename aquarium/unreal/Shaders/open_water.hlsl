@@ -5,6 +5,7 @@
 struct OpenWater {
 	float4 sun, sky;                     // the collection's: towards the sun under water and its level; the sky light's colour and level
 	float clock;                         // the water's, seconds: it starts again every 3000 s and everything here fits into that
+	float storm;                         // 0 .. 1: a gale over this water (aq_open_water.Water(storm=...)); for any other scene always 0, and every use of it folds away
 
 	float3 to_sun() { return normalize(sun.xyz); }
 	float depth(float3 p) { return @OW_SURFACE@ - p.z; }
@@ -64,6 +65,15 @@ struct OpenWater {
 	}
 
 	float hash(float2 p) { float3 q = frac(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+	float hash3(float3 p) { p = frac(p * 0.1031); p += dot(p, p.yzx + 31.32); return frac((p.x + p.y) * p.z); }
+	// smooth value noise, 0..1, features about one unit across
+	float noise(float3 p) {
+		float3 i = floor(p), f = frac(p);
+		f = f * f * (3 - 2 * f);
+		float a = lerp(lerp(hash3(i), hash3(i + float3(1, 0, 0)), f.x), lerp(hash3(i + float3(0, 1, 0)), hash3(i + float3(1, 1, 0)), f.x), f.y);
+		float b = lerp(lerp(hash3(i + float3(0, 0, 1)), hash3(i + float3(1, 0, 1)), f.x), lerp(hash3(i + float3(0, 1, 1)), hash3(i + float3(1, 1, 1)), f.x), f.y);
+		return lerp(a, b, f.z);
+	}
 	float3 lum3(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)).xxx; }
 @OW_SEA@
 };
@@ -71,3 +81,7 @@ OpenWater ow;
 ow.sun = Sun;
 ow.sky = Sky;
 ow.clock = Clock;
+@OW_STORM_SET@
+// a storm's sky is overcast and its surface white: less of the sun comes down, and less from all round (dimmed again by the white water itself in the sun's light function)
+ow.sun.w *= 1 - 0.65 * ow.storm;
+ow.sky.w *= 1 - 0.55 * ow.storm;

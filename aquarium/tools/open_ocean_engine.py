@@ -6,6 +6,8 @@ No Unreal, no graphics card. All of it goes into <workspace>/assets/open-ocean/.
     $PY double b [--times 2]                  # moment b with every fish there twice, a small way off: only to see how many it takes (pose `bx2`)
     $PY tape --at 60 --seconds 8 --seed 1     # that stretch of the world, 30 pictures a second, for level(..., "tape") and clip()
     $PY look b OUT.png [--screen north-screen]        # the moment drawn on the processor by the shaders' own text, without the surface
+    $PY moments --at 90 --add --night 1               # a moment of the night's school (scene/open-ocean-day.yaml: night), beside those kept
+    $PY tape --at 60 --seconds 6 --swell 6            # in a gale's swell (the breeze's `swell`, 1 = the scene's own): the school and the sharks heave with it
 
 `moments` and `tape` end by writing open-ocean.json, which aq_scene.py reads. Then, as a job of the queue:
     scene_still --module aq_open_ocean --name ocean_a --steps level,still --size 2560x1440 --call "level=level('south-screen', 'b')"
@@ -29,10 +31,13 @@ OURS = {"/Game/Aquarium/BigTank/SM_BigTankBlacktip": "/Game/Aquarium/OpenOcean/S
 FISH = re.compile("Sardine|_Shoal")            # the sardine's mesh: one fish, or several drawn for each of the world's
 
 
-def world(seed: int, scene=None):
+def world(seed: int, scene=None, night: float = 0.0, swell: float = 1.0):
+    """night: 0 day .. 1 night, as the service sets it; swell: the breeze's, 1 = the scene's own."""
     from aquarium.service import panes
     from aquarium.service.world.open_ocean import World
-    return World(None, seed, panes.as_views(panes.panes(**G.eye(G.scene_file(VIEW)))), scene=scene)
+    w = World(None, seed, panes.as_views(panes.panes(**G.eye(G.scene_file(VIEW)))), night=night, scene=scene)
+    w.water.swell = swell
+    return w
 
 
 def groups(w):
@@ -71,8 +76,8 @@ def spec(poses=None, tape=None) -> None:
                  numbers={"tape": tape} if tape else {}, poses=poses if poses is not None else old.get("poses", {}), waiting=("sardine", "shark"), scene=scene)
 
 
-def moments(at: list[float], seed: int, scene=None, add=False) -> None:
-    w = world(seed, scene)
+def moments(at: list[float], seed: int, scene=None, add=False, night=0.0, swell=1.0) -> None:
+    w = world(seed, scene, night, swell)
     poses, begun = kept() if add else {}, time.time()
     for name, t in zip([c for c in "abcdefghijklmnop" if c not in poses], sorted(at)):
         while w.t < t:
@@ -104,9 +109,9 @@ def double(name: str, times: int) -> None:
     print(f"{name}x{times}:", len(rows + more), "animals")
 
 
-def tape(at: float, seconds: float, seed: int, scene=None) -> None:
+def tape(at: float, seconds: float, seed: int, scene=None, night=0.0, swell=1.0) -> None:
     from aquarium.tools.jellies_still import exr
-    w = world(seed, scene)
+    w = world(seed, scene, night, swell)
     while w.t < at:
         w.step()
     n, frames = w.cast.n, int(seconds * RATE)
@@ -168,13 +173,15 @@ def main() -> None:
     ap.add_argument("--screen", default="south-screen")
     ap.add_argument("--scene", help="another scene file than the repo's")
     ap.add_argument("--add", action="store_true", help="moments: beside those that are kept")
+    ap.add_argument("--night", type=float, default=0.0, help="0 day .. 1 night, as the service sets it")
+    ap.add_argument("--swell", type=float, default=1.0, help="the breeze's swell, 1 = the scene's own")
     a = ap.parse_args()
     if a.do == "moments":
-        moments([float(x) for x in a.at.split(",")], a.seed, a.scene, a.add)
+        moments([float(x) for x in a.at.split(",")], a.seed, a.scene, a.add, a.night, a.swell)
     elif a.do == "double":
         double(a.names[0], a.times)
     elif a.do == "tape":
-        tape(float(a.at), a.seconds, a.seed, a.scene)
+        tape(float(a.at), a.seconds, a.seed, a.scene, a.night, a.swell)
     elif a.do == "look":
         look(a.names[0], a.names[1], a.screen)
     else:

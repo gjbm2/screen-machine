@@ -19,6 +19,7 @@ float f = max(reach / 8.0, across);                            // what the 8-fol
 float3 lost = 1 - exp(-f * f * float3(6.0, 90.0, 1400.0));
 float rough = SeaMove.Load(int4(1, 0, 2, 0)).a;                // how steep the waves are now, mean square, 1 = a wind of 7 m/s
 float sigma = sqrt(dot(lost, float3(0.0054, 0.0046, 0.0058)) * @OW_STEEP@ * @OW_STEEP@ * rough + @OW_SOFT@ * @OW_SOFT@ * lerp(0.15, 1.0, min(rough, 1.0)));
+sigma *= 1 + 1.5 * ow.storm;                                   // a storm's surface is torn finer than its maps hold: the window breaks up
 float ci = max(dot(dir, n), 0.0);
 float side = max(length(dir - ci * n), 1e-3);
 float3 along = (dir - ci * n) / side;
@@ -48,10 +49,16 @@ float3 sun_air = normalize(float3(us.xy * 1.333, sqrt(max(1 - 1.777 * dot(us.xy,
 float mu = saturate(dot(tr, sun_air));
 // above.window: the sky seen through the window only, not the light it sends down (ZENITH lights the fish too). The open ocean's 2.5 keeps its sun patches
 // at about 2.5-3x SDR white for HDR at the shared exposure -0.75 (aquarium/handover/platform/look/hdr-open-ocean.md, 25 Dec)
-float3 over = ow.above(tr, p) * Sky.rgb * Sky.w * @OW_WINDOW@;
-float3 disc = SunColor.rgb * @OW_SUN@ * Sun.w * (0.8 * mu * mu * mu + 3.0 * pow(mu, 24.0) + 18.0 * pow(mu, 400.0));
+float3 over = ow.above(tr, p) * ow.sky.rgb * ow.sky.w * @OW_WINDOW@;
+over = lerp(over, ow.lum3(over) * float3(0.80, 0.88, 0.96) * 0.7, 0.8 * ow.storm);              // a storm's sky: low grey cloud
+float3 disc = SunColor.rgb * @OW_SUN@ * ow.sun.w * (1 - 0.85 * ow.storm) * (0.8 * mu * mu * mu + 3.0 * pow(mu, 24.0) + 18.0 * pow(mu, 400.0));
 float3 col = lerp(mirror, over + disc, inside * share);
-// foam on the crests that fold over: light comes through it from everywhere, and it is no mirror
-col = lerp(col, over * 0.45, 0.7 * smoothstep(0.25, 0.9, s.Foam));
+// foam on the crests that fold over: light comes through it from everywhere, and it is no mirror. In a storm more crests break and their foam lies
+// on in streaks and patches, milky with the light from above
+float foam = s.Foam;
+#if @OW_STORMY@
+foam = saturate(foam * (1 + 1.5 * ow.storm) + 0.3 * ow.storm * smoothstep(0.5, 0.85, ow.noise(float3(p * 0.45, ow.clock * 0.06))));
+#endif
+col = lerp(col, over * 0.45 + 0.25 * ow.storm * ow.lum3(ow.veil(float3(0, 0, 1))), (0.7 + 0.25 * ow.storm) * smoothstep(0.25 - 0.15 * ow.storm, 0.9 - 0.3 * ow.storm, foam));
 col *= ow.tint(path + @OW_NEUTRAL@);
 return lerp(ow.veil(dir) * ow.tint(@OW_FAR@ + @OW_NEUTRAL@), col, exp(-@OW_FOG@ * max(path - @OW_FAR@, 0)));      // past the reach of the engine's fog it goes on here

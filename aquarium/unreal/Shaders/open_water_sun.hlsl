@@ -14,4 +14,8 @@ float v;
 	c = c < 2.0 ? c : 2.0 + 2.0 * (1.0 - exp(-0.5 * (c - 2.0)));                     // the brightest hearts keep their shape under the clamp
 	v = lerp(1.0, c, Clear) * (d > 0 ? ow.dimming(d) : ow.dimming(0));
 #endif
+#if @OW_STORMY@
+	// a storm: the overcast takes most of the sun, and the white water over the way it comes in takes more, in patches that go with the sea
+	v *= (1 - 0.65 * ow.storm) * (1 - 0.7 * ow.storm * ow.whitewater(SeaSlope, SeaSlopeSampler, ow.sun_foot(p), 0.6));
+#endif
 return saturate(v / @OW_CARRIED@).xxx;

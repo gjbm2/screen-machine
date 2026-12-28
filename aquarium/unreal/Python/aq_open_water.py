@@ -114,10 +114,14 @@ class Water:
     """One scene's water. `S`: its aq_scene.Scene. water: the block, if not the scene file's own. above: a shader file of the scene's own, the body of
     `float3 above(float3 dir, float2 at)`: what is seen over the surface (a zoo's rocks and sky). Two more places in the surface's own shader, each a shader file of the scene's:
     ripple: adds to the slope `sl` at `p` (m): the rings round a bird; mirror: changes `mirror`, the picture along `r` from `p`: a floating hull's double.
-    surface_inputs: a function g -> {name: node} of what those two read besides."""
+    surface_inputs: a function g -> {name: node} of what those two read besides.
+    storm: {"from": 1.6, "to": 6.0}: this water can have a storm (ow.storm, 0..1), from when the swell is `from` times the scene's own first train until it is
+    `to` times it (the breeze makes it so, service/breeze.py; a scene's day file has its wind), or as the scene's collection's `Storm` says, whichever is more
+    (a still's): the scene's Scene(..., scalars={"Storm": 0.0}). Without one, ow.storm is 0 and nothing of it is compiled."""
 
-    def __init__(self, S, water=None, above="open_water_above", ripple=None, mirror=None, surface_inputs=None):
+    def __init__(self, S, water=None, above="open_water_above", ripple=None, mirror=None, surface_inputs=None, storm=None):
         self.S, self._given, self._above, self._ripple, self._mirror, self._more = S, water, above, ripple, mirror, surface_inputs
+        self.storm = storm
         self.materials = {"water": self._volume, "backdrop": self._backdrop, "surface": self._surface, "sun": self._sun, "specks": self._specks}
 
     @property
@@ -142,6 +146,7 @@ class Water:
         """`ow` (Shaders/open_water.hlsl) with this scene's numbers, then these shader files (or `more`, a text). sea: with ow.caustic."""
         s = "\n".join([self._read("open_water")] + [self._read(f) for f in files] + ([more] if more else []))
         s = s.replace("@OW_ABOVE@", self._read(self._above)).replace("@OW_SEA@", self._read("open_water_caustic") if sea else "")
+        s = s.replace("@OW_STORM_SET@", "ow.storm = Storm;" if self.storm else "ow.storm = 0.0;").replace("@OW_STORMY@", "1" if self.storm else "0")
         for at, name in (("@OW_RIPPLE@", self._ripple), ("@OW_MIRRORED@", self._mirror)):
             s = s.replace(at, self._read(name) if name else "")
         for k, v in numbers(self.water).items():
@@ -167,7 +172,15 @@ class Water:
         w = self.water
         if "ow clock" not in g.shared:
             g.shared["ow clock"] = g.custom("ow clock", "return W.y > 0.5 ? W.x : T;", {"W": self._told(g, "Water"), "T": g.once("Time")}, 1)
-        return {"Sun": self._live(g, "Sun", (*to_sun(w["sun"]), 1.0)), "Sky": self._live(g, "Sky", (1.0, 1.0, 1.0, 1.0)), "Clock": g.shared["ow clock"]}
+        out = {"Sun": self._live(g, "Sun", (*to_sun(w["sun"]), 1.0)), "Sky": self._live(g, "Sky", (1.0, 1.0, 1.0, 1.0)), "Clock": g.shared["ow clock"]}
+        if self.storm:
+            if "ow storm" not in g.shared:
+                a0 = 100.0 * w["swell"][0][0] if w["swell"] else 0.0          # cm, as the plug-in writes it into Surge0.z
+                body = ("float a = %s; float s = max(Own, W.y > 0.5 && a > 0 ? saturate((S0.z / max(a, 1e-3) - %s) / %s) : 0.0); return s * s * (3 - 2 * s);"
+                        % (number(a0), number(float(self.storm["from"])), number(float(self.storm["to"] - self.storm["from"]))))
+                g.shared["ow storm"] = g.custom("ow storm", body, {"W": self._told(g, "Water"), "S0": self._told(g, "Surge0"), "Own": g.mpc("Storm")}, 1)
+            out["Storm"] = g.shared["ow storm"]
+        return out
 
     def clock(self, g):
         """The water's clock for what moves a vertex: this frame's, and the last one's in the pass that works out where things were."""
@@ -204,7 +217,7 @@ class Water:
     # ---- its materials
     def _volume(self):
         g = self.S.graph("WaterVolume", material_domain=unreal.MaterialDomain.MD_VOLUME, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
-        c = self.custom(g, "water", "open_water_volume", g.place(), 3, [("Albedo", 3)])
+        c = self.custom(g, "water", "open_water_volume", g.place(), 3, [("Albedo", 3)], sea=("Caustic", "Slope") if self.storm else ())      # a storm's clouds of air go under the sea's white water
         g.outputs(c, EMISSIVE_COLOR="return", BASE_COLOR="Albedo")
         g.to(g.node("Constant", r=float(min(self.water["loss"]))), "", "SUBSURFACE_COLOR")
         g.done()

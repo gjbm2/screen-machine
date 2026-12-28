@@ -427,8 +427,13 @@ def cost(out_dir, width, height, percents=(50, 67), shows=None, moving=(), extra
 
 # ---------------------------------------------------------------- the scene
 
-S = aq_scene.Scene("OpenOcean", scalars={"Moment": 0.0, "Step": 0.0})      # of a recording: which of its frames is shown, and how many it is past the picture before
-W = aq_open_water.Water(S)
+# Moment, Step: of a recording, which of its frames is shown, and how many it is past the picture before. Storm: a still's or a clip's storm (live, the swell says it)
+S = aq_scene.Scene("OpenOcean", scalars={"Moment": 0.0, "Step": 0.0, "Storm": 0.0})
+# The top of the wind is a gale (owner, 27 Dec: "at high winds would be nice to see proper stormy surface"): from twice the scene's own swell, which the
+# breeze gives at about 0.75 (aquarium/scene/open-ocean-day.yaml, wind), to six times it at 1, the water storms: torn grey window, white water in patches,
+# clouds of bubbles a metre or two down under it, its sun dimmed and broken (aq_open_water.py, `storm`; Shaders/open_water*.hlsl).
+STORM = {"from": 1.6, "to": 6.0}
+W = aq_open_water.Water(S, storm=STORM)
 BIG, SHARK, SHARK_CM = ROOT + "/BigTank/", "SM_OpenOcean_Whaler", 100.0     # cm that the stroke takes a point of a shark of 2.3 m, and room to spare
 _with = {"tape": False}
 
@@ -496,7 +501,7 @@ def _dress(st, screen):
                          mobility=unreal.ComponentMobility.MOVABLE, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
 
 
-_bring, _materials, _level, _still, _live, leave = S.steps(_dress, {
+_bring, _materials, _level, _still, _live, _leave = S.steps(_dress, {
     **W.materials, "sardine": lambda: _school(sardine(name="Sardine", water=W)), "whaler": lambda: _worn(SHARK, whaler()),
     "sardine_tape": lambda: sardine(name="SardineTape", water=W, tape=True), "whaler_tape": lambda: whaler(tape=True)})
 
@@ -637,14 +642,89 @@ def crowd(many):
     return 1 + .5 * (many - 1)
 
 
-def still(out_dir, width=2560, height=1440, cvars=None, **more):
+def still(out_dir, width=2560, height=1440, cvars=None, light=None, built=None, storm=0.0, surge=None, **more):
+    """light, built, storm, surge: the day and the weather in the picture (weather())."""
     S.map = TRIAL
+    weather(light, built, storm, surge)
     _still(out_dir, width, height, cvars={**W.cvars, **(cvars or {})}, **more)
 
 
-def clip(out_dir, width=1280, height=720, first=0, frames=240, percent=60, warmup=60, cvars=None, cost=False):
-    """The recording from its frame `first`, one of its frames a picture, at its own rate; built by level(..., "tape")."""
+# ---------------------------------------------------------------- the day and the weather in a still or a clip
+
+AQ_MPC = "/Game/Aquarium/MPC_Aquarium"
+
+
+def weather(light=None, built=None, storm=0.0, surge=None):
+    """What the plug-in does live, done in the play world of a still or a clip once a frame: the level's sun, sky and exposure as the day has them
+    (light: aquarium/service/daylight.py's Day.light(hour); built: its `built`), the collection's Sun, Sky, SunColor, Caustics and Rays from them, the water's
+    clock, the swell (surge: [x, y, cm, k / 100, rad/s], Surge0 and how fast its phase turns) and a storm, 0..1 (MPC_OpenOcean's Storm). Nothing saved is
+    changed: the level and both collections stay as they are. Nothing given: as the level was built."""
+    calm()
+    if not (light or storm or surge):
+        return
+    light, built = dict(light or {}), dict(built or {})
+    m, own = eal.load_asset(AQ_MPC), eal.load_asset(S.path("MPC_OpenOcean"))
+    seen = {"world": None, "t": None}
+
+    def tick(dt):
+        w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+        if not w:
+            return
+        lib = unreal.MaterialLibrary
+        if light and seen["world"] != w.get_path_name():
+            of = lambda c: unreal.GameplayStatics.get_all_actors_of_class(w, c)      # noqa: E731
+            suns, skies, grades = of(unreal.DirectionalLight), of(unreal.SkyLight), of(unreal.PostProcessVolume)
+            if not (suns and skies and grades):
+                return
+            seen["world"] = w.get_path_name()
+            sun, sky = suns[0].get_component_by_class(unreal.DirectionalLightComponent), skies[0].get_component_by_class(unreal.SkyLightComponent)
+            sun.set_intensity(light["sun.intensity"])
+            sun.set_volumetric_scattering_intensity(light["sun.shafts"])
+            sun.set_light_color(unreal.LinearColor(*light["sun.color"], 1), True)
+            x, y, z = light["sun.dir"]
+            suns[0].set_actor_rotation(unreal.MathLibrary.make_rot_from_x(unreal.Vector(z, -x, -y)), False)
+            sky.set_intensity(light["sky.intensity"])
+            sky.set_light_color(unreal.LinearColor(*light["sky.color"], 1))
+            s = grades[0].get_editor_property("settings")
+            s.set_editor_property("override_auto_exposure_bias", True)
+            s.set_editor_property("auto_exposure_bias", light["exposure.bias"])
+            grades[0].set_editor_property("settings", s)
+            log("open ocean: the light is set:", light)
+        t = float(unreal.GameplayStatics.get_time_seconds(w))
+        if light:
+            x, y, z = light["sun.dir"]
+            for name, v in (("Sun", (-z, x, y, light["sun.intensity"] / built["sun.intensity"])), ("SunColor", (*light["sun.color"], 1.0)),
+                            ("Sky", (*(a * b for a, b in zip(light["sky.color"], light["water.color"])), light["sky.intensity"] / built["sky.intensity"]))):
+                lib.set_vector_parameter_value(w, m, name, unreal.LinearColor(*v))
+            for p in ("mpc.Caustics", "mpc.Rays"):
+                lib.set_scalar_parameter_value(w, m, p[4:], light[p])
+            lib.set_vector_parameter_value(w, m, "Water", unreal.LinearColor(t % 3000.0, 1.0, 0.0, 0.0))      # the materials read the collection, as live
+        if surge:
+            was = t if seen["t"] is None else seen["t"]
+            lib.set_vector_parameter_value(w, m, "Surge0", unreal.LinearColor(*surge[:4]))
+            lib.set_vector_parameter_value(w, m, "Surge1", unreal.LinearColor((surge[4] * t) % 6.2831853, (surge[4] * was) % 6.2831853, 0.0, 0.0))
+        seen["t"] = t
+        lib.set_scalar_parameter_value(w, own, "Storm", float(storm))
+    unreal._aq_open_ocean_weather = unreal.register_slate_pre_tick_callback(tick)
+    log("open ocean: weather in the next picture:", "storm %.2f" % storm, "swell", surge, "light" if light else "as built")
+
+
+def calm():
+    """No more weather of weather()'s."""
+    if getattr(unreal, "_aq_open_ocean_weather", None):
+        unreal.unregister_slate_pre_tick_callback(unreal._aq_open_ocean_weather)
+        unreal._aq_open_ocean_weather = None
+
+
+def leave():
+    calm()
+    _leave()
+
+
+def clip(out_dir, width=1280, height=720, first=0, frames=240, percent=60, warmup=60, cvars=None, cost=False, light=None, built=None, storm=0.0, surge=None):
+    """The recording from its frame `first`, one of its frames a picture, at its own rate; built by level(..., "tape"). light ... surge: weather()."""
     r, S.map = S.spec["numbers"]["tape"], TRIAL
+    weather(light, built, storm, surge)
 
     def drive(seq):
         t = seq.add_track(unreal.MovieSceneMaterialParameterCollectionTrack)
