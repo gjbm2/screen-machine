@@ -1,22 +1,14 @@
-"""Two fancy goldfish tanks, one behind each TV: the world of the scene `goldfish`. Nine ryukins that browse the gravel nose-down, waddle to the next patch,
-turn on the spot by their tails, hang, nose the glass, gulp at the surface and shoulder each other. Every number is in aquarium/scene/goldfish.json; the film, the
-counts and what is still wrong: aquarium/handover/wip/goldfish/world.md.
+"""Two home goldfish tanks, one behind each TV: the world of the scene `goldfish`. v2 (27 Dec): commons and comets, the goldfish everybody knows. They cruise
+the tank in long easy runs, turn in wide arcs, hang sculling their side fins, browse the gravel nose-down, nose the glass, gulp at the surface and shoulder
+each other. Every number is in aquarium/scene/goldfish.json; what changed from v1 and why: aquarium/handover/wip/goldfish/v2.md.
 
-It stands on the platform's shared parts (docs/AQUARIUM_PLATFORM.md): fins.py for the bodies (one swim.Pieces and one swim.Swim hold all nine; nothing sets a place
-or a speed), life.py for the urges and the look round, solids.py for the set and the touch, flow.py for the slow turning of the water, bubbles.py for the air
-stone. This scene's own: the double tail (goldfish_body.py), what stands in the tanks (goldfish_set.py), and two habits, below.
+It stands on the platform's shared parts (docs/AQUARIUM_PLATFORM.md): fins.py for the bodies (one swim.Pieces and one swim.Swim hold them all; nothing sets a
+place or a speed; a goldfish bends its body and beats its single tail as every other fins.py fish does), life.py for the urges and the look round, solids.py for
+the set and the touch, flow.py for the slow turning of the water, bubbles.py for the air stone. This scene's own: what stands in the tanks (goldfish_set.py), and
+three habits, below. v1's fancy ryukins and their own double tail (goldfish_body.py) are no longer used: a rigid round body flicked about by a double tail
+shook 60 to 130 degrees a second at 3 to 6 Hz on every fish (v2.md, "The jitter"), against 2.5 to 12 for the planted tank's discus on the same platform.
 
-What it sends beyond the record, for each fish (`x`, -1..1; goldfish_move.hlsl reads it):
-  x[0], x[1]   the platform's own: half of (left side fin up less right side fin up); the brake (side fins spread face on);
-  x[2]         its mouth, 0 shut .. 1 a round O pushed out;
-  x[3]         its tail's swing to the side, over 1.5 rad;
-  x[4]         how far the fans trail the stalk, over 1.0 rad;
-  x[5]         how far open the fans are, 0..1;
-  x[6]         how far the water leans its belly fins over, over .6 rad;
-  x[7..26]     the fans' cloth, how far each point is from where a stiff fan would have it, along the sheet's normal, + to the fish's right: left fan half way out, five
-               rays from the upper edge to the lower (over .16 body lengths), the same at their ends (over .36), then the right fan's ten;
-  x[27..29]    the top fin's edge, front, middle, rear, to its right (over .17).
-`phase` is its tail's beat (turns): the ripple along the fans.
+What it sends is the platform's record and nothing more: `x` is fins.py's own two numbers (`extra` 2).
 """
 from __future__ import annotations
 
@@ -29,7 +21,6 @@ from aquarium.service.world import base
 from aquarium.service.world import bubbles as BB
 from aquarium.service.world import fins as FN
 from aquarium.service.world import flow
-from aquarium.service.world import goldfish_body as GB
 from aquarium.service.world import goldfish_set as GS
 from aquarium.service.world import life as LF
 from aquarium.service.world import solids as SO
@@ -39,8 +30,6 @@ from aquarium.service.world.tanks import tanks
 VIEW = "goldfish"
 EVENTS = base.events(VIEW)
 SUBSTEPS = 2                                    # 120 a second: no fewer (fins.md)
-SWING, TRAIL, SAIL = 1.5, 1.0, .6               # what the record's -1..1 stands for (radians)
-CLOTH = np.concatenate([np.repeat([GB.HALF, GB.TIP, GB.HALF, GB.TIP], 5), [.17] * 3])      # and for the cloth (body lengths)
 
 
 # ---------------------------------------------------------------------------------------------------------------- what is this scene's own in how they live
@@ -205,7 +194,7 @@ class World(base.World):
                     self.life.level[i, q] = self.rng.uniform(0, 1) * self.life.ripe[i, q]
         X, yaw = self.life.deal()
         self.life.begin(X, yaw)
-        self.b = FN.Bodies(c.species, c.length, X, yaw, self.seed, own={"ryukin": GB.Fan})
+        self.b = FN.Bodies(c.species, c.length, X, yaw, self.seed)
         self.felt = SO.Touch(self.b.p, self.tank, self.b.half, self.b.tall)
         self.water = flow.Flow([sc["water"]] * len(self.tanks), self.seed, origin=self.origin)
         self.air = BB.Bubbles(sc["bubbles"]["rows"], surface=float(self.origin[0, 1] + self.tanks[0].shell.level), seed=self.seed)
@@ -238,13 +227,9 @@ class World(base.World):
             self.note(what.replace(" ", "_"), i, quiet=what in ("peck", "goes up", "goes down", "rests"))
 
     def write(self, records):
-        tail = GB.now(self.b)
         for s in self.cast.species:
             who = self.cast.slots(s["name"])
-            st = self.b.state(who)
-            st["phase"] = tail["wave"][who] % 1.0
-            st["x"] = np.column_stack([st["x"], self.mouth[who], tail["swing"][who] / SWING, tail["trail"][who] / TRAIL, tail["open"][who], tail["sail"][who] / SAIL, tail["cloth"][who] / CLOTH])
-            base.write_bodies(records[s["name"]], self.b.X[who], self.b.R[who], **st)
+            base.write_bodies(records[s["name"]], self.b.X[who], self.b.R[who], **self.b.state(who))
 
     def ask(self, species, what):
         """An urge comes up in one of a kind, or something happens to all of them (life.event).

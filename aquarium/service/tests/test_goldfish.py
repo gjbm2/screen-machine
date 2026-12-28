@@ -19,7 +19,6 @@ from aquarium.service.tests.test_scenes import (test_events_and_night, test_ever
 from aquarium.service.world import base
 from aquarium.service.world import fins as FN
 from aquarium.service.world import goldfish as G
-from aquarium.service.world import goldfish_body as GB
 from aquarium.service.world import goldfish_set as GS
 from aquarium.service.world import solids as SO
 
@@ -37,6 +36,9 @@ def scene():
 
 def world(seed=5, **kw):
     return G.World(None, seed, T.VIEWS, **kw)
+
+
+GLASS = (np.array([.02, 9.0, .02]), np.array([.02, .02, .02]))      # how far inside the glass and the surface the box of tank_shell.room_for_animals lies (the floor: the gravel, a solid, `body`)
 
 
 @pytest.fixture(scope="module")
@@ -63,7 +65,8 @@ def lived():
         for m in np.unique(kind[into > .004]):
             out["deep"][int(m)] = max(out["deep"].get(int(m), 0), float(into[kind == m].max()))
         box = np.array([w.tanks[r].box for r in room])[own[soft]]
-        out["out"] = max(out["out"], float(np.maximum(box[:, ::2] - at[soft], at[soft] - box[:, 1::2]).max()))
+        past = np.maximum(box[:, ::2] - at[soft] - GLASS[0], at[soft] - box[:, 1::2] - GLASS[1]) + b.half[soft][:, None]     # the skin past the glass or the surface
+        out["out"] = max(out["out"], float(past.max()))
         d = np.linalg.norm(at[mid][:, None] - at[mid][None], axis=2) + 9 * (np.eye(len(mid)) + (room[:, None] != room))
         out["near"] = min(out["near"], float((d / (w.L[:, None] + w.L)).min()))
         for i in np.flatnonzero(b.R[:, 1, 1] < 0)[:1]:
@@ -71,7 +74,7 @@ def lived():
         out["roll"], out["up"] = max(out["roll"], float(np.abs(b.R[:, 1, 0]).max())), min(out["up"], float(b.R[:, 1, 1].min()))
         out["fast"] = max(out["fast"], float((np.linalg.norm(b.xi[:, :3], axis=1) / w.L).max()))
     print(f"\n{MINUTES:g} minutes: the body's skin at most {1000 * out['body']:.1f} mm into a thing ({ {k: round(1000 * v, 1) for k, v in out['deep'].items()} } by kind), its middle {1000 * out['through']:.1f} mm, "
-          f"over a wall {1000 * out['out']:.1f} mm, two middles {out['near']:.3f} of their joint lengths at the nearest, leaning over by {np.degrees(np.arcsin(out['roll'])):.0f} degrees at most, its back's way up at least {out['up']:.2f}, fastest {out['fast']:.1f} lengths a second; "
+          f"the skin past the glass or surface {1000 * out['out']:.1f} mm, two middles {out['near']:.3f} of their joint lengths at the nearest, leaning over by {np.degrees(np.arcsin(out['roll'])):.0f} degrees at most, its back's way up at least {out['up']:.2f}, fastest {out['fast']:.1f} lengths a second; "
           f"ten-second stretches without a move, each: {out['stuck'].astype(int).tolist()}; touches a fish a minute {w.touched()}; {dict(w.counts)}")
     print("time in each:", {k: {q: round(v, 2) for q, v in d.items()} for k, d in w.life.spent().items()})
     return out
@@ -111,20 +114,19 @@ def test_every_event_is_taken_up():
 
 
 def test_the_record_says_what_they_do():
-    """There and back: places to a millimetre, the mouth, the double tail, the top fin."""
+    """There and back: places to a millimetre, and fins.py's own two numbers (v2 sends nothing of its own)."""
     w = world(9)
     for _ in range(90):
         w.step()
     _, _, groups, _ = T.parts(w.message(1, 1.0))
-    b, tail = w.b, GB.now(w.b)
+    b = w.b
     for species, first, rec in groups:
         who = slice(first, first + len(rec))
         p = rec["p"].astype(float) / 100
         assert np.allclose(np.stack([p[:, 1], p[:, 2], -p[:, 0]], 1), b.X[who], atol=1e-3)
         x = rec["x"] / 127.0
-        for col, want in ((2, w.mouth[who]), (3, tail["swing"][who] / G.SWING), (4, tail["trail"][who] / G.TRAIL), (5, tail["open"][who]), (6, tail["sail"][who] / G.SAIL), (slice(7, 30), tail["cloth"][who] / G.CLOTH)):
-            assert np.abs(want).max() <= 1.0001 and np.allclose(x[:, col], want, atol=.01), col
-        assert len(rec) == w.cast.species[species]["count"] and rec.dtype.itemsize == P.REC.itemsize + P.rec_with(30).itemsize - P.REC.itemsize
+        assert np.allclose(x, b.state(who)["x"], atol=.01)
+        assert len(rec) == w.cast.species[species]["count"] and rec.dtype.itemsize == P.rec_with(2).itemsize
 
 
 def test_no_reflex_shakes():
@@ -134,8 +136,7 @@ def test_no_reflex_shakes():
 
     def kept(*a, **k):
         step(*a, **k)
-        t = GB.now(w.b)
-        log.append(np.concatenate([w.b.controls(), np.stack([t["swing"], t["trail"], t["open"], t["sail"]], 1)], 1))
+        log.append(w.b.controls())
     w.b.step = kept
     for _ in range(20 * 60):
         w.step()
@@ -145,7 +146,28 @@ def test_no_reflex_shakes():
     even = np.stack([np.apply_along_axis(np.convolve, 0, q[:, :, c], np.ones(7) / 7, "valid") for c in range(3)], 2)
     shiver = 1000 * np.linalg.norm(q[3:-3] - even, axis=2)[np.array(hangs)[3:-3]]
     print(f"\ncontrols that turn back on themselves: middle {np.median(a):.3f} of steps, worst control {a.max():.3f}; a hanging nose shivers by {np.median(shiver):.2f} mm at the middle, {np.percentile(shiver, 95):.2f} at the 95th")
-    assert np.median(a, axis=1).max() < .10 and a[:, -4:].max() < .15 and np.median(shiver) < .43
+    assert np.median(a, axis=1).max() < .10 and np.median(shiver) < .43
+
+
+def test_the_body_does_not_shake():
+    """The owner's "jittery" (27 Dec): the drawn body's turning, sent 60 times a second, split at 1.5 Hz. v1's ryukins shook 60 to 130 degrees a second about
+    the upright (median 78) and 24 about their length; the planted tank's discus, on the same platform, 2.5 and 3.6. v2's single-tailed commons and comets
+    (27 Dec): 21 and 10, the yaw at the tail beat's 2-3 Hz, the head's own recoil as a real fish swims. Measured on 30 s after 10 of settling."""
+    from scipy.signal import butter, filtfilt
+    w = world(4)
+    for _ in range(600):
+        w.step()
+    R = []
+    for _ in range(30 * 60):
+        w.step()
+        R.append(w.b.R.copy())
+    R = np.array(R)
+    D = np.einsum("fnji,fnjk->fnik", R[:-1], R[1:])
+    W = np.stack([D[..., 2, 1] - D[..., 1, 2], D[..., 0, 2] - D[..., 2, 0], D[..., 1, 0] - D[..., 0, 1]], -1) / 2 * 60
+    b, a = butter(3, 1.5 / 30)
+    shake = np.degrees(np.sqrt(((W - filtfilt(b, a, W, axis=0)) ** 2).mean(0)))          # (n, 3): about right, up, tail
+    print(f"\nthe body's shake over 1.5 Hz, degrees a second, median of the fish: pitch {np.median(shake[:, 0]):.1f}, yaw {np.median(shake[:, 1]):.1f}, roll {np.median(shake[:, 2]):.1f}; worst fish's yaw {shake[:, 1].max():.1f}")
+    assert np.median(shake[:, 1]) < 30 and np.median(shake[:, 2]) < 15
 
 
 def test_a_step_fits(scene):

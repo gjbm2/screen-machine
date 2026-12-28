@@ -1,67 +1,1415 @@
 {
-"_about": "goldfish: two fancy goldfish tanks at life size, one behind each TV: the castle tank on the left, the stone tank on the right. The TV's whole picture IS the tank's front glass, 1.65 x 0.93 m (the owner, 24 Dec, 09:25). Every number that shapes what a viewer sees is here, with where it came from in the '_src' beside it: 'film' = the short-tailed ryukin on gravel named in aquarium/handover/goldfish.md, read frame by frame; 'motion' = the movement stage's model beside that film (wip/goldfish/motion.md); 'note' = aquarium/handover/goldfish.md, its N figures from research_notes/Aquarium views/cichlid-goldfish-cylinder.md part B; 'count' = tuned on aquarium/tools/goldfish_encounters.py (wip/goldfish/world.md); 'guess' = the builder's. Read by aquarium/service/world/goldfish.py and aquarium/tools/goldfish_sketch.py, goldfish_encounters.py, goldfish_film.py. A tank's frame: the origin is the middle of the picture's bottom edge; x to the viewer's right, y up, the water at z < 0; metres, seconds. The words of `keeps`, `urges` and `body` are the shared parts' (handover/platform/life.md, fins.md); `tail` is goldfish_body.py's. Lengths are body lengths (snout to the tail's root) unless a name ends in _m. No animal is told where a TV or a viewer is.",
-"eye_back": 1.5, "eye_drop": 0.065, "eye_strength": 0.0,
-"eye_src": "the owner, 24 Dec, 09:35: somebody standing in front of the screen, not the centre of the room",
-"events": ["ryukin_browse", "ryukin_gulp", "ryukin_noses", "ryukin_arch", "all_feed", "all_shadow"],
-"events_src": "one of them feels that urge now and takes it up when it can. all_feed: food on the water, everybody up to the surface, then searching the gravel (note, N: twice a day, twenty minutes of searching). all_shadow: something large goes by the glass, and they start, each a moment after its neighbour",
-"settle": 900, "settle_src": "ticks lived before the first picture: 15 s",
-"seen": {"close": 0.14, "squash": 1.36}, "seen_src": "for the count: nearer the glass than this is close; water looks 1.36 times shallower than it is",
-"tanks": [
- {"screen": "south-screen", "name": "the castle",
-  "_src": "note, 'The layout': the castle a third of the way along, its foot buried; ribbon grass behind; open gravel along the front and at the right; the air stone in the right back corner",
-  "shell": {"depth": 0.60, "substrate": [0.075, 0.23], "back": "painted", "paint": [0.15, 0.21, 0.25], "sand": [0.52, 0.46, 0.37], "loss": [0.30, 0.10, 0.16], "veil": [0.05, 0.06, 0.06], "flow": 1.0, "lamps": [{"x": -0.15, "length": 0.9, "width": 0.03, "colour": [1.0, 0.98, 0.93], "power": 3.2}]},
-  "mounds": [{"x": -0.462, "z": -0.51, "high": 0.030, "wide": [0.32, 0.17]}, {"x": 0.528, "z": -0.552, "high": 0.020, "wide": [0.24, 0.12]}],
-  "castle": {"x": -0.28, "z": -0.396, "turn": 24, "lean": 5, "size": 1.25},
-  "stones": [[-0.016, -0.288, 0.085, 0.058, 0.060, 20], [-0.578, -0.24, 0.065, 0.045, 0.05, -30], [0.28, -0.48, 0.14, 0.10, 0.09, 10], [0.446, -0.432, 0.065, 0.045, 0.055, 0], [0.66, -0.522, 0.11, 0.07, 0.07, 40], [0.148, -0.18, 0.035, 0.02, 0.03, 0]],
-  "grass": [{"x": -0.693, "z": -0.516, "n": 13, "tall": 0.74, "spread": 0.06, "seed": 3}, {"x": 0.033, "z": -0.558, "n": 8, "tall": 0.46, "spread": 0.05, "seed": 4}, {"x": -0.51, "z": -0.564, "n": 7, "tall": 0.60, "spread": 0.05, "seed": 8}],
-  "leaves": [{"x": 0.28, "z": -0.492, "up": 0.13, "n": 8, "size": 0.08, "seed": 5}],
-  "air": [0.75, -0.54]},
- {"screen": "north-screen", "name": "the stones",
-  "_src": "note, 'The layout': no castle; big smooth stones two thirds along with broad-leaved plants, a tall stand of ribbon grass at the right end, a clay pot on its side at the left, no air stone",
-  "shell": {"depth": 0.60, "substrate": [0.07, 0.21], "back": "painted", "paint": [0.15, 0.21, 0.25], "sand": [0.52, 0.46, 0.37], "loss": [0.30, 0.10, 0.16], "veil": [0.05, 0.06, 0.06], "flow": -1.0, "lamps": [{"x": 0.12, "length": 0.9, "width": 0.03, "colour": [1.0, 0.98, 0.93], "power": 3.2}]},
-  "mounds": [{"x": 0.396, "z": -0.45, "high": 0.035, "wide": [0.34, 0.19]}, {"x": -0.627, "z": -0.552, "high": 0.020, "wide": [0.22, 0.11]}],
-  "pot": {"x": -0.346, "z": -0.42, "turn": 35, "radius": 0.095, "long": 0.17},
-  "stones": [[0.314, -0.396, 0.18, 0.15, 0.12, -15], [0.545, -0.42, 0.12, 0.085, 0.085, 30], [0.132, -0.312, 0.07, 0.048, 0.055, 10], [0.446, -0.276, 0.045, 0.028, 0.038, 0], [0.033, -0.456, 0.05, 0.035, 0.045, 0], [-0.61, -0.276, 0.075, 0.035, 0.055, 15], [-0.165, -0.528, 0.055, 0.035, 0.045, 0]],
-  "grass": [{"x": 0.677, "z": -0.528, "n": 16, "tall": 0.70, "spread": 0.065, "seed": 12}, {"x": -0.71, "z": -0.54, "n": 9, "tall": 0.46, "spread": 0.05, "seed": 13}, {"x": 0.495, "z": -0.564, "n": 7, "tall": 0.62, "spread": 0.05, "seed": 14}],
-  "leaves": [{"x": 0.314, "z": -0.408, "up": 0.21, "n": 9, "size": 0.085, "seed": 11}, {"x": 0.066, "z": -0.516, "up": 0.04, "n": 7, "size": 0.065, "seed": 17}]}],
-"tanks_src": "note, 'The layout': two variations on one theme, no two screens alike. A stone: x, z, half its width, height and depth, turned so many degrees; three tenths of it is under the gravel. mounds: the gravel is banked over them by so much. The pot was 7.5 cm in radius in the grey sketch: too narrow for a fish 13 cm tall with its fins, so 9.5 (the size of a common 20 cm clay pot). paint, water and lamp: the first try for the engine's stage",
-"water": {"surface": 0.924, "bed": 0.0, "eddies": {"count": 5, "speed": [0.004, 0.010], "size": [0.25, 0.8], "period": [5, 14]}},
-"water_src": "film: no current is to be seen. guess: the filter keeps the water turning over, under a centimetre a second. The fish feel it and hold their place in it",
-"browse": {"at": [[-0.76, 0.76, -0.20, -0.06], [-0.76, 0.76, -0.44, -0.20]], "places": 500},
-"browse_src": "where the gravel offers a patch: x0, x1, z0, z1 in a tank's frame: all of it but the bank at the back; nothing where a stone or a plant stands",
-"bubbles": {"rows": {"rows": 2, "points": 64, "width": 128, "gap_m": 0.05, "life_s": 5}, "stone": {"ml_s": 7.0, "radius_mm": 1.1, "up": 0.22, "width": 0.012}},
-"bubbles_src": "guess: a small air stone gives a pencil of bubbles 1 to 4 mm across that climbs at about 25 cm a second; photograph of an air stone in references/photos_set.jpg",
-"mouth": {"hz": 2.5, "breath": 0.14, "work": 1.0},
-"mouth_src": "film: opens about 2.5 times a second, a little when it only breathes, wide when it works at the grains or at the glass",
-"species": [
- {"id": 0, "name": "ryukin", "mesh": "/Game/Aquarium/Goldfish/SM_Goldfish_Ryukin", "count": 9, "capacity": 16, "wpo_cm": 12, "extra": 30,
-  "in_tank": [5, 4], "length": [0.115, 0.105, 0.125, 0.095, 0.085, 0.120, 0.110, 0.100, 0.090], "rank": 1, "variants": 5, "variant": [0, 2, 1, 4, 3, 1, 3, 0, 2],
-  "_src": "length: snout to the tail's root, the film's fish about 11.5 cm (17 with its tail); a grown home fish 8 to 13. Four to six in each tank (note). variant: the paint: 0 the film's crimson back and white cheek, 1 red and white, 2 calico, 3 white with a red cap, 4 gold. rank: of equals the longer is above",
-  "body": {
-   "_src": "outline: measured on the film's side view at 5:08 (goldfish_motion.py, its _S, _TOP, _BOT, _WID). side: motion. tail: motion, rounds 1 to 5. upright: how strongly its belly's weight rights it; .010 keeps a round fish from rolling over when it backs off a stone (test_goldfish.py). does.steep: a steeper nose-down than this many radians tipped it over. does.follow: how soon the side fins follow what is wanted; less and it shivered",
-   "outline": [[0.0, 0.03, 0.06, 0.045, 0.0], [0.06, 0.08, 0.17, 0.115, 0.0], [0.13, 0.115, 0.295, 0.16, 0.0], [0.19, 0.14, 0.40, 0.19, 0.0], [0.27, 0.165, 0.485, 0.22, 0.0], [0.34, 0.27, 0.535, 0.25, 0.0], [0.49, 0.355, 0.575, 0.295, 0.0], [0.60, 0.388, 0.58, 0.30, 0.0], [0.72, 0.375, 0.55, 0.29, 0.0], [0.80, 0.335, 0.50, 0.255, 0.0], [0.85, 0.295, 0.42, 0.22, 0.0], [0.90, 0.24, 0.27, 0.165, 0.0], [0.95, 0.17, 0.15, 0.10, 0.0], [1.0, 0.08, 0.10, 0.045, 0.0]],
-   "swing": [0, 0, 0], "wave": 1.0, "pivot": 0.5, "drag": 0.10, "upright": 0.010, "tail_from": 1.1,
-   "soft": {"area": 0.10, "speed": 2.2}, "wings": {"at": 0.60, "area": 0.04},
-   "side": {"at": 0.40, "up": -0.38, "long": 0.28, "area": 0.045, "drag": 1.6, "swing": 0.7, "back": 0.2, "droop": 0.52, "apart": 0.5, "power": 0.40},
-   "tail": {"idle_amp": 0.19, "idle_hz": 1.25, "push_amp": 0.785, "push_hz": 7.5, "wide": 1.43, "out_s": 0.10, "stay_s": 0.22, "back_s": 0.40},
-   "does": {"pace": 0.5, "cruise": 1.3, "fastest": 1.6, "stride": 0.5, "turn": 2.0, "snap": 3.0, "settle": 1.5, "bend_most": 0.0, "idle_amp": 0.0, "own_tail": 1.0, "steep": 0.55, "follow": 0.35, "row_hz": 4.3}},
-  "keeps": {"pace_bl": 1.3, "hurry_bl": 2.5, "apart": 0.5, "clear": 0.12, "slack": 0.5, "look_s": 1.2, "slope": 0.6, "band": [0.0, 0.97],
-   "_src": "pace: film, about 1.3 lengths a second between patches. hurry: guess, a frightened fancy goldfish is still slow. slack: how near is near enough, in lengths: at .25 a waddling fish hovered half a length short of its patch and never arrived (count: pecks tripled at .5). band: note, 'keeps to the bottom third' is one new fish; six at home use the whole tank"},
-  "temper": {"spread": 0.3, "rank": 0.2},
-  "urges": {
-   "browse": {"do": "peck", "weight": 12, "at": "gravel", "hop": [1.5, 4], "bout": [5, 11], "on_s": [0.3, 0.8], "off_s": [0.6, 1.6], "next": [0.05, 0.35], "back": 0.38, "steep": 0.56, "square": 0.2, "reach": 0.34, "into": -0.25,
-    "_src": "film: 5 to 11 s on one patch, nose down 20 to 35 degrees, mouth 1 to 3 cm above the grains, one to three lengths to the next. weight: 65 % of its time in the film (a new fish alone), 45 % in the notes: the count over an hour is 44 % (goldfish_encounters.py)"},
-   "hang": {"weight": 2.0, "for_s": [2, 7], "hop": [0.4, 2.5], "near": 0.6, "level": 0.6, "_src": "note, N: hanging still with small fin strokes 15 %"},
-   "roam": {"weight": 3.2, "stops": [1, 3], "hop": [2, 7], "pause_s": [0.3, 2.5], "near": 0.2, "ahead": 1.2, "level": 0.2, "group": 0.8, "_src": "note: loose company, no school. The upper water was empty in the platform's try: so half their going about is through it (count: one fish up there 60 % of the time on each TV)"},
-   "noses": {"do": "nose_glass", "need": {"rise_s": 110, "at": [0.6, 1.0]}, "first": 1, "at": "panes", "hop": [0.5, 7], "for_s": [2, 6], "_src": "film: came to the glass and nosed it three times in 50 s, with a person there; here any of the three panes, front or ends, whichever is near. A need, slower than the film's"},
-   "gulp": {"do": "breathe", "need": {"rise_s": 700, "at": [0.6, 1.0]}, "first": 1, "for_s": [1.5, 4], "under_m": 0.004, "_src": "guess: a goldfish in well-aired water mouths at the surface about once in ten minutes (count)"},
-   "feed": {"need": {"rise_s": 1e9, "at": 1.0}, "first": 5, "for_s": [8, 16], "_src": "only when it is asked for (all_feed): note, N, everybody rushes up"},
-   "arch": {"do": "through", "need": {"rise_s": 420, "at": [0.6, 1.0]}, "first": 1, "at": "ways", "hop": [0.5, 8], "_src": "note, N: through an arch about twice an hour each; a little oftener here"},
-   "look": {"do": "look_about", "mean_s": 16, "turn": 1.4, "_src": "film: turns on the spot between browses"},
-   "shoulder": {"do": "see_off", "need": {"rise_s": 60, "at": [0.7, 1.0]}, "first": 3, "within": 1.2, "patience_s": 1.0, "for_s": [0.4, 0.8], "_src": "note, N: another fish on its patch: shoulders, one gives way"},
-   "yields": {"first": 3, "after_s": 3.0},
-   "flee": {"for_s": [0.6, 1.5], "hop": [1.5, 3.5]},
-   "sleep": {"do": "rest", "asleep": true, "first": 4, "at": "gravel", "off": 0.6}},
-  "night": {"at": [0.5, 0.85], "browse": 0.2, "shoulder": 0.1, "roam": 0.3, "noses": 0.2, "gulp": 0.2, "arch": 0.0},
-  "events": {"feed": {"feed": 1.0}, "shadow": {"startle": 0.8}}}]
+  "_about": "goldfish v2 (27 Dec): two home goldfish tanks at life size, one behind each TV, the castle tank on the left, the stone tank on the right. The TV's whole picture IS the tank's front glass (owner, 24 Dec). The fish are the goldfish everybody knows: commons and comets, single-tailed, at adult sizes, swimming by their bodies and tails on the platform's fins.py like every other fish (v1's fancy ryukins and their own double tail are gone: owner 27 Dec, 'weird ... jittery ... stunted'). Every object at its real size: a castle ornament 22 cm tall, river stones 3 to 18 cm, Vallisneria to the surface, gravel 5.5 to 12 cm deep. Each number's source in a _src beside it.",
+  "eye_back": 1.5,
+  "eye_drop": 0.065,
+  "eye_strength": 0.0,
+  "eye_src": "the owner, 24 Dec, 09:35: somebody standing in front of the screen, not the centre of the room",
+  "events": [
+    "common_browse",
+    "common_gulp",
+    "comet_noses",
+    "all_feed",
+    "all_shadow"
+  ],
+  "events_src": "one of them feels that urge now and takes it up when it can. all_feed: food on the water, everybody up to the surface, then searching the gravel (note, N: twice a day, twenty minutes of searching). all_shadow: something large goes by the glass, and they start, each a moment after its neighbour",
+  "settle": 900,
+  "settle_src": "ticks lived before the first picture: 15 s",
+  "seen": {
+    "close": 0.14,
+    "squash": 1.36
+  },
+  "seen_src": "for the count: nearer the glass than this is close; water looks 1.36 times shallower than it is",
+  "tanks": [
+    {
+      "screen": "south-screen",
+      "name": "the castle",
+      "_src": "note, 'The layout': the castle a third of the way along, its foot buried; ribbon grass behind; open gravel along the front and at the right; the air stone in the right back corner",
+      "shell": {
+        "depth": 0.6,
+        "substrate": [
+          0.055,
+          0.12
+        ],
+        "back": "painted",
+        "paint": [
+          0.05,
+          0.075,
+          0.09
+        ],
+        "sand": [
+          0.52,
+          0.46,
+          0.37
+        ],
+        "loss": [
+          0.3,
+          0.1,
+          0.16
+        ],
+        "veil": [
+          0.05,
+          0.06,
+          0.06
+        ],
+        "flow": 1.0,
+        "lamps": [
+          {
+            "x": -0.15,
+            "length": 1.3,
+            "width": 0.03,
+            "colour": [
+              1.0,
+              0.98,
+              0.93
+            ],
+            "power": 3.2
+          }
+        ]
+      },
+      "mounds": [
+        {
+          "x": -0.5,
+          "z": -0.5,
+          "high": 0.015,
+          "wide": [
+            0.3,
+            0.15
+          ]
+        },
+        {
+          "x": 0.5,
+          "z": -0.52,
+          "high": 0.012,
+          "wide": [
+            0.24,
+            0.12
+          ]
+        }
+      ],
+      "castle": {
+        "x": -0.3,
+        "z": -0.33,
+        "turn": 20,
+        "lean": 3,
+        "size": 0.65,
+        "size_src": "a pet-shop castle ornament about 22 cm tall and 25 cm across (owner, 27 Dec: 15 to 25 cm; v1's 1.25 made it 43 cm tall and 49 wide)"
+      },
+      "stones": [
+        [
+          -0.05,
+          -0.25,
+          0.055,
+          0.035,
+          0.04,
+          20
+        ],
+        [
+          -0.58,
+          -0.22,
+          0.04,
+          0.028,
+          0.032,
+          -30
+        ],
+        [
+          0.24,
+          -0.43,
+          0.085,
+          0.06,
+          0.065,
+          10
+        ],
+        [
+          0.34,
+          -0.39,
+          0.05,
+          0.035,
+          0.04,
+          0
+        ],
+        [
+          0.56,
+          -0.47,
+          0.07,
+          0.05,
+          0.05,
+          40
+        ],
+        [
+          0.12,
+          -0.16,
+          0.025,
+          0.015,
+          0.02,
+          0
+        ],
+        [
+          0.63,
+          -0.24,
+          0.03,
+          0.02,
+          0.025,
+          15
+        ],
+        [
+          -0.42,
+          -0.12,
+          0.022,
+          0.014,
+          0.018,
+          0
+        ],
+        [
+          0.03,
+          -0.42,
+          0.035,
+          0.025,
+          0.03,
+          60
+        ]
+      ],
+      "grass": [
+        {
+          "x": -0.78,
+          "z": -0.575,
+          "n": 30,
+          "tall": 0.64,
+          "spread": 0.06,
+          "seed": 3
+        },
+        {
+          "x": -0.57,
+          "z": -0.575,
+          "n": 22,
+          "tall": 0.58,
+          "spread": 0.05,
+          "seed": 8
+        },
+        {
+          "x": -0.13,
+          "z": -0.575,
+          "n": 20,
+          "tall": 0.55,
+          "spread": 0.05,
+          "seed": 4
+        },
+        {
+          "x": 0.06,
+          "z": -0.575,
+          "n": 18,
+          "tall": 0.5,
+          "spread": 0.05,
+          "seed": 9
+        },
+        {
+          "x": 0.68,
+          "z": -0.575,
+          "n": 30,
+          "tall": 0.64,
+          "spread": 0.06,
+          "seed": 10
+        },
+        {
+          "x": 0.46,
+          "z": -0.575,
+          "n": 20,
+          "tall": 0.6,
+          "spread": 0.05,
+          "seed": 11
+        },
+        {
+          "x": -0.4,
+          "z": -0.575,
+          "n": 16,
+          "tall": 0.6,
+          "spread": 0.05,
+          "seed": 31
+        },
+        {
+          "x": 0.22,
+          "z": -0.575,
+          "n": 20,
+          "tall": 0.62,
+          "spread": 0.06,
+          "seed": 32
+        },
+        {
+          "x": 0.33,
+          "z": -0.575,
+          "n": 14,
+          "tall": 0.56,
+          "spread": 0.05,
+          "seed": 33
+        }
+      ],
+      "leaves": [
+        {
+          "x": 0.24,
+          "z": -0.44,
+          "up": 0.1,
+          "n": 9,
+          "size": 0.055,
+          "seed": 5
+        },
+        {
+          "x": -0.38,
+          "z": -0.5,
+          "up": 0.0,
+          "n": 14,
+          "size": 0.13,
+          "seed": 6,
+          "narrow": 0.12
+        },
+        {
+          "x": 0.43,
+          "z": -0.27,
+          "up": 0.0,
+          "n": 7,
+          "size": 0.045,
+          "seed": 7
+        },
+        {
+          "x": -0.63,
+          "z": -0.38,
+          "up": 0.0,
+          "n": 8,
+          "size": 0.06,
+          "seed": 12
+        },
+        {
+          "x": 0.0,
+          "z": -0.3,
+          "up": 0.0,
+          "n": 8,
+          "size": 0.05,
+          "seed": 34
+        },
+        {
+          "x": 0.6,
+          "z": -0.4,
+          "up": 0.0,
+          "n": 12,
+          "size": 0.1,
+          "seed": 35,
+          "narrow": 0.12
+        }
+      ],
+      "air": [
+        0.75,
+        -0.54
+      ],
+      "stones_src": "river stones: half lengths, m; the largest 17 cm long (v1: 28 cm), most 4 to 11 cm, pebbles 4 to 5 cm",
+      "grass_src": "Vallisneria: blades 7 to 11 mm wide, to the surface in a tank this deep; a curtain along the whole back, thicker at the ends, as kept tanks have it; the back row stands against the back glass: 2.7 cm off it left a slot one fish wide, which squeezed a hovering fish onto its side",
+      "leaves_src": "anubias on the boulder (leaves 6 to 9 cm), an Amazon sword behind the castle (leaves 14 to 22 cm), two small rosettes",
+      "notes": {
+        "substrate_src": "home tanks: 5 to 8 cm of gravel at the front glass, banked to about 10 to 12 cm at the back (v1 had 23 cm, a third of the water at the back)",
+        "lamps_src": "a hood's tube over most of the tank's length (v1: 0.9 m, which left the ends dark)",
+        "paint_src": "a dark blue-black back, as most kept tanks have (v1 [0.15, 0.21, 0.25] read as an empty grey wall)"
+      }
+    },
+    {
+      "screen": "north-screen",
+      "name": "the stones",
+      "_src": "note, 'The layout': no castle; big smooth stones two thirds along with broad-leaved plants, a tall stand of ribbon grass at the right end, a clay pot on its side at the left, no air stone",
+      "shell": {
+        "depth": 0.6,
+        "substrate": [
+          0.055,
+          0.12
+        ],
+        "back": "painted",
+        "paint": [
+          0.05,
+          0.075,
+          0.09
+        ],
+        "sand": [
+          0.52,
+          0.46,
+          0.37
+        ],
+        "loss": [
+          0.3,
+          0.1,
+          0.16
+        ],
+        "veil": [
+          0.05,
+          0.06,
+          0.06
+        ],
+        "flow": -1.0,
+        "lamps": [
+          {
+            "x": 0.12,
+            "length": 1.3,
+            "width": 0.03,
+            "colour": [
+              1.0,
+              0.98,
+              0.93
+            ],
+            "power": 3.2
+          }
+        ]
+      },
+      "mounds": [
+        {
+          "x": 0.4,
+          "z": -0.45,
+          "high": 0.015,
+          "wide": [
+            0.3,
+            0.16
+          ]
+        },
+        {
+          "x": -0.6,
+          "z": -0.52,
+          "high": 0.012,
+          "wide": [
+            0.22,
+            0.11
+          ]
+        }
+      ],
+      "pot": {
+        "x": -0.36,
+        "z": -0.36,
+        "turn": 35,
+        "radius": 0.06,
+        "long": 0.13,
+        "size_src": "a 12 cm terracotta pot on its side (v1: 19 cm)"
+      },
+      "stones": [
+        [
+          0.3,
+          -0.4,
+          0.09,
+          0.07,
+          0.07,
+          -15
+        ],
+        [
+          0.43,
+          -0.35,
+          0.06,
+          0.045,
+          0.05,
+          30
+        ],
+        [
+          0.2,
+          -0.32,
+          0.045,
+          0.032,
+          0.036,
+          10
+        ],
+        [
+          0.52,
+          -0.25,
+          0.025,
+          0.016,
+          0.02,
+          0
+        ],
+        [
+          0.02,
+          -0.45,
+          0.035,
+          0.025,
+          0.03,
+          0
+        ],
+        [
+          -0.6,
+          -0.27,
+          0.04,
+          0.022,
+          0.03,
+          15
+        ],
+        [
+          -0.18,
+          -0.5,
+          0.03,
+          0.022,
+          0.026,
+          0
+        ],
+        [
+          -0.3,
+          -0.16,
+          0.02,
+          0.012,
+          0.016,
+          0
+        ],
+        [
+          0.1,
+          -0.2,
+          0.022,
+          0.014,
+          0.018,
+          40
+        ]
+      ],
+      "grass": [
+        {
+          "x": 0.7,
+          "z": -0.575,
+          "n": 30,
+          "tall": 0.64,
+          "spread": 0.065,
+          "seed": 12
+        },
+        {
+          "x": 0.55,
+          "z": -0.575,
+          "n": 22,
+          "tall": 0.6,
+          "spread": 0.05,
+          "seed": 14
+        },
+        {
+          "x": -0.7,
+          "z": -0.575,
+          "n": 25,
+          "tall": 0.62,
+          "spread": 0.06,
+          "seed": 13
+        },
+        {
+          "x": -0.52,
+          "z": -0.575,
+          "n": 18,
+          "tall": 0.5,
+          "spread": 0.05,
+          "seed": 15
+        },
+        {
+          "x": 0.08,
+          "z": -0.575,
+          "n": 18,
+          "tall": 0.55,
+          "spread": 0.05,
+          "seed": 16
+        },
+        {
+          "x": -0.28,
+          "z": -0.575,
+          "n": 18,
+          "tall": 0.6,
+          "spread": 0.05,
+          "seed": 41
+        },
+        {
+          "x": 0.24,
+          "z": -0.575,
+          "n": 20,
+          "tall": 0.62,
+          "spread": 0.06,
+          "seed": 42
+        },
+        {
+          "x": 0.4,
+          "z": -0.575,
+          "n": 14,
+          "tall": 0.56,
+          "spread": 0.05,
+          "seed": 43
+        },
+        {
+          "x": -0.14,
+          "z": -0.575,
+          "n": 12,
+          "tall": 0.55,
+          "spread": 0.04,
+          "seed": 44
+        }
+      ],
+      "leaves": [
+        {
+          "x": 0.3,
+          "z": -0.42,
+          "up": 0.13,
+          "n": 8,
+          "size": 0.055,
+          "seed": 11
+        },
+        {
+          "x": -0.08,
+          "z": -0.5,
+          "up": 0.0,
+          "n": 16,
+          "size": 0.14,
+          "seed": 17,
+          "narrow": 0.12
+        },
+        {
+          "x": 0.12,
+          "z": -0.24,
+          "up": 0.0,
+          "n": 7,
+          "size": 0.045,
+          "seed": 18
+        },
+        {
+          "x": -0.58,
+          "z": -0.43,
+          "up": 0.0,
+          "n": 9,
+          "size": 0.07,
+          "seed": 19
+        },
+        {
+          "x": 0.45,
+          "z": -0.3,
+          "up": 0.0,
+          "n": 8,
+          "size": 0.05,
+          "seed": 45
+        },
+        {
+          "x": -0.52,
+          "z": -0.33,
+          "up": 0.0,
+          "n": 10,
+          "size": 0.08,
+          "seed": 46,
+          "narrow": 0.12
+        }
+      ],
+      "stones_src": "a group of smooth river stones, the largest 18 cm long (v1: 36 cm), the rest 4 to 12 cm",
+      "grass_src": "Vallisneria: blades 7 to 11 mm wide, to the surface in a tank this deep; a curtain along the whole back, thicker at the ends, as kept tanks have it; the back row stands against the back glass: 2.7 cm off it left a slot one fish wide, which squeezed a hovering fish onto its side",
+      "leaves_src": "anubias on the big stone, an Amazon sword at the back in the middle, two small rosettes",
+      "notes": {
+        "substrate_src": "home tanks: 5 to 8 cm of gravel at the front glass, banked to about 10 to 12 cm at the back (v1 had 23 cm, a third of the water at the back)",
+        "lamps_src": "a hood's tube over most of the tank's length (v1: 0.9 m, which left the ends dark)",
+        "paint_src": "a dark blue-black back, as most kept tanks have (v1 [0.15, 0.21, 0.25] read as an empty grey wall)"
+      }
+    }
+  ],
+  "tanks_src": "note, 'The layout': two variations on one theme, no two screens alike. A stone: x, z, half its width, height and depth, turned so many degrees; three tenths of it is under the gravel. mounds: the gravel is banked over them by so much. The pot was 7.5 cm in radius in the grey sketch: too narrow for a fish 13 cm tall with its fins, so 9.5 (the size of a common 20 cm clay pot). paint, water and lamp: the first try for the engine's stage",
+  "water": {
+    "surface": 0.924,
+    "bed": 0.0,
+    "eddies": {
+      "count": 5,
+      "speed": [
+        0.004,
+        0.01
+      ],
+      "size": [
+        0.25,
+        0.8
+      ],
+      "period": [
+        5,
+        14
+      ]
+    }
+  },
+  "water_src": "film: no current is to be seen. guess: the filter keeps the water turning over, under a centimetre a second. The fish feel it and hold their place in it",
+  "browse": {
+    "at": [
+      [
+        -0.76,
+        0.76,
+        -0.2,
+        -0.06
+      ],
+      [
+        -0.76,
+        0.76,
+        -0.44,
+        -0.2
+      ]
+    ],
+    "places": 500
+  },
+  "browse_src": "where the gravel offers a patch: x0, x1, z0, z1 in a tank's frame: all of it but the bank at the back; nothing where a stone or a plant stands",
+  "bubbles": {
+    "rows": {
+      "rows": 2,
+      "points": 64,
+      "width": 128,
+      "gap_m": 0.05,
+      "life_s": 5
+    },
+    "stone": {
+      "ml_s": 7.0,
+      "radius_mm": 1.1,
+      "up": 0.22,
+      "width": 0.012
+    }
+  },
+  "bubbles_src": "guess: a small air stone gives a pencil of bubbles 1 to 4 mm across that climbs at about 25 cm a second; photograph of an air stone in references/photos_set.jpg",
+  "mouth": {
+    "hz": 2.5,
+    "breath": 0.14,
+    "work": 1.0
+  },
+  "mouth_src": "film: opens about 2.5 times a second, a little when it only breathes, wide when it works at the grains or at the glass",
+  "species": [
+    {
+      "id": 0,
+      "name": "common",
+      "mesh": "/Game/Aquarium/Goldfish/SM_Goldfish_Common",
+      "count": 5,
+      "capacity": 16,
+      "wpo_cm": 9.5,
+      "extra": 2,
+      "in_tank": [
+        3,
+        2
+      ],
+      "length": [
+        0.19,
+        0.165,
+        0.21,
+        0.175,
+        0.155
+      ],
+      "length_src": "total length, snout to tail tip, m: adult home-aquarium goldfish, standard length 11 to 16 cm (FishBase Carassius auratus; photographs v2_02, v2_04, v2_07)",
+      "rank": 1,
+      "variants": 3,
+      "variant": [
+        0,
+        2,
+        1,
+        0,
+        2
+      ],
+      "body": {
+        "outline": [
+          [
+            0.0,
+            0.0299,
+            0.0278,
+            0.0469,
+            0.0
+          ],
+          [
+            0.03,
+            0.0542,
+            0.0496,
+            0.082,
+            0.0
+          ],
+          [
+            0.08,
+            0.0836,
+            0.0774,
+            0.1113,
+            -0.0
+          ],
+          [
+            0.15,
+            0.1111,
+            0.1044,
+            0.1315,
+            0.0
+          ],
+          [
+            0.22,
+            0.1295,
+            0.1227,
+            0.1363,
+            0.0
+          ],
+          [
+            0.3,
+            0.1419,
+            0.1349,
+            0.1381,
+            0.0
+          ],
+          [
+            0.4,
+            0.1451,
+            0.1378,
+            0.1323,
+            0.1199
+          ],
+          [
+            0.5,
+            0.1364,
+            0.1308,
+            0.1172,
+            0.115
+          ],
+          [
+            0.6,
+            0.1113,
+            0.1032,
+            0.0926,
+            0.1572
+          ],
+          [
+            0.7,
+            0.0776,
+            0.0678,
+            0.0602,
+            0.1323
+          ],
+          [
+            0.78,
+            0.0908,
+            0.091,
+            0.0083,
+            0.0
+          ],
+          [
+            0.85,
+            0.1142,
+            0.1176,
+            0.0052,
+            0.0
+          ],
+          [
+            0.92,
+            0.1269,
+            0.1299,
+            0.0027,
+            0.0
+          ],
+          [
+            1.0,
+            0.1318,
+            0.1338,
+            0.001,
+            -0.0
+          ]
+        ],
+        "swing": [
+          0.02,
+          -0.08,
+          0.16
+        ],
+        "wave": 1.0,
+        "pivot": 0.32,
+        "drag": 0.02,
+        "upright": 0.01,
+        "heavy": 0.0,
+        "at_length": 0.179,
+        "wings": {
+          "at": 0.45,
+          "area": 0.01
+        },
+        "side": {
+          "at": 0.211,
+          "up": -0.088,
+          "long": 0.12,
+          "area": 0.0118,
+          "drag": 2.2,
+          "swing": 0.6,
+          "back": 0.2,
+          "droop": 0.35,
+          "apart": 0.0
+        },
+        "does": {
+          "pace": 0.8,
+          "cruise": 0.9,
+          "fastest": 3.5,
+          "stride": 0.55,
+          "turn": 1.2,
+          "snap": 4.0,
+          "settle": 1.5,
+          "nimble": 4.0,
+          "flick_amp": 0.3,
+          "flick_hz": 3.0,
+          "curl": 1.4,
+          "bend_most": 1.3,
+          "idle_amp": 0.05,
+          "idle_hz": 1.5,
+          "row_hz": 3.0,
+          "steep": 0.5,
+          "follow": 0.4,
+          "roll": 3.0,
+          "rolling": 0.5
+        },
+        "outline_src": "the drawn fish itself (goldfish_v2_fish.py; measured on references/v2): [share of the length, back, belly, width, soft fins], body lengths",
+        "does_src": " upright .010, as v1 found: less and one rolls over backing off a stone (.003 banked one 70 degrees). side.area twice the drawn fin's: with the drawn area alone a fish in a slow tight turn rolled to 70-80 degrees (rollscan, seeds 3 and 4: max .96 -> .74/.69); righting roll 3, rolling .5 and wings .010 as the discus."
+      },
+      "body_src": "a cyprinid that swims by its body and tail (subcarangiform: the tail tip's half travel a tenth of the length, Videler 1993) and hovers and turns on its paired fins (fins.py); calm: it cruises at about a length a second with two to three tail beats a second, turns in wide arcs, sculls its side fins while it hangs",
+      "keeps": {
+        "pace_bl": 0.9,
+        "hurry_bl": 2.5,
+        "apart": 0.8,
+        "clear": 0.32,
+        "slack": 0.5,
+        "look_s": 1.2,
+        "slope": 0.5,
+        "band": [
+          0.0,
+          0.97
+        ]
+      },
+      "temper": {
+        "spread": 0.3,
+        "rank": 0.2
+      },
+      "urges": {
+        "browse": {
+          "do": "peck",
+          "weight": 11,
+          "at": "gravel",
+          "hop": [
+            1.5,
+            5
+          ],
+          "bout": [
+            3,
+            8
+          ],
+          "on_s": [
+            0.3,
+            0.8
+          ],
+          "off_s": [
+            0.6,
+            1.6
+          ],
+          "next": [
+            0.05,
+            0.35
+          ],
+          "back": 0.38,
+          "steep": 0.5,
+          "square": 0.2,
+          "reach": 0.34,
+          "into": -0.25,
+          "_src": "film: 5 to 11 s on one patch, nose down 20 to 35 degrees, mouth 1 to 3 cm above the grains, one to three lengths to the next. weight: 65 % of its time in the film (a new fish alone), 45 % in the notes: the count over an hour is 44 % (goldfish_encounters.py)"
+        },
+        "hang": {
+          "weight": 3.0,
+          "for_s": [
+            2,
+            6
+          ],
+          "hop": [
+            0.4,
+            2.5
+          ],
+          "near": 0.6,
+          "level": 0.6,
+          "_src": "note, N: hanging still with small fin strokes 15 %"
+        },
+        "roam": {
+          "weight": 6.0,
+          "stops": [
+            1,
+            3
+          ],
+          "hop": [
+            3,
+            9
+          ],
+          "pause_s": [
+            0.5,
+            2.5
+          ],
+          "near": 0.2,
+          "ahead": 1.2,
+          "level": 0.4,
+          "group": 0.8,
+          "_src": "commons and comets cruise the tank far more than fancy breeds: owner 27 Dec, 'smooth cruising, gentle turns'"
+        },
+        "noses": {
+          "do": "nose_glass",
+          "need": {
+            "rise_s": 110,
+            "at": [
+              0.6,
+              1.0
+            ]
+          },
+          "first": 1,
+          "at": "panes",
+          "hop": [
+            0.5,
+            7
+          ],
+          "for_s": [
+            2,
+            6
+          ],
+          "_src": "film: came to the glass and nosed it three times in 50 s, with a person there; here any of the three panes, front or ends, whichever is near. A need, slower than the film's"
+        },
+        "gulp": {
+          "do": "breathe",
+          "need": {
+            "rise_s": 700,
+            "at": [
+              0.6,
+              1.0
+            ]
+          },
+          "first": 1,
+          "for_s": [
+            1.5,
+            4
+          ],
+          "under_m": 0.004,
+          "_src": "guess: a goldfish in well-aired water mouths at the surface about once in ten minutes (count)"
+        },
+        "feed": {
+          "need": {
+            "rise_s": 1000000000.0,
+            "at": 1.0
+          },
+          "first": 5,
+          "for_s": [
+            8,
+            16
+          ],
+          "_src": "only when it is asked for (all_feed): note, N, everybody rushes up"
+        },
+        "look": {
+          "do": "look_about",
+          "mean_s": 30,
+          "turn": 0.8,
+          "_src": "film: turns on the spot between browses"
+        },
+        "shoulder": {
+          "do": "see_off",
+          "need": {
+            "rise_s": 60,
+            "at": [
+              0.7,
+              1.0
+            ]
+          },
+          "first": 3,
+          "within": 1.2,
+          "patience_s": 1.0,
+          "for_s": [
+            0.4,
+            0.8
+          ],
+          "_src": "note, N: another fish on its patch: shoulders, one gives way"
+        },
+        "yields": {
+          "first": 3,
+          "after_s": 3.0
+        },
+        "flee": {
+          "for_s": [
+            0.6,
+            1.5
+          ],
+          "hop": [
+            1.5,
+            3.5
+          ]
+        },
+        "sleep": {
+          "do": "rest",
+          "asleep": true,
+          "first": 4,
+          "at": "gravel",
+          "off": 0.6
+        }
+      },
+      "night": {
+        "at": [
+          0.5,
+          0.85
+        ],
+        "browse": 0.2,
+        "shoulder": 0.1,
+        "roam": 0.3,
+        "noses": 0.2,
+        "gulp": 0.2
+      },
+      "events": {
+        "feed": {
+          "feed": 1.0
+        },
+        "shadow": {
+          "startle": 0.8
+        }
+      }
+    },
+    {
+      "id": 1,
+      "name": "comet",
+      "mesh": "/Game/Aquarium/Goldfish/SM_Goldfish_Comet",
+      "count": 4,
+      "capacity": 16,
+      "wpo_cm": 10.5,
+      "extra": 2,
+      "in_tank": [
+        2,
+        2
+      ],
+      "length": [
+        0.21,
+        0.19,
+        0.22,
+        0.2
+      ],
+      "length_src": "total length, snout to tail tip, m: adult home-aquarium goldfish, standard length 11 to 16 cm (FishBase Carassius auratus; photographs v2_02, v2_04, v2_07)",
+      "rank": 1,
+      "variants": 3,
+      "variant": [
+        0,
+        1,
+        2,
+        1
+      ],
+      "body": {
+        "outline": [
+          [
+            0.0,
+            0.0248,
+            0.023,
+            0.0386,
+            0.0
+          ],
+          [
+            0.03,
+            0.0418,
+            0.0384,
+            0.0632,
+            0.0
+          ],
+          [
+            0.08,
+            0.0654,
+            0.0615,
+            0.0857,
+            0.0
+          ],
+          [
+            0.15,
+            0.0847,
+            0.0799,
+            0.0986,
+            -0.0
+          ],
+          [
+            0.22,
+            0.0957,
+            0.091,
+            0.0965,
+            -0.0
+          ],
+          [
+            0.3,
+            0.1014,
+            0.0965,
+            0.096,
+            0.0005
+          ],
+          [
+            0.4,
+            0.0989,
+            0.0948,
+            0.0867,
+            0.1052
+          ],
+          [
+            0.5,
+            0.0826,
+            0.0772,
+            0.0695,
+            0.1578
+          ],
+          [
+            0.6,
+            0.054,
+            0.0476,
+            0.0423,
+            0.128
+          ],
+          [
+            0.7,
+            0.0802,
+            0.0808,
+            0.0074,
+            0.0
+          ],
+          [
+            0.78,
+            0.102,
+            0.103,
+            0.0052,
+            -0.0
+          ],
+          [
+            0.85,
+            0.1185,
+            0.1212,
+            0.0033,
+            0.0
+          ],
+          [
+            0.92,
+            0.1359,
+            0.1362,
+            0.0018,
+            0.0
+          ],
+          [
+            1.0,
+            0.1494,
+            0.1495,
+            0.001,
+            0.0
+          ]
+        ],
+        "swing": [
+          0.02,
+          -0.08,
+          0.16
+        ],
+        "wave": 1.0,
+        "pivot": 0.32,
+        "drag": 0.02,
+        "upright": 0.01,
+        "heavy": 0.0,
+        "at_length": 0.216,
+        "wings": {
+          "at": 0.45,
+          "area": 0.01
+        },
+        "side": {
+          "at": 0.18,
+          "up": -0.062,
+          "long": 0.117,
+          "area": 0.0098,
+          "drag": 2.2,
+          "swing": 0.6,
+          "back": 0.2,
+          "droop": 0.35,
+          "apart": 0.0
+        },
+        "does": {
+          "pace": 0.8,
+          "cruise": 1.0,
+          "fastest": 4.0,
+          "stride": 0.55,
+          "turn": 1.4,
+          "snap": 4.0,
+          "settle": 1.5,
+          "nimble": 4.0,
+          "flick_amp": 0.3,
+          "flick_hz": 3.0,
+          "curl": 1.4,
+          "bend_most": 1.4,
+          "idle_amp": 0.05,
+          "idle_hz": 1.5,
+          "row_hz": 3.0,
+          "steep": 0.5,
+          "follow": 0.4,
+          "roll": 3.0,
+          "rolling": 0.5
+        },
+        "outline_src": "the drawn fish itself (goldfish_v2_fish.py; measured on references/v2): [share of the length, back, belly, width, soft fins], body lengths",
+        "does_src": " upright .010, as v1 found: less and one rolls over backing off a stone (.003 banked one 70 degrees). side.area twice the drawn fin's: with the drawn area alone a fish in a slow tight turn rolled to 70-80 degrees (rollscan, seeds 3 and 4: max .96 -> .74/.69); righting roll 3, rolling .5 and wings .010 as the discus."
+      },
+      "body_src": "a cyprinid that swims by its body and tail (subcarangiform: the tail tip's half travel a tenth of the length, Videler 1993) and hovers and turns on its paired fins (fins.py); calm: it cruises at about a length a second with two to three tail beats a second, turns in wide arcs, sculls its side fins while it hangs",
+      "keeps": {
+        "pace_bl": 0.9,
+        "hurry_bl": 2.5,
+        "apart": 0.8,
+        "clear": 0.32,
+        "slack": 0.5,
+        "look_s": 1.2,
+        "slope": 0.5,
+        "band": [
+          0.0,
+          0.97
+        ]
+      },
+      "temper": {
+        "spread": 0.3,
+        "rank": 0.2
+      },
+      "urges": {
+        "browse": {
+          "do": "peck",
+          "weight": 11,
+          "at": "gravel",
+          "hop": [
+            1.5,
+            5
+          ],
+          "bout": [
+            3,
+            8
+          ],
+          "on_s": [
+            0.3,
+            0.8
+          ],
+          "off_s": [
+            0.6,
+            1.6
+          ],
+          "next": [
+            0.05,
+            0.35
+          ],
+          "back": 0.38,
+          "steep": 0.5,
+          "square": 0.2,
+          "reach": 0.34,
+          "into": -0.25,
+          "_src": "film: 5 to 11 s on one patch, nose down 20 to 35 degrees, mouth 1 to 3 cm above the grains, one to three lengths to the next. weight: 65 % of its time in the film (a new fish alone), 45 % in the notes: the count over an hour is 44 % (goldfish_encounters.py)"
+        },
+        "hang": {
+          "weight": 3.0,
+          "for_s": [
+            2,
+            6
+          ],
+          "hop": [
+            0.4,
+            2.5
+          ],
+          "near": 0.6,
+          "level": 0.6,
+          "_src": "note, N: hanging still with small fin strokes 15 %"
+        },
+        "roam": {
+          "weight": 6.0,
+          "stops": [
+            1,
+            3
+          ],
+          "hop": [
+            3,
+            9
+          ],
+          "pause_s": [
+            0.5,
+            2.5
+          ],
+          "near": 0.2,
+          "ahead": 1.2,
+          "level": 0.4,
+          "group": 0.8,
+          "_src": "commons and comets cruise the tank far more than fancy breeds: owner 27 Dec, 'smooth cruising, gentle turns'"
+        },
+        "noses": {
+          "do": "nose_glass",
+          "need": {
+            "rise_s": 110,
+            "at": [
+              0.6,
+              1.0
+            ]
+          },
+          "first": 1,
+          "at": "panes",
+          "hop": [
+            0.5,
+            7
+          ],
+          "for_s": [
+            2,
+            6
+          ],
+          "_src": "film: came to the glass and nosed it three times in 50 s, with a person there; here any of the three panes, front or ends, whichever is near. A need, slower than the film's"
+        },
+        "gulp": {
+          "do": "breathe",
+          "need": {
+            "rise_s": 700,
+            "at": [
+              0.6,
+              1.0
+            ]
+          },
+          "first": 1,
+          "for_s": [
+            1.5,
+            4
+          ],
+          "under_m": 0.004,
+          "_src": "guess: a goldfish in well-aired water mouths at the surface about once in ten minutes (count)"
+        },
+        "feed": {
+          "need": {
+            "rise_s": 1000000000.0,
+            "at": 1.0
+          },
+          "first": 5,
+          "for_s": [
+            8,
+            16
+          ],
+          "_src": "only when it is asked for (all_feed): note, N, everybody rushes up"
+        },
+        "look": {
+          "do": "look_about",
+          "mean_s": 30,
+          "turn": 0.8,
+          "_src": "film: turns on the spot between browses"
+        },
+        "shoulder": {
+          "do": "see_off",
+          "need": {
+            "rise_s": 60,
+            "at": [
+              0.7,
+              1.0
+            ]
+          },
+          "first": 3,
+          "within": 1.2,
+          "patience_s": 1.0,
+          "for_s": [
+            0.4,
+            0.8
+          ],
+          "_src": "note, N: another fish on its patch: shoulders, one gives way"
+        },
+        "yields": {
+          "first": 3,
+          "after_s": 3.0
+        },
+        "flee": {
+          "for_s": [
+            0.6,
+            1.5
+          ],
+          "hop": [
+            1.5,
+            3.5
+          ]
+        },
+        "sleep": {
+          "do": "rest",
+          "asleep": true,
+          "first": 4,
+          "at": "gravel",
+          "off": 0.6
+        }
+      },
+      "night": {
+        "at": [
+          0.5,
+          0.85
+        ],
+        "browse": 0.2,
+        "shoulder": 0.1,
+        "roam": 0.3,
+        "noses": 0.2,
+        "gulp": 0.2
+      },
+      "events": {
+        "feed": {
+          "feed": 1.0
+        },
+        "shadow": {
+          "startle": 0.8
+        }
+      }
+    }
+  ]
 }
