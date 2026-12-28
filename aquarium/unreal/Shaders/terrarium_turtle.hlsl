@@ -10,24 +10,28 @@
 struct TURTLE {
 	float3 unit(float3 v) { return v / max(length(v), 1e-9); }
 	float side(int j) { return (j == 0 || j == 2) ? -1.0 : 1.0; }
-	float leg(int j) { return j < 2 ? 0.36 : 0.40; }
-	float foot(int j) { return j < 2 ? 0.078 : 0.104; }
+	float leg(int j) { return j < 2 ? 0.36 : 0.40; }                       // the record's leg length (REC_LEG): the ankles are sent in 1.25 of these
+	float foot(int j) { return j < 2 ? @FOOT_F@ : @FOOT_H@; }
+	float2 bone(int j) { return j < 2 ? float2(@BONE_F@) : float2(@BONE_H@); }
 	float3 hip(int j) { return j == 0 ? float3(-0.27, -0.075, -0.31) : j == 1 ? float3(0.27, -0.075, -0.31) : j == 2 ? float3(-0.25, -0.075, 0.33) : float3(0.25, -0.075, 0.33); }
-	float3 root(int j) { return hip(j) + float3(-side(j) * 0.11, 0.0, j < 2 ? 0.07 : -0.07); }
-	// elbow(): toward a pole out, a little up and forward (hind: back); one that would stand above its root under the shell is turned down
+	float3 root(int j) { return hip(j) + float3(-side(j) * @ROOT_IN@, 0.0, j < 2 ? @ROOT_Z@ : -@ROOT_Z@); }
+	// elbow(): two bones of their own lengths, the joint toward a pole out, up and back (knee: forward); one that would stand above its root under the shell is turned down
 	float3 elbow(int j, float3 h, float3 f) {
 		float3 d = f - h;
 		float far = length(d);
-		float l1 = max((leg(j) + 0.06) * 0.53, far * 0.5 + 1e-4);
-		float bend = sqrt(max(l1 * l1 - far * far * 0.25, 0.0));
-		float3 pole = float3(side(j) * 0.6, 0.24, j < 2 ? 0.55 : -0.55);
-		pole = unit(pole - dot(pole, d) / max(far * far, 1e-9) * d);
+		float2 lb = bone(j) * max(far / (0.995 * (bone(j).x + bone(j).y)), 1.0);
+		float fc = max(far, abs(lb.x - lb.y) + 1e-3);
+		float x = (lb.x * lb.x - lb.y * lb.y + fc * fc) / (2.0 * fc);
+		float bend = sqrt(max(lb.x * lb.x - x * x, 0.0));
+		float3 u = d / max(far, 1e-9);
+		float3 pole = float3(side(j) * @POLE_X@, @POLE_Y@, j < 2 ? @POLE_Z@ : -@POLE_Z@);
+		pole = unit(pole - dot(pole, u) * u);
 		float3 down = float3(side(j) * 0.5, -1.0, 0.0);
-		down = unit(down - dot(down, d) / max(far * far, 1e-9) * d);
-		float3 knee = h + d * 0.5 + pole * bend;
+		down = unit(down - dot(down, u) * u);
+		float3 knee = h + u * x + pole * bend;
 		for (int k = 0; k < 5; k++) {
 			float3 q = unit(pole * (1.0 - 0.25 * k) + down * (0.25 * k));
-			knee = h + d * 0.5 + q * bend;
+			knee = h + u * x + q * bend;
 			if (knee.y <= h.y || (knee.x / @PLAN_X@) * (knee.x / @PLAN_X@) + (knee.z / @PLAN_Z@) * (knee.z / @PLAN_Z@) >= 1.0) break;
 		}
 		return knee;

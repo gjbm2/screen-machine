@@ -48,13 +48,13 @@ def records(seconds):
         if k % 360 == 180:
             s, R, L = w.s, w.swim.R, w.L[:, None, None]
             f = w.frame()
-            feet = (w.ankle - TT.HIP[None] * L) / (1.25 * TT.LEG[None, :, None] * L)
+            feet = (w.ankle - TT.REC_HIP[None] * L) / (1.25 * TT.REC_LEG[None, :, None] * L)
             x = np.column_stack([f["out"], f["look"] / 1.2, feet.reshape(w.n, 12), w.toe.reshape(w.n, 12), w.palm.reshape(w.n, 12), w.wet, w.lids])
             for i in range(w.n):
                 out.append((base.signed(x[i]) / 127, base.signed(s["spread"][i]) / 127, R[i].copy(), float(w.L[i]), w.doing[i]))
     for name in ("REST", "SWIM"):
         q = TU.stance(**getattr(TU, name))
-        x = np.concatenate([[q["out"]], np.asarray(q["look"]) / 1.2, ((q["ankle"] - TT.HIP) / (1.25 * TT.LEG[:, None])).ravel(), q["toe"].ravel(), q["palm"].ravel(), [0, 0]])
+        x = np.concatenate([[q["out"]], np.asarray(q["look"]) / 1.2, ((q["ankle"] - TT.REC_HIP) / (1.25 * TT.REC_LEG[:, None])).ravel(), q["toe"].ravel(), q["palm"].ravel(), [0, 0]])
         out.append((base.signed(x) / 127, base.signed(q["spread"]) / 127, np.eye(3), .33, name.lower()))
     return out
 

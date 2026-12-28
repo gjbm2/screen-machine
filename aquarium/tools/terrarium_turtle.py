@@ -263,10 +263,12 @@ def _tail(S, nu=16, nv=14):
 
 
 # a leg: along, half its width across (lat), half its thickness (towards the palm)
-_FORE = np.array([(0, .082, .068), (.35, .078, .064), (.80, .057, .047), (1.0, .055, .044), (1.25, .056, .036), (1.6, .056, .031), (1.88, .047, .026), (2.0, .043, .023)])
-_HIND = np.array([(0, .108, .078), (.35, .102, .078), (.80, .077, .063), (1.0, .070, .056), (1.3, .064, .047), (1.65, .061, .040), (1.9, .057, .034), (2.0, .056, .030)])
-FOOT = {0: dict(length=TT.FOOT_LONG[0], web=.070, fan=.071, toes=np.array([-.80, -.42, 0.0, .42, .80]), bump=.021, claw=(.040, .0078)),
-        2: dict(length=TT.FOOT_LONG[2], web=.090, fan=.092, toes=np.array([-.70, -.26, .20, .64]), bump=.026, claw=(.042, .0088))}
+# v2 (27 Dec): the forearm a broad flat paddle nearly as wide as the head at the wrist, the thigh fleshy, the shank flat (iJ6XFNv29n4, wVoaepcY0iE); (along, half wide, half thick)
+_FORE = np.array([(0, .086, .070), (.35, .080, .064), (.80, .066, .052), (1.0, .064, .046), (1.25, .068, .036), (1.6, .067, .030), (1.88, .062, .026), (2.0, .058, .023)])
+_HIND = np.array([(0, .112, .086), (.35, .102, .080), (.80, .082, .066), (1.0, .076, .058), (1.3, .070, .044), (1.65, .066, .037), (1.9, .064, .031), (2.0, .064, .028)])
+FOOT = {0: dict(length=TT.FOOT_LONG[0], web=.074, fan=.080, toes=np.array([-.80, -.42, 0.0, .42, .80]), bump=.028, claw=(.034, .0105)),
+        2: dict(length=TT.FOOT_LONG[2], web=.104, fan=.112, toes=np.array([-.72, -.26, .22, .66]), bump=.030, claw=(.032, .0110))}
+ROLL = .028                                             # v2: the loose skin's folds round the upper limb (was .085: a corrugated hose)
 
 
 def _leg(S, j, nu=24):
@@ -283,7 +285,7 @@ def _leg(S, j, nu=24):
     swell = 1 + .10 * np.exp(-((s - 1.32) / .16) ** 2)[:, None] * np.maximum(-d, 0) + (.16 * np.exp(-((s - 1.0) / .10) ** 2)[:, None] * np.maximum(-d, 0))      # the forearm, the point of the elbow
     # the sleeve: rolls of loose skin round the limb, wider towards the body it grows out of
     k = np.concatenate([t, np.ones(len(s) - ROWS)])[:, None]
-    roll = .085 * np.sin(2 * np.pi * (3.4 * k ** 1.2 + .10 * np.sin(2 * ph + 1) + .06 * np.sin(3 * ph + j))) * np.sin(np.pi * np.minimum(k, 1)) ** .8 * (.7 + .3 * np.sin(ph + 2 * j))
+    roll = ROLL * np.sin(2 * np.pi * (3.4 * k ** 1.2 + .10 * np.sin(2 * ph + 1) + .06 * np.sin(3 * ph + j))) * np.sin(np.pi * np.minimum(k, 1)) ** .8 * (.7 + .3 * np.sin(ph + 2 * j))
     swell = (swell + roll) * (1 + .18 * (1 - k) ** 2)
     lat = lat * (1 + roll) * (1 + .22 * (1 - k) ** 2)
     ring = _socket(j, ph, tab)
@@ -517,23 +519,32 @@ def stance(foot, az, spread, held, out, look, up=(0.0, 1.0, 0.0), stands=None):
 PLAN = (.42, .52)                                       # the shell's plan, as an ellipse: half wide, half long (shell lengths). An elbow inside it is under the shell
 
 
+POLE = (.90, .50, .30)                                  # v2: where an elbow points: out to the side, up, and back (a knee: forward). A turtle's limbs sprawl: upper arm and thigh
+                                                        # out sideways, forearm and shank down to the ground or out along the stroke (iJ6XFNv29n4, wVoaepcY0iE)
+
+
 def elbow(j, hip, f):
-    """Leg j's elbow (or knee) from its root `hip` and its ankle `f`, shell lengths. It bends toward a pole out to the side, a little up, and forward (hind legs back).
+    """Leg j's elbow (or knee) from its shoulder (or hip joint) `hip` and its wrist (ankle) `f`, shell lengths: two bones of their own lengths (TT.BONE), the
+    joint toward POLE. Only if the world puts the wrist further than the bones reach (it keeps it to TT.ARM_REACH) do the bones lengthen, never shorten.
     One that would stand above its root while under the shell is bent lower, the pole turned down about the line from root to ankle in steps, until it is not:
-    a turtle's elbow goes out and down, never up into its shell (mend, 25 Dec: a foot brought in under the chest put the elbow inside the shell, the leg 95 % hidden).
-    The shader (terrarium_turtle.hlsl) does exactly this."""
+    a turtle's elbow goes out and down, never up into its shell (mend, 25 Dec). The shader (terrarium_turtle.hlsl) does exactly this."""
     fore, side = j < 2, M.SIDE[j]
+    l1, l2 = TT.BONE[j]
     d = f - hip
     far = np.linalg.norm(d)
-    l1 = max((M.LEG[j] + .06) * .53, far * .5 + 1e-4)
-    bend = np.sqrt(max(l1 ** 2 - (far / 2) ** 2, 0.0))
-    pole = np.array([side * .6, .24, .55 if fore else -.55])
-    pole = _unit(pole - (pole @ d) / max(far ** 2, 1e-9) * d)
+    k = max(far / (.995 * (l1 + l2)), 1.0)
+    l1, l2 = l1 * k, l2 * k
+    fc = max(far, abs(l1 - l2) + 1e-3)
+    x = (l1 * l1 - l2 * l2 + fc * fc) / (2 * fc)
+    bend = np.sqrt(max(l1 * l1 - x * x, 0.0))
+    u = d / max(far, 1e-9)
+    pole = np.array([side * POLE[0], POLE[1], POLE[2] if fore else -POLE[2]])
+    pole = _unit(pole - (pole @ u) * u)
     down = np.array([side * .5, -1.0, 0.0])
-    down = _unit(down - (down @ d) / max(far ** 2, 1e-9) * d)
+    down = _unit(down - (down @ u) * u)
     for k in (0.0, .25, .5, .75, 1.0):
         q = _unit(pole * (1 - k) + down * k)
-        knee = hip + d / 2 + q * bend
+        knee = hip + u * x + q * bend
         if knee[1] <= hip[1] or (knee[0] / PLAN[0]) ** 2 + (knee[2] / PLAN[1]) ** 2 >= 1:
             break
     return knee
@@ -597,7 +608,7 @@ def _stand(x_f=.40, z_f=-.42, x_h=.40, z_h=.36, y=-.185):
 
 
 REST = dict(foot=_stand(), az=np.full(4, np.pi / 2), spread=np.full(4, .9), held=np.ones(4), out=.9, look=(0.0, .25))      # standing, the neck out
-SWIM = dict(foot=M.HIP + np.array([[-.27, -.10, -.12], [.27, -.12, .10], [-.26, -.12, .20], [.22, -.10, .30]]), az=np.radians([70, 110, 120, 150]), spread=np.array([.9, 1, 1, .8]),
+SWIM = dict(foot=M.HIP + .72 * np.array([[-.27, -.10, -.12], [.27, -.12, .10], [-.26, -.12, .20], [.22, -.10, .30]]), az=np.radians([70, 110, 120, 150]), spread=np.array([.9, 1, 1, .8]),
             held=np.zeros(4), out=.7, look=(0.15, .05))
 
 
@@ -612,7 +623,10 @@ def shader_numbers() -> dict:
     """The numbers terrarium_turtle.hlsl is filled in with (@NAME@): the joints, and the rest pose the mesh was made in (its POSITION), so that the shader
     can turn each normal from the rest frame to the posed one. The export writes them into the import rows; the move check reads them here."""
     r = stance(**REST)
-    out = {"PLAN_X": PLAN[0], "PLAN_Z": PLAN[1], "NECK_Y": float(M.NECK_AT[1]), "NECK_Z": float(M.NECK_AT[2]), "NECK": float(M.NECK),
+    root = TT.ROOT - TT.HIP
+    out = {"FOOT_F": float(TT.FOOT_LONG[0]), "FOOT_H": float(TT.FOOT_LONG[2]), "BONE_F": tuple(float(v) for v in TT.BONE[0]), "BONE_H": tuple(float(v) for v in TT.BONE[2]),
+           "ROOT_IN": float(-root[1, 0]), "ROOT_Z": float(root[0, 2]), "POLE_X": POLE[0], "POLE_Y": POLE[1], "POLE_Z": POLE[2],
+           "PLAN_X": PLAN[0], "PLAN_Z": PLAN[1], "NECK_Y": float(M.NECK_AT[1]), "NECK_Z": float(M.NECK_AT[2]), "NECK": float(M.NECK),
            "REST_OUT": float(r["out"]), "REST_LOOK": tuple(float(v) for v in r["look"]), "RS": tuple(float(v) for v in r["spread"])}
     for j in range(4):
         out[f"RA{j}"], out[f"RT{j}"], out[f"RP{j}"] = (tuple(float(v) for v in r[k][j]) for k in ("ankle", "toe", "palm"))
@@ -627,7 +641,7 @@ def of_world(turtles, i):
 
 def of_record(x, spread, R, L):
     """The same from what a world sends (terrarium.py's header): x the numbers beyond the record."""
-    foot = x[3:15].reshape(4, 3) * 1.25 * TT.LEG[:, None] + TT.HIP
+    foot = x[3:15].reshape(4, 3) * 1.25 * TT.REC_LEG[:, None] + TT.REC_HIP
     return dict(ankle=foot, toe=x[15:27].reshape(4, 3), palm=x[27:39].reshape(4, 3), spread=spread, out=float(x[0]), look=x[1:3] * 1.2, up=R[1])
 
 
