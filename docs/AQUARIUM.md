@@ -200,8 +200,9 @@ The size sent is the deployment's render size (`--size`; `--size-shared` for eac
 | | RTX 4060 (south) | P4000 (north) |
 |---|---|---|
 | 4K, lines drawn | jellies 2160, open ocean 1900 to 2160, deep sea 1660, penguins 1450, big tank, planted and cichlid 1080 | jellies 1440 |
-| 60 a second in 1440p only | reef 965 lines, kelp, home reef, goldfish, terrarium | open ocean 1109 lines |
-| not 60 even at half of 1440p | | reef 45, big tank 50, penguins 53, and the rest |
+| 60 a second in 1440p only | reef 965 lines | open ocean 1109 lines (51 to 59) |
+| not 60 even at half of 1440p | | penguins 53, big tank 48 to 51, reef 45, cichlid 41, planted 40, deep sea 31 to 34 |
+| too much in 4K, not measured in 1440p that night | kelp 48, home reef 51, terrarium 49, goldfish 56 (in 4K) | the same four, 17 to 25 (in 4K) |
 
 **Openings.** While the painting moves, two streams go through the card's one encoder: the engine's and the renderer's. In 4K60 HDR that takes 120 pictures a second; the P4000 does 91 and the 4060 115 at the usual preset. So for those seconds the renderer's is quick (`Profile.beside`, P1) and on the P4000 1440p (`live.beside_size`). The engine's own stream afterwards is marked `relaxed`: the page lets it run 0.8 s ahead instead of jumping to its edge. Measure with `tools/room/start_profile.py`.
 
