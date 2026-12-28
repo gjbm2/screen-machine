@@ -68,17 +68,25 @@ float face = step(0.5, T.x);
 float3 n = normalize(VN - float3(-(1.0 - face) * gy, gx, face * gy) * Relief);
 float3 orm = Orm.Sample(OrmSampler, UV).rgb;
 Nrm = n; Rough = orm.g; Ao = orm.r;
-return VC.rgb * 1.6 * Bc.Sample(BcSampler, UV).rgb;
+float3 c = VC.rgb * 1.6 * Bc.Sample(BcSampler, UV).rgb;
+// the face against the glass (28 Dec, a near-black band on the TVs): the lamps stand above and behind it and the bed's own top shades it from them, but
+// light comes down between the grains: as much as the lamps' level, most at the top and less every 3 cm down (its points' alpha is .50 + .42 k^2, k from
+// the picture's bottom edge, 0, to the top, 1; the face is about 5.5 cm high), never black
+float k = sqrt(saturate((VC.a - 0.50) / 0.42));
+Glow = face * Level * c * 0.8 * (0.15 + 0.85 * exp(-(1.0 - k) * 0.055 / 0.03));
+return c;
 """
 
 
 def gravel():
+    from aq_lib import eal
     g = S.graph("Set_Gravel")
     c = g.custom("gravel", GRAVEL, {"UV": g.node("TextureCoordinate"), "T": g.node("TextureCoordinate", coordinate_index=1), "VC": g.vertex_colour(),
                                      "VN": g.node("VertexNormalWS"), "Bc": g.texture("Bc", "T_Goldfish_Gravel_BC"), "Nm": g.texture("Nm", "T_Goldfish_Gravel_N", "NORMAL"),
-                                     "Orm": g.texture("Orm", "T_Goldfish_Gravel_ORM", "LINEAR_COLOR"), "Relief": g.scalar("Relief", 1.0)}, 3,
-                 [("Nrm", 3), ("Rough", 1), ("Ao", 1)])
-    g.outputs(c, BASE_COLOR="return", NORMAL="Nrm", ROUGHNESS="Rough", AMBIENT_OCCLUSION="Ao")
+                                     "Orm": g.texture("Orm", "T_Goldfish_Gravel_ORM", "LINEAR_COLOR"), "Relief": g.scalar("Relief", 1.0),
+                                     "Level": g.once("CollectionParameter", collection=eal.load_asset(aq_tank_shell.OWN + "/MPC_TankShell"), parameter_name="Lamp")}, 3,
+                 [("Nrm", 3), ("Rough", 1), ("Ao", 1), ("Glow", 3)])
+    g.outputs(c, BASE_COLOR="return", NORMAL="Nrm", ROUGHNESS="Rough", AMBIENT_OCCLUSION="Ao", EMISSIVE_COLOR="Glow")
     g.done()
 
 
@@ -268,6 +276,26 @@ def level_at(screen="south-screen", animals="none", exposure=EXPOSURE):
         level(screen, animals)
     finally:
         _EXPOSURE[0] = EXPOSURE
+
+
+def level_shadows(screen="south-screen", animals="none", keep="all"):
+    """level(), then which pieces of each hood lamp under water cast a shadow: "all" (as the record says), "middle" (the middle piece of each bar
+    only), "none". For measuring what the lamps' shadows cost on one card (28 Dec, the P4000); the level is not saved with it."""
+    import re
+    import unreal
+    level(screen, animals)
+    if keep == "all":
+        return
+    for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if not isinstance(a, unreal.RectLight):
+            continue
+        m = re.search(r"lamp (\d+) under water (\d+)$", str(a.get_actor_label()))
+        c = a.get_component_by_class(unreal.RectLightComponent)
+        if not m or not c.get_editor_property("cast_shadows"):
+            continue
+        on = keep == "middle" and m.group(2) == "1"
+        c.set_editor_property("cast_shadows", on)
+        aq_scene.log("goldfish: lamp", a.get_actor_label(), "casts a shadow" if on else "casts none")
 
 
 def still_exr(out_dir, width=1280, height=720, warmup=60, percent=60, quality="laptop"):

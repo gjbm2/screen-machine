@@ -32,6 +32,9 @@ MESH = f"/Game/Aquarium/{NAME}/SM_{NAME}_Common"
 LIGHT = {"paint": [.055, .080, .095], "sand": [.40, .36, .29], "ruffle": .06, "veil": [.035, .045, .05]}
 LAMPS = {"south-screen": [{"x": 0.0, "above": .30, "z": -.30, "length": 1.3, "width": .035, "cone": 60.0, "colour": [1.0, .98, .93], "power": 2.6}],
          "north-screen": [{"x": 0.0, "above": .30, "z": -.30, "length": 1.3, "width": .035, "cone": 60.0, "colour": [1.0, .98, .93], "power": 2.6}]}
+# of each bar's pieces under water, only the middle one casts a shadow (28 Dec, the P4000 at 2560 x 1440: 26.7 -> 21.9 ms, the lights 8.3 -> 4.2; the
+# bar's shadows are soft and look the same, goldfish_v3_s_all beside goldfish_v3_s_mid)
+SHADOWED = "middle"
 # a nearer still of each TV: x0, x1 from the glass's middle and y0 above its bottom edge, metres; the hero is posed in the first
 CLOSE = {"south-close": ("south-screen", -.05, .50, .02), "north-close": ("north-screen", -.45, .10, .02)}
 # the hero: a red-orange common cruising past over open gravel in the castle tank, 14 cm behind the glass, side on
@@ -64,6 +67,12 @@ def record() -> None:
     p = the_panes()
     f = TE.write(VIEW, NAME, shells(), p)
     rec = json.loads(f.read_text())
+    if SHADOWED == "middle":
+        for sc in rec["screens"].values():
+            for j in {l["which"][0] for l in sc["lights"]}:
+                cast = [l for l in sc["lights"] if l["which"][0] == j and l["shadows"]]
+                for i, l in enumerate(cast):
+                    l["shadows"] = i == len(cast) // 2
     for name, (screen, *window) in CLOSE.items():
         rec["cameras"][name] = TE.camera(part_of(p[screen], *window))
     f.write_text(json.dumps(rec, indent=1))
