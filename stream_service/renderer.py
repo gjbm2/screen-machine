@@ -1717,6 +1717,8 @@ class Engine:
         config_msg = {"type": "config", "codec": self.profile.codec, "codec_string": scfg.codec_string,
                       "width": self.w, "height": self.h, "fps": self.fps, "timescale": TIMESCALE,
                       "frame_duration": self.frame_dur, **({"hdr": True} if self.profile.hdr else {}), **({"follows": True} if follows else {})}
+        if getattr(self.profile, "quick", False) and not follows:       # the painting before a scene's own stream: a jump to the edge halts it for 0.3 s
+            config_msg["relaxed"] = True
         self.post(self.listener.on_encoder_config, scfg, config_msg, bytes([MSG_INIT]) + init)
 
     def _on_frame(self, frame_id: int, key: bool, sample: bytes, t_encoded: float) -> None:

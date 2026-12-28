@@ -48,6 +48,7 @@ const REFILL_WINDOW_MS = 3000;
 const REFILL_EVERY_MS = 10_000;
 const REFILL_MAX_MS = 1500;
 const NO_PROGRESS_MS = 3000;
+const EVICT_CLEAR_S = 0.4;
 const EVICT_KEEP_S = 10;
 
 export interface MediaConfig {
@@ -499,6 +500,8 @@ export class MseLivePlayer {
   /**
    * Remove played data, cutting just before a keyframe: MSE extends a remove() to the next random-access
    * point, so cutting elsewhere would also take the GOP being played (lab finding, client.js evict()).
+   * Well before it: in a scene's own stream that runs below 60 a second a keyframe begins up to a few slots earlier
+   * than its fragment says, and a cut after it took 0.65 s that had yet to be shown (28 Dec, 10 s into the stream).
    */
   private evict(force: boolean): boolean {
     const sb = this.sb;
@@ -513,7 +516,7 @@ export class MseLivePlayer {
       else break;
     }
     if (k === null) return false;
-    const end = k - 0.5 / this.fps;
+    const end = k - EVICT_CLEAR_S;
     if (end <= b.start(0)) return false;
     try {
       sb.remove(0, end);
