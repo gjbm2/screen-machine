@@ -433,7 +433,8 @@ S = aq_scene.Scene("OpenOcean", scalars={"Moment": 0.0, "Step": 0.0, "Storm": 0.
 # breeze gives at about 0.75 (aquarium/scene/open-ocean-day.yaml, wind), to six times it at 1, the water storms: torn grey window, white water in patches,
 # clouds of bubbles a metre or two down under it, its sun dimmed and broken (aq_open_water.py, `storm`; Shaders/open_water*.hlsl).
 STORM = {"from": 1.6, "to": 6.0}
-W = aq_open_water.Water(S, storm=STORM)
+GOLD = {"from": 0.8, "to": 0.35}           # dawn and dusk: the low sun's colour in the window, its glints and the shafts near it
+W = aq_open_water.Water(S, storm=STORM, gold=GOLD)
 BIG, SHARK, SHARK_CM = ROOT + "/BigTank/", "SM_OpenOcean_Whaler", 100.0     # cm that the stroke takes a point of a shark of 2.3 m, and room to spare
 _with = {"tape": False}
 

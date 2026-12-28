@@ -5,6 +5,14 @@ float path = ow.water_path(WP, Cam, Fwd, Near);
 float3 extra = exp(-(ow.loss() - @OW_FOG@) * path);
 Albedo = saturate(float3(@OW_SHAFT@) * ow.daylight(ow.depth(WP * 0.01)) * extra);
 float3 own = ow.veil(normalize(WP - Cam)) * ow.loss() * extra;
+#if @OW_GOLDEN@
+{
+	// a low sun's shafts carry its colour near the surface, most looking towards it; a few metres down the water has taken the red. The water itself stays blue
+	float t = saturate(dot(normalize(WP - Cam), ow.to_sun()));
+	t *= t;
+	Albedo = ow.golden(Albedo, 1.2 * t * t * exp(-max(ow.depth(WP * 0.01), 0.0) / 4.0));
+}
+#endif
 #if @OW_STORMY@
 {
 	// under the white water of a gale, a metre or two down: torn clouds of bubbles that scatter the light from above, milky white, and rise and thin out.

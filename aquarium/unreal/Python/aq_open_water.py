@@ -117,11 +117,13 @@ class Water:
     surface_inputs: a function g -> {name: node} of what those two read besides.
     storm: {"from": 1.6, "to": 6.0}: this water can have a storm (ow.storm, 0..1), from when the swell is `from` times the scene's own first train until it is
     `to` times it (the breeze makes it so, service/breeze.py; a scene's day file has its wind), or as the scene's collection's `Storm` says, whichever is more
-    (a still's): the scene's Scene(..., scalars={"Storm": 0.0}). Without one, ow.storm is 0 and nothing of it is compiled."""
+    (a still's): the scene's Scene(..., scalars={"Storm": 0.0}). Without one, ow.storm is 0 and nothing of it is compiled.
+    gold: {"from": 0.8, "to": 0.35}: a low sun's colour shows in the window, the glints and the shafts near it (ow.gold), as the sun's colour (SunColor) has less
+    blue to its red than `from` (none: the level's own sun is 0.85) to all of it at `to`. Without it ow.gold is nothing and none of it is compiled."""
 
-    def __init__(self, S, water=None, above="open_water_above", ripple=None, mirror=None, surface_inputs=None, storm=None):
+    def __init__(self, S, water=None, above="open_water_above", ripple=None, mirror=None, surface_inputs=None, storm=None, gold=None):
         self.S, self._given, self._above, self._ripple, self._mirror, self._more = S, water, above, ripple, mirror, surface_inputs
-        self.storm = storm
+        self.storm, self.gold = storm, gold
         self.materials = {"water": self._volume, "backdrop": self._backdrop, "surface": self._surface, "sun": self._sun, "specks": self._specks}
 
     @property
@@ -147,6 +149,7 @@ class Water:
         s = "\n".join([self._read("open_water")] + [self._read(f) for f in files] + ([more] if more else []))
         s = s.replace("@OW_ABOVE@", self._read(self._above)).replace("@OW_SEA@", self._read("open_water_caustic") if sea else "")
         s = s.replace("@OW_STORM_SET@", "ow.storm = Storm;" if self.storm else "ow.storm = 0.0;").replace("@OW_STORMY@", "1" if self.storm else "0")
+        s = s.replace("@OW_GOLD_SET@", "ow.gold = Gold;" if self.gold else "ow.gold = float4(1, 1, 1, 0);").replace("@OW_GOLDEN@", "1" if self.gold else "0")
         for at, name in (("@OW_RIPPLE@", self._ripple), ("@OW_MIRRORED@", self._mirror)):
             s = s.replace(at, self._read(name) if name else "")
         for k, v in numbers(self.water).items():
@@ -180,6 +183,13 @@ class Water:
                         % (number(a0), number(float(self.storm["from"])), number(float(self.storm["to"] - self.storm["from"]))))
                 g.shared["ow storm"] = g.custom("ow storm", body, {"W": self._told(g, "Water"), "S0": self._told(g, "Surge0"), "Own": g.mpc("Storm")}, 1)
             out["Storm"] = g.shared["ow storm"]
+        if self.gold:
+            if "ow gold" not in g.shared:
+                body = ("float3 c = max(C.rgb, 1e-4); float k = saturate((%s - c.b / c.r) / %s); c = pow(c, 1.6); float l = dot(c, float3(0.2126, 0.7152, 0.0722)); "
+                        "return float4(min(c / max(l, 1e-4), 2.5), k * k * (3 - 2 * k));"
+                        % (number(float(self.gold["from"])), number(float(self.gold["from"] - self.gold["to"]))))
+                g.shared["ow gold"] = g.custom("ow gold", body, {"C": self._live(g, "SunColor", (*linear(w["sun"]["colour"]), 1.0))}, 4)
+            out["Gold"] = g.shared["ow gold"]
         return out
 
     def clock(self, g):

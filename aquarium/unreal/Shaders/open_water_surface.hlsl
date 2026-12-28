@@ -61,4 +61,13 @@ foam = saturate(foam * (1 + 1.5 * ow.storm) + 0.3 * ow.storm * smoothstep(0.5, 0
 #endif
 col = lerp(col, over * 0.45 + 0.25 * ow.storm * ow.lum3(ow.veil(float3(0, 0, 1))), (0.7 + 0.25 * ow.storm) * smoothstep(0.25 - 0.15 * ow.storm, 0.9 - 0.3 * ow.storm, foam));
 col *= ow.tint(path + @OW_NEUTRAL@);
+#if @OW_GOLDEN@
+// a low sun: the water takes the red out of all it holds within metres, but what comes straight in through the window, the sun itself, its bright patch and
+// the glints round it, is still gold seen from a few metres under, most towards the sun and less with the water between (underwater film of sunset at sea)
+{
+	float toward = saturate(dot(dir, us));
+	toward *= toward;
+	col = ow.golden(col, 1.6 * inside * share * (0.35 + 0.65 * toward) * exp(-max(path - 2.0, 0.0) / 16.0));
+}
+#endif
 return lerp(ow.veil(dir) * ow.tint(@OW_FAR@ + @OW_NEUTRAL@), col, exp(-@OW_FOG@ * max(path - @OW_FAR@, 0)));      // past the reach of the engine's fog it goes on here

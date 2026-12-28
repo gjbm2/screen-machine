@@ -275,10 +275,10 @@ extern "C" void lights(int n, const float* D, float depth, float* v, float* r) {
 """
 
 
-def build(w: dict, folder: Path, above="open_water_above", storm=None) -> ctypes.CDLL:
-    """The shaders of this water as a library. storm: as aq_open_water.Water's; then weather() sets how much."""
+def build(w: dict, folder: Path, above="open_water_above", storm=None, gold=None) -> ctypes.CDLL:
+    """The shaders of this water as a library. storm, gold: as aq_open_water.Water's; then weather() sets how much (and the gold from the sun's colour)."""
     A = _aq()
-    W, n, num = A.Water(A._S, water=w, above=above, storm=storm), A.numbers(w), A.number
+    W, n, num = A.Water(A._S, water=w, above=above, storm=storm, gold=gold), A.numbers(w), A.number
     node = lambda name, args, text, before="": f"{before}\nfloat3 {name}({args})\n{{\n{text}\n}}\n"      # noqa: E731
     volume = (node("N_volume", f"{_SEE}, float3& Albedo, {_MAP('Caustic', 'Slope')}, {_LIGHT}", W.code("open_water_volume", sea=True)) if storm
               else node("N_volume", f"{_SEE}, float3& Albedo, {_LIGHT}", W.code("open_water_volume")))
@@ -304,7 +304,8 @@ def build(w: dict, folder: Path, above="open_water_above", storm=None) -> ctypes
     main = main.replace("Al * SUNC * float3(FOG * 3.14159265f * STRENGTH * ray", "Al * SUNC * SUNCOL * float3(FOG * 3.14159265f * STRENGTH * SUNW * SHAFTS * ray")
     if storm:
         main = main.replace("N_volume(q * 100, C, fwd, near_ * 100, Al, Sun, Sky, T)", "N_volume(q * 100, C, fwd, near_ * 100, Al, CA, SS, SL, SS, Sun, Sky, T)")
-    weather = ("static float Storm = 0, SUNW = 1, SHAFTS = 1, SKY[4] = {1, 1, 1, 1}; static float3 SUNCOL(1);\n"
+    weather = ("static float Storm = 0, SUNW = 1, SHAFTS = 1, SKY[4] = {1, 1, 1, 1}; static float3 SUNCOL(1); static float4 Gold(1, 1, 1, 0);\n"
+               "extern \"C\" void golden(float r, float g, float b, float a) { Gold = float4(r, g, b, a); }\n"
                "extern \"C\" void weather(float storm, float sun, float shafts, const float* col, const float* sky) { Storm = storm; SUNW = sun; SHAFTS = shafts; "
                "SUNCOL = float3(col[0], col[1], col[2]); for (int k = 0; k < 4; k++) SKY[k] = sky[k]; }\n")
     text = _shim() + weather + _cpp(sea) + _cpp("\n".join(parts)) + "".join(f"#define {k} {v if isinstance(v, str) else num(v)}\n" for k, v in own.items()) + main + "}\n"
@@ -365,16 +366,22 @@ def bodies(kind: str, seed=3) -> np.ndarray:
 
 
 def picture(w: dict, things="", size=(480, 270), look=0.0, turn=0.0, half=22.0, eye=(-1.5, 0, 0), near=1.5, sea="round_b050", t=100.0, pane=None, above="open_water_above", folder=None,
-            storm=None, weather=None, swell=1.0):
+            storm=None, weather=None, swell=1.0, gold=None):
     """Scene light (h, w, 3) and what each pixel is. look, turn: degrees up and to the right; half: degrees from the middle to the top edge; or pane: a TV's (service/panes.py).
     storm: as aq_open_water.Water's. weather: {"storm": 0..1, "sun": times the level's, "shafts": the same, "color": [r, g, b] times the level's sun, "sky": [r, g, b, level]}:
     the collection's Sun and Sky as the plug-in writes them, the engine's sun as a day sets it. swell: times the scene's own."""
     import tempfile
-    lib = build(w, Path(folder or tempfile.mkdtemp(prefix="open-water-")), above, storm)
+    lib = build(w, Path(folder or tempfile.mkdtemp(prefix="open-water-")), above, storm, gold)
     if weather:
         g = {"storm": 0.0, "sun": 1.0, "shafts": 1.0, "color": [1.0, 1.0, 1.0], "sky": [1.0, 1.0, 1.0, 1.0], **weather}
         col, sky = np.array(g["color"], np.float32), np.array(g["sky"], np.float32)
         lib.weather(ctypes.c_float(g["storm"]), ctypes.c_float(g["sun"]), ctypes.c_float(g["shafts"]), _ptr(col), _ptr(sky))
+        if gold:                                   # as aq_open_water.Water.light's "ow gold" works it out from the sun's colour
+            c = np.maximum(np.array(_aq().linear(w["sun"]["colour"]), float) * col, 1e-4)
+            k = float(np.clip((gold["from"] - c[2] / c[0]) / (gold["from"] - gold["to"]), 0, 1))
+            c = c ** 1.6
+            hue = np.minimum(c / max(float(c @ [0.2126, 0.7152, 0.0722]), 1e-4), 2.5)
+            lib.golden(*(ctypes.c_float(float(v)) for v in (*hue, k * k * (3 - 2 * k))))
     kept = give_maps(lib, renders() / "sea" / sea)
     if pane is not None:
         cam, ll, lr, ul = (_unreal(np.asarray(pane[k], float)) for k in ("eye", "ll", "lr", "ul"))

@@ -6,6 +6,7 @@ struct OpenWater {
 	float4 sun, sky;                     // the collection's: towards the sun under water and its level; the sky light's colour and level
 	float clock;                         // the water's, seconds: it starts again every 3000 s and everything here fits into that
 	float storm;                         // 0 .. 1: a gale over this water (aq_open_water.Water(storm=...)); for any other scene always 0, and every use of it folds away
+	float4 gold;                         // a low sun's warmth (aq_open_water.Water(gold=...)): rgb its hue at a luminance of 1, a how much; else (1, 1, 1, 0)
 
 	float3 to_sun() { return normalize(sun.xyz); }
 	float depth(float3 p) { return @OW_SURFACE@ - p.z; }
@@ -75,6 +76,8 @@ struct OpenWater {
 		return lerp(a, b, f.z);
 	}
 	float3 lum3(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)).xxx; }
+	// a colour as bright as it was, in the low sun's hue, by k of the sun's warmth
+	float3 golden(float3 c, float k) { return lerp(c, lum3(c) * gold.rgb, saturate(k * gold.a)); }
 @OW_SEA@
 };
 OpenWater ow;
@@ -82,6 +85,7 @@ ow.sun = Sun;
 ow.sky = Sky;
 ow.clock = Clock;
 @OW_STORM_SET@
+@OW_GOLD_SET@
 // a storm's sky is overcast and its surface white: less of the sun comes down, and less from all round (dimmed again by the white water itself in the sun's light function)
 ow.sun.w *= 1 - 0.65 * ow.storm;
 ow.sky.w *= 1 - 0.55 * ow.storm;
