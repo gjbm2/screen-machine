@@ -195,6 +195,16 @@ viewer  -> {"op":"idr"} | {"op":"params","daylight":0.4,"viewpoint":0.5}
 ```
 The size sent is the deployment's render size (`--size`; `--size-shared` for each when several windows are open), not the viewer's: the scene scales it. When the number of windows changes, the views are opened again at the new size.
 
+**How much is drawn, and what is kept of it (28 Dec).** A scene's record may ask for larger views (`size: 3840x2160`). `service/fit.py` then finds, per card and scene, how much of that height the card can draw itself at 60 a second (0.5 to 1; the upscaler makes the rest), and keeps it in the state file `aquarium_fit.json`, so the scene opens at it the next time: every step is a hitch of about 80 ms. A card that is late for 10 s with half of a 4K view goes back to `--size` and does not try again for a month. Nothing is learned for 20 s after a screen joins. Put in another card: delete the file.
+
+| | RTX 4060 (south) | P4000 (north) |
+|---|---|---|
+| 4K, lines drawn | jellies 2160, open ocean 1900 to 2160, deep sea 1660, penguins 1450, big tank, planted and cichlid 1080 | jellies 1440 |
+| 60 a second in 1440p only | reef 965 lines, kelp, home reef, goldfish, terrarium | open ocean 1109 lines |
+| not 60 even at half of 1440p | | reef 45, big tank 50, penguins 53, and the rest |
+
+**Openings.** While the painting moves, two streams go through the card's one encoder: the engine's and the renderer's. In 4K60 HDR that takes 120 pictures a second; the P4000 does 91 and the 4060 115 at the usual preset. So for those seconds the renderer's is quick (`Profile.beside`, P1) and on the P4000 1440p (`live.beside_size`). The engine's own stream afterwards is marked `relaxed`: the page lets it run 0.8 s ahead instead of jumping to its edge. Measure with `tools/room/start_profile.py`.
+
 `daylight` is the hour on the reef: 1 morning with the sun low on the left, 0.7 noon with it almost overhead, 0.45 golden with it low on the right, 0.2 dusk, 0.1 moonrise, 0 a moonlit
 midnight; or `"auto"`, the clock on the wall (`aquarium/scene/day.yaml`, read by `service/daylight.py`). At noon the light is the level's own but for its direction. A jump takes 6 to 8 s: the
 sun dims, turns while nobody can see it, and comes back, so that the caustics never sweep over the sand. There is one reef: the last viewer to send a `daylight` sets it for all.

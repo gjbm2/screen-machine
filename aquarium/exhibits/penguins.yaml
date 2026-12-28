@@ -13,6 +13,7 @@
 #   line is needed; the level keeps its tone curve, so `hdr` stays as the default (its headroom: engine.md). `lines` left to the default (half): not yet seen moving.
 map: /Game/Aquarium/Penguins/Penguins
 label: the penguins
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
 world: aquarium.service.world.penguins:World
 cast: aquarium.service.world.penguins:Cast
 events: aquarium.service.world.penguins:EVENTS

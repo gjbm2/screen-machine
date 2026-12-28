@@ -27,6 +27,7 @@
 #   the level /Game/Aquarium/Planted/Planted and everything under /Game/Aquarium/Planted/, made by the engine jobs.
 map: /Game/Aquarium/Planted/Planted
 label: the planted tanks
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
 world: aquarium.service.world.planted:World
 cast: aquarium.service.world.planted:Cast
 events: aquarium.service.world.planted:EVENTS

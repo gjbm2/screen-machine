@@ -65,6 +65,13 @@ def test_a_card_that_cannot_do_4k_goes_back_to_its_own_size_and_knows_it_the_nex
     assert Fit(tmp_path / "fit.json", 1).too_big("reef in 4K") and not Fit(tmp_path / "fit.json", 0).too_big("reef in 4K")
 
 
+def test_a_painting_that_closes_over_the_scene_does_not_push_it_down():
+    f, seen = run(lambda s: 10.0 + s, n=30)
+    was = f.share
+    assert not any(f.look(21.0, 50.0, 60.0, t) for t in (60, 62, 64, 66)) and not f.look(11.0, 60.0, 60.0, 68) and f.share == was
+    assert any(f.look(21.0, 50.0, 60.0, t) for t in range(70, 90, 2)) and f.share < was
+
+
 def test_nothing_is_learned_while_a_painting_moves(tmp_path):
     f = Fit(tmp_path / "fit.json", 0)
     f.start(0.67, "reef")

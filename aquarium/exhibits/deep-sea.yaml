@@ -4,6 +4,7 @@
 # so it has no files of its own in the slot.
 map: /Game/Aquarium/DeepSea/DeepSea
 label: the deep sea
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
 world: aquarium.service.world.deep_sea:World
 cast: aquarium.service.world.deep_sea:Cast
 events: aquarium.service.world.deep_sea:EVENTS

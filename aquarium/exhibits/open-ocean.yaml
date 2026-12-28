@@ -2,6 +2,7 @@
 # Its world reads the repo's own scene file, so it has no files of its own in the slot.
 map: /Game/Aquarium/OpenOcean/OpenOcean
 label: the open ocean
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
 world: aquarium.service.world.open_ocean:World
 cast: aquarium.service.world.open_ocean:Cast
 events: aquarium.service.world.open_ocean:EVENTS

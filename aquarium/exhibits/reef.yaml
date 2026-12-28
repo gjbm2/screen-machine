@@ -1,6 +1,7 @@
 # The coral reef. One file a scene: aquarium/exhibits/README.md says what each line means.
 map: /Game/Aquarium/Reef
 label: the coral reef
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
 events: aquarium.service.world:EVENTS
 files: [reef.json, reef_sdf.npz]
 day: day.yaml

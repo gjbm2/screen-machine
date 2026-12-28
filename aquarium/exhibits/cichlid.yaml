@@ -2,6 +2,7 @@
 # Its world reads the repo's own scene files (cichlid.json, cichlid_stones.json), so it has no files of its own in the slot.
 map: /Game/Aquarium/Cichlid/Cichlid
 label: the cichlid tank
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
 world: aquarium.service.world.cichlid:World
 cast: aquarium.service.world.cichlid:Cast
 events: aquarium.service.world.cichlid:EVENTS

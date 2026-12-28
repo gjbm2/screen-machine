@@ -22,6 +22,7 @@ log = logging.getLogger("aquarium")
 
 STEPS = (0.5, 0.58, 0.67, 0.77, 0.88, 1.0)
 GOOD, BAD = 3, 2                    # readings in a row before a step up, and down
+LATE, NEW_S = 5, 12.0               # ... and down, once it has held a share this long: a painting that closes over the scene keeps the card busy for 5 s
 FULL = 0.88                         # of a frame's time: a step up may not be expected to need more
 FIXED = 0.4                         # of a frame's time does not grow with its pixels (27 Dec, the jellies in 4K on the 4060: 6.1 ms at 0.58 and 9.1 at 1.0,
                                     # so half). Reckoned a little less, so a step that was taken has room left
@@ -89,12 +90,13 @@ class Fit:
         if not self.kept and now - self.at >= SETTLED_S and not over:
             self.kept = True
             self._keep()
+        late = self.bad >= (BAD if now - self.at < NEW_S else LATE)
         if self.good >= GOOD:
             self.share = up
-        elif self.bad >= BAD and self._down():
+        elif late and self._down():
             self.barred[self.share] = now + BARRED_S
             self.share = self._down()
-        elif self.bad >= BAD and self.large:
+        elif self.bad >= LATE and self.large and not self._down():         # (for a month: so never on two readings after a cold start)
             self.big[self.large] = time.time()
             self._write(f"{self.card} / {self.large}", [0.0, 0.0, time.time()])
         else:

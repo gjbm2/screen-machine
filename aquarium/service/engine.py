@@ -305,7 +305,7 @@ class Engine:
                     self.say_panel(view)
                     if hdr and house.hub.gain(view) != gain:         # it was turned meanwhile
                         await self._ask("view_gain", view=view.index, gain=house.hub.gain(view))
-                else:
+                elif not self.leaving:                               # refused; if the scene changed meanwhile the next one asks at once (28 Dec: 5 s lost)
                     self.sync_after = time.monotonic() + VIEW_RETRY_S
 
     def _to_open(self) -> set[str]:
