@@ -84,9 +84,11 @@ def test_a_glide_dies_away():
 
 def test_the_tank_holds_together_with_its_sharks_on_their_own_bodies():
     from aquarium.service.world import bigtank
+    from aquarium.tools import bigtank_shark_swim as SS
     w = bigtank.World(None, 3, propel="shark")
-    sharks = [a for a in w.animals if getattr(a, "in_water", False)]
-    assert len(sharks) == 3 and len(w.waters) == 1
+    sharks = [a for a, k in zip(w.animals, w.kind) if k["make"] == "shark"]                 # the grouper has a water of its own
+    assert len(sharks) == sum(k["count"] for k in w.cast.species if k["make"] == "shark")
+    assert all(getattr(a, "in_water", False) for a in sharks) and sum(isinstance(x, SS.Water) for x in w.waters) == 1
     for _ in range(40 * 60):
         w.step()
     for a in sharks:
@@ -94,8 +96,8 @@ def test_the_tank_holds_together_with_its_sharks_on_their_own_bodies():
         assert w.tank["floor"] < a.pos[1] < w.tank["surface"] and a.pos[2] < 0
         assert .5 * a.k.speed < a.speed < 1.5 * a.k.speed
     assert len(w.message(1, 0.0)) > 0
-    old = bigtank.World(None, 3, propel="path")                   # no kind named: every animal on the old motion, whatever the scene file says
-    assert not old.waters and not any(getattr(a, "in_water", False) for a in old.animals)
+    old = bigtank.World(None, 3, propel="path")                   # no kind named: the sharks on the old motion, whatever the scene file says
+    assert not any(isinstance(x, SS.Water) for x in old.waters) and not any(getattr(a, "in_water", False) for a, k in zip(old.animals, old.kind) if k["make"] == "shark")
 
 
 # ------------------------------------------------------------------------------------------------------------ the green turtle
@@ -128,7 +130,7 @@ def test_the_tank_holds_together_with_its_turtle_on_its_own_flippers():
     from aquarium.tools import bigtank_turtle_swim as TS
     w = bigtank.World(None, 3, propel="turtle")
     turtles = [a for a in w.animals if isinstance(a, TS.SwimTurtle)]
-    assert len(turtles) == 1 and len(w.waters) == 1 and isinstance(w.waters[0], TS.Water)
+    assert len(turtles) == 1 and sum(isinstance(x, TS.Water) for x in w.waters) == 1      # (the grouper has a water of its own)
     w.event("turtle_breathe")
     top = -9.0
     for _ in range(60 * 60):
@@ -140,7 +142,7 @@ def test_the_tank_holds_together_with_its_turtle_on_its_own_flippers():
     assert 0 <= t.speed < .9
     assert top > w.tank["surface"] - .6                           # short of air, it has climbed by its flippers
     assert len(w.message(1, 0.0)) > 0
-    old = bigtank.World(None, 3)                                  # the published scene has no "propel": the live tank's turtle is on the old motion
+    old = bigtank.World(None, 3, propel="path")                   # the turtle on the old motion when the scene does not name it
     assert not any(isinstance(x, TS.Water) for x in old.waters) and not any(isinstance(a, TS.SwimTurtle) for a in old.animals)
 
 

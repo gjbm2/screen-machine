@@ -107,6 +107,8 @@ def step(s, dt, animals=(), tick=0, skin=None):
     s.t += dt
     s.skin = skin or (lambda j: animals[j].hull()[:, :3])
     s._walls()
+    if s.placed < 1 and animals:                                   # none starts beside a big animal (School._place: plain numpy already)
+        s._place(animals)
     if tick % SC.THINK == s.look:
         s.wants(animals, SC.THINK * dt)
         s.looked = s.t

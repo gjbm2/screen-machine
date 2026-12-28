@@ -209,7 +209,8 @@ class World:
             self.animals.append(a)
             self.kind.append(s)
             self.place.append(k)
-            self.next[slot] = self.rng.uniform(0, s["act"]["gap_s"][1])     # it begins somewhere in the middle of its day
+            self.next[len(self.animals) - 1] = self.rng.uniform(0, s["act"]["gap_s"][1])     # it begins somewhere in the middle of its day (by its
+                                                                                             # place among the animals, as _urges reads it: not its slot)
         # those that move only by their bodies: each kind of body has its own water (its class's `Water(animals, tank, seed)`, with `step(dt)`),
         # which answers each step with where its animals now are
         self.waters = []
