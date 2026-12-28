@@ -38,6 +38,7 @@ from . import config, engine as engines, views
 from .breeze import Breeze
 from .daylight import RAMP_S, Day
 from .engine import CARDS_S, Engine
+from .fit import COMES_S, GOES_S
 from .hub import Hub, View
 from .link import Door
 from .supervisor import CHANGING, FAILED, IDLE, LIVE, OFF, STARTING
@@ -424,6 +425,8 @@ class Service:
         log.info("viewer for %s (%s%s), %s: %d watching", screen, q.get("screen"), "" if viewer.real else ", only looking", exhibit, self.hub.viewers)
         self.follow()
         engine = self.drawn.get(screen, self.engines[0])
+        if viewer.real:
+            engine.fit.busy(COMES_S, time.monotonic())
         if exhibit != self.exhibit.name:
             viewer.tell(self._elsewhere() if self.hub.wanted() != exhibit else
                         {"state": "starting", "why": "another scene is closing", "eta_s": round(engine.sup.load_s)})
@@ -437,7 +440,10 @@ class Service:
         finally:
             pump.cancel()
             self.hub.leave(view, viewer)
-            self.drawn.get(screen, self.engines[0]).say_panel(view)
+            engine = self.drawn.get(screen, self.engines[0])
+            engine.say_panel(view)
+            if viewer.real:
+                engine.fit.busy(GOES_S, time.monotonic())
             log.info("viewer for %s left: %d watching, it got %d frames, %d dropped", screen, self.hub.viewers, viewer.sent,
                      viewer.dropped)
             self.follow()

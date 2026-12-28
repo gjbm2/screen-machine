@@ -56,6 +56,24 @@ def test_no_reading_changes_nothing():
     assert not any(f.look(0.0, 60.0, 60.0, i) for i in range(20)) and f.share == 0.5
 
 
+def test_a_card_that_cannot_do_4k_goes_back_to_its_own_size_and_knows_it_the_next_time(tmp_path):
+    f = Fit(tmp_path / "fit.json", 1)
+    f.start(0.5, ("reef", (3840, 2160)), "reef in 4K")
+    assert not f.too_big("reef in 4K") and any(f.look(34.0, 28.0, 60.0, t) for t in range(0, 20, 2)) and f.too_big("reef in 4K")
+    f.start(0.5, ("reef", (2560, 1440)))
+    assert not any(f.look(22.0, 45.0, 60.0, t) for t in range(20, 60, 2)), "there is nothing smaller"
+    assert Fit(tmp_path / "fit.json", 1).too_big("reef in 4K") and not Fit(tmp_path / "fit.json", 0).too_big("reef in 4K")
+
+
+def test_nothing_is_learned_while_a_painting_moves(tmp_path):
+    f = Fit(tmp_path / "fit.json", 0)
+    f.start(0.67, "reef")
+    f.busy(20.0, 0.0)
+    f.busy(8.0, 5.0)                                                # a shorter one does not end it
+    assert not any(f.look(18.0, 50.0, 60.0, t) for t in range(0, 20, 2)) and not f.barred
+    assert not any(f.look(13.0, 60.0, 60.0, t) for t in range(20, 60, 2)) and f._read()["0 / reef"][:2] == [0.67, 0.0]
+
+
 def test_the_first_pictures_of_a_scene_do_not_count():
     f = Fit()
     f.start(0.667, "jellies")

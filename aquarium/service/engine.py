@@ -287,7 +287,7 @@ class Engine:
             if not self.set_up or not self.link.control:
                 return
             mine = house.screens(self)
-            size = opts.size_shared if opts.size_shared and len(mine) > 1 else house.exhibit.size or opts.size
+            size = self._size(mine)
             for s in self.open - mine | (self.open if size != self.view_size else set()):
                 await self._ask("view_close", view=house.hub.view(s).index)
                 self.open.discard(s)
@@ -311,13 +311,24 @@ class Engine:
     def _to_open(self) -> set[str]:
         """Its watched screens with no view open, or one seen from where nobody stands any more, or in SDR where HDR is wanted, or the other way,
         or drawn larger or smaller than its card can do. Such a view goes on without a break."""
-        stand, share = self.house.strength(), self._share()
-        return {s for s in self.house.screens(self) if s not in self.open or self.seen_from.get(s) != stand
+        stand, share, mine = self.house.strength(), self._share(), self.house.screens(self)
+        return {s for s in mine if s not in self.open or self._size(mine) != self.view_size or self.seen_from.get(s) != stand
                 or self.in_hdr.get(s, False) != self.house.hdr(s) or self.shares.get(s) != share}
 
+    def _large(self) -> str:
+        return f"{self.house.exhibit.name} at {self.house.exhibit.size}"
+
+    def _size(self, mine: set[str]) -> tuple[int, int]:
+        """What its views are drawn at: the scene's own size, unless this card cannot keep up with that."""
+        opts, own = self.house.opts, self.house.exhibit.size
+        if opts.size_shared and len(mine) > 1:
+            return opts.size_shared
+        return own if own and not self.fit.too_big(self._large()) else opts.size
+
     def _share(self) -> float:
-        mine = self.house.screens(self)
-        return self.fit.start(self.house.resolution(self.view_size[1]), (self.house.exhibit.name, self.view_size, len(mine), any(map(self.house.hdr, mine))))
+        mine, size = self.house.screens(self), self.view_size
+        return self.fit.start(self.house.resolution(size[1]), (self.house.exhibit.name, size, len(mine), any(map(self.house.hdr, mine))),
+                              self._large() if size[1] > self.house.opts.size[1] else None)
 
     # -- the service's rounds
 
@@ -406,7 +417,8 @@ class Engine:
                 self.stats = reply
                 if self.sup.state == LIVE and self.open == self.house.screens(self) and not self.leaving and self.fit.look(
                         reply.get("gpu_ms", 0.0), reply.get("fps", 0.0), self.house.opts.fps, time.monotonic()):
-                    log.info("engine%s draws %.0f %% of the picture's height now (%.1f ms a frame)", self.name, 100 * self.fit.share, reply["gpu_ms"])
+                    log.info("engine%s draws %.0f %% of the picture's height now, of %d lines (%.1f ms a frame)", self.name, 100 * self.fit.share,
+                             self._size(self.house.screens(self))[1], reply["gpu_ms"])
                     self.follow()
 
     def status(self) -> dict:

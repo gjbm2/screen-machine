@@ -210,6 +210,20 @@ def test_one_engine_that_dies_leaves_the_other_screens_picture_alone(monkeypatch
     run(monkeypatch, go)
 
 
+def test_a_scene_in_4k_goes_back_to_the_smaller_size_on_the_card_that_cannot(monkeypatch):
+    async def go(h, svc):
+        a, b = h.join(A, "jellies"), h.join(B, "jellies")
+        await until(lambda: a.frames and b.frames)
+        assert h.fake(0).of("view_open", "w") == h.fake(1).of("view_open", "w") == [3840]        # its record's own size
+        late = svc.engines[1]
+        late.fit.big[late._large()] = time.time()                                                # as Fit.look does it
+        await until(lambda: h.fake(1).of("view_open", "w")[-1] == 2560)
+        drain(a, b)
+        await until(lambda: got(a) and got(b))
+        assert h.fake(0).of("view_open", "w") == [3840]
+    run(monkeypatch, go, "--size", "2560x1440", "--adapter", "0", "--adapter", "1")
+
+
 def test_a_card_that_cannot_start_leaves_its_screen_to_the_other(monkeypatch):
     async def go(h, svc):
         h.dead.add(svc.engines[1])

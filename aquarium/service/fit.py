@@ -6,6 +6,9 @@ scene's own share draws a little less than it (GIVE), for a picture that hitches
 
 Every step is a hitch of 70 to 90 ms, and once 800 (28 Dec), and they all came in the first half minute, when people look. So what a card settled at is
 kept in a file, with the step that was too much for it, and the scene opens at that the next time.
+
+A scene may ask for larger views than the machine's own size (4K: its record's `size`). A card that is late even with the least of those goes back
+to the machine's size, and that is remembered as well (`too_big`): the P4000 needs 12 ms more for the upscaling alone, the RTX 4060 4 (28 Dec).
 """
 from __future__ import annotations
 
@@ -26,7 +29,10 @@ FIRST_S = 5.0                       # what a scene's first pictures cost says no
 OVER = 0.98
 GIVE = 0.75                         # of the scene's own share: the least a card that is late may go down to
 BARRED_S = 600.0                    # a step that turned out too much is left alone this long
+COMES_S, GOES_S = 20.0, 8.0          # after a real screen has come or gone its painting moves, and the card draws and sends that too: no reading counts
+                                    # (28 Dec: the reef went from 0.67 to 0.5 in those seconds, and would have been kept there)
 SETTLED_S = 20.0                    # a share that has held this long is where it opens the next time
+BIG_BAR_S = 30 * 86400.0            # a size that was too much is tried again after this
 KEPT_BAR_S = 3 * 86400.0            # and from the file for days: a scene is made lighter now and then, and the machine is not always as busy
 
 
@@ -35,14 +41,19 @@ class Fit:
         self.file, self.card = file, card
         self.at = 0.0                       # when the share last changed
         self.kept = False
+        self.large: str | None = None
+        self.big: dict[str, float] = {}     # the sizes that were too much, and when that was seen
+        self.quiet_at = 0.0                 # from when readings count
         self.least = self.share = 0.0
         self.barred: dict[float, float] = {}
         self.good = self.bad = 0
         self.since: float | None = None     # the first reading
         self.of: object = None
 
-    def start(self, least: float, of: object) -> float:
-        """The share to draw at. Another scene, or another number of views (`of`), begins again at the least."""
+    def start(self, least: float, of: object, large: str | None = None) -> float:
+        """The share to draw at. Another scene, or another number of views (`of`), begins again at the least.
+        large: what to remember this size by if the card is late with all of it (there is a smaller one)."""
+        self.large = large
         if of != self.of or least != self.least:
             self.of, self.least = of, least
             self.barred.clear()
@@ -51,6 +62,10 @@ class Fit:
             self.good = self.bad = 0
             self.since = None
         return self.share
+
+    def busy(self, seconds: float, now: float) -> None:
+        """The card has more to do than the scene for so long."""
+        self.quiet_at = max(self.quiet_at, now + seconds)
 
     def _down(self) -> float:
         """The next share down, 0 for none."""
@@ -62,7 +77,9 @@ class Fit:
             return False
         if self.since is None:
             self.since = self.at = now
-        if now - self.since < FIRST_S:
+        if now - self.since < FIRST_S or now < self.quiet_at:
+            self.good = self.bad = 0
+            self.at = now
             return False
         frame = 1000.0 / want
         over = gpu_ms > OVER * frame or fps < 0.93 * want
@@ -77,6 +94,9 @@ class Fit:
         elif self.bad >= BAD and self._down():
             self.barred[self.share] = now + BARRED_S
             self.share = self._down()
+        elif self.bad >= BAD and self.large:
+            self.big[self.large] = time.time()
+            self._write(f"{self.card} / {self.large}", [0.0, 0.0, time.time()])
         else:
             return False
         self.good = self.bad = 0
@@ -94,6 +114,11 @@ class Fit:
     def _key(self) -> str:
         return f"{self.card} / {self.of}"
 
+    def too_big(self, large: str) -> bool:
+        """Was this card late with it, however little of it it drew?"""
+        when = (self._read().get(f"{self.card} / {large}") or (0.0, 0.0, 0.0))[2]
+        return time.time() - max(when, self.big.get(large, 0.0)) < BIG_BAR_S
+
     def _recall(self, least: float) -> float:
         share, barred, when = self._read().get(self._key()) or (least, 0.0, 0.0)
         if barred and time.time() - when < KEPT_BAR_S:
@@ -108,7 +133,12 @@ class Fit:
         too = min(over, default=0.0)
         if was and was[:2] == [self.share, too]:
             return
-        all_[self._key()] = [self.share, too, time.time()]
+        self._write(self._key(), [self.share, too, time.time()])
+
+    def _write(self, key: str, what: list) -> None:
+        if not self.file:
+            return
+        all_ = {**self._read(), key: what}
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
             new = self.file.with_suffix(f".{self.card}.new")

@@ -56,7 +56,11 @@ def test_the_day_is_continuous_and_the_sun_stays_in_its_window():
     # In stops against the light the night was judged with: a fill of 0.65 on the reef, and the water's own light at 1 (0.6 since 25 Dec: aq_materials.LOOK).
     dark = np.array([k["exposure.bias"] + np.log2(k["sky.intensity"] * k["sky.color"][1]
                                                   * np.array([1 / 0.65, k["water.color"][1] / d.built["sky.intensity"] * 0.6])) for k in looks]).min(0)
-    assert -2.5 < dark[0] < -1.9 and -6.3 < dark[1] < -5.4
+    # 28 Dec (owner: "quite a bit darker", now that the TVs show HDR): 1.5 stops less on the reef and one in the water. On the TV that is a quarter of the
+    # night before it and 2 % of noon, for the tone curve takes low light down further; a sixth of the light came out black
+    assert -3.9 < dark[0] < -3.3 and -7.3 < dark[1] < -6.4
+    moon = d.light(0.0)["sun.intensity"] * 2 ** d.light(0.0)["exposure.bias"] / d.light(12.0)["sun.intensity"]
+    assert 0.09 < moon < 0.13
 
 
 def test_an_older_plug_in_gets_a_night_it_can_draw():
