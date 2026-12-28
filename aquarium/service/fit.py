@@ -22,7 +22,7 @@ log = logging.getLogger("aquarium")
 
 STEPS = (0.5, 0.58, 0.67, 0.77, 0.88, 1.0)
 GOOD, BAD = 3, 2                    # readings in a row before a step up, and down
-LATE, NEW_S = 5, 12.0               # ... and down, once it has held a share this long: a painting that closes over the scene keeps the card busy for 5 s
+LATE, NEW_S = 5, 7.0                # ... and down, once it has held a share this long: a painting that closes over the scene keeps the card busy for 5 s
 FULL = 0.88                         # of a frame's time: a step up may not be expected to need more
 FIXED = 0.4                         # of a frame's time does not grow with its pixels (27 Dec, the jellies in 4K on the 4060: 6.1 ms at 0.58 and 9.1 at 1.0,
                                     # so half). Reckoned a little less, so a step that was taken has room left
