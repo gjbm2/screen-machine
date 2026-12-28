@@ -47,6 +47,7 @@ class Profile:
     vbv_s: Optional[float] = None
     level: Optional[str] = None
     hdr: bool = False           # HEVC Main10, PQ in BT.2020 (in_hdr(); hdr_out.py)
+    quick: bool = False         # NVENC's fastest preset: for the seconds beside a scene's own stream (beside())
 
     def in_hdr(self) -> "Profile":
         """The same picture for a screen in HDR, or itself where there is none (not HEVC)."""
@@ -55,6 +56,16 @@ class Profile:
         bits = min(float(self.bitrate[:-1]), HDR_MBPS) if self.bitrate.endswith("M") else None
         return replace(self, hdr=True, color_primaries="bt2020", color_trc="smpte2084", colorspace="bt2020nc",
                        bitrate=self.bitrate if bits is None else f"{bits:g}M", gop_s=max(self.gop_s, 2.0))
+
+    def beside(self, size: Optional[str] = None) -> "Profile":
+        """For a scene whose engine encodes the picture itself: ours is on the screen only while its entrance and exit are drawn, and both
+        streams go through the card's one encoder. At 4K60 in HDR it does 91 pictures a second on the P4000 and 115 on the RTX 4060 with
+        P4, and two streams need 120: the engine's rate halved while the painting rose (28 Dec). P1: 122 and 290; at 1440p 306 and 478.
+        ``size`` ("2560x1440"): the card's own limit for ours (the screen's ``live.beside_size``)."""
+        w, h = (int(n) for n in size.split("x")) if size else (self.w, self.h)
+        if w * h >= self.w * self.h or (w > h) != (self.w > self.h):
+            w, h = self.w, self.h
+        return replace(self, quick=True, w=w, h=h)
 
     def encoder_args(self) -> list[str]:
         """Extra ffmpeg output args: VUI colour tags (written into the SPS / sequence header), the buffer and level."""

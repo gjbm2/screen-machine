@@ -355,7 +355,8 @@ class WorkerPool:
     # -- sessions (loop thread) ------------------------------------------------------------------------------
     def engine(self, *, profile: Any, gpu: int, post: Callable, listener: Any, name: str) -> "EngineProxy":
         self.last_gpu[getattr(listener, "screen", "")] = gpu
-        self.last_profile[getattr(listener, "screen", "")] = profile
+        if not getattr(profile, "quick", False):        # that one is for the scene it was made for
+            self.last_profile[getattr(listener, "screen", "")] = profile
         return EngineProxy(profile=profile, gpu=gpu, post=post, listener=listener, name=name, pool=self)
 
     def acquire(self, gpu: int, proxy: "EngineProxy") -> Optional[WorkerConn]:
@@ -411,7 +412,7 @@ class WorkerPool:
         if not conn.dead:
             conn.life.release(time.monotonic())
 
-    def hint(self, screen: str, gpu: Optional[int] = None) -> dict:
+    def hint(self, screen: str, gpu: Optional[int] = None, profile: Any = None) -> dict:
         """POST /api/workers/warm: a worker for this screen's next session, spawned now (additive; room may send it at
         the start of an entry, so the spawn overlaps the freeze and the snapshot), on the GPU asked, else the screen's
         last, else its configured one; with that session's likely encoder made ahead."""
@@ -426,7 +427,7 @@ class WorkerPool:
             gpu = g if isinstance(g, int) and not isinstance(g, bool) and g >= 0 else None
         if gpu is None:
             return {"screen": screen, "workers": mode, "spawned": False, "why": "no GPU known for this screen: pass gpu"}
-        expect = self._expect(screen)
+        expect = self._expect(screen, profile)
         have = self._current([c for c in self.conns if c.gpu == gpu and not c.dead and c.exit_asked is None
                               and c.life.state in (SPAWNING, IDLE, LINGERING) and c.proxy is None])
         have = [c for c in have if c.ahead == screen] or [c for c in have if c.ahead is None]
@@ -444,10 +445,10 @@ class WorkerPool:
         return {"screen": screen, "gpu": gpu, "workers": mode, "spawned": c is not None,
                 **({"worker": c.n} if c is not None else {"why": "spawn failed"})}
 
-    async def load_ahead(self, screen: str, gpu: Optional[int], ask: dict) -> dict:
+    async def load_ahead(self, screen: str, gpu: Optional[int], ask: dict, profile: Any = None) -> dict:
         """A scene begins to load in the worker that will draw it, while its screen is still on its art (``Source.load``);
         asked again and again, it says how far it is, and it is let go when nobody asks any more."""
-        got = self.hint(screen, gpu)
+        got = self.hint(screen, gpu, profile)
         conn = next((c for c in self.conns if c.n == got.get("worker")), None)
         if conn is None:
             return {**got, "loads": False}
@@ -462,12 +463,14 @@ class WorkerPool:
             log.warning("%s: its scene could not be loaded ahead: %s", screen, e)
             return {**got, "loads": False}
 
-    def _expect(self, screen: str) -> Any:
-        """The profile this screen's next session most likely has (its last, else its configured one, at its switches'
+    def _expect(self, screen: str, profile: Any = None) -> Any:
+        """The profile this screen's next session most likely has (``profile`` where its scene is known, its last, else its configured one, at its switches'
         fps), or None on the ffmpeg encoder: nothing to make ahead."""
         sw = getattr(self.mgr, "switches", None)
         if sw is None or sw.encoder(screen) != "nvenc":
             return None
+        if profile is not None:
+            return profile
         from .profiles import PROFILES, at_fps
         block = screen_live(screen)
         p = self.last_profile.get(screen) or PROFILES.get(str(block.get("profile")))

@@ -66,7 +66,7 @@ class Surface:
 class GpuEncoder:
     def __init__(self, codec: str, width: int, height: int, fps: int, *, cp: Any, stream: Any, bitrate: str,
                  gop_seconds: float = 1.0, colr: Optional[tuple[int, int, int, bool]] = None, name: str = "",
-                 vbv_s: Optional[float] = None, level: Optional[str] = None, hdr: bool = False,
+                 vbv_s: Optional[float] = None, level: Optional[str] = None, hdr: bool = False, preset: str = PRESET,
                  clock: Callable[[], float],
                  on_config: Callable[[StreamConfig], None],
                  on_frame: Callable[[int, bool, bytes, float], None]):
@@ -80,7 +80,7 @@ class GpuEncoder:
         self.delay_frames = OUTPUT_DELAY
         bits = _parse_rate(bitrate)
         self.gop = max(1, round(gop_seconds * fps))
-        self.opts = {"codec": "hevc", "preset": PRESET, "tuning_info": TUNING, "rc": "cbr", "fps": str(fps),
+        self.opts = {"codec": "hevc", "preset": preset, "tuning_info": TUNING, "rc": "cbr", "fps": str(fps),
                      "gop": str(self.gop), "idrperiod": str(self.gop), "bf": "0", "bitrate": str(bits),
                      "maxbitrate": str(bits), "vbvbufsize": str(int((vbv_s or 2.0) * bits)), "repeatspspps": "1",
                      "aq": AQ}

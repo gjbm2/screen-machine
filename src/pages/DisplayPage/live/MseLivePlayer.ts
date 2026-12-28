@@ -38,6 +38,9 @@ const STATS_MS = 1000;
 // never a playbackRate change. edge_jumps and stalls go out in the stats, so a stall-prone link (powerline) shows.
 const EDGE_HOLD_MS = 900;
 const EDGE_MARGIN_S = 0.07;
+// A stream in which nothing answers to music (`relaxed`: an aquarium's own) may run this far ahead instead. It comes earlier than the drawn one
+// before it, and jumping to its edge froze the picture for 50 to 200 ms, twice, just after the painting had gone (28 Dec).
+const RELAXED_MARGIN_S = 0.8;
 // Run dry: this many stalls in the window -> one pause to refill, then not again for REFILL_EVERY_MS. The pause ends
 // at the target or after REFILL_MAX_MS (under LiveController's STALL_MS), whatever has come by then.
 const REFILL_STALLS = 4;
@@ -59,6 +62,8 @@ export interface MediaConfig {
   hdr?: boolean;
   /** This config takes over in its place in the stream (SDR to HDR, or back). */
   follows?: boolean;
+  /** Nothing in the stream from here on answers to music: how late it is shown does not matter. */
+  relaxed?: boolean;
 }
 
 export interface PlayerEvents {
@@ -121,6 +126,8 @@ export class MseLivePlayer {
   private destroyed = false;
   private failed = false;
   private aheadSince: number | null = null;
+  /** The stream is, or was until the buffer is back near its target, a relaxed one. */
+  private relaxed = false;
   private lastAppendAt: number | null = null;
   private lastGrowthAt = performance.now();
   private lastEnd = -1;
@@ -345,6 +352,7 @@ export class MseLivePlayer {
       }
       this.nextMime = cfg.codec_string === this.config.codec_string ? "" : mime;
       this.config = cfg;
+      if (cfg.relaxed) this.relaxed = true;
       this.events.log(`live: ${cfg.hdr ? "HDR" : "SDR"} from here`);
       return;
     }
@@ -570,7 +578,8 @@ export class MseLivePlayer {
     }
     const end = b.end(b.length - 1);
     const ahead = end - ct;
-    if (this.targetS > 0 && ahead > this.targetS + EDGE_MARGIN_S) {
+    if (this.relaxed && !this.config?.relaxed && ahead <= this.targetS + EDGE_MARGIN_S) this.relaxed = false;
+    if (this.targetS > 0 && ahead > this.targetS + (this.relaxed ? RELAXED_MARGIN_S : EDGE_MARGIN_S)) {
       if (this.aheadSince === null) this.aheadSince = now;
       else if (now - this.aheadSince >= EDGE_HOLD_MS) {
         v.currentTime = end - this.targetS; // hard jump to the live edge; never a speed-up

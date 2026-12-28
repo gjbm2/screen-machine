@@ -179,7 +179,8 @@ def pace_clock() -> float:
 def gpu_encoder_args(p: Profile) -> dict:
     """encode.nvenc.GpuEncoder's settings for a profile (also a render worker's key for an encoder made ahead)."""
     return {"codec": p.codec, "width": p.w, "height": p.h, "fps": p.fps, "bitrate": p.bitrate, "gop_seconds": p.gop_s,
-            "colr": p.colr(), "vbv_s": getattr(p, "vbv_s", None), "level": getattr(p, "level", None), "hdr": bool(getattr(p, "hdr", False))}
+            "colr": p.colr(), "vbv_s": getattr(p, "vbv_s", None), "level": getattr(p, "level", None), "hdr": bool(getattr(p, "hdr", False)),
+            **({"preset": "P1"} if getattr(p, "quick", False) else {})}
 
 
 def slot_action(late: bool, have_last: bool, cost_ema_ms: float, period_ms: float, gpu_behind: Callable[[], bool],
@@ -1441,7 +1442,7 @@ class Engine:
                 self.post(self.listener.on_encoder_config, scfg, {
                     "type": "config", "codec": "hevc", "codec_string": scfg.codec_string, "width": job.fmt.w,
                     "height": job.fmt.h, "fps": self.fps, "timescale": TIMESCALE, "frame_duration": self.frame_dur,
-                    "hdr": True, "follows": True}, bytes([MSG_INIT]) + init)
+                    "hdr": True, "follows": True, "relaxed": True}, bytes([MSG_INIT]) + init)       # nothing in it answers to music
             if self._mux is None:
                 return
             sample, key = self._mux.sample(au)

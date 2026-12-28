@@ -4269,6 +4269,12 @@ class SessionManager:
             profile = dataclasses.replace(profile, w=w - w % 2, h=h - h % 2)    # 4:2:0 needs even sizes
         return pname, profile
 
+    @staticmethod
+    def _beside(profile: Any, cls: type, screen: str) -> Any:
+        """The profile for a scene that is this class's: small and quick where its engine's own stream goes through the same encoder."""
+        from .workers import screen_live
+        return profile.beside(screen_live(screen).get("beside_size")) if profile.hdr and cls.sends_own else profile
+
     def _parse(self, body: Any) -> dict:
         if not isinstance(body, dict):
             raise ParamError("bad_request", "body must be a JSON object")
@@ -4347,6 +4353,8 @@ class SessionManager:
             raise ParamError("bad_request", "hdr must be true or false")
         if body.get("hdr"):                      # from its first frame, whatever the scene (hdr_out.py)
             profile = profile.in_hdr()
+            if scene is not None:
+                profile = self._beside(profile, self.registry.source(scene.source), screen)
         return dict(hdr=profile.hdr, screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
                     idempotency_key=key, png=png, rgb=rgb, look=look, room=look_room, hud=hud, profile_asked=pname)
 
@@ -4363,9 +4371,11 @@ class SessionManager:
             return no
         from .workers import cls_ref, screen_live
         _, p = self._profile(body, screen)
+        if screen_live(screen).get("hdr") is True:
+            p = self._beside(p.in_hdr(), cls, screen)
         got = await self.workers.load_ahead(screen, gpu, {
             "cls": cls_ref(cls, self.registry), "screen": screen, "width": p.w, "height": p.h, "fps": p.fps, "params": spec.params,
-            "hdr": screen_live(screen).get("hdr") is True})
+            "hdr": screen_live(screen).get("hdr") is True}, p)
         return {"loads": True, "ready": False, "label": label, **got}
 
     def attach_for(self, s: Session, host: str) -> dict:

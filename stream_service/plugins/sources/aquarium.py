@@ -392,6 +392,7 @@ class Aquarium(Source):
     entrance = "false-painting"
     label = "Aquarium"
     description = "A living reef behind the glass: shoals, rays, corals and sunlight, drawn as it happens."
+    sends_own = True
     heavy = True            # between the aquarium and a fire: behind a cover, never both at once (layers.DarkSwitchLayer)
     params = {
         **standard_scene_params(palette=None, render_scale=1.0),

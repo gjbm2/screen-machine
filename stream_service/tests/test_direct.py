@@ -434,3 +434,17 @@ def test_the_feed_knows_which_pictures_have_the_panel():
     assert f.sent[-1] == {"op": "panel"} and f.panel is None
     f.take(au(3))
     assert f.panel_from is None
+
+
+def test_our_stream_beside_the_scenes_own_is_quick_and_no_larger_than_the_card_can_take():
+    """28 Dec: two 4K60 HDR streams through the P4000's one encoder halved the engine's rate while the painting rose."""
+    from stream_service.plugins.sources.aquarium import Aquarium
+    from stream_service.profiles import PROFILES
+    from stream_service.renderer import gpu_encoder_args
+    from stream_service.sessions import SessionManager
+    p = PROFILES["hevc-2160p60"]
+    small = p.in_hdr().beside("2560x1440")
+    assert (small.w, small.h, small.quick) == (2560, 1440, True) and gpu_encoder_args(small)["preset"] == "P1"
+    assert (p.beside().w, p.beside("3840x2160").quick) == (3840, True) and "preset" not in gpu_encoder_args(p)
+    assert Aquarium.sends_own and SessionManager._beside(p, Aquarium, "x") is p, "in SDR it is drawn here all the time"
+    assert SessionManager._beside(p.in_hdr(), Aquarium, "x").quick

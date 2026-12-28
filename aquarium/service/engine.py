@@ -75,7 +75,7 @@ class Engine:
         self.seen_from: dict[str, float] = {}                   # where the viewers stand, as each open view was last told it
         self.panels: dict[str, dict | None] = {}                # the text it was last given to write over a view
         self.in_hdr: dict[str, bool] = {}                       # and whether it was asked to draw it in HDR
-        self.fit = Fit()                                        # how much of its views' height it draws itself
+        self.fit = Fit(smconfig.state("aquarium_fit.json"), adapter)        # how much of its views' height it draws itself
         self.shares: dict[str, float] = {}                      # ... as each open view was last told it
         self.day_run: str | None = None                         # the run that the day knows
         self.sea: dict[str, float] = {}                         # the breeze's settings, as it was told them

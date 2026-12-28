@@ -62,3 +62,17 @@ def test_the_first_pictures_of_a_scene_do_not_count():
     assert not any(f.look(25.7, 43.0, 60.0, t) for t in (0.0, 2.0, 4.0)) and f.share == 0.667
     _, seen = run(lambda s: 7 + 11 * s * s, least=0.667)        # 12 ms at first, 18 whole
     assert seen[-1] == 0.77 and seen == sorted(seen)
+
+
+def test_the_next_opening_starts_where_the_last_one_settled(tmp_path):
+    """28 Dec: each step is a hitch, and they all came in the half minute after a scene had opened."""
+    cost = lambda s: 6 + 12 * s * s
+    f, seen = run(cost, fit=Fit(tmp_path / "fit.json", 1), n=40)
+    assert seen[0] == 0.5 and seen[-1] == f.share > 0.7
+    again, seen = run(cost, fit=Fit(tmp_path / "fit.json", 1), n=40)
+    assert set(seen) == {f.share}
+    assert run(cost, fit=Fit(tmp_path / "fit.json", 0), n=1)[1] == [0.5], "another card has its own"
+    slow, seen = run(lambda s: 20 * s * s + 5, fit=Fit(tmp_path / "fit.json", 1), n=40)       # it has become heavier: down once, and kept so
+    assert seen[-1] < f.share and run(lambda s: 20 * s * s + 5, fit=Fit(tmp_path / "fit.json", 1), n=40)[1][0] == seen[-1]
+    (tmp_path / "fit.json").write_text("{")
+    assert run(cost, fit=Fit(tmp_path / "fit.json", 1), n=1)[1] == [0.5]

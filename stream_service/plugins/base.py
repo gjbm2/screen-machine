@@ -269,6 +269,7 @@ class Source(Plugin):
 
     internal: ClassVar[bool] = False
     ease_tau_s: ClassVar[float] = 0.8
+    sends_own: ClassVar[bool] = False  # its engine encodes the picture itself, and in HDR that is what the screen gets (Profile.beside)
     heavy: ClassVar[bool] = False      # two of these never run at once on a screen: a change from one heavy scene to
     #                                    another goes through black (sessions.py _dips; else judged by calibration)
     entrance: ClassVar[Optional[str]] = None   # the transition preset it opens with from the art and closes with, unless another

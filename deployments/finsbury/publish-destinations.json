@@ -44,6 +44,7 @@
       "profile": "hevc-2160p30",
       "mask_push": true,
       "hdr": true,
+      "beside_size": "2560x1440",
       "auto": {
         "enabled": true,
         "fx": {
