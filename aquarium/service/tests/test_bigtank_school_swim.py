@@ -18,9 +18,10 @@ SCHOOL_ROW = Path(__file__).with_name("bigtank_school_row.json")
 
 
 def test_a_trevally_swims_at_its_measured_speed_by_its_tail_alone():
-    """Hunter and Zweifel's beat for 0.5 m/s in, the speed out, level and straight."""
+    """Hunter and Zweifel's beat for 0.5 m/s in, the speed out, level and straight. A third faster than their 0.5 m/s: its drag is half the
+    measured figure (owner, 27 Dec: 'extremely efficient swimmers ... increase max speed AND reduce average effort')."""
     g = JS.gait(.5, hold=False, seconds=20)
-    assert g["speed"] == pytest.approx(.5, rel=.1)
+    assert g["speed"] == pytest.approx(.65, rel=.1)
     assert abs(g["pitch"][0]) < 3 and abs(g["rise"]) < .15
 
 
