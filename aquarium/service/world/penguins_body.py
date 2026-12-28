@@ -50,12 +50,20 @@ FULL = .62                                    # how much of its ellipse's box a 
 PIVOT = float((TALL * WIDE * DS * STA).sum() / (TALL * WIDE * DS).sum())              # the middle of its bulk: the frame's origin
 BUOY = 9.0                                    # newtons it is lighter than the water it moves, afloat with its lungs full: 16% of the bird stands out of
 #                                               the water (the film: the back and the top of the head). GUESS
-FEATHERS = 3.5                                # newtons of that which is the air in its feathers: what is left when it has breathed out to go under. GUESS
+FEATHERS = 1.5                                # newtons of that which is the air in its feathers: what is left when it has breathed out to go under, and the
+#   plumage's air has streamed off as the silver trail of bubbles every diving Humboldt leaves in the film (ZSL FVbJpQNzs6I), and what stays is
+#   squeezed at depth. At 3.5 (28 Dec) a gliding bird had to hold itself down nose-first against it, and slowed at .28 m/s/s: four times a real
+#   penguin's glide, so it beat its wings more than half of the time under water (owner, 28 Dec: 'trying too hard'). At 1.5, .19.
 RIGHTING = .55                                # newton metres a radian of lean: that air is carried high, under the back's feathers. GUESS
 LUNGS = .7                                    # and as much again and more when its lungs are full (afloat). GUESS
 SKIN = .0045                                  # friction on the wetted skin: a turbulent plate's at this size and speed. GUESS
 CROSS = .55                                   # cross-flow drag of the body: a plump spindle broadside (a long cylinder has 1.0). GUESS
-SHED = .6                                     # the share of the theory's shedding along the tapering rear body (1.0 is for a thin body and no wake). GUESS
+SHED = 1.0                                    # the share of the theory's shedding along the tapering rear body (1.0 is for a thin body and no wake): what
+#   carries a bird round a bend on its body. A penguin is as near the ideal spindle as any animal (drag coefficient .03 to .04 on its frontal area,
+#   Bannasch 1995), and the film's birds keep their way through a bend (FVbJpQNzs6I 0:24, 0:33). At .6 (28 Dec) a bend of .3 rad/s, a circle
+#   of 4 m, slowed a gliding bird twice as fast as going straight and at 1 rad/s it could not glide at all: it rowed through every bend (owner,
+#   28 Dec: 'trying too hard'). At 1.0, one bird at 1.2 m/s beats 13 % of its time straight, 21 % in a bend of .7 rad/s (was 15 and 47 %), and
+#   its top speed goes from 2.5 to 2.8 m/s.
 
 SPAN = .25                                    # shoulder to wing tip: four tenths of the body's length in the film's frames
 STRIPS = 4
@@ -423,7 +431,7 @@ def _act(dt, who, m, b, g, attack, sink, righting):
         b.droop[i] += ((g.droop if not fly or m.straight[i] <= g.fold_after else .4 * g.droop) - b.droop[i]) * min(dt / .3, 1.0)
         # the head, the trunk, the feet
         up = _clip((.8 if tip < 0 else .5) * tip, -g.nod, .30) if fly else m.head[i]
-        aside = _clip(g.look * lean, -.55, .55) + (0.0 if fly else m.side[i])
+        aside = _clip(g.look * lean, -.55, .55) + (0.0 if fly and m.beating[i] else m.side[i])     # under water a glance only while it glides
         if not fly:
             aside = _clip(.45 * lean, -.45, .45) + m.side[i]
         fast_ = 5 * dt if fly else 2.5 * dt if m.side[i] != 0.0 else 5 * dt
