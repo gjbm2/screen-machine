@@ -212,8 +212,8 @@
    ],
    "wpo_cm": 209,
    "speed": [
-    0.78,
-    0.7
+    0.936,
+    0.84
    ],
    "level": [
     0.35,
@@ -261,7 +261,8 @@
      "climb": 0.25
     }
    },
-   "extra": 24
+   "extra": 24,
+   "speed_about": "a fifth up on 27 Dec, its strokes a fifth weaker (owner: 'extremely efficient swimmers')"
   },
   {
    "id": 1,
@@ -583,7 +584,7 @@
     "sandtiger": 1.8,
     "blacktip": 1.5,
     "manta": 1.5,
-    "turtle": 1.0,
+    "turtle": 1.3,
     "other": 1.2,
     "fusilier": 0.5
    },
@@ -694,8 +695,8 @@
     "lead_s": 1.5,
     "sandtiger": 2.2,
     "blacktip": 2.0,
-    "manta": 1.3,
-    "turtle": 0.9,
+    "manta": 1.5,
+    "turtle": 1.3,
     "trevally": 0.35,
     "other": 1.2
    },
@@ -739,7 +740,9 @@
    "loose_m": 3.5,
    "left_out": 6.0,
    "clear": 4.0,
-   "rise_m": 1.5
+   "rise_m": 1.5,
+   "stride": 1.33,
+   "stride_about": "a third further on a beat than the trevally's rule (owner, 27 Dec: less effort)"
   }
  ]
 }
