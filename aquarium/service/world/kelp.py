@@ -70,7 +70,7 @@ def geometry(scene: dict) -> dict:
         cols.append([x, -d, top(d), w["surface"], r, lean])
         balls.append([x, top(d) + .04, -d, col["holdfast"][1], 1.0])
     return {"ledge": np.array([lg["top"], lg["rise"], lg["edge_x"], lg["edge_run"]], float), "balls": np.array(balls, float), "cols": np.array(cols, float),
-            "table": np.array(col["sway"], float), "stem": float(col["stem"]), "late_s": float(col["late_s"]), "boulders": len(s["boulders"]),
+            "table": np.array(col["sway"], float), "stem": float(col["stem"]), "late_s": float(col["late_s"]), "boulders": len(s["boulders"]), "column": col,
             "tall": len(s["tall"]), "bed": float(w["bed"]), "top": float(w["surface"])}
 
 
@@ -94,8 +94,136 @@ def axis(geo: dict, y, moved):
     return np.stack([c[:, 0:1] + c[:, 5:6] * np.minimum(1, 1.6 * f) ** 1.5 + s * moved[:, 0:1], np.broadcast_to(y, f.shape), c[:, 1:2] + s * moved[:, 2:3]], 2)
 
 
+# ---------------------------------------------------------------------------------------------------------------- how a frond moves
+# The owner, 27 Dec: "the kelp all moves in perfect unrealistic sync". Every frond of a plant went as one rigid piece by the water at the plant's top,
+# and the swell is 34 and 53 m long, so the plants of a TV were within a second of each other. Now each frond answers the water by its own make, and
+# the water has slow surges that roll through the forest under the swell (kelp.json set.column: surge, frond, flutter, and frond_from for the films).
+# One rule, three readers: Stems here (the plant's middle: no seed), kelp_engine.move (every vertex, beside the shader), Shaders/kelp_plant_move.hlsl.
+
+HASH = (0.6180340, 0.7548777, 0.5698403, 0.4142136, 0.3247180, 0.2207441)     # a frond's six numbers: frac(seed * HASH[i]), the same text in the shader
+
+
+def whole(w):
+    """The nearest angular frequency that goes a whole number of times into the plug-in's 3000 s clock (the shader draws it from that clock: no jump)."""
+    return 2 * np.pi * np.maximum(np.floor(np.asarray(w, float) * flow.LOOP_S / (2 * np.pi) + 0.5), 1) / flow.LOOP_S
+
+
+def carried(F, P, t, k=0):
+    """How far the swell has carried the water from its place of rest, sideways only: flow's own trains, each point at its own clock t (n,)."""
+    P, t = np.asarray(P, float), np.asarray(t, float)
+    H = F.top[k] - F.bed[k]
+    h = np.clip(P[:, 1] - F.bed[k], 0, H)
+    out = np.zeros_like(P)
+    for a, om, kx, kz, ph in F.swell[k]:
+        if a == 0.0:
+            continue
+        q = math.hypot(kx, kz)
+        s = a * np.cosh(q * h) / math.cosh(q * H) * np.sin(kx * P[:, 0] + kz * P[:, 2] - om * t + ph)
+        out[:, 0] -= s * kx / q
+        out[:, 2] -= s * kz / q
+    return out
+
+
+def surge_rows(rows) -> np.ndarray:
+    """kelp.json's surge (half travel m, period s, length m, heading degrees, phase) as (a, w, kx, kz, phase), w whole in the plug-in's clock."""
+    out = []
+    for a, period, length, heading, phase in rows or []:
+        q, h = 2 * np.pi / length, np.radians(heading)
+        out.append([a, float(whole(2 * np.pi / period)), q * np.cos(h), -q * np.sin(h), phase])
+    return np.array(out, float).reshape(-1, 5)
+
+
+def surge(rows, P, t):
+    """The slow surges' travel at each place, sideways, the same at every depth: plants a few metres apart are seconds apart in them."""
+    P, t = np.asarray(P, float), np.asarray(t, float)
+    out = np.zeros_like(P)
+    for a, w, kx, kz, ph in rows:
+        q = math.hypot(kx, kz)
+        s = a * np.sin(kx * P[:, 0] + kz * P[:, 2] - w * t + ph)
+        out[:, 0] -= s * kx / q
+        out[:, 2] -= s * kz / q
+    return out
+
+
+def make(col: dict, L, w1: float, seed=None) -> dict:
+    """Each frond's own make from its seed (0..255; None: the plants' middle, as Stems has it) and its length L (m). w1: the first swell's
+    angular frequency: a first-order lag of `late` s goes 1 / sqrt(1 + (w1 late)^2) as far, here as a share of the plants' middle."""
+    fr = col["frond"]
+    L = np.asarray(L, float)
+    Lr = np.sqrt(np.maximum(L, 0.3) / fr["length_m"])
+    if seed is None:
+        h = [np.full(L.shape, .5) for _ in HASH]
+    else:
+        h = [np.mod(np.asarray(seed, float) * c, 1.0) for c in HASH]
+    (l0, l1), (s0, s1) = fr["lift"], fr["stiff"]
+    lift, stiff = l0 + (l1 - l0) * h[0], s0 + (s1 - s0) * h[1]
+    mid = fr["late_s"] * Lr
+    late = mid * stiff / lift
+    w0 = whole(2 * np.pi / (fr["own_period_s"] * Lr / np.sqrt(lift)))
+    return {"late": late, "gain": np.sqrt((1 + (w1 * mid) ** 2) / (1 + (w1 * late) ** 2)), "limp": fr["limp"] * (stiff - s0) / (s1 - s0),
+            "own": 0.0 if seed is None else fr["own_m"] * Lr * (0.6 + 0.8 * h[3]), "w0": w0, "w2": 2 * np.pi * np.floor(1.31 * np.round(w0 * flow.LOOP_S / (2 * np.pi)) + 0.005) / flow.LOOP_S, "wm": whole(w0 / 4.3),
+            "turn": 2 * np.pi * h[4], "ph": 2 * np.pi * h[2], "phm": 2 * np.pi * h[5]}
+
+
+def blade_w(fl: dict, b):
+    """A blade's flutter, radians a second: a whole number of cycles in the plug-in's clock between hz[0] and hz[1], picked from its seed (512ths) in
+    exact steps (k scrambled by 197 mod 512), so that 32 and 64 bits pick the same."""
+    k = np.floor(np.asarray(b, float) * 512 + 0.5)
+    k2 = k * 197 - 512 * np.floor(k * 197 / 512)
+    n0, nr = np.floor(fl["hz"][0] * flow.LOOP_S + 0.5), np.floor((fl["hz"][1] - fl["hz"][0]) * flow.LOOP_S + 0.5)
+    return 2 * np.pi * (n0 + np.floor(k2 / 512 * nr + 0.001)) / flow.LOOP_S
+
+
+def frond_move(water, col, P, place, foot, top, L, t, seed=None, blade=None, S=0.0, surface=None):
+    """Where the swell and the surges have moved points of fronds from their calm places P (n, 3, world m), each of a plant standing at `place`
+    (n, 2: x, z) from `foot` to `top` (n,: heights), on a frond L long (n,) with its seed (n,; None: the plant's middle), S metres out along a blade
+    tied there (n,; 0 on a stem) with the blade's own seed (n,, 0..1), at the water's clock t: (n, 3) metres.
+    The frond follows the water late by its make, its top later than its foot (it bends along its length), the canopy at the surface later and
+    less far; its own sway at its own period rides on that; a blade follows its stem later the further out it is, and flutters at its own rate,
+    more when the water streams past it."""
+    P = np.asarray(P, float)
+    n = len(P)
+    S = np.broadcast_to(np.asarray(S, float), (n,))
+    F = water.F
+    fr, fl = col["frond"], col["flutter"]
+    surface = float(F.top[0]) if surface is None else surface
+    mk = make(col, L, float(F.swell[0, 0, 1]) if F.swell.shape[1] else 1.0, seed)
+    tb = np.asarray(col["sway"], float)
+    f = np.clip((P[:, 1] - foot) / np.maximum(top - foot, 1e-3), 0, 1)
+    g = np.interp(f, tb[:, 0], tb[:, 1])
+    g = g + mk["limp"] * (tb[-1, 1] * f - g)
+    lo, hi = surface - fr["canopy_m"][0], surface - fr["canopy_m"][1]
+    c = np.clip((P[:, 1] - lo) / (hi - lo), 0, 1)
+    c = c * c * (3 - 2 * c)
+    stem_t = t - col["late_s"] - mk["late"] * (1 - fr["up_share"] + fr["up_share"] * f) - fr["canopy_late_s"] * c
+    tw = stem_t - col["trail_s"] * S
+    tops = np.stack([place[:, 0], top, place[:, 1]], 1)
+    rows = surge_rows(col.get("surge"))
+    hold = (1 - fr["canopy_hold"] * c) * g * mk["gain"]
+    out = (carried(F, tops, tw) + surge(rows, P, tw)) * hold[:, None]
+    if seed is not None:
+        env = 0.55 + 0.45 * np.sin(mk["wm"] * tw + mk["phm"])
+        a = mk["own"] * env * f ** 1.6 * (1 - fr["canopy_hold"] * c)
+        s1, s2 = np.sin(mk["w0"] * tw + mk["ph"]), 0.5 * np.sin(mk["w2"] * tw + 2 * mk["ph"])
+        ct, st = np.cos(mk["turn"]), np.sin(mk["turn"])
+        out[:, 0] += a * (ct * s1 - st * s2)
+        out[:, 2] += a * (st * s1 + ct * s2)
+    if blade is not None:
+        past = np.linalg.norm((carried(F, tops, stem_t) - carried(F, tops, tw))[:, [0, 2]], axis=1)
+        speed = past / np.maximum(col["trail_s"] * S, 1e-3)
+        reach = np.minimum(S / fl["reach_m"], 1.0) ** 1.5
+        amp = fl["m"] * reach * (fl["still"] + (1 - fl["still"]) * np.minimum(speed / fl["speed"], 1.5))
+        b = np.asarray(blade, float)
+        wave = amp * np.sin(blade_w(fl, b) * t - 2 * np.pi * S / fl["wave_m"] + 2 * np.pi * b)
+        rx, rz = P[:, 0] - place[:, 0], P[:, 2] - place[:, 1]
+        r = np.maximum(np.hypot(rx, rz), 1e-4)
+        d = np.stack([-rz / r * 0.5, np.ones(n), rx / r * 0.5], 1) / math.sqrt(1.25)
+        out += np.where(S[:, None] > 0, wave[:, None] * d, 0.0)
+    return out
+
+
 class Stems:
-    """Every plant's stem as a chain of capsules that go with the swell, a third of a second late (the motion stage's measure)."""
+    """Every plant's stem as a chain of capsules that go with the swell and the surges, as the plant's middle frond does (frond_move)."""
 
     def __init__(self, geo: dict, S):
         self.geo, self.S = geo, S
@@ -110,11 +238,7 @@ class Stems:
         S.m_r[:], S.m_room[:] = geo["stem"], 0
         self.tops = np.stack([c[:, 0], c[:, 3], c[:, 1]], 1)
         f = lambda y: np.clip((y - c[self.of, 2]) / (c[self.of, 3] - c[self.of, 2]), 0, 1)                   # noqa: E731
-        t = geo["table"]
-        self.at, self.sway = [], []
-        for y in (self.lo, self.hi):
-            self.at.append(np.stack([c[self.of, 0] + c[self.of, 5] * np.minimum(1, 1.6 * f(y)) ** 1.5, y, c[self.of, 1]], 1))
-            self.sway.append(np.interp(f(y), t[:, 0], t[:, 1])[:, None] * [1.0, 0.0, 1.0])
+        self.at = [np.stack([c[self.of, 0] + c[self.of, 5] * np.minimum(1, 1.6 * f(y)) ** 1.5, y, c[self.of, 1]], 1) for y in (self.lo, self.hi)]
         self.moved = np.zeros((len(c), 3))
 
     @staticmethod
@@ -122,11 +246,22 @@ class Stems:
         return int(np.where(geo["cols"][:, 1] > -NEAR, FINE, COARSE).sum())
 
     def set(self, water: flow.Flow, t: float) -> None:
-        vel, _, self.moved, slow = water.full(self.tops, t - self.geo["late_s"])
-        m, v = self.moved[self.of], (vel - slow)[self.of]
-        self.S.m_a[:] = self.at[0] + self.sway[0] * m
-        self.S.m_b[:] = self.at[1] + self.sway[1] * m
-        self.S.m_v[:] = .5 * (self.sway[0] + self.sway[1]) * v
+        a, b, top = self._move(water, t)
+        a0, b0, _ = self._move(water, t - self.DT)
+        self.moved = top
+        self.S.m_a[:] = self.at[0] + a
+        self.S.m_b[:] = self.at[1] + b
+        self.S.m_v[:] = .5 * ((a - a0) + (b - b0)) / self.DT
+
+    DT = 0.05                   # s: the stems' speed, from where they were this long before
+
+    def _move(self, water, t):
+        """The capsules' ends moved as the plant's middle frond (frond_move with no seed), and the water's travel at each plant's top (`moved`)."""
+        c, col, k = self.geo["cols"], self.geo["column"], len(self.of)
+        P = np.concatenate([self.at[0], self.at[1], self.tops])
+        own = np.concatenate([self.of, self.of, np.arange(len(c))])
+        m = frond_move(water, col, P, c[own][:, [0, 1]], c[own, 2], c[own, 3], c[own, 3] - c[own, 2], t)
+        return m[:k], m[k:2 * k], m[2 * k:] / float(self.geo["table"][-1, 1])
 
 
 def solid_set(scene: dict, geo: dict):
