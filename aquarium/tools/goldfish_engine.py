@@ -6,7 +6,7 @@ world for stills. No Unreal and no graphics card. All of it goes into <workspace
     $PY moments --at 40,55 --seed 1             # the world at those seconds, as the poses a, b (kept in moments.json, joined to goldfish.json)
     $PY tape --at 30 --seconds 10 --screen south-screen     # one TV's fish, 60 a second, for aq_goldfish.film() and clip() (tape.bin, tape.json)
 
-The meshes and maps themselves are goldfish_props.py's `export` (which runs goldfish_fish.py's): run it first, alone in its job (1.7 GB at its peak), then `record`.
+The meshes and maps themselves are goldfish_props.py's `export` (which runs goldfish_v2_fish.py's): run it first, alone in its job (1.7 GB at its peak), then `record`.
 Every number of the scene is in aquarium/scene/goldfish.json. LIGHT below is laid over each tank's `shell` there for the engine: docs/AQUARIUM_PLATFORM.md,
 "Light and tone" (light from above in pools, a back that falls into darkness, a bed no paler than .42). It is the first try, to be judged on the first still.
 """
@@ -25,18 +25,17 @@ from aquarium.tools import scene_glb as G
 from aquarium.tools import tank_shell_export as TE
 
 VIEW, NAME, OUT = "goldfish", "Goldfish", G.folder("goldfish")
-MESH = f"/Game/Aquarium/{NAME}/SM_{NAME}_Ryukin"
-# laid over each tank's `shell`: a dark painted back, the bed under our gravel no paler than the engine allows, a bar half way back turned down and a small lamp
-# over the open gravel near the glass whose net of light runs over the grains (the film: light from above, the glare high on the back wall, pools on the bed)
+MESH = f"/Game/Aquarium/{NAME}/SM_{NAME}_Common"
+# laid over each tank's `shell`: a dark painted back, the bed under our gravel no paler than the engine allows, and one hood bar over most of the tank's length,
+# a little nearer the glass than the middle (v2, 27 Dec: a home tank's hood, owner "lighting from a hood above"; v1 had a 0.9 m bar and a small spot: the same
+# number of shadowing lights, 3 pieces and the 2 in the end panes' mirrors)
 LIGHT = {"paint": [.055, .080, .095], "sand": [.40, .36, .29], "ruffle": .06, "veil": [.035, .045, .05]}
-LAMPS = {"south-screen": [{"x": -.15, "above": .30, "z": -.36, "length": .9, "width": .03, "cone": 60.0, "colour": [1.0, .98, .93], "power": 2.0},
-                          {"x": .30, "above": .32, "z": -.16, "length": .04, "width": .04, "cone": 40.0, "colour": [1.0, .97, .90], "power": 1.1}],
-         "north-screen": [{"x": .12, "above": .30, "z": -.36, "length": .9, "width": .03, "cone": 60.0, "colour": [1.0, .98, .93], "power": 2.0},
-                          {"x": -.20, "above": .32, "z": -.16, "length": .04, "width": .04, "cone": 40.0, "colour": [1.0, .97, .90], "power": 1.1}]}
+LAMPS = {"south-screen": [{"x": 0.0, "above": .30, "z": -.30, "length": 1.3, "width": .035, "cone": 60.0, "colour": [1.0, .98, .93], "power": 2.6}],
+         "north-screen": [{"x": 0.0, "above": .30, "z": -.30, "length": 1.3, "width": .035, "cone": 60.0, "colour": [1.0, .98, .93], "power": 2.6}]}
 # a nearer still of each TV: x0, x1 from the glass's middle and y0 above its bottom edge, metres; the hero is posed in the first
 CLOSE = {"south-close": ("south-screen", -.05, .50, .02), "north-close": ("north-screen", -.45, .10, .02)}
-# the hero: the film's crimson ryukin browsing over open gravel in the castle tank, 14 cm behind the glass, nose down 27 degrees, mouth working (motion.md)
-HERO = {"tv": "south-screen", "at": (.22, .195, -.14), "length": .115, "yaw": 90.0, "pitch": -27.0, "look": 0, "mouth": .6, "swing": .10, "open": .90}
+# the hero: a red-orange common cruising past over open gravel in the castle tank, 14 cm behind the glass, side on
+HERO = {"tv": "south-screen", "at": (.22, .20, -.14), "length": .19, "yaw": 90.0, "pitch": -4.0, "look": 0}
 
 
 def the_panes() -> dict:
@@ -74,12 +73,10 @@ def record() -> None:
 
 def hero() -> list[dict]:
     """One fish posed by hand, for the first still with an animal."""
-    from aquarium.service.world.goldfish import CLOTH, SAIL, SWING, TRAIL
     rec = json.loads((OUT / "tank_shell.json").read_text())
     h = HERO
-    x = [0.0, 0.0, h["mouth"], h["swing"] / SWING, 0.0 / TRAIL, h["open"], 0.0 / SAIL] + [0.0] * len(CLOTH)
     at = np.array(rec["screens"][h["tv"]]["origin"]) + h["at"]
-    return [G.pose(MESH + (f"_v{h['look']}" if h["look"] else ""), at, h["length"], h["yaw"], h["pitch"], phase=.3, amp=.2, pect=.3, pamp=.5, k=(-.3, -.2, .1), x=x, seed=.37)]
+    return [G.pose(MESH + (f"_v{h['look']}" if h["look"] else ""), at, h["length"], h["yaw"], h["pitch"], phase=.3, amp=.4, pect=.3, pamp=.3, k=(-.1, -.1, .05), x=[0.0, 0.0], seed=.37)]
 
 
 def spec(poses=None) -> None:

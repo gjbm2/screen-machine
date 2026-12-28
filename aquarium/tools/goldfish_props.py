@@ -32,6 +32,7 @@ from aquarium.tools import noise as N
 
 Mesh = namedtuple("Mesh", "points faces normals uv colours two")
 WIDE, HIGH = 1.65, .928125
+PITS = 0                                        # v2: a kept tank's gravel lies level; v1's 26 dug bowls drew as pale ovals in the engine
 TILE, TILE_PX = .36, 1536                       # the gravel's map: metres across, and its points (.23 mm each)
 lin = lambda *c: np.array(c, float) ** 2.2      # noqa: E731  (a colour as the eye names it, to light)
 
@@ -176,7 +177,7 @@ def gravel(tank, fine=1.0):
     y = GS.bed(tank, x, z)
     pit = np.zeros(len(x))                                        # they have dug: shallow bowls along the front
     rng = np.random.default_rng(int(1000 * tank["shell"]["substrate"][0]))
-    for _ in range(26):
+    for _ in range(PITS):
         px, pz, r, d = rng.uniform(-.75, .75), -rng.uniform(.04, .36), rng.uniform(.03, .075), rng.uniform(.002, .007)
         e = ((x - px) ** 2 + ((z - pz) * 1.2) ** 2) / r ** 2
         pit += d * (np.exp(-1.2 * (np.sqrt(e) - 1.25) ** 2 * 3) * .5 - np.exp(-e * 1.3))
@@ -450,15 +451,16 @@ def grass(tank, clump, along=46):
 
 
 def leaves(tank, plant, along=44, across=23):
-    """A broad-leaved plant (an anubias) tied to its stone: thick stalks from a creeping stem, stiff oval blades with a pale midrib and arching veins, older ones spotted."""
+    """A broad-leaved plant (an anubias, or with `narrow` an Amazon sword's rosette) tied to its stone: thick stalks from a creeping stem, stiff oval blades with a pale midrib and arching veins, older ones spotted."""
     out = []
     mine = [b for b in GS.leaves(tank) if b["plant"] == plant]
-    size = tank["leaves"][plant]["size"]
+    size, narrow = tank["leaves"][plant]["size"], tank["leaves"][plant].get("narrow")      # narrow: a rosette of long blades from the gravel (an Amazon sword), half as wide as this of its length
     foot = np.mean([b["at"] for b in mine], 0)
     s = np.linspace(0, 1, 30)
-    stem = foot + np.stack([(s - .5) * size * 1.3, -.004 + .010 * np.sin(5 * s), .010 * np.sin(4 * s)], 1)
     ring = lambda line, r, c, sway, beat: _tube(line, r, c, sway, beat)      # noqa: E731
-    out.append(ring(stem, np.full(30, .0052) * (1 + .16 * np.sin(s * 60)), lin(.33, .36, .19), np.zeros(30), .5))
+    if not narrow:                                                       # an anubias's creeping stem
+        stem = foot + np.stack([(s - .5) * size * 1.3, -.004 + .010 * np.sin(5 * s), .010 * np.sin(4 * s)], 1)
+        out.append(ring(stem, np.full(30, .0052) * (1 + .16 * np.sin(s * 60)), lin(.33, .36, .19), np.zeros(30), .5))
     for k, g in enumerate(mine):
         rng = np.random.default_rng([plant, k, 5])
         a = g["yaw"]
@@ -471,7 +473,7 @@ def leaves(tank, plant, along=44, across=23):
         el = g["steep"] + .05 - .95 * s * rng.uniform(.6, 1.1)
         B = L[-1] + np.r_[np.zeros((1, 3)), np.cumsum((np.cos(el)[:, None] * d + np.sin(el)[:, None] * [0, 1, 0])[1:] * g["blade"] / (along - 1), 0)]
         side = np.cross(d, [0, 1.0, 0]) + np.array([0, 1.0, 0]) * math.sin(g["roll"])
-        half = .33 * g["blade"] * np.sin(np.pi * np.clip(s, 0, 1) ** .72) ** .75 * (1 - .12 * s) + .0012
+        half = (narrow or .33) * g["blade"] * np.sin(np.pi * np.clip(s, 0, 1) ** (.72 if not narrow else .9)) ** .75 * (1 - .12 * s) + .0012
         u = np.linspace(-1, 1, across)
         S, U = np.meshgrid(s, u, indexing="ij")
         ribs = np.modf(np.abs(S * 9.0 - 2.4 * np.abs(U) ** 1.15 + 20))[0]
@@ -480,7 +482,7 @@ def leaves(tank, plant, along=44, across=23):
         tone, old = g["shade"], rng.uniform() < .35
 
         def colour(v, w, P, face, tone=tone, old=old, k=k, rib=rib):
-            c = lin(.22, .42, .17) * tone * (1 + .22 * N.fbm(P / .02, 4, 90 + k))[:, None]
+            c = (lin(.22, .42, .17) if not narrow else lin(.30, .52, .18)) * tone * (1 + .22 * N.fbm(P / .02, 4, 90 + k))[:, None]
             mid = np.exp(-(w / .045) ** 2)[:, None] * .75
             c = c * (1 + .35 * rib.ravel()[:, None]) * (1 - mid) + mid * lin(.52, .66, .34)
             spot = np.clip(3.2 * N.fbm(P / .006, 3, 120 + k) - (1.0 if old else 1.7), 0, 1)[:, None] * .7       # dark spots of algae
@@ -841,11 +843,11 @@ def close(out, names=None):
 def export():
     """Meshes and maps into <workspace>/assets/goldfish, and shapes.json there as scene_glb.write_spec takes them; the fish's rows with them; then <view>.json itself."""
     from PIL import Image
-    from aquarium.tools import goldfish_fish as G
+    from aquarium.tools import goldfish_v2_fish as G
     from aquarium.tools import scene_glb as Z
     from aquarium.tools.assets_gltf import linear_to_srgb
     out, spec, table = Z.folder("goldfish"), {"meshes": {}, "maps": {}, "numbers": {}}, []
-    fish_rows, _ = G.export()
+    fish_rows = G.export()
     spec["meshes"] |= fish_rows["meshes"]
     spec["maps"] |= fish_rows["maps"]
     spec["numbers"] |= fish_rows["numbers"]

@@ -1,15 +1,15 @@
-"""The goldfish tanks in Unreal: each TV the front glass of its own home tank, the castle tank behind the left TV and the stone tank behind the right, nine ryukins
-browsing pale gravel among stones, ribbon grass and broad leaves (aquarium/handover/goldfish.md; aquarium/handover/wip/goldfish/together.md).
+"""The goldfish tanks in Unreal: each TV the front glass of its own home tank, the castle tank behind the left TV and the stone tank behind the right. v2 (27 Dec):
+commons and comets among real-sized stones, a 22 cm castle, Vallisneria and broad leaves (aquarium/handover/goldfish.md; aquarium/handover/wip/goldfish/v2.md).
 
     bring(only)  materials(only)  level(screen, animals)  still(out, w, h, ...)  live()  leave()       aq_scene.Scene's own
 
-What it reads in <workspace>/assets/goldfish/ is written by aquarium/tools/goldfish_props.py (meshes, maps) and goldfish_engine.py (tank_shell.json, goldfish.json
-with the poses). screen: a TV, or one of goldfish_engine's CLOSE windows of its glass. animals: "hero", "a", "b" ... joined by "+", or "none".
+What it reads in <workspace>/assets/goldfish/ is written by aquarium/tools/goldfish_props.py (meshes, maps; the fish by goldfish_v2_fish.py) and goldfish_engine.py
+(tank_shell.json, goldfish.json with the poses). screen: a TV, or one of goldfish_engine's CLOSE windows of its glass. animals: "hero", "a", "b" ... joined by "+", or "none".
 
-The fish is the platform's one fish material (aq_scene_fish) with this scene's own movement in it: the double tail, its cloth, the limp top fin, the mouth
-(Shaders/goldfish_move.hlsl, which goldfish_fish.py runs as text for every picture and film; goldfish_move_check.py lays it beside the Python vertex by vertex).
+The fish are the platform's one fish material (aq_scene_fish, fins_move.hlsl): a wave down the spine, a single tail, two rowing fins, as every other fins.py
+fish. v1's own movement (goldfish_move.hlsl: the ryukin's double tail and its cloth) is no longer used.
 The set never moves: as the cichlids' stones, each tank's set is one instance made 1 / K as deep as it is wide, so the engine has it where it is drawn (shadows, bounced
-light, what hides what) and Nanite runs no vertex movement over three million triangles. Its colour is in its points (goldfish_props.py); the gravel also has a tiled
+light, what hides what) and Nanite runs no vertex movement over its triangles. Its colour is in its points (goldfish_props.py); the gravel also has a tiled
 map of grains."""
 import aq_scene
 import aq_scene_fish
@@ -18,32 +18,15 @@ from aq_scene import number
 
 S = aq_scene.Scene("Goldfish", tank=True, cvars=aq_tank_shell.WATER_MOVES)
 K = S.tank["k"]
-# what 1 of each of the world's extra numbers stands for (aquarium/service/world/goldfish.py: SWING, TRAIL, SAIL, CLOTH)
-SWING, TRAIL, SAIL, HALF, TIP, TOP = 1.5, 1.0, .6, .16, .36, .17
-CM = 12.0                                   # the furthest a fish's own movement takes a point, cm: the scene file's wpo_cm
+CM = 12.0                                   # the furthest a fish's own movement takes a point, cm: the scene file's largest wpo_cm
 TANKS = (("south-screen", "Castle"), ("north-screen", "Stones"))
 SET = {"Stone": .55, "Resin": .72, "Clay": .80}            # roughness of each plain set material
 
 
 # ---------------------------------------------------------------- the fish
 
-def gold_move(g):
-    """goldfish_move.hlsl's inputs from the record and its thirty extra numbers, each this frame and the last (g.extra is a pair)."""
-    x = g.extra
-    own = g.custom("gold own", "return float4(A, B * %s, C * %s, D);" % (number(SWING), number(TRAIL)), {"A": x(2), "B": x(3), "C": x(4), "D": x(5)}, 4)
-    soft = {}
-    for j, name in enumerate(("SoftA", "SoftB", "SoftC", "SoftD", "SoftE")):         # the cloth, k = 4j .. 4j + 3 of twenty: by fives half way, ends, half way, ends
-        scale = [HALF if (k // 5) % 2 == 0 else TIP for k in range(4 * j, 4 * j + 4)]
-        soft[name] = g.custom("gold " + name, "return float4(A * %s, B * %s, C * %s, D * %s);" % tuple(number(s) for s in scale),
-                              {"A": x(7 + 4 * j), "B": x(8 + 4 * j), "C": x(9 + 4 * j), "D": x(10 + 4 * j)}, 4)
-    top = g.custom("gold top", "return float4(float3(A, B, C) * %s, D * %s);" % (number(TOP), number(SAIL)), {"A": x(27), "B": x(28), "C": x(29), "D": x(6)}, 4)   # w: the sail
-    row = next(iter(S.spec["numbers"]["fish"].values()))["vectors"]
-    return {"code": "goldfish_move", "inputs": {"Own": own, "Wave": g.record()["Phase"], "Tail": g.vector("Tail", tuple(row["Tail"])),
-                                                "Hang": g.vector("Hang", tuple(row["Hang"])), **soft, "Top": top}}
-
-
 def fish():
-    aq_scene_fish.fish(S, "FishClear", own_move=gold_move, cm=CM, clear=True)      # the fins are clear cloth: dots, which the engine's smoothing makes a veil of
+    aq_scene_fish.fish(S, "Fish", cm=CM)              # opaque fins: a dithered clear fin frays as it moves at this size (the cichlid's round 6)
     aq_scene_fish.instances(S)
 
 
@@ -117,13 +100,12 @@ def dress(st, screen):
 
 
 _bring, materials, level, still, live, _leave = S.steps(dress, {"set": set_, "leaf": leaf, "gravel": gravel, "fish": fish})
-FISH = "SM_Goldfish_Ryukin"
 
 
 def bring(only=()):
-    """aq_scene's bring, but the fish's four looks (_v1 .. _v4) are the same mesh as the first, byte for byte (goldfish_props export), so they are copied in the
-    project instead of imported four times more: an import cost minutes each on 25 Dec. Their paints (T_..._v1_BC ...) and the copies come only when `only`
-    names a look ("_v"); otherwise everything of a look is passed by."""
+    """aq_scene's bring, but each kind's looks (SM_Goldfish_Common_v1 ...) are the same mesh as the kind's first, byte for byte, so they are copied in the
+    project instead of imported again: an import cost minutes each on 25 Dec. Their paints (T_..._v1_BC ...) and the copies come only when `only`
+    names a look ("_v"); otherwise everything of a look is passed by. Safe to run twice: a look already there is replaced."""
     import re
     import unreal
     from aq_lib import eal
@@ -141,22 +123,23 @@ def bring(only=()):
     finally:
         S._spec = spec
     if looks:
-        base = S.path(FISH)
         for n in sorted(n for n in spec["meshes"] if is_look(n)):
-            if eal.does_asset_exist(S.path(n)):
-                continue
+            first = re.sub(r"_v\d+$", "", n)
+            base = S.path(first)
             if not eal.does_asset_exist(base):
-                aq_scene.log("FAILED goldfish: no", FISH, "to copy into", n)
+                aq_scene.log("FAILED goldfish: no", first, "to copy into", n)
                 continue
+            if eal.does_asset_exist(S.path(n)):                        # a run may be made twice (the queue restarts a job): always the base as it is now
+                eal.delete_asset(S.path(n))
             made = eal.duplicate_asset(base, S.path(n))
-            aq_scene.log("goldfish: look", n, "copied from", FISH, "ok" if made else "FAILED")
+            aq_scene.log("goldfish: look", n, "copied from", first, "ok" if made else "FAILED")
             if made:
                 eal.save_asset(S.path(n), only_if_is_dirty=False)
 
 
 # ---------------------------------------------------------------- the world's own recording, played in the engine (the cichlid's way, read for the pattern)
 
-FLOATS = 18 + 2 * 30                       # an instance's numbers: SMSchool.h's 18, then this fish's thirty own, each now and before
+FLOATS = 18 + 2 * 2                        # an instance's numbers: SMSchool.h's 18, then the fish's two own (fins.py's x), each now and before
 
 
 class Play:
