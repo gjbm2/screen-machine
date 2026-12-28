@@ -739,7 +739,10 @@ async def session_frames(request: web.Request) -> web.Response:
         since = int(request.query.get("since", "-1"))
     except ValueError:
         raise ParamError("bad_request", "since must be an integer") from None
-    return web.json_response({"session": s.id, "fps": s.profile.fps, "frames": s.engine.frame_records(since)})
+    # off the loop: a worker that is making another session answers late, and every screen's pictures go through the loop (28 Dec: 0.4 s halts
+    # in the very openings that were being measured)
+    frames = await asyncio.get_running_loop().run_in_executor(None, s.engine.frame_records, since)
+    return web.json_response({"session": s.id, "fps": s.profile.fps, "frames": frames})
 
 
 async def state(request: web.Request) -> web.Response:
