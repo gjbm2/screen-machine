@@ -68,51 +68,45 @@ def plants() -> bool:
     from aquarium.tools.shader_run import compiled
     sc = base.read("kelp")
     text = re.sub(r"\)\.xxx\b", ") * float3(1)", _ow_text(sc))        # shader_run's C++ has no swizzle of a scalar; open_water.py check does the same
-    run = compiled(text, {"CP": 3, "Own": 4, "S": 1, "T": 1, "Sun": 4, "Sky": 4, "Clock": 1}, {})
+    run = compiled(text, {"CP": 3, "Own": 4, "S": 1, "Code": 1, "T": 1, "Sun": 4, "Sky": 4, "Clock": 1}, {})
     period = float(sc["water"]["swell"][0][1])
-    still = {**sc["water"], "tide": [0, 0], "eddies": {"count": 0, "speed": 0}}
-    waters = {"the swell alone": flow.Flow(still, 1), "the world's water, eddies and all": flow.Flow(sc["water"], 1)}
+    waters = {"the swell alone": flow.Flow(sc["water"], 1)}         # frond_move asks only the swell's trains: the eddies and the tide are not in it
     good = True
     for name in (E.NEAR_BLADES, E.NEAR_STEMS, E.FAR):
         m = read_glb(G.folder("kelp") / f"{name}.glb")
-        P, S, own = m["POSITION"], m["TEXCOORD_1"][:, 0], np.concatenate([m["TEXCOORD_2"], m["TEXCOORD_3"]], 1)
-        S = np.round(S, 3)
+        P, S, code, own = m["POSITION"], m["TEXCOORD_1"][:, 0], m["TEXCOORD_1"][:, 1], np.concatenate([m["TEXCOORD_2"], m["TEXCOORD_3"]], 1)
         CP = E.to_unreal(P) * 100
         moving = own[:, 0] < 50
-        tops, ti = np.unique(np.round(own[:, 2:4], 4), axis=0, return_inverse=True)
-        ss, si = np.unique(S, return_inverse=True)
-        ti, si = ti.ravel(), si.ravel()
         worst = {k: 0.0 for k in waters}
         typical = {k: [] for k in waters}
-        col = sc["set"]["column"]
-        tb = np.asarray(col["sway"], float)
-        f = np.clip((CP[:, 2] / 100 - own[:, 0]) / np.maximum(own[:, 1] - own[:, 0], 1e-3), 0, 1)
-        g = np.interp(f, tb[:, 0], tb[:, 1])
+        reach = edge_worst = 0.0
+        edge = _on_edge(sc, code)
         for t0 in 1234.5 + np.arange(SAMPLES) * period / SAMPLES:
-            got = run(CP=CP, Own=own, S=S, T=t0, Sun=(0, 0, 1, 1), Sky=(1, 1, 1, 1), Clock=t0)["return"]
+            got = run(CP=CP, Own=own, S=S, Code=code, T=t0, Sun=(0, 0, 1, 1), Sky=(1, 1, 1, 1), Clock=t0)["return"]
             for k, water in waters.items():
-                py = _python(water, col, CP, own, S, ss, si, tops, ti, g, t0)
+                py = E.move(water, sc, CP, own[:, 0], own[:, 1], own[:, 2:4], S, t0, code)
                 d = np.linalg.norm(got - py, axis=1) * 10                   # cm to mm
-                worst[k] = max(worst[k], float(d.max()))
+                worst[k] = max(worst[k], float(d[~edge].max()))
+                edge_worst = max(edge_worst, float(d[edge].max()) if edge.any() else 0.0)
                 if moving.any():
                     typical[k].append(float(np.median(d[moving])))
-        reach = float(np.abs(got).max())
+            reach = max(reach, float(np.linalg.norm(got, axis=1).max()))
         for k in waters:
             print(f"{name}: {len(P)} vertices ({int(moving.sum())} that move), {SAMPLES} moments over {period:.3f} s; against {k}: worst {worst[k]:.4f} mm, "
-                  f"typical {np.median(typical[k]) if typical[k] else 0:.4f} mm; a point goes up to {reach:.1f} cm", flush=True)
+                  f"typical {np.median(typical[k]) if typical[k] else 0:.4f} mm; a point goes up to {reach:.1f} cm; {int(edge.sum())} vertices of fronds whose own "
+                  f"period is within 1e-3 of a rounding edge (64 and 32 bits may pick the next whole period: the frond is whole either way), worst {edge_worst:.1f} mm", flush=True)
         good &= worst["the swell alone"] < 0.5
     return good
 
 
-def _python(water, col, CP, own, S, ss, si, tops, ti, g, t):
-    """kelp_engine.move, asked once a trail and a plant: the plants' tops at the surface's own height, as Stems has them; gathered for every point at once."""
-    top_world = E.from_unreal(np.stack([tops[:, 0], tops[:, 1], np.zeros(len(tops))], 1))
-    height = np.zeros(len(tops))
-    height[ti] = own[:, 1]
-    top_world[:, 1] = height
-    M = np.stack([water.full(top_world, t - col["late_s"] - col["trail_s"] * s)[2] for s in ss])      # (trails, plants, 3)
-    mv = M[si, ti] * [1.0, 0.0, 1.0]
-    return E.to_unreal(mv) * 100 * g[:, None]
+def _on_edge(sc, code):
+    """The vertices of fronds whose own sway's whole number of periods in the plug-in's clock is a near tie (frond_move's w0)."""
+    from aquarium.service.world import kelp as K
+    fr = sc["set"]["column"]["frond"]
+    L, seed, _ = E.uncode(code)
+    lift = fr["lift"][0] + (fr["lift"][1] - fr["lift"][0]) * np.mod(seed * K.HASH[0], 1)
+    x = 2 * np.pi / (fr["own_period_s"] * np.sqrt(np.maximum(L, 0.3) / fr["length_m"]) / np.sqrt(lift)) * flow.LOOP_S / (2 * np.pi)
+    return np.abs(np.mod(x, 1) - 0.5) < 1e-3
 
 
 # ---------------------------------------------------------------------------------------------------------------- animals

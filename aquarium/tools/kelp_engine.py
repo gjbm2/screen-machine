@@ -12,7 +12,8 @@ and each cut by what each TV can show (split(): `<name>_<S|N|B><band>`; `SM_Kelp
 opaque); Unreal draws the cuts.
 Each vertex carries what the shader needs to move it as the world moves that plant's stems (kelp.py `Stems`; Shaders/kelp_plant_move.hlsl):
   UV0  its place on the blade maps (kind k is the k-th fifth of the width), or 0
-  UV1  x: metres from where it is tied to its stem (a blade's trail; 0 on a stem); y: 1 on a blade, 0 elsewhere
+  UV1  x: metres from where it is tied to its stem (a blade's trail; 0 on a stem); y: its frond's make, 256 * (frond's length, decimetres) + the frond's
+       seed (0..255) + the blade's own seed (0..1, in 512ths; 0 on a stem): code() (kelp.py frond_move: every frond moves by its own make)
   UV2  its plant's foot and top, metres up in Unreal (z); a holdfast has 100, 101: it does not move
   UV3  its plant's place, metres in Unreal (x, y), where the shader asks the water how far it has carried
   Colour  (glTF's own, linear) a blade: rgb its tint of the map / TINT, alpha its share of the map's thickness / 2; the rest: rgb its own colour, alpha its
@@ -50,7 +51,42 @@ def numbers(scene=None) -> dict:
     """What the shader is filled in with (kelp_plant_move.hlsl's @...@), from the scene file."""
     sc = scene or KW.load()
     col = sc["set"]["column"]
-    return {"LATE": float(col["late_s"]), "TRAIL": float(col["trail_s"]), "SWAY": sway_text(col["sway"])}
+    fr, fl = col["frond"], col["flutter"]
+    n = lambda v: f"{float(v):.7g}" if "." in f"{float(v):.7g}" or "e" in f"{float(v):.7g}" else f"{float(v):.7g}.0"      # noqa: E731
+    w1 = 2 * np.pi / float(sc["water"]["swell"][0][1])
+    return {"LATE": n(col["late_s"]), "TRAIL": n(col["trail_s"]), "SWAY": sway_text(col["sway"]), "GEND": n(col["sway"][-1][1]),
+            "SURGE": surge_text(col.get("surge")), "W1": n(w1), "LEN": n(fr["length_m"]), "FLATE": n(fr["late_s"]), "UP": n(fr["up_share"]),
+            "LIMP": n(fr["limp"]), "LIFT0": n(fr["lift"][0]), "LIFT1": n(fr["lift"][1]), "STIFF0": n(fr["stiff"][0]), "STIFF1": n(fr["stiff"][1]), "OWN": n(fr["own_m"]), "OWNT": n(fr["own_period_s"]), "SURF": n(sc["water"]["surface"]), "CAN0": n(fr["canopy_m"][0]),
+            "CAN1": n(fr["canopy_m"][1]), "CANLATE": n(fr["canopy_late_s"]), "HOLD": n(fr["canopy_hold"]), "FLM": n(fl["m"]), "STILL": n(fl["still"]),
+            "FSPEED": n(fl["speed"]), "NB0": n(np.floor(fl["hz"][0] * 3000 + 0.5)), "NBR": n(np.floor((fl["hz"][1] - fl["hz"][0]) * 3000 + 0.5)), "WAVE": n(fl["wave_m"]), "REACH": n(fl["reach_m"])}
+
+
+def surge_text(rows) -> str:
+    """kelp.py surge in Unreal's axes (metres), as lines of HLSL that add each train's travel to `m` at the point p, clock tw."""
+    out = []
+    for a, w, kx, kz, ph in KW.surge_rows(rows):
+        q = np.hypot(kx, kz)
+        ku, kv = -kz, kx                                       # world (x, z) -> Unreal (x = -z, y = x)
+        out.append(f"m -= float2({ku * a / q:.7g}, {kv * a / q:.7g}) * sin({ku:.7g} * p.x + {kv:.7g} * p.y - {w:.9g} * tw + {ph:.7g});")
+    return "\n".join(out)
+
+
+def code(L, seed, bseed):
+    """UV1.y: a frond's length (m), its seed (0..255) and a blade's own seed (0..1, 512ths) in one exact float."""
+    Lq = np.clip(np.round(np.asarray(L, float) * 10), 1, 120)
+    return Lq * 256 + np.asarray(seed, float) + np.floor(np.asarray(bseed, float) * 512) / 512
+
+
+def uncode(c):
+    c = np.asarray(c, float)
+    Lq = np.floor(c / 256)
+    seed = np.floor(c - 256 * Lq)
+    return Lq * 0.1, seed, c - 256 * Lq - seed
+
+
+def seed_of(i):
+    """A frond's (or a far stand's) seed from its number: 167 is odd, so 256 fronds in a row have 256 seeds."""
+    return (np.asarray(i, np.int64) * 167 + 89) % 256
 
 
 def sway_text(table) -> str:
@@ -66,21 +102,15 @@ def sway_text(table) -> str:
     return "\n".join(out)
 
 
-def move(water, scene, CP, foot, top, at, S, t):
+def move(water, scene, CP, foot, top, at, S, t, code_=None):
     """The offset (Unreal's axes, cm) of points whose calm place is CP (Unreal, cm) on plants with this foot and top (Unreal z, m) standing at `at`
-    (Unreal x, y, m), S metres out along a blade, at the water's clock t: kelp.py's Stems rule, with a blade's own lateness. water: flow.Flow."""
+    (Unreal x, y, m), S metres out along a blade, with UV1.y `code_` (code()), at the water's clock t: kelp.py's frond_move, the rule the shader draws."""
     col = scene["set"]["column"]
-    tb = np.asarray(col["sway"], float)
-    f = np.clip((np.asarray(CP, float)[:, 2] / 100 - foot) / np.maximum(top - foot, 1e-3), 0, 1)
-    g = np.interp(f, tb[:, 0], tb[:, 1])
-    tops = from_unreal(np.stack([at[:, 0], at[:, 1], top], 1))
-    out = np.zeros((len(f), 3))
-    when = t - col["late_s"] - col["trail_s"] * np.asarray(S, float)
-    for w in np.unique(when):                                     # flow.full asks one clock for all the points it is given
-        k = when == w
-        m = water.full(tops[k], float(w))[2]
-        out[k] = to_unreal(m * [1.0, 0.0, 1.0]) * 100 * g[k, None]
-    return out
+    P = from_unreal(np.asarray(CP, float) / 100)
+    place = from_unreal(np.stack([at[:, 0], at[:, 1], np.zeros(len(at))], 1))[:, [0, 2]]
+    L, seed, bseed = uncode(np.zeros(len(P)) if code_ is None else code_)
+    m = KW.frond_move(water, col, P, place, np.asarray(foot, float), np.asarray(top, float), L, t, seed, bseed, np.asarray(S, float), float(scene["water"]["surface"]))
+    return to_unreal(m) * 100
 
 
 # ---------------------------------------------------------------------------------------------------------------- the plants
@@ -107,9 +137,11 @@ def meshes(seconds=40.0):
     sc = KW.load()
     geo = KW.geometry(sc)
     forest = calm(seconds)
-    out = _near(P.build(forest, None, None, rock=False), geo["cols"])
+    f = forest.f
+    lengths = np.array([(count - 1) * float(f.rest[first + 1]) for first, count, _ in f.fronds])
+    out = _near(P.build(forest, None, None, rock=False), geo["cols"], lengths)
     out.update(_far(sc, geo))
-    shade = _near(_coarse_build(forest), geo["cols"], say="the shadows' copy, ")
+    shade = _near(_coarse_build(forest), geo["cols"], lengths, say="the shadows' copy, ")
     return out, shade
 
 
@@ -127,7 +159,7 @@ def _coarse_build(forest):
         P.DETAIL, P.float_shape, P.crook, P.holdfast = keep
 
 
-def _near(m, cols, say=""):
+def _near(m, cols, lengths, say=""):
     """{NEAR_BLADES: arrays, NEAR_STEMS: arrays} of one build of the near forest (kelp_plant.build)."""
     from aquarium.tools import kelp_plant as P
     from aquarium.tools import kelp_plant_skin as S
@@ -154,7 +186,9 @@ def _near(m, cols, say=""):
             for k in np.unique(own):
                 mine = own == k
                 trail[mine] = np.round(_trail(Pw[mine], m["P"][stem & (m["owner"] == k)]), 3)
-        uv1 = np.stack([trail, np.where(kind >= 0, 1.0, 0.0)], 1)
+        fid = m["frond"][used]
+        has = fid >= 0
+        uv1 = np.stack([trail, np.where(has, code(lengths[np.maximum(fid, 0) % len(lengths)], seed_of(fid), np.where(trail > 0, m["bseed"][used], 0.0)), 0.0)], 1)
         mine = own >= 0
         c = cols[np.maximum(own, 0)]
         U = to_unreal(np.stack([c[:, 0], c[:, 3], c[:, 1]], 1))
@@ -196,7 +230,9 @@ def _far(sc, geo):
     U = to_unreal(np.stack([x, topy, z], 1))
     uv2 = np.stack([to_unreal(np.stack([x, foot, z], 1))[:, 2], U[:, 2]], 1)
     col = np.concatenate([np.clip(f["col"], 0, 1), (np.clip(f["thk"], 0, 4) / 4)[:, None]], 1)
-    out[FAR] = (Pw, f["F"], f["uv"] * [1 / S.KINDS, 1], np.zeros((len(Pw), 2)), uv2, U[:, :2], col)
+    stand = np.where(raft, len(pl) + (i_r if len(rf) else 0), i_p)                   # each stand its own make: no trail, so no flutter
+    uv1 = np.stack([np.zeros(len(Pw)), code(topy - foot, seed_of(stand + 7), 0.0)], 1)
+    out[FAR] = (Pw, f["F"], f["uv"] * [1 / S.KINDS, 1], uv1, uv2, U[:, :2], col)
     print(f"{FAR}: {len(Pw)} points, {len(f['F'])} faces; {int(raft.sum())} points on rafts", flush=True)
     return out
 
@@ -209,8 +245,8 @@ def _far(sc, geo):
 # heart grew 5 % brighter), opaque (aq_kelp: the plain material; no mask to test in the shadow's many layers). Tried and left: the seen parts' shadows
 # from a coarse copy too (0.8 ms a window, and single blades lit differently).
 
-SEEN_M = 0.40                  # metres: drawn in full within this of a TV's frustum (the plants sway at most 25 cm, aq_kelp.PLANT_CM; and room for the overlap)
-SHADE_M = 0.27                 # the coarse forest from this far outside: past the sway, so never in a picture; overlapping the full part, never a gap in a shadow
+SEEN_M = 0.40                  # metres: drawn in full within this of a TV's frustum (the plants sway at most 32 cm since 27 Dec, kelp_move_check; and room for the overlap)
+SHADE_M = 0.34                 # the coarse forest from this far outside: past the sway (27 Dec, each frond its own make: 0.32 at most), so never in a picture; overlapping the full part, never a gap in a shadow
 BANDS = (2.5, 6.0)             # metres behind the glass: kelp_plant.DETAIL's own edges
 COARSE = (13, 3, 2, 3)         # blade sections along, across; stipe pieces a link, sides: DETAIL's last row
 SHADE = {NEAR_BLADES: "SM_Kelp_ShadeBlades", NEAR_STEMS: "SM_Kelp_ShadeStems", FAR: "SM_Kelp_ShadeStems"}

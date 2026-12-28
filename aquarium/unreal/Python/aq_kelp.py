@@ -21,7 +21,7 @@ SM = unreal.MaterialShadingModel
 S = aq_scene.Scene("Kelp")
 W = aq_open_water.Water(S)
 TINT = 1.25                     # kelp_engine.TINT: a blade's tint is kept as a share of this in 8 bits
-PLANT_CM = 25.0                 # the furthest the plants' rule moves a point: both trains at their full travel at the surface, 1.05 of it, and room
+PLANT_CM = 36.0                 # the furthest the plants' rule moves a point (27 Dec, each frond its own make: kelp_move_check's most, 31 cm, and room)
 FISH_CM = 80.0                  # the furthest any animal's own movement goes (the seal's row: 73.5)
 BLADE = dict(RELIEF=1.0, ROUGH=0.42)
 PLAIN = dict(ROUGH=0.55)
@@ -34,12 +34,13 @@ def _absorb():
 
 
 def _move(g):
-    """The plants' movement: kelp_plant_move.hlsl with `ow` in front of it, from the vertex's own plant numbers (UV1 to UV3) and the water's clock."""
+    """The plants' movement: kelp_plant_move.hlsl with `ow` in front of it, from the vertex's own plant and frond numbers (UV1 to UV3) and the water's clock."""
     uv = [g.node("TextureCoordinate", coordinate_index=i) for i in range(4)]
     own = g.custom("plant", "return float4(A.xy, B.xy);", {"A": uv[2], "B": uv[3]}, 4)
     trail = g.custom("trail", "return A.x;", {"A": uv[1]}, 1)
+    code = g.custom("frond", "return A.y;", {"A": uv[1]}, 1)
     n = S.spec["numbers"]["plants"]
-    m = W.custom(g, "plant move", "kelp_plant_move", {"CP": g.calm(), "Own": own, "S": trail, "T": W.clock(g)}, 3, LATE=n["LATE"], TRAIL=n["TRAIL"], SWAY=n["SWAY"])
+    m = W.custom(g, "plant move", "kelp_plant_move", {"CP": g.calm(), "Own": own, "S": trail, "Code": code, "T": W.clock(g)}, 3, **n)
     g.moved(m, PLANT_CM)
     return uv
 

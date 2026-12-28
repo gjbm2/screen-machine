@@ -499,8 +499,10 @@ class Mesh:
 
     def __init__(self):
         self.P, self.F, self.uv, self.kind, self.col, self.thk, self.part, self.owner, self.n = [], [], [], [], [], [], [], [], 0
+        self.frond, self.bseed = [], []
 
-    def add(self, P, F, col, thk=-1.0, part=ROCK, uv=None, kind=-1, owner=-1):
+    def add(self, P, F, col, thk=-1.0, part=ROCK, uv=None, kind=-1, owner=-1, frond=-1, bseed=0.0):
+        """frond: which of the motion model's fronds a point belongs to (-1: none), for its own make (kelp.py frond_move); bseed: a blade's own number, 0..1."""
         P = np.asarray(P, float).reshape(-1, 3)
         F = np.asarray(F, np.int64).reshape(-1, 3)
         self.P.append(P), self.F.append(F + self.n)
@@ -510,13 +512,16 @@ class Mesh:
         self.thk.append(np.broadcast_to(np.asarray(thk, float), (len(P),)).copy())
         self.part.append(np.broadcast_to(np.asarray(part, np.int64), (len(P),)).copy())
         self.owner.append(np.broadcast_to(np.asarray(owner, np.int64), (len(P),)).copy())
+        self.frond.append(np.broadcast_to(np.asarray(frond, np.int64), (len(P),)).copy())
+        self.bseed.append(np.broadcast_to(np.asarray(bseed, float), (len(P),)).copy())
         self.n += len(P)
 
     def done(self):
         c = np.concatenate
         return {"P": np.ascontiguousarray(c(self.P)), "F": np.ascontiguousarray(c(self.F)), "uv": np.ascontiguousarray(c(self.uv)),
                 "kind": np.ascontiguousarray(c(self.kind)), "col": np.ascontiguousarray(c(self.col)), "thk": np.ascontiguousarray(c(self.thk)),
-                "part": np.ascontiguousarray(c(self.part)), "owner": np.ascontiguousarray(c(self.owner))}
+                "part": np.ascontiguousarray(c(self.part)), "owner": np.ascontiguousarray(c(self.owner)),
+                "frond": np.ascontiguousarray(c(self.frond)), "bseed": np.ascontiguousarray(c(self.bseed))}
 
 
 def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
@@ -541,6 +546,7 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
     mirror = rng.choice([-1.0, 1.0], nb)
     tint = rng.uniform(0.82, 1.2, nb)[:, None] * (1 + rng.normal(0, 0.05, (nb, 3)))
     dense = rng.uniform(0.85, 1.3, nb)
+    bseed = np.floor(np.mod(np.arange(nb) * 0.7548777 + 0.31, 1.0) * 512) / 512        # a blade's own number, not from rng: the coarse build draws the same
     tall = np.array([bool(p[3]) for p in f.plants])[scene.bl_plant]                 # the film's near column has the broadest sheets
     for lv, (_, ns, na, sub, sides) in enumerate(DETAIL):
         fs = float_shape() if lv == 0 else float_shape(8, 6)
@@ -564,7 +570,8 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
                     P = cen[:, part, None] + side[:, part, None] * a * w + nor[:, part, None] * tpl["y"][None, :, :, None] * w
                     uv = np.broadcast_to(tpl["uv"][None], (len(sel), ns, na, 2))
                     faces = (tpl["faces"][None] + (np.arange(len(sel)) * ns * na)[:, None, None]).reshape(-1, 3)
-                    out.add(P, faces, np.repeat(tint[sel], ns * na, 0), np.repeat(dense[sel], ns * na), BLADE, uv, kd + S.KINDS * soft, np.repeat(scene.bl_plant[sel], ns * na))
+                    out.add(P, faces, np.repeat(tint[sel], ns * na, 0), np.repeat(dense[sel], ns * na), BLADE, uv, kd + S.KINDS * soft, np.repeat(scene.bl_plant[sel], ns * na),
+                            np.repeat(fi[sel], ns * na), np.repeat(bseed[sel], ns * na))
                 long = long / thin
                 if lv == 2:
                     continue
@@ -586,9 +593,10 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
                 gold = np.array([0.25, 0.140, 0.024]) * (0.75 + 0.5 * S.step(0.15, 0.5, fs["z"]))[:, None]
                 colf = np.broadcast_to(gold[None, :, None], (len(sel), len(fs["z"]), len(fs["ang"]), 3)) * tint[sel][:, None, None]
                 thf = np.broadcast_to((2.6 - 1.5 * S.step(0.15, 0.4, fs["z"]))[None, :, None], (len(sel), len(fs["z"]), len(fs["ang"])))
-                out.add(Pf, ff, colf.reshape(-1, 3), thf.reshape(-1), FLOAT, owner=np.repeat(scene.bl_plant[sel], per))
+                out.add(Pf, ff, colf.reshape(-1, 3), thf.reshape(-1), FLOAT, owner=np.repeat(scene.bl_plant[sel], per), frond=np.repeat(fi[sel], per),
+                        bseed=np.repeat(bseed[sel], per))
     # -- stipes and growing tips
-    for (first, count, which) in f.fronds:
+    for j, (first, count, which) in enumerate(f.fronds):
         if not keep[which]:
             continue
         lv = level[which]
@@ -607,7 +615,7 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
         radius = 0.0025 + 0.0030 * np.clip(1 - s * long / 1.2, 0, 1) ** 2                 # thicker in its first metre
         Pt, Ft = tube(line, radius * (1.0 if lv == 0 else 1.3 if lv == 1 else 1.8), sides, f.nrm[first])
         tone = np.array([0.15, 0.095, 0.03]) * rng.uniform(0.8, 1.25)
-        out.add(Pt, Ft, tone, 3.0, STIPE, owner=which)
+        out.add(Pt, Ft, tone, 3.0, STIPE, owner=which, frond=j)
         if lv == 2 or count < 3:
             continue
         # the growing tip, on the last link, curled over in the rope's own frame
@@ -620,7 +628,7 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
         size = rng.uniform(0.60, 0.95)
         for P0, F0, uv0, kd, col, thk, part in crook(int(rng.integers(0, 4)), 1 if lv == 0 else 0):
             Q = X[-1] + size * (P0[:, :1] * e + P0[:, 1:2] * sd + P0[:, 2:] * t)
-            out.add(Q, F0, np.array(col) * rng.uniform(0.92, 1.08), thk, part, uv0, kd + (S.KINDS if lv and kd >= 0 else 0), which)
+            out.add(Q, F0, np.array(col) * rng.uniform(0.92, 1.08), thk, part, uv0, kd + (S.KINDS if lv and kd >= 0 else 0), which, j)
     # -- a far plant, which the motion model made of fewer fronds, is drawn several times over, each turned about its own column
     m = out.done()
     for k in range(nplants):
@@ -638,11 +646,12 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
         order = np.argsort(X[:, 1] + 1e-6 * np.arange(count))
         Pk = m["P"][idx]
         cx, cz = np.interp(Pk[:, 1], X[order, 1], X[order, 0]), np.interp(Pk[:, 1], X[order, 1], X[order, 2])
-        for turn in turns[1:]:
+        for copy, turn in enumerate(turns[1:]):
             ca, sa = np.cos(turn), np.sin(turn)
             dx, dz = Pk[:, 0] - cx, Pk[:, 2] - cz
             Q = np.stack([cx + ca * dx - sa * dz, Pk[:, 1], cz + sa * dx + ca * dz], 1)
-            out.add(Q, back[m["F"][fm]], m["col"][idx], m["thk"][idx], m["part"][idx], m["uv"][idx], m["kind"][fm], k)
+            out.add(Q, back[m["F"][fm]], m["col"][idx], m["thk"][idx], m["part"][idx], m["uv"][idx], m["kind"][fm], k,
+                    np.where(m["frond"][idx] >= 0, m["frond"][idx] + (copy + 1) * len(f.fronds), -1), m["bseed"][idx])      # a turned copy: fronds of its own
     # -- holdfasts
     for k, (x, d, foot, tall) in enumerate(f.plants):
         if not keep[k]:
