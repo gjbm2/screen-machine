@@ -11,3 +11,6 @@ aquarium-open-ocean:
     wind: {label: Changes by itself, labels: {auto: By itself}, switch: {on: auto, off: set}}
     breeze: {when: {wind: set}, ends: [Calm, Storm]}
     viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
