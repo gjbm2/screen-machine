@@ -13,6 +13,9 @@
 #   Checked again 28 Dec (the panel): the same folders (Penguins, Bubbles, Mesh, Tex, MPC, Reef). New in Penguins: M_Penguins_Panel (the glass's pass, on the
 #   post volume), M_Penguins_Grid and SM_Penguins_Grid (a test grid for stills only, not in the level); M_Penguins_Bubble is no longer in the level.
 #   Later on 28 Dec: T_Penguins_Lens (the panel's table, 32-bit floats, 12.6 MB; made by aquarium/tools/penguins_lens.py when the spec is written), in Penguins.
+#   Checked again 28 Dec 10:50 (the pillow and its reflections, owner: "less sharp edges", "subtle reflections as a tell"): the same folders, no new asset; the
+#   panel, the lens table and every material rebuilt. Publish together with wip/penguins/next3 (penguins.json `window.form` "pillow", penguins_set.py): the
+#   table and the world's glass must be the same shape.
 #   Checked in Unreal by the engine stage (25 Dec, wip/penguins/engine.md): bring, materials, both TVs' levels and stills. The level's own poses
 #   ('hero', 'moment', 'strip') are for stills only; live, the plug-in moves the world's birds. The water block carries its own exposure (-0.25), so no `render`
 #   line is needed; the level keeps its tone curve, so `hdr` stays as the default (its headroom: engine.md). `lines` left to the default (half): not yet seen moving.

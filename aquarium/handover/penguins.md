@@ -159,6 +159,20 @@ pixels**, as the platform already does for tank glass (`aq_tank_shell.squash`).
   The pg world sends its first state 27 to 56 s after the engine opens (a cold build; saved.py keeps it after); a cost run must settle longer than that.
 - Seen at 100 %: the middle is drawn at the picture's own pixels (birds, floor and grid sharp). In the last few pixels round the edge, most at the corners,
   where both edges roll at once, the pool is squeezed hard and its light (worked out on the moved points) streaks: the glass's edge, as a real one blurs.
+- **The shape and the tell, 28 Dec** (in `wip/penguins/next3` until published). The owner: "the shape of it is unusual and so when you see it with the
+  animals in, it isn't intuitive ... (a) make its shape a little less strange (e.g. less 'sharp' edges) and (b) add some visual hints as to its shape (e.g.
+  some subtle reflections as a tell?)". (a) The panel is now a **pillow**, `window.form` "pillow": depth -D (1 - |x/A|^2)(1 - |y/B|^2), D 0.35 m: one even
+  bow across the whole sheet, as a thermoformed sheet sags, no flat middle and no knee near the edge; it meets the frame at the 2 mm joint, the corners are
+  where both bows reach zero. Each TV sees about 32 degrees to either side, 30 up and 27 down (power 24 at 0.5 m: 39 and 36); a 65 cm bird 1 m beyond the
+  glass is 31 cm long on the TV. Lens table rebuilt for it (p99 0.02 px after the Newton step). (b) Real curved windows and tunnels show their shape by the
+  room's lights reflected in them, the ceiling fixtures above all, bending along the curve; curved panels gather reflections from round corners
+  (https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/how-to-take-great-photos-at-the-aquarium ,
+  https://www.the-digital-picture.com/Photography-Tips/aquarium-photography-tips.aspx). `penguins_panel.hlsl` traces each pixel's reflected ray into the
+  viewing room: two diffuse ceiling panels (1.3 m up, 0.9 and 2.4 m out, soft, about 40 cm wide, `LAMP` 1.0 in `aq_penguins`) give soft sheens that bend with
+  the glass, Fresnel brightens them toward the edges, and the viewer's own dark shape sits faintly in the dim room term. Thin 12 cm strips at `LAMP` 2 read as
+  scratches or fishing line (first stills), so they were widened and halved.
+  Live cost (P4000, the same live setup as above, warm world): 16.3 ms, 59-60 a second (profile median 16.5 against the power-24 panel's 16.2; the post
+  pass with the traced reflections 1.8 ms, unchanged).
 - Stills of the TVs are taken with `view_panel.json` (the cameras from this window's eye, written by `scene_glb.view_doc` from the pg copy) until the repo's
   `aquarium/scene/penguins.json` has the new `window` and `eye`: scene_still writes view.json from the repo's at every job.
 

@@ -28,13 +28,21 @@ class Panel:
 
     def __init__(self, window: dict, tv: list, eye: list):
         self.A, self.B = tv[2] / 2, tv[3] / 2
-        self.D, self.P, self.Q, self.RIM = window["depth"], window["roll"], window["corner"], window.get("rim_deep", 0.0)
+        self.D, self.P, self.Q, self.RIM = window["depth"], window["roll"], window.get("corner", 2.0), window.get("rim_deep", 0.0)
+        self.pillow = window.get("form") == "pillow"
         self.E = np.asarray(eye, float)
         self.M = np.array([self.E[0], tv[1]])
 
     def glass(self, q):
         rel = q - self.M
         u = np.maximum(np.abs(rel) / [self.A, self.B], 1e-6)
+        if self.pillow:                                  # aquarium/service/world/penguins_set.panel, form "pillow"
+            r = u.max(-1)
+            on = r < 1
+            g = 1 - np.minimum(u, 1) ** self.P
+            zx = np.where(on, self.D * g[..., 1] * self.P * u[..., 0] ** (self.P - 1) / self.A * np.sign(rel[..., 0]), 0)
+            zy = np.where(on, self.D * g[..., 0] * self.P * u[..., 1] ** (self.P - 1) / self.B * np.sign(rel[..., 1]), 0)
+            return np.where(on, -self.D * g[..., 0] * g[..., 1], 0) - self.RIM, zx, zy, r
         r = (u[..., 0] ** self.Q + u[..., 1] ** self.Q) ** (1 / self.Q)
         k = self.P * np.maximum(r, 1e-4) ** (self.P - self.Q) * self.D
         out = r >= 1
@@ -121,7 +129,7 @@ def make(force: bool = False):
     window, tv, eye = base.read("penguins")["window"], PS.tvs()[0], PS.eyes()[0]
     out = G.folder("penguins") / "lens.exr"
     stamp = out.with_suffix(".json")
-    shape = {k: window.get(k, 0.0) for k in ("depth", "roll", "corner", "rim_deep")}             # the glass's shape only: not its seal, nor its words
+    shape = {k: window.get(k, 0.0) for k in ("form", "depth", "roll", "corner", "rim_deep")}             # the glass's shape only: not its seal, nor its words
     key = hashlib.sha1(json.dumps([shape, tv, eye, NX, NY, NZ, TX, TMAX, SMAX], sort_keys=True, default=str).encode()).hexdigest()
     if not force and out.exists() and stamp.exists() and json.loads(stamp.read_text()).get("key") == key:
         return out

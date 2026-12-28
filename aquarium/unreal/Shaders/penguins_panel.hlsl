@@ -12,6 +12,15 @@ struct PenguinPanel
     {
         float2 rel = q - M;
         float2 u = max(abs(rel) / float2(@PL_A@, @PL_B@), 1e-6);
+        if (@PL_FORM@ == 1)                                      // the pillow (penguins_set.panel): -D (1 - |x/a|^p)(1 - |y/b|^p), r = max(|x/a|, |y/b|)
+        {
+            float rr = max(u.x, u.y);
+            if (rr >= 1.0)
+                return float4(-@PL_RIM@, 0.0, 0.0, rr);
+            float2 g = 1.0 - pow(u, @PL_P@);
+            float2 dg = @PL_D@ * @PL_P@ * pow(u, @PL_P@ - 1.0) / float2(@PL_A@, @PL_B@);
+            return float4(-@PL_D@ * g.x * g.y - @PL_RIM@, dg.x * g.y * sign(rel.x), dg.y * g.x * sign(rel.y), rr);
+        }
         float m = max(u.x, u.y);                                 // r taken over its larger part: u^Q alone underflows near the middle
         float r = m * pow(pow(u.x / m, @PL_Q@) + pow(u.y / m, @PL_Q@), 1.0 / @PL_Q@);
         if (r >= 1.0)
@@ -60,8 +69,28 @@ float ci = saturate(dot(d, n));
 float r0 = 0.039;                                                                    // acrylic, 1.49, in air
 float fres = r0 + (1.0 - r0) * pow(1.0 - ci, 5.0);
 float3 refl = reflect(d, -n);
-// the room behind the viewer, in the acrylic: dim, lighter overhead (its lamps), lit a little by the pool's own light
-float3 room = (0.006 + 0.030 * saturate(refl.y) * saturate(refl.y) + 0.10 * Fade * glow / max(pre, 1e-6)) * float3(1.0, 0.96, 0.90) * pre;
+// The viewing room behind the viewer, in the acrylic: what tells the eye the glass's shape (owner, 28 Dec: "some subtle reflections as a tell"), as a
+// curved window or tunnel shows it: the room's lamps as soft streaks that bend along the curve, the edges brighter where the glass is seen slantwise
+// (fres), the dim room and the viewer's own shape in it. Each is traced: the light coming back from this place on the glass goes along refl.
+float3 G = float3(q + t * d.xy, at.x);                                               // this place on the glass, room metres
+float3 warm = float3(1.0, 0.95, 0.86);
+float3 room = (0.006 + 0.10 * Fade * glow / max(pre, 1e-6)) * warm * pre;          // the dim wall, lit a little by the pool's own light
+// the viewer: a soft dark shape where the light coming back would have met them (shoulders 0.48 m across, a head over them)
+float tp = (E.z - G.z) / max(refl.z, 1e-3);
+float3 B = G + tp * refl;
+float halfw = B.y > E.y - 0.18 ? 0.10 : 0.24;
+float body = (1.0 - smoothstep(halfw - 0.04, halfw + 0.04, abs(B.x - E.x))) * (1.0 - smoothstep(E.y + 0.08, E.y + 0.16, B.y));
+room *= 1.0 - 0.6 * body;
+// the lamps: two long diffuse panels across the ceiling (1.3 m over the TV's middle, 0.9 and 2.4 m out into the room, about 40 cm wide and soft, ending
+// 3 m either side): broad soft sheens that bend with the glass, not lines (thin strips read as scratches, 28 Dec)
+float lamps = 0.0;
+if (refl.y > 0.02)
+{
+    float3 H = G + (1.3 - G.y) / refl.y * refl;
+    float along = 1.0 - smoothstep(2.5, 3.0, abs(H.x - E.x));
+    lamps = (exp(-pow((H.z - 0.9) / 0.20, 2.0)) + exp(-pow((H.z - 2.4) / 0.20, 2.0))) * along;
+}
+room += @PL_LAMP@ * lamps * warm * pre;
 float through = @PL_THICK@ / max(sqrt(1.0 - (1.0 - ci * ci) / (1.49 * 1.49)), 0.2);          // metres of acrylic on the way
 float3 tint = exp(-through * float3(0.9, 0.35, 0.55));
 float3 col = seen * tint * (1.0 - fres) + room * fres;

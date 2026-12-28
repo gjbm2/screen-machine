@@ -31,6 +31,7 @@ LENS_CM = 1800.0                 # how far the panel moves a point at most (aqua
                                  # farthest thing in view, 16 m for one out of view, brought to the frame's edge): the engine culls by it
 SPECKS = ("Bubbles", "Specks", "Bird")          # the lens without Newton's step, the table alone (p90 1.6 px, smooth): a speck or a swimming bird a
                                                 # pixel or two out is not seen; 28 Dec, live: the birds' bend in the velocity pass was most of what was left
+LAMP = 1.0                       # the viewing room's ceiling strips (penguins_panel.hlsl), times the pre-exposure: in the acrylic, 4 % of it face on
 STONE = 0.40                     # the rocks' map is 0.30, 0.25, 0.18 linear; wet rock is 0.06 to 0.12 (docs/AQUARIUM_PLATFORM.md, "Light and tone"): engine.md, round 2
 
 
@@ -74,8 +75,8 @@ def lens_map():
 
 def _lens_numbers(n):
     w, tv, eyes = n["window"], n["tvs"][0], n["eyes"]
-    return {"PL_A": tv[2] / 2, "PL_B": tv[3] / 2, "PL_D": w["depth"], "PL_P": w["roll"], "PL_Q": w["corner"], "PL_RIM": w["rim_deep"], "PL_MY": tv[1],
-            "PL_EA": eyes[0], "PL_EB": eyes[1], "PL_SEAL": w["seal"], "PL_THICK": w["thick"], **n["lens"]}
+    return {"PL_FORM": 1 if w.get("form") == "pillow" else 0, "PL_A": tv[2] / 2, "PL_B": tv[3] / 2, "PL_D": w["depth"], "PL_P": w["roll"], "PL_Q": w.get("corner", 2.0), "PL_RIM": w["rim_deep"], "PL_MY": tv[1],
+            "PL_EA": eyes[0], "PL_EB": eyes[1], "PL_SEAL": w["seal"], "PL_THICK": w["thick"], "PL_LAMP": LAMP, **n["lens"]}
 
 
 def _lensed(name, **props):

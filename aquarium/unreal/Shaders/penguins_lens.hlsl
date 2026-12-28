@@ -18,6 +18,15 @@ struct PenguinLens
     {
         float2 rel = q - M;
         float2 u = max(abs(rel) / float2(@PL_A@, @PL_B@), 1e-6);
+        if (@PL_FORM@ == 1)                                      // the pillow (penguins_set.panel): -D (1 - |x/a|^p)(1 - |y/b|^p), r = max(|x/a|, |y/b|)
+        {
+            float rr = max(u.x, u.y);
+            if (rr >= 1.0)
+                return float4(-@PL_RIM@, 0.0, 0.0, rr);
+            float2 g = 1.0 - pow(u, @PL_P@);
+            float2 dg = @PL_D@ * @PL_P@ * pow(u, @PL_P@ - 1.0) / float2(@PL_A@, @PL_B@);
+            return float4(-@PL_D@ * g.x * g.y - @PL_RIM@, dg.x * g.y * sign(rel.x), dg.y * g.x * sign(rel.y), rr);
+        }
         float m = max(u.x, u.y);                                 // r taken over its larger part: u^Q alone underflows near the middle
         float r = m * pow(pow(u.x / m, @PL_Q@) + pow(u.y / m, @PL_Q@), 1.0 / @PL_Q@);
         if (r >= 1.0)
