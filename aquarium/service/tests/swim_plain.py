@@ -108,8 +108,14 @@ def act(self, dt):
     s = self.s
     # speed: beat faster or slower; let the tail go quiet when going too fast
     want = np.maximum(self.speed, self.least * self.u0)
-    self.hz += (self.hz0 * np.clip(want / self.u0 + .8 * (want - self.u) / self.u0, .35, 2.4) - self.hz) * np.clip(dt / 1.0, 0, 1)
-    gliding = self.u > 1.18 * want
+    if self.coast > 0:                                                               # beat and coast
+        self.gliding[:] = np.where(self.gliding, self.u >= self.coast * want, self.u > (self.burst - .03) * want)
+        go = self.burst * want
+    else:
+        self.gliding[:] = self.u > 1.18 * want
+        go = want
+    gliding = self.gliding
+    self.hz += (self.hz0 * np.clip(go / self.u0 + .8 * (go - self.u) / self.u0, .35, 2.4) - self.hz) * np.clip(dt / 1.0, 0, 1)
     s.amp += np.clip(np.where(gliding, 0.0, 1.0) - s.amp, -dt * self.hz * 1.5, dt * self.hz * 1.5)
     # turn: bend the spine and the body follows its own curve; bend more if that is not yet the turn asked for
     per = s.L / np.maximum(self.u, .15 * self.u0)
@@ -117,9 +123,10 @@ def act(self, dt):
     bend = np.clip(self.turn * per / self.gain + self.more, -self.bend_most, self.bend_most)
     s.bend += np.clip(bend - s.bend, -self.bend_rate * dt, self.bend_rate * dt)
     # balance: hold the path by pitching the body, with the tail fin's lean and a little arch; the paired fins are fixed wings that keep the back up
-    err = self.climb - self.path
+    c = self.climb - np.where(gliding & (self.coast > 0), self.dip, 0.0)            # a heavy fish glides a little downhill
+    err = c - self.path
     self.aoa = np.clip(self.aoa + self.k_trim * err * dt, *self.trim)
-    tip = self.k_pitch * (self.climb + self.k_path * err + self.aoa - self.pitch) - self.k_rate * self.rates[:, 0]
+    tip = self.k_pitch * (c + self.k_path * err + self.aoa - self.pitch) - self.k_rate * self.rates[:, 0]
     if s.fin.shape[1] > 1:                                                           # the second pair sits well behind the balance point: a trim tab
         s.fin[:, 1, :] = np.clip(-self.k_pelvic * tip, -self.fin_most, self.fin_most)[:, None]
     s.lean += np.clip(np.clip(tip, -self.lean_most, self.lean_most) - s.lean, -3.0 * dt, 3.0 * dt)

@@ -67,8 +67,8 @@ def beat(length: np.ndarray, row: dict) -> tuple[np.ndarray, np.ndarray, np.ndar
     except ImportError:
         return np.zeros(len(length)), np.zeros(len(length)), np.full(len(length), row.get("beat_hz", 2.5) / .5)
     f0, f2, f3 = (np.array([hertz(v, m) for m in length]) for v in (0.0, 2.0, 3.0))
-    slope = f3 - f2
-    return f0, 2.0 - (f2 - f0) / slope, slope
+    slope, st = f3 - f2, float(row.get("stride", 1.0))           # `stride`: it goes this much further on a beat than the trevally's rule
+    return f0 / st, 2.0 - (f2 - f0) / slope, slope / st
 
 
 def _noted(most: int) -> tuple:

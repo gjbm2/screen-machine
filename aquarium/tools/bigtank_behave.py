@@ -16,6 +16,8 @@ from aquarium.tools.bigtank_ahead import STEP, TRACK, WATER, _reach, _sizes
 
 RING = (0.0, -6.3, 8.0, 3.4)                  # the laps: middle x and z, half axes
 CLIMB_R = 0.95                                # metres: the radius of the loop up the glass
+EASY = .85                                    # of the measured beat rate at its speed: it goes further on a stroke (owner, 27 Dec: "extremely efficient
+                                              # swimmers ... increase max speed AND reduce average effort": strokes a fifth weaker, scene speed a fifth up)
 SOFT = .15                                    # seconds in which a push that turns it builds up. Everything it does to turn, nose or roll is a push on how
                                               # fast it is turning (step): nothing sets an angle or a rate (owner, 24 Dec: all movement by acceleration)
 
@@ -273,13 +275,13 @@ class Manta:
         self.pace, self.dpace = ease(self.pace, self.dpace, 0.0 if self.hold else 1.25 if loop else 1.0, .40, dt)
         self.lively += -self.lively * dt / 20 + .10 * np.sqrt(2 * dt / 20) * self.rng.standard_normal()      # its tempo wanders, a tenth or so either way
         before = np.floor(self.phase)
-        self.phase += M.beat_hz(self.speed / self.bl) * self.tempo * (1 + np.clip(self.lively, -.25, .25)) * max(self.pace, 0.0) * dt
+        self.phase += EASY * M.beat_hz(self.speed / self.bl) * self.tempo * (1 + np.clip(self.lively, -.25, .25)) * max(self.pace, 0.0) * dt
         self.rest = max(self.rest - dt, 0.0)
         if np.floor(self.phase) > before:                            # a new stroke: not quite as strong as the last
-            self.strength, self.strokes = float(np.clip(self.rng.normal(1.0, .10), .78, 1.16)), self.strokes - 1
+            self.strength, self.strokes = float(np.clip(self.rng.normal(.80, .08), .62, .95)), self.strokes - 1
             if self.strokes <= 0:
                 self.strokes, self.rest = int(self.rng.integers(2, 8)), float(self.rng.uniform(1.8, 5.5))
-        self.effort, self.deffort = ease(self.effort, self.deffort, .62 if loop else self.strength, .40, dt)
+        self.effort, self.deffort = ease(self.effort, self.deffort, .50 if loop else self.strength, .40, dt)
         _, down = M._swing(self.phase)
         push = (.13 * max(down, 0) + .07 * max(-down, 0)) * (1 - self.held)
         self.speed += (push - .055 * (self.speed / self.base) ** 2) * dt

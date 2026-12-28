@@ -30,7 +30,8 @@ from aquarium.tools.bigtank_behave import wrap
 STATIONS = W.Spine.GRID[::4]
 TAIL_FROM = 0.80                               # from here back the body is the tail fin: what it sheds is what pushes
 SWING = 0.82                                   # the tail's swing as a share of the drawn one (bigtank_grouper.AMP)
-DRAG = .012                                    # skin friction on the wetted area: a rough, mucous skin and big fins
+DRAG = .006                                    # skin friction on the wetted area: a rough, mucous skin and big fins
+# DRAG is half the figure it had (owner, 27 Dec: 'extremely efficient swimmers ... increase max speed AND reduce average effort'; half of the measured figure)
 EDGE = .8                                      # the theory's pull at the tail's edge, discounted (a rounded fan, not a blade)
 METACENTRE = .010                              # body lengths: how far the swim bladder's lift sits above the weight
 FIN_U = np.array([1 / 6, .5, 5 / 6])           # where along the side fin its three strips are

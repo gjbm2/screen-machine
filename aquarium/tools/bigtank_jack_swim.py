@@ -45,7 +45,7 @@ from aquarium.tools import bigtank_jack as J
 STATIONS = np.array([0, 2, 4, 7, 10, 12, 13, 14, 15, 16]) / 16      # where the body is cut: coarse ahead, every sixteenth through the tail (the note says why these)
 PAIRS = ("pectoral",)       # the paired fins that are pieces: the pelvic pair changed nothing that was measured
 DRAWN_SWING = 1.4           # bigtank_jack.AMP is this many times the travel first drawn: a row's `drawn_swing` says which travel its mesh has
-DRAG = .066                # skin friction on the wetted area, at 0.55 m and 0.5 m/s
+DRAG = .033                # skin friction on the wetted area, at 0.55 m and 0.5 m/s
 REYNOLDS = .5               # ... falling with the Reynolds number to this power (a laminar skin: a half). 0: one drag at every speed
 RE0 = .55 * .5              # length times speed where the drag is DRAG, m2/s
 EDGE = 1.0                  # the share of the theory's pull at the tail's edge
@@ -100,6 +100,9 @@ class Line(W.Spine):
 
 def per(kind="bigeye"):
     return len(STATIONS) + 2 * len(paired(kind))
+
+
+# DRAG is half the measured figure (owner, 27 Dec: 'extremely efficient swimmers ... increase max speed AND reduce average effort'; half of the measured figure)
 
 
 def body(pieces, at, n=1, metres=None, kind="bigeye", swing=None, drag=None, edge=None):

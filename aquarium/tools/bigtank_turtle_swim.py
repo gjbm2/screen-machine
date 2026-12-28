@@ -34,10 +34,11 @@ HIND_DS = np.array([.15, .16])
 PER = len(SHELL) + 1 + 2 * STRIPS + 2 * len(HIND_AT)
 
 FULL = .80                    # how much of its box the shell's section fills
-BODY_DRAG = .12               # form and skin drag along itself, on the frontal area: with SKIN, a glide loses 0.11 of its speed a metre (big-tank-propulsion.md 3.4 has 0.12)
-SKIN = .008                   # friction along a flipper, each face (big-tank-propulsion.md 3.4)
+BODY_DRAG = .084              # form and skin drag along itself, on the frontal area: with SKIN, a glide loses 0.11 of its speed a metre (big-tank-propulsion.md 3.4 has 0.12)
+SKIN = .0056                  # friction along a flipper, each face (big-tank-propulsion.md 3.4)
 CROSS = 1.0                   # cross-flow drag of the shell, sideways and up and down
 ROUND = .60                   # a short wide body carries less water than a long strip of the same width would
+# BODY_DRAG and SKIN are 0.7 of the measured figures (owner, 27 Dec: 'extremely efficient swimmers ... increase max speed AND reduce average effort'; at half its dive after a breath came too late)
 SLOPE = 4.5                   # a flipper strip's lift slope per radian (aspect ratio about 9 for the pair)
 STALL = 1.0                   # the most a strip's attached lift gives, as a normal force coefficient (a beating flipper holds more than a still wing)
 PLATE = 1.15                  # a plate broadside to the flow

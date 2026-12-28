@@ -15,6 +15,9 @@ HEAVY = {"sandtiger": 0.0, "blacktip": .025}       # weight in water as a share 
 SWING = {"sandtiger": .905, "blacktip": .984}        # the tail's swing as a share of the drawn one (bigtank_shark.AMP): what the measured swing needs
 DRAG = {"sandtiger": .008, "blacktip": .010}       # skin friction on the wetted area
 LEAST = {"sandtiger": 0.0, "blacktip": .5}         # the share of its cruise it never drops below: a reef shark swims to breathe and to stay up
+# beat and coast: a run of beats to `burst` x the speed it wants, then the tail still until it has slowed to `coast` x. Sharks glide between
+# runs of beats, a little downhill; the sand tiger, near neutral with air in its stomach, coasts longer and nearly level (owner, 28 Dec: no animal swims with constant high effort)
+COAST = {"sandtiger": (1.12, .80, .03), "blacktip": (1.10, .86, .10)}       # burst, coast, the glide's downhill slope (radians); a kind not here beats steadily (open ocean's whaler)
 # Nothing steers it round (owner, 24 Dec: no animal follows a path). It has a whim, a liking and its senses, and what it does comes of them:
 #   whim: a slow wandering of how much it would turn, leaning a little to the side its kind keeps for life (Tate 2013);
 #   likes: how near a wall it is content to swim, metres, drifting between bold and shy: a bold one follows the glass, a shy one leaves it;
@@ -109,6 +112,7 @@ def alone(kind, **kw):
     w = W.Swim(p, [[0, 0, 0]], [np.eye(3)], sink=sp.mass * W.G * HEAVY[kind], righting=sp.mass * W.G * METACENTRE * k.metres)
     m = W.Motor(sp, k.hertz, k.speed)
     m.least = LEAST[kind]
+    m.burst, m.coast, m.dip = COAST.get(kind, (1.0, 0.0, 0.0))
     return p, sp, w, m
 
 
@@ -324,6 +328,7 @@ class Water:
             sp.shape()
             motor = W.Motor(sp, K.hertz, K.speed)
             motor.least = LEAST[k]
+            motor.burst, motor.coast, motor.dip = COAST.get(k, (1.0, 0.0, 0.0))
             self.groups.append((mine, sp, motor, np.arange(first, first + len(mine))))
             sink.append(sp.mass * W.G * HEAVY[k])
             righting.append(sp.mass * W.G * METACENTRE * K.metres)

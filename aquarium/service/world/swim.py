@@ -253,14 +253,24 @@ def _sense(dt, who, R, xi, hz, u0, first, fwd, vel, nose, rise, u, pitch, path, 
 
 @njit(cache=True)
 def _act(dt, hz, hz0, u0, speed, least, u, turn, yawing, gain, L, more, bend_most, bend_rate, climb, path, aoa, k_trim, trim0, trim1, k_pitch, k_path,
-         pitch, k_rate, rates, k_pelvic, fin_most, fin, lean_most, lean, arch_most, arch, roll, amp, bend, phase, ease, aim, swing, due):
+         pitch, k_rate, rates, k_pelvic, fin_most, fin, lean_most, lean, arch_most, arch, roll, amp, bend, phase, ease, aim, swing, due,
+         burst, coast, dip, gliding):
     """What each fish does with its body to get what it wants (Motor.act)."""
     for f in range(hz.shape[0]):
         # speed: beat faster or slower; let the tail go quiet when going too fast
         want = max(speed[f], least * u0[f])
-        hz[f] += (hz0[f] * _clip(want / u0[f] + .8 * (want - u[f]) / u0[f], .35, 2.4) - hz[f]) * _clip(dt / 1.0, 0.0, 1.0)
+        if coast > 0:                                                                  # beat and coast: a run of beats to a little over the speed it
+            if gliding[f] and u[f] < coast * want:                                     # wants, then the tail still while it slows, then beat again
+                gliding[f] = False
+            elif not gliding[f] and u[f] > (burst - .03) * want:
+                gliding[f] = True
+            go = burst * want
+        else:
+            gliding[f] = u[f] > 1.18 * want
+            go = want
+        hz[f] += (hz0[f] * _clip(go / u0[f] + .8 * (go - u[f]) / u0[f], .35, 2.4) - hz[f]) * _clip(dt / 1.0, 0.0, 1.0)
         lim = dt * hz[f] * 1.5
-        amp[f] += _clip((0.0 if u[f] > 1.18 * want else 1.0) - amp[f], -lim, lim)
+        amp[f] += _clip((0.0 if gliding[f] else 1.0) - amp[f], -lim, lim)
         # turn: bend the spine and the body follows its own curve; bend more if that is not yet the turn asked for
         per = L[f] / max(u[f], .15 * u0[f])
         lim = bend_rate * dt
@@ -275,9 +285,10 @@ def _act(dt, hz, hz0, u0, speed, least, u, turn, yawing, gain, L, more, bend_mos
             more[f] = _clip(more[f] + .5 * (turn[f] - yawing[f]) * per / gain * dt, -.5, .5) if abs(turn[f]) > 1e-3 else 0.0
             bend[f] += _clip(_clip(turn[f] * per / gain + more[f], -bend_most, bend_most) - bend[f], -lim, lim)
         # balance: hold the path by pitching the body, with the tail fin's lean and a little arch; the paired fins are fixed wings that keep the back up
-        err = climb[f] - path[f]
+        c = climb[f] - (dip if gliding[f] and coast > 0 else 0.0)                     # a heavy fish glides a little downhill and climbs back beating
+        err = c - path[f]
         aoa[f] = _clip(aoa[f] + k_trim * err * dt, trim0, trim1)
-        tip = k_pitch * (climb[f] + k_path * err + aoa[f] - pitch[f]) - k_rate * rates[f, 0]
+        tip = k_pitch * (c + k_path * err + aoa[f] - pitch[f]) - k_rate * rates[f, 0]
         if fin.shape[1] > 1:                                                           # the second pair sits well behind the balance point: a trim tab
             fin[f, 1, 0] = fin[f, 1, 1] = _clip(-k_pelvic * tip, -fin_most, fin_most)
         lean[f] += _clip(_clip(tip, -lean_most, lean_most) - lean[f], -3.0 * dt, 3.0 * dt)
@@ -456,6 +467,9 @@ class Motor:
         self.arch_most, self.lean_most = arch_most, lean_most
         self.k_pitch, self.k_rate, self.k_path, self.k_trim, self.k_pelvic, self.trim = 5.0, 2.0, 1.0, .1, 0.0, (-.15, .4)
         self.least = 0.0                           # the share of its cruising speed it never swims slower than (a heavy shark that stops, sinks)
+        self.burst, self.coast, self.dip = 1.0, 0.0, 0.0          # beat and coast (0: off): beat to `burst` x the speed it wants, glide down to `coast` x (owner, 28 Dec:
+                                                   # no animal swims with constant high effort; sometimes they coast); `dip`, radians: the
+                                                   # downhill slope it glides on (a heavy fish glides down and climbs back: Weihs 1973)
         f = spine.f
         self.turn, self.speed, self.climb = np.zeros(f), np.full(f, float(cruise)), np.zeros(f)
         self.hz = np.full(f, float(hertz))
@@ -463,6 +477,7 @@ class Motor:
         self.fwd = self.vel = self.who = None
         self.aoa, self.more, self.yawing = np.zeros(f), np.zeros(f), np.zeros(f)
         self.ease, self.aim, self.swing, self.due = np.zeros(f), np.zeros(f), np.zeros(f), np.zeros(f)       # the bend's inertia, where it is going, how fast it moves
+        self.gliding = np.zeros(f, np.bool_)
 
     def sense(self, swim: "Swim", who, dt):
         f = self.s.f
@@ -481,5 +496,5 @@ class Motor:
              float(self.gain), s.L, self.more, float(self.bend_most), float(self.bend_rate), self.climb, self.path, self.aoa, float(self.k_trim),
              float(self.trim[0]), float(self.trim[1]), float(self.k_pitch), float(self.k_path), self.pitch, float(self.k_rate), self.rates,
              float(self.k_pelvic), float(self.fin_most), s.fin, float(self.lean_most), s.lean, float(self.arch_most), s.arch, self.roll, s.amp, s.bend,
-             s.phase, self.ease, self.aim, self.swing, self.due)
+             s.phase, self.ease, self.aim, self.swing, self.due, float(self.burst), float(self.coast), float(self.dip), self.gliding)
         s.shape()

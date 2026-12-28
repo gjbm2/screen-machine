@@ -44,3 +44,9 @@ Look afterwards (beside 1-6 above): the grouper hovers near the ledges with its 
 
 Tested on the scene file of 20:26 (24 Dec, evening): `BIGTANK_SCENE=.../publish/big-tank.json pytest aquarium/service/tests/test_bigtank.py`, 10 of 10; the old scene too.
 Eight other seeds: nothing past the glass, but one shark's side by 3.7 cm for a moment, 12 m off to the side where no TV looks.
+
+## 28 Dec: less effort, higher top speed (owner, 27-28 Dec)
+
+`big-tank.json` here = the live scene plus: mantas a fifth faster (speed 0.936, 0.84), fusiliers `stride` 1.33, and the schools' berth from turtles
+1.3 m (both) and the fusiliers' from mantas 1.5 m. The world code for it is committed (sharks beat and coast, turtle, trevally and grouper drag
+cut, mantas' strokes weaker); it also runs on the old scene file. No Unreal change.

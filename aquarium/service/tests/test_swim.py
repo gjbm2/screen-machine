@@ -9,8 +9,10 @@ DT = 1 / 60
 WHO = np.array([0])
 
 
-def run(kind, seconds, wants=lambda t, m: None, beat=True):
+def run(kind, seconds, wants=lambda t, m: None, beat=True, coast=False):
     p, sp, w, m = SS.alone(kind)
+    if not coast:                                                 # steady beating: the measured figures are for a shark that keeps its tail going
+        m.coast = 0.0
     log = []
     for i in range(int(seconds / DT)):
         wants(i * DT, m)
@@ -49,6 +51,28 @@ def test_a_bent_spine_turns_it_and_a_wish_to_climb_lifts_it():
     assert 60 < turned < 100                                      # asked for 80 degrees to the right
     rose = log[-1, 3] - log[int(28 / DT), 3]
     assert .5 < rose < 1.3                                        # 8 s at 0.85 m/s up an 8 degree slope is 0.95 m
+
+
+@pytest.mark.parametrize("kind", ["sandtiger", "blacktip"])
+def test_a_shark_beats_and_coasts(kind):
+    """Owner, 28 Dec: no animal swims with constant high effort; sometimes they coast. Asked for its cruising speed, a shark beats in runs
+    and glides between them, its tail still a third to two thirds of the time, at about the speed asked; it glides a little nose down and
+    beats a little nose up, and keeps its balance while it glides."""
+    k = F.KINDS[kind]
+    p, sp, w, m = SS.alone(kind)
+    w.start(np.array([[0, 0, -.6]]))
+    log = []
+    for i in range(int(60 / DT)):
+        m.climb[:] = np.clip(-.6 - w.X[0, 1], -.15, .15)          # keeps its depth, as its behaviour does in the tank
+        m.sense(w, WHO, DT), m.act(DT), w.step(DT)
+        log.append((float(m.u[0]), float(sp.amp[0]), np.degrees(m.pitch[0]), np.degrees(m.roll[0])))
+    u, amp, pitch, roll = np.array(log)[int(20 / DT):].T
+    still = (amp < .15).mean()
+    assert .3 < still < .7, still
+    assert u.mean() == pytest.approx(k.speed, rel=.1)
+    edges = np.flatnonzero(np.diff((amp < .15).astype(int)) == 1)
+    assert len(edges) >= 3, "it coasts more than once a minute"
+    assert np.abs(pitch).max() < 12 and np.percentile(np.abs(roll), 95) < 2, (np.abs(pitch).max(), np.percentile(np.abs(roll), 95))
 
 
 def test_a_glide_dies_away():
@@ -317,6 +341,7 @@ def test_its_reflexes_do_not_chatter(kind):
     """A fin that answered the last step's turning would swing back and forth every step (it did: the blacktip's roll reversed on nine steps in
     ten). The fish feels its turning a tenth of a second late (swim.LAG), and its fins and tail move smoothly."""
     p, sp, w, m = SS.alone(kind)
+    m.coast = 0.0                                                 # its reflexes beating; a coasting shark's are test_a_shark_beats_and_coasts's
     w.start(np.array([[0, 0, -.6]]))
     log = []
     for i in range(1500):
