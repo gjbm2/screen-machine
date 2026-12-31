@@ -1,4 +1,38 @@
-# The school helper, parked 24 Dec, about 19:25 (PC restart)
+# The school helper: state at 25 Dec, 01:30 (after the VS Code restart)
+
+Nothing of mine is in the live tree, and nothing of mine is running. Sections 1 to 3 below are the 24 Dec 19:25 park, kept as history: out of date.
+
+## 0. Now: the trevally and fusiliers against the big animals (coordinator's round, 24-25 Dec)
+The coordinator's measure on the live tank: a school fish comes within the test's 5 cm of a big animal's outline, the spread passes 6 m and two fish
+come within 3 cm, on some seeds; worse on each small change. Judge on fresh seeds (11 to 14), tune on 5 to 8 only, never move a limit.
+
+The copy: `r7/copy/` (bigtank_school.py, bigtank_jack_swim.py, school_plain.py), on the school file of b316a95a7 (unchanged since a9c07df39).
+Every new rule is behind a row key; a row without them acts as live. The keys, all tested (`r7/tools/v1.txt` is the version judged last):
+- `berth.comes_s` (0.6): a fish sees how the skin near it moves (body, turn and beat: `School._moving`), looks that far ahead (`_comes`), and its
+  chooser (`_ahead`) counts that skin as an obstacle. Also keeps to the side and the turn it has begun (`held`, `_round_to`) so it does not flip sides.
+- `berth.steady_s` (0.3): its fright is what it has seen over a moment, not the last look.
+- `berth.dart` (0.3 m): the fast start (`_dart`): skin closing to within that in 0.8 s: one choice of way out, hard bend and burst for 0.45 s, unsteered.
+- `berth.aside_m` (1.2): pressed up against the surface or down into the sand, it peels off to the side instead.
+- `gap` (m), `foresee_s`, `slowest`, `bend_ease`, `bank`, `sway`, `with_them`, `knows_body`, `wall_s`, `brake`: from the tighter-school round; see results.
+
+Proven: in WIDE's near misses the fish asked for almost no turn for about a second with the wing half a metre off, then turned too late
+(replays: `r7/results/p5.log`, `p7.log`). The fast start cleared every recorded moment run from its instant (`q5`, `q8`, `r7`, `r5`: 1-4 cm became 10-33 cm).
+NOT proven: that it helps over whole runs. Fresh seeds 11-14, committed scene b316a95a7 (`r7/results/table.txt`, f_live and f_v1):
+  trevally nearest animal / spread / pair, live vs fast start: 11: 3.3 / 5.9 / 7.0 vs 1.3 / 6.5 / 6.6; 12: 5.4 / 5.1 / 5.1 vs 30.0 / 7.2 / 4.0;
+  13: 7.6 / 6.0 / 6.6 vs 7.5 / 5.5 / 1.4; 14: 3.5 / 6.0 / 8.0 vs 4.7 / 4.4 / 5.1 (and alone 12 %, 8.1 m).
+  Trevally seeds passed: live 1 of 4, fast start 0 of 4. Fusiliers: live 2 of 4, fast start 1 of 4 (pairs at 2.3 cm).
+So it is not better. Its costs, seen: fish scatter after a start (spread, alone) and a darting fish can meet a neighbour (pairs).
+
+Open, in this order: why a start scatters the school and how it closes again (the regrouping fault, also the live school's on 13 and 14); a start
+that minds its neighbours as well as the animal; the fusiliers' pairs (gap 0.3 helps a little, not enough).
+
+How to run (scripts name `/tmp/claude-1000/s/509632751876/scratchpad/school/r7`; put `r7/tools/*` there, the copy as `n12/`, and a tree from
+`git archive HEAD aquarium config deployments smconfig` as `tree3/`):
+    $R/run3.sh NAME look.py n12 5 11,12,13,14 $(cat $R/v1.txt)     # 5 min a seed, every test limit; python3 $R/table.py NAME
+    $R/run3.sh NAME moments.py n12 SEED T "'as+berth.dart=0.3'" $(cat $R/j1.txt)   # one moment, from 2 s before, under each variant
+One job one slot (bigtank_cpu.sh); no graphics cards, no Unreal, no commit.
+
+# (History) The school helper, parked 24 Dec, about 19:25 (PC restart)
 
 Nothing of mine is half-made in the tree. The rock rule went live in 0a9c76ab4. The mend below is NOT begun: no file of the tree was changed for it.
 Nothing of mine was running after the park (two jobs stopped: `held/2c_walls.job`, `held/3b_why.job`).

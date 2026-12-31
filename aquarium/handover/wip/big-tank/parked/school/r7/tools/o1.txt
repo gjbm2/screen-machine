@@ -1,0 +1,1 @@
+trevally.berth.steady_s=0.3 trevally.berth.comes_s=0.6 fusilier.berth.comes_s=0.6 trevally.loose_m=3 trevally.weights.together=1.0 trevally.weights.round=0.6 trevally.gap=0.55 fusilier.gap=0.3 fusilier.berth.steady_s=0.15

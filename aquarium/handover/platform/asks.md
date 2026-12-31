@@ -57,3 +57,25 @@ A film also forces the finest level unless `MoviePipelineGameOverrideSetting.use
 **Bubbles, from the keeper, 24 Dec 19:45.** The owner on the first clip: "those are pretty good though should they come from the top of the penguin or the whole of it?" The whole: `at` has .93 of the air leaving from one place on the back. Let the coat leak over the whole body (back, flanks, belly, neck, wing roots; what the film shows), the streams merging as they are swept back and up, within the same cost.
   *bubbles, 24 Dec, 19:50:* done in the world part, the skin's coat and the film (looked at from the side, from above, from below and from behind, beside the picture): `body` in `bubbles.md`. Still two rows a bird. A scene that wrote its own `at` would have to look again; none had.
   *bubbles, 24 Dec, 20:05:* and in the engine: the clip is on the owner's page (`review/platform-2-bubbles-engine/`). It adds 3.9 ms on the P4000 at 1280x720 (shared machine).
+
+## Frayed edges, 24 Dec, 22:25 (from the cichlids' engine, for the open ocean and every scene with bright fish)
+
+The question: tails and outlines fray into single pixels for some frames when a fish turns or comes out from behind another. The same 50 frames of the cichlids' recording at 1920x1080, 60 % drawn, thirteen ways; the crops one above
+the other: `<workspace>/renders/unreal/cichlid_frayed_edges.png`; TSR's own maps (`r.TSR.Visualize -2`): `cichlid_fray_k/`.
+
+**It is not a wrong "place in the last frame".** TSR's maps show the moving fish keeping their history (they are neither "rejected" nor "disoccluded"); only the rims and whatever has just come into sight are new. The turn asked
+about is a half turn on the spot in half a second: every pixel of that fish is new in each frame, and at 60 % a new pixel has a third of a sample. With the fish held still the outlines are clean; with only the place moving, or only the
+body, the moving part alone frays.
+
+| Tried | What it does |
+|---|---|
+| `ReprojectionField 1`, `RejectionAntiAliasingQuality 2`, both with `Flickering 1`, `ShadingRejection.Mode 1` | nothing one sees |
+| `r.TSR.Velocity.WeightClampingSampleCount 16` (4 is the engine's), alone or with the first two | a little smoother in slow movement, a little softer; the turn as before |
+| the engine's top set (history at 200 %, `UpdateQuality 3`, all of the above) | the best at 60 %: fewer loose pixels, steps still there; it costs the most |
+| 100 % in place of 60 % | finer steps, still steps in the turn |
+| **fins solid, not `clear=True`** | **the speckle inside tails and fins is gone: this was the worst of it** |
+| **a recording's player that sets the record with `set_custom_data_value(..., False)`** | bodies keep their history. With `True` the engine builds the component anew each frame and forgets its last place |
+
+What the cichlids took: the last two, which cost nothing. No TSR setting is worth its price, and none is in `aq_quality.py`, so a live scene could not ask for one without a change to that shared file.
+**Live** the plug-in already gives both places and never builds anew (read in `SMSchool.cpp`), so what remains there is the plain half-second turn, at 2560 across a third finer than in these crops. Seen live by nobody yet.
+**The open ocean** plays its recording from a texture, so the player's fault cannot be the same one; look at its fins (masked or dithered?) first, then hold place and body still in turn, as `hold=` in `aq_cichlid.py`'s `clip()` does.

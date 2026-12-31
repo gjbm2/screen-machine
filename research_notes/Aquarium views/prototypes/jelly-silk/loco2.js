@@ -1,0 +1,8 @@
+// over minutes: node loco2.js PAGE SECONDS WHO,WHO : net way made in each 15 s, in bell widths, and how hard the edge is turning it back
+const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];const WHO=process.argv[4].split(',').map(Number);
+for(const q of (process.env.SWIMK||'').split(',').filter(Boolean)){const[a,b]=q.split('=');(globalThis.SWIMK=globalThis.SWIMK||{})[a]=+b}
+new Function('A','WHO',s+`;if(globalThis.SWIMK)Object.assign(SWIM,globalThis.SWIMK);const asp=16/9,F=Math.max(.78,1.386/asp*.78);if(typeof place==='function'){TANK.x=.97*EYE/(2*F);TANK.z=TANK.x/asp;START=place()}const k={power:1,rest:1,water:1,limp:1},E=eddies(Rng(5));let T=0;const J=WHO.map(i=>new Jelly(50+i,...START[i],E,k));
+const st=J.map(j=>({p:j.c.slice(),w:[],own:0,ownw:[],beats:0,b0:null,bw:[],al:0,pp:j.c.slice(),alw:[]}));const WIN=15*HZ;
+for(let n=0;n<+A[3]*HZ;n++){J.forEach((j,i)=>{j.step(1/HZ,T,SUBS,J.map(q=>[...q.c.map(x=>x*q.size),q.size]),i);const q=st[i];q.own+=Math.hypot(...j.vb)/HZ;const d=j.c.map((x,k)=>x-q.pp[k]);q.pp=j.c.slice();q.al+=d[0]*j.ax[0]+d[1]*j.ax[1]+d[2]*j.ax[2];if(j.t0!==q.b0){q.b0=j.t0;q.beats++}
+  if(n%WIN==WIN-1){q.w.push(Math.hypot(...j.c.map((x,k)=>x-q.p[k]))/2);q.p=j.c.slice();q.ownw.push(q.own/2);q.own=0;q.bw.push(q.beats);q.beats=0;q.alw.push(q.al/2);q.al=0}});T+=1/HZ}
+J.forEach((j,i)=>{const q=st[i];console.log('animal',String(WHO[i]).padStart(2),'each 15 s: beats',q.bw.join(' '),'| net way, widths',q.w.map(x=>x.toFixed(1)).join(' '),'| forward along its axis',q.alw.map(x=>x.toFixed(1)).join(' '),'| its own swimming',q.ownw.map(x=>x.toFixed(1)).join(' '),'| ends at',j.c.map(x=>(x*j.size).toFixed(1)).join('/'))})`)(process.argv,WHO);

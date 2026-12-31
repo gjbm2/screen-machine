@@ -174,12 +174,12 @@ def _paint(kind, form, x, y, s):
         shut = form.height(.040, .1000, -1) + .0008 - .0068 * np.maximum(t, 0) ** 1.2
         low = shut - .0040 * np.sin(np.pi * np.clip((t + .28) / 1.36, 0, 1))
         here = step(.45, .62, np.abs(x) / form.wide(s)) * (y < form.mid(s))
-        seam = _line(y - shut, .00050) * step(-.12, .06, t) * step(1.06, .72, t) * here
+        seam = _line(y - shut, .00065) * step(-.26, -.06, t) * step(1.06, .72, t) * here
         lobe = np.clip((y - low) / np.maximum(shut - low, 1e-5), 0, 1); lobe = 4 * lobe * (1 - lobe) * (t > -.28) * (t < 1.08) * here
-        rim = _line(y - low, .00042) * step(-.10, .20, t) * step(1.06, .80, t) * here
+        rim = _line(y - low, .00080) * step(.02, .40, t) * step(1.06, .70, t) * here
         c = _mix(c, UNDER[kind] * np.array([1.06, 1.0, .98]), .60 * lobe)
-        c = c * (1 - .72 * seam)[..., None] * (1 - .38 * rim)[..., None]
-        relief = relief + .0007 * lobe - .0011 * seam - .0006 * rim
+        c = c * (1 - .60 * seam)[..., None] * (1 - .16 * rim)[..., None]
+        relief = relief + .0007 * lobe - .0009 * seam - .0004 * rim
     else:
         c = _mix(c, np.array([.40, .30, .26]), .60 * gum)
         c = _mix(c, np.array([.030, .014, .013]), inside)

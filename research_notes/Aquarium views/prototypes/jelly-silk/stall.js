@@ -1,0 +1,7 @@
+// why does one stand still? node stall.js PAGE SECONDS WHO : at every 4th beat, where it is, where it points, where it wants to go, what the water does there
+const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];
+for(const q of (process.env.SWIMK||'').split(',').filter(Boolean)){const[a,b]=q.split('=');(globalThis.SWIMK=globalThis.SWIMK||{})[a]=+b}
+new Function('A',s+`;if(globalThis.SWIMK)Object.assign(SWIM,globalThis.SWIMK);const asp=16/9,F=Math.max(.78,1.386/asp*.78);if(typeof place==='function'){TANK.x=.97*EYE/(2*F);TANK.z=TANK.x/asp;START=place()}const i=+A[4],k={power:1,rest:1,water:1,limp:1},E=eddies(Rng(5));let T=0;const j=new Jelly(50+i,...START[i],E,k);let b0=null,nb=0;const f=v=>v.map(x=>x.toFixed(2).padStart(5)).join(' ');
+console.log('tank half width',TANK.x.toFixed(1),'half height',TANK.z.toFixed(1),'near',TANK.near,'far',TANK.far);
+for(let n=0;n<+A[3]*HZ;n++){j.step(1/HZ,T,SUBS,[[...j.c.map(x=>x*j.size),j.size]],0);T+=1/HZ;if(j.t0!==b0){b0=j.t0;nb++;if(nb%4==0){const p=j.c.map(x=>x*j.size);water(...p,T,E);const a=U3.slice();current(...p);const u=[a[0]+U3[0],a[1]+U3[1],a[2]+U3[2]];
+ console.log(T.toFixed(0).padStart(4)+' s','at',f(p),'| points',f(j.ax),'| wants',f(j.aim),'| agree',(j.ax[0]*j.aim[0]+j.ax[1]*j.aim[1]+j.ax[2]*j.aim[2]).toFixed(2),'| water there',f(u),'of which the tank',f(U3),'| own speed',f(j.vb.map(x=>x*j.size)),j.run?'burst':'','fuel',j.fuel.toFixed(2))}}}`)(process.argv);

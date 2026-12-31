@@ -400,10 +400,10 @@ def _teeth(parts, form, kind):
     rng = np.random.default_rng(7)
     ring, even = np.linspace(0, 2 * np.pi, 9), np.linspace(0, 1, 400)
     # (which jaw, how far behind the lip's middle line as a share of the opening's own depth there, how many, how long, how far round to the corner):
-    # sized against the distance from eye to snout in iNaturalist 150646864 and 68481348, the front ones a ninth to an eighth of it; three rows below and two
+    # sized against the distance from eye to snout in iNaturalist 150646864 and 68481348, the front ones an eighth to a sixth of it; three rows below and two
     # above, crowded and crossing in front, further apart at the sides; the front lower ones point more forward than up, out past their lip
-    for jaw, share, count, long, far in ((-1, .36, 27, .0076, .93), (-1, .10, 21, .0062, .86), (1, .90, 29, .0098, .95), (1, .66, 27, .0088, .90),
-                                         (1, .42, 19, .0074, .70)):
+    for jaw, share, count, long, far in ((-1, .36, 23, .0094, .93), (-1, .10, 19, .0078, .86), (1, .90, 25, .0124, .95), (1, .66, 23, .0112, .90),
+                                         (1, .42, 17, .0094, .70)):
         even_t = np.linspace(-1, 1, count)                             # along the jaw's own curve, not across the mouth, and closer together in front
         for t in far * np.sign(even_t) * np.abs(even_t) ** 1.35 + rng.normal(0, .017, count):
             q = np.sign(t) * np.interp(abs(t), form.jaw(even), even)
@@ -414,19 +414,19 @@ def _teeth(parts, form, kind):
             x = q * wide
             x, y = form.open(x, form.height(x, s, -1), s)              # on the mouth's own wall, where the gum is
             front = 1 - q * q
-            size = long * rng.uniform(.62, 1.12) * (1 - .58 * abs(t) ** 1.5)
+            size = long * rng.uniform(.62, 1.12) * (1 - .68 * abs(t) ** 1.7)
             if jaw < 0:
                 way, bow = np.array([.10 * q, -1.0, .10]), np.array([-.22 * q, 0, .30])
             else:
-                way, bow = np.array([.50 * q, 1.0 - .30 * front * (share > .8), -(.85 + .95 * (share > .8)) * front]), np.array([-.26 * q, .30 * front, .20 + .10 * front])
+                way, bow = np.array([.50 * q, 1.0 - .45 * front * (share > .8), -(.85 + 1.25 * (share > .8)) * front]), np.array([-.26 * q, .30 * front, .20 + .10 * front])
             way = way / np.linalg.norm(way) + rng.normal(0, .20, 3) * (1, .3, .8)       # no two lean alike: they cross
-            u = np.linspace(0, 1, 9)[:, None]
-            taper = size * (.088 * (1 - u ** 1.7) + .115 * np.exp(-(u / .13) ** 2))     # a slim awl out of a broad lobe of gum
+            u = np.array([0, .07, .13, .19, .28, .42, .60, .80, 1])[:, None]
+            taper = size * (.098 * (1 - u ** 2.1) + .085 * np.exp(-(u / .10) ** 2))     # a stout awl out of a low, broad lobe of gum
             root = np.array([x, y, s - PIVOT]) - way * size * .14      # its foot is inside the gum
             p = root + u[..., None] * way * size * 1.14 + (u ** 2)[..., None] * bow * size
             p = p + np.stack([np.cos(ring) * taper, 0 * ring * taper, np.sin(ring) * taper], -1)
-            c = np.array([.74, .72, .64]) * (1 - .08 * u)
-            c = c + (np.array([.43, .315, .31]) * rng.uniform(.80, 1.10) - c) * step(.30, .17, u)                    # gum round its foot
+            c = np.array([.60, .595, .545]) * (.90 + .16 * u)
+            c = c + (np.array([.43, .315, .31]) * rng.uniform(.80, 1.10) - c) * step(.21, .12, u)                    # gum round its foot
             parts.append((p, _grid(9, 9), np.repeat(c[:, None], 9, 1), None, -1))
 
 
