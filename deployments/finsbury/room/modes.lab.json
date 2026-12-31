@@ -1,0 +1,97 @@
+{
+  "_note": "Every Lab mode drives the Lab's screens (rooms.json), whichever they are, never one by name (owner, 23 Dec: \"something odd if driving two screens is a function of the mode rather than the room config\").",
+  "default": "gallery",
+  "modes": {
+    "gallery": {
+      "label": "Normal",
+      "state": {
+        "screens": "art",
+        "page": true,
+        "sensor_mask": "follow"
+      }
+    },
+    "live-test": {
+      "label": "Live test",
+      "state": {
+        "show.mic": {
+          "set": true,
+          "restore": true
+        },
+        "show.ai": {
+          "set": true,
+          "restore": true
+        },
+        "page": false,
+        "sensor_mask": "follow",
+        "screens": {
+          "live": {
+            "auto": true,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            }
+          }
+        }
+      }
+    },
+    "fireside": {
+      "label": "Fireside",
+      "icon": "flame",
+      "_note": "A log fire on the Lab's screens and nothing else, as the drawing room's Fireside (owner, 23 Dec: \"live mode is per room (or per screen) not global\"). Its sound is wherever ambience.fire says, the screen itself unless the drawing room's mode has set it.",
+      "cycle": {
+        "on": false,
+        "every_min": 30
+      },
+      "state": {
+        "page": false,
+        "sensor_mask": "suspended",
+        "screens": {
+          "live": {
+            "scene": "log-fire",
+            "auto": false,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            }
+          }
+        }
+      }
+    },
+    "aquarium": {
+      "label": "Aquarium",
+      "icon": "fish",
+      "_note": "The renderer's aquarium scene on the Lab's screens: side by side, windows onto one reef (owner, 23 Dec: \"so we can test 2x active portals onto the same world\"). Each is drawn smaller than one alone (sm-aquarium.env --size-shared).",
+      "cycle": {
+        "on": true,
+        "every_min": 30
+      },
+      "state": {
+        "page": false,
+        "sensor_mask": "suspended",
+        "screens": {
+          "live": {
+            "scene": "aquarium-reef",
+            "auto": false,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            },
+            "profile": "hevc-1440p60"
+          }
+        }
+      }
+    }
+  },
+  "transitions": [
+    {
+      "from": "*",
+      "to": "*",
+      "steps": [
+        "sensor_mask",
+        "page",
+        "screens",
+        "rest"
+      ]
+    }
+  ]
+}

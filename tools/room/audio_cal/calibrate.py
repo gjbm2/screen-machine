@@ -718,4 +718,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("audio_cal")          # it records the real room (smconfig/devices.py)
     main()

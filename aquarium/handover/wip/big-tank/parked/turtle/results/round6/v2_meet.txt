@@ -1,0 +1,21 @@
+seed 3, 4 min, propel shark,trevally,turtle
+   manta0-blacktip4       nearest skin  18.9 cm at 131.1 s
+   manta0-blacktip3       nearest skin  19.6 cm at  21.5 s
+   manta0-manta1          nearest skin  45.3 cm at  99.2 s
+   sandtiger2  glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -9.8 to 10.9  z -20.4 to -2.3  passes 2  nearly stopped 0.0%
+   blacktip3   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -8.6 to 9.6  z -19.7 to -1.9  passes 2  nearly stopped 0.0%
+   blacktip4   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -10.3 to 9.2  z -20.3 to -1.7  passes 2  nearly stopped 0.3%
+seed 5, 4 min, propel shark,trevally,turtle
+   manta0-manta1          nearest skin  18.5 cm at 232.8 s
+   sandtiger2-blacktip4   nearest skin  27.8 cm at 212.9 s
+   sandtiger2  glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -17.2 to 8.5  z -21.1 to -3.1  passes 2  nearly stopped 0.0%
+   blacktip3   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -7.0 to 11.8  z -18.6 to -1.8  passes 2  nearly stopped 0.0%
+   blacktip4   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -8.9 to 8.4  z -19.9 to -1.2  passes 2  nearly stopped 0.0%
+seed 7, 4 min, propel shark,trevally,turtle
+   manta0-blacktip3       nearest skin   0.9 cm at 178.9 s   under 10 cm 2 times
+   manta0-manta1          nearest skin   7.1 cm at 133.7 s   under 10 cm 1 times
+   manta0-turtle5         nearest skin  42.7 cm at 207.4 s
+   sandtiger2  glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -9.7 to 10.6  z -19.8 to -1.8  passes 3  nearly stopped 0.0%
+   blacktip3   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -9.1 to 10.6  z -21.3 to -1.7  passes 2  nearly stopped 0.3%
+   blacktip4   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -9.1 to 8.6  z -19.6 to -2.5  passes 2  nearly stopped 0.0%
+all seeds: meetings under 10 cm 3, pairs that touched 1, walls pressed 0.00% of shark-steps, passes of the glass 19, furthest along the tank 17.2 m

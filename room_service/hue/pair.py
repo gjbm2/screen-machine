@@ -74,4 +74,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("hue pair")          # it pairs with the real bridge (smconfig/devices.py)
     sys.exit(main())

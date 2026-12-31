@@ -1,0 +1,1 @@
+cd /tmp/claude-1000/s/275215689325/scratchpad/boatgo/tree2; PYTHONPATH=/tmp/claude-1000/s/275215689325/scratchpad/boatgo/tree2 python /tmp/claude-1000/s/275215689325/scratchpad/boatgo/unreal/shadercheck.py /tmp/claude-1000/s/275215689325/scratchpad/boatgo/tree2; echo SHADERS DONE

@@ -59,15 +59,20 @@ void BendCS(uint3 Id : SV_DispatchThreadID)
 	const float2 P = GridPoint(Id.xy);
 	const float Gust = SMSeaGust(Move, MapSampler, P);
 	// waves finer than the grid would only be noise: the last tile's coarser levels
-	const float3 Lod = float3(0, 0, 2);
+	float Points, Points2, Slices;
+	Move.GetDimensions(Points, Points2, Slices);
+	const float3 Lod = round(max(log2((DrawnM + 2 * GridMargin) / GridSize * Points / SM_SEA_TILE), 0));
 	const FSMSeaPoint S = SMSeaJoin(Bicubic(Slope, SMSeaUV(P, 0), 0, Lod.x), Bicubic(Slope, SMSeaUV(P, 1), 1, Lod.y),
 		Bicubic(Slope, SMSeaUV(P, 2), 2, Lod.z), Gust);
 	const float3 Swell = SMSeaSwell(Move, P, Surge0, SwellPhase);
 	const float3 Moved = Bicubic(Move, SMSeaUV(P, 0), 0, Lod.x).xyz + (Bicubic(Move, SMSeaUV(P, 1), 1, Lod.y).xyz
 		+ Bicubic(Move, SMSeaUV(P, 2), 2, Lod.z).xyz) * Gust + float3(0, 0, Swell.x);
 
-	const float2 Air = ToSun.xy * 1.333;
-	const float3 ToSunAir = normalize(float3(Air, sqrt(max(1 - dot(Air, Air), 0.04))));
+	// a sun nearer the horizon than 30 degrees would light only the waves' near sides, in a few hard streaks: it is held there. Where the
+	// light falls does not depend on it (the materials follow the true beam up to the surface); only the pattern's shape does.
+	float2 Air = ToSun.xy * 1.333;
+	Air *= min(1, 0.866 / max(length(Air), 1e-4));
+	const float3 ToSunAir = float3(Air, sqrt(1 - dot(Air, Air)));
 	const float2 Calm = Aside(refract(-ToSunAir, float3(0, 0, 1), 1 / 1.333));
 	const float2 Beam = Aside(refract(-ToSunAir, normalize(float3(-S.Slope - Swell.yz, 1)), 1 / 1.333));
 	OutBent[Id.xy] = float4(Moved.xy + Beam * Moved.z, Beam - Calm);
@@ -112,7 +117,7 @@ void DrawVS(uint Vertex : SV_VertexID, out nointerpolation float3 Light : TEXCOO
 	const float4 BX = (B10 + B11 - B00 - B01) / (4 * PixelM), BY = (B01 + B11 - B00 - B10) / (4 * PixelM);
 	const float2 X = float2(0.5 * Cell2.x / PixelM, 0) + BX.xy + BX.zw * DepthM, Y = float2(0, 0.5 * Cell2.y / PixelM) + BY.xy + BY.zw * DepthM;
 	const float2 RX = BX.zw * DepthM * Colours, RY = BY.zw * DepthM * Colours;
-	const float Came4 = 4 * abs(Cross(FromX, FromY)), Area = abs(Cross(X, Y));
+	const float Came4 = 4 * max(Cross(FromX, FromY), 0), Area = abs(Cross(X, Y));
 	Light = Came4 / float3(Touched(X - RX, Y - RY), Touched(X, Y), Touched(X + RX, Y + RY));
 	Open.rgb = Came4 / max(4 * float3(abs(Cross(X - RX, Y - RY)), Area, abs(Cross(X + RX, Y + RY))), 0.2);
 	Open.a = smoothstep(0.7, 0.97, Area / max(length(X) * length(Y), 1e-6)) * smoothstep(0.15, 0.4, Area);

@@ -57,6 +57,9 @@ def build_adapters(controllers: dict, mask: Any, log_sink: Callable[[str, str], 
     screen here (adapters.room.screens_follow_a_sensor; None: unknown), for sensor_mask's words.
     `plugs` (plug.<id>: the smart plugs in the deployment's room/plugs.json, adapters/plugs.py) defaults to those;
     False keeps the placeholder (tests). With no plugs.json, the placeholder (devices.placeholders) stays.
+    Any default above that would reach a real device is its placeholder in any process but the house's own room_service
+    (plug_drivers.in_the_house: whose state dir is the machine's own); plugs are virtual there. Pass True, or the
+    adapter, to have it all the same.
     `zones`: the rooms with their own modes ({room: {"screens", "show"}}, room_service/zones.py): the zone-only members
     sensor_mask.<room>, brightness.<room>.screens and, for a room in the show, show.<room>.mic / .ai. None or {}: none,
     every adapter exactly as without zones."""
@@ -68,7 +71,14 @@ def build_adapters(controllers: dict, mask: Any, log_sink: Callable[[str, str], 
     from .lights import LightsAdapter
     from .room import BrightnessAdapter, DiagAdapter, DirectorAdapter, LogAdapter, PageAdapter, SensorMaskAdapter
     from .screens import ScreensAdapter
+    from .plug_drivers import in_the_house
     from .show import ShowAdapter
+    if not in_the_house(Path(state_dir)):                # a test, a probe or a trial copy (owner, 23 Dec)
+        log.info("not the house's own room_service: blinds, remotes, Sonos, the Feel and the DMX lights are placeholders")
+        blinds_enabled = False
+        remotes = broadlink_rf.from_config(state_dir=state_dir, pretend=True) if remotes is None else remotes
+        sonos = False if sonos is None else sonos
+        show = False if show is None else show
     show_url = show_url or smconfig.url("show")
     if not smconfig.enabled("show"):
         if show is None or show is True:

@@ -1,20 +1,29 @@
 import pytest
 import os
+import shutil
 import tempfile
 import cv2
 import numpy as np
-import requests
 from io import BytesIO
-from pathlib import Path
+from flask import Flask
 from PIL import Image
 import urllib.parse
 import functools
 import http.server
 import threading
 
-# Define test constants
-TEST_SERVER = "http://127.0.0.1:5000"  # Adjust if your server runs on a different URL
+from routes.generate_api import generate_api
+
 ENDPOINT = "/api/generate/jpg_from_mp4"
+
+@pytest.fixture
+def client(tmp_path):
+    """The endpoint on a test app with its own output folder (until 23 Dec 2026 these tests asked the live Flask on
+    :5000 and put their video in the house's output/)."""
+    app = Flask(__name__)
+    app.config.update(TESTING=True, OUTPUT_DIR=str(tmp_path / "output"))
+    app.register_blueprint(generate_api, url_prefix="/api")
+    return app.test_client()
 
 @pytest.fixture
 def test_mp4():
@@ -67,72 +76,48 @@ class TestJpgFromMp4:
         except Exception:
             return False
     
-    def test_local_file_path(self, test_mp4):
+    def test_local_file_path(self, client, test_mp4):
         """Test the endpoint with a local file path."""
-        response = requests.get(
-            f"{TEST_SERVER}{ENDPOINT}", 
-            params={"file": test_mp4}
-        )
+        response = client.get(ENDPOINT, query_string={"file": test_mp4})
         
         assert response.status_code == 200
         assert response.headers.get('Content-Type', '').startswith('image/jpeg')
-        assert self.is_valid_jpeg(response.content)
+        assert self.is_valid_jpeg(response.data)
     
-    def test_external_url(self, external_mp4_url):
+    def test_external_url(self, client, external_mp4_url):
         """Test the endpoint with an external URL."""
-        response = requests.get(
-            f"{TEST_SERVER}{ENDPOINT}", 
-            params={"file": external_mp4_url}
-        )
+        response = client.get(ENDPOINT, query_string={"file": external_mp4_url})
         
         assert response.status_code == 200
         assert response.headers.get('Content-Type', '').startswith('image/jpeg')
-        assert self.is_valid_jpeg(response.content)
+        assert self.is_valid_jpeg(response.data)
     
-    def test_output_path(self, test_mp4):
+    def test_output_path(self, client, test_mp4, tmp_path):
         """Test the endpoint with a path in /output/ format."""
-        # Copy the test file to the output directory
-        output_dir = os.path.join(os.getcwd(), "output")
-        os.makedirs(output_dir, exist_ok=True)
-        
-        output_mp4 = os.path.join(output_dir, "test_output.mp4")
-        with open(test_mp4, 'rb') as src, open(output_mp4, 'wb') as dst:
-            dst.write(src.read())
-        
-        try:
-            response = requests.get(
-                f"{TEST_SERVER}{ENDPOINT}", 
-                params={"file": "/output/test_output.mp4"}
-            )
-            
-            assert response.status_code == 200
-            assert response.headers.get('Content-Type', '').startswith('image/jpeg')
-            assert self.is_valid_jpeg(response.content)
-        finally:
-            # Clean up
-            if os.path.exists(output_mp4):
-                os.unlink(output_mp4)
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        shutil.copy(test_mp4, output_dir / "test_output.mp4")
+        response = client.get(ENDPOINT, query_string={"file": "/output/test_output.mp4"})
+
+        assert response.status_code == 200
+        assert response.headers.get('Content-Type', '').startswith('image/jpeg')
+        assert self.is_valid_jpeg(response.data)
     
-    def test_missing_file_param(self):
+    def test_missing_file_param(self, client):
         """Test the endpoint with a missing file parameter."""
-        response = requests.get(f"{TEST_SERVER}{ENDPOINT}")
+        response = client.get(ENDPOINT)
         assert response.status_code == 400
     
-    def test_nonexistent_file(self):
+    def test_nonexistent_file(self, client):
         """Test the endpoint with a nonexistent file."""
-        response = requests.get(
-            f"{TEST_SERVER}{ENDPOINT}", 
-            params={"file": "/nonexistent/path.mp4"}
-        )
+        response = client.get(ENDPOINT, query_string={"file": "/nonexistent/path.mp4"})
         assert response.status_code == 404
     
-    def test_url_parameter_encoding(self, external_mp4_url):
+    def test_url_parameter_encoding(self, client, external_mp4_url):
         """Test the endpoint with a URL parameter that needs encoding."""
         encoded_url = urllib.parse.quote_plus(external_mp4_url)
-        response = requests.get(
-            f"{TEST_SERVER}{ENDPOINT}?file={encoded_url}"
-        )
+        response = client.get(f"{ENDPOINT}?file={encoded_url}")
         
         assert response.status_code == 200
         assert response.headers.get('Content-Type', '').startswith('image/jpeg')
-        assert self.is_valid_jpeg(response.content) 
+        assert self.is_valid_jpeg(response.data)

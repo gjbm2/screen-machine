@@ -291,6 +291,7 @@ class _Panel:
 
 class SongPhotos(Source):
     name = "song_photos"
+    hdr = "none"
     label = "Song photos"
     description = ("The karaoke song's artist photos (found, vetted and kept per artist), always moving: a drifting "
                    "push-in, floating prints, a film strip or a flipping mosaic, on the beat.")

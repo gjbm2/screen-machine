@@ -221,4 +221,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("tv_probe")          # it asks the kiosk and the TVs (smconfig/devices.py)
     sys.exit(main())

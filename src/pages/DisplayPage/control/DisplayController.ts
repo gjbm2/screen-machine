@@ -10,7 +10,7 @@ import { MaskPoller } from "./MaskPoller";
 import { ReloadScheduler } from "./ReloadScheduler";
 import { probeCaps } from "./caps";
 import { createCtlStore, type CtlStore } from "./store";
-import type { Ack, Ambience, ArtFlags, ArtState, Envelope, Fid, Hello, KioskState, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
+import type { Ack, Ambience, ArtFlags, ArtLoaded, ArtLoading, ArtState, Envelope, Fid, Hello, KioskState, PanelCue, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
 import { LEGACY_FADE, MaskController } from "../art/MaskController";
 import { LiveController } from "../live/LiveController";
 
@@ -284,6 +284,13 @@ export class DisplayController {
   }
   private readonly artPlayListeners = new Set<(url: string) => void>();
 
+  /** What is loading behind the art (`art.loading`): the next live scene's words and how far it is; null: nothing. */
+  onArtLoading(fn: (l: ArtLoading | null, end?: ArtLoaded) => void): () => void {
+    this.artLoadingListeners.add(fn);
+    return () => this.artLoadingListeners.delete(fn);
+  }
+  private readonly artLoadingListeners = new Set<(l: ArtLoading | null, end?: ArtLoaded) => void>();
+
   /** The ambient sound this page should play (`sound.ambience`, or the welcome's `ambience`): told now, and on every
    *  change. The room's ambience.fire row with a "screen:<this screen>" output (docs/SOUND.md). */
   onAmbience(fn: (a: Ambience) => void): () => void {
@@ -293,6 +300,18 @@ export class DisplayController {
   }
   private readonly ambienceListeners = new Set<(a: Ambience) => void>();
   private ambience: Ambience | null = null;
+  /** The false painting's motor (`sound.panel`): the picture before a scene is about to move. */
+  onPanel(fn: (cue: PanelCue) => void): () => void {
+    this.panelListeners.add(fn);
+    return () => this.panelListeners.delete(fn);
+  }
+  private readonly panelListeners = new Set<(cue: PanelCue) => void>();
+
+  /** performance.now() when that session's frame at stream time `pts` is (or was) on the screen; null: not known yet. */
+  shownAt(session: string, pts: number): number | null {
+    return this.live.shownAt(session, pts);
+  }
+
   private tellAmbience(a: Ambience | undefined): void {
     if (!a || typeof a.play !== "boolean") return;
     this.ambience = a;
@@ -392,8 +411,18 @@ export class DisplayController {
       case "art.play":
         if (typeof d.url === "string") for (const fn of this.artPlayListeners) fn(d.url);
         break;
+      case "art.loading":
+        for (const fn of this.artLoadingListeners) {
+          if (typeof d.label === "string") fn(d as unknown as ArtLoading);
+          else fn(null, typeof d.session === "string" && typeof d.pts === "number" ? (d as unknown as ArtLoaded) : undefined);
+        }
+        break;
       case "sound.ambience":
         this.tellAmbience(d as unknown as Ambience);
+        break;
+      case "sound.panel":
+        if (typeof d.path === "string" && typeof d.pts === "number")
+          for (const fn of this.panelListeners) fn(d as unknown as PanelCue);
         break;
       case "hb":
         break;
@@ -740,7 +769,7 @@ export class DisplayController {
     console.info(`[DisplayPage/ctl] ${msg}`, detail ?? "");
   };
 
-  private event(kind: string, detail: Record<string, unknown> = {}): void {
+  event(kind: string, detail: Record<string, unknown> = {}): void {
     if (COUNTED_ONLY.has(kind)) {
       this.eventCounts[kind] = (this.eventCounts[kind] ?? 0) + 1;
       return;

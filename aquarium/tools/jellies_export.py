@@ -1,0 +1,280 @@
+"""The moon jelly's meshes for Unreal, and the numbers of its look: writes <workspace>/assets/jellies/ (glb, jellies.json). No Unreal and no graphics card.
+What the points mean: aquarium/handover/jellies-contract.md, section 0.
+
+    nice -n 19 python -m aquarium.tools.jellies_export [mesh] [spec] [check]     # default: all three
+
+The shader puts every point where the texture of points says, so a rest position only has to be sensible: an open bell 26 cm across, its threads and arms
+hanging, origin at the crown. Frame as docs/AQUARIUM.md: metres, back +Y; seen from above the meridians go round as the page's do, x = cos a, z = -sin a,
+so that the outside is each sheet's front here and in the scene.
+
+Two coordinate sets in 32-bit floats, and no colours:
+  part (UV1.x)      UV0.x                 UV0.y                 UV1.y
+  0 outer skin      u, 0 crown .. 1 rim   turn 0..1, seam doubled   0
+  1 under sheet     u                     turn                  0
+  2 thread          along 0..1            side 0 or 1           0 .. 1: its place round the rim; below 0: a loose thread of an arm, -(arm + share across)
+  3 mouth arm       along 0..1            across 0..1           arm 0-3
+  4 rim line        side 0 or 1           turn                  0
+A thread's UV1.x is 2 + (how many of the nearest mesh's threads it stands for) / 100.
+Specks: one quad each; UV0 = the corner (0/1, 0/1), UV1 = (texel, row).
+"""
+from __future__ import annotations
+
+import json
+import math
+import struct
+import sys
+
+import numpy as np
+
+from aquarium.tools import unreal_run as ur
+from aquarium.tools.common import assets, win
+
+OUT = assets() / "jellies"
+TAU = 2 * math.pi
+RADIUS = 0.13                                   # the open bell of a middling animal, metres
+
+# The look: what the materials' vectors are set to (jellies.json, "look" and "scene"). Lengths in open bell radii unless they say otherwise.
+LOOK = {
+    "Gel": (0.17, 0.66, 0.75, 1.0),             # the gel's thickness in the middle; its light; how much more of it on the lamp's side; 1: every sheet adds or takes away its distance
+    "Fold": (0.055, 1.0, 0.045, 44.0),          # how deep the rim pleats when shut; how ragged its edge; the arms' frills: how far out, how many (radians along)
+    "Thread": (0.0026, 0.8, 0.40, 0.42),        # the skirt: half a thread's width; how far threads lean into locks; how much shorter a lock may be; light
+    "Arm": (0.0036, 0.30, 2.8, 0.12),           # an arm's loose threads: half the width, light; the sheet's light; the veil round every thread, against the thread
+    "Rim": (0.0040, 0.50, 0.50, 0.0),           # the rim's line as a ribbon: half the width, light; the line drawn in the sheet
+    "Power": (1.1, 1.0, 2.2, 1.7),              # light: outer skin, under sheet, canals, horseshoes
+    "Lamp": (1.0, 0.0, 0.0, 0.0),               # how much of the lamp's fall-off is drawn across one animal (the lamp itself: the world's, scene/jellies.json "lamp"); the rest free
+    "Depth": (0.75, 0.45, 1.10, 1.0),          # how fast the light dies away behind the glass, a metre; where things begin to go out of focus, and over how far (m); how bright it all is
+}
+SCENE = {"Speck": 1.7, "Focus": 53.0, "Grain": 1.0, "Bloom": 0.13, "Wall": 600.0, "Tint": (0.0402, 0.1500, 1.0)}     # the specks' light; where the picture is sharp (cm behind the glass); the rest as aq_jellies.py uses them
+LEVELS = [dict(bell=(20, 12, 128), threads=(1300, 7), arms=(72, 10), loose=(12, 11), rim=128),       # rows of the skin, rows of the under sheet, steps round | how many, steps along | along, across | an arm's loose threads
+          dict(bell=(12, 8, 64), threads=(360, 4), arms=(32, 5), loose=(6, 4), rim=64),
+          dict(bell=(7, 5, 32), threads=(110, 3), arms=(9, 2), loose=(2, 3), rim=32)]
+MOST = (34000, 7000, 1900)                      # triangles (the first was 30000: the arms needed finer steps than five to a frill)
+SWITCH = (190, 80)                              # the bell's width in lines of a 2160-line picture at which the next level takes over
+REACH = 0.65                                    # half the box an animal is culled by, metres: it can hang any way, and the instance never turns
+SPECKS = (1232, 64, 2)                          # texels a row, first row, rows
+TANK = ((-4.0, 4.0), (-1.6, 1.6), (-3.0, 0.0))  # where the specks lie at rest: as much as the largest tanks need
+
+
+def ring(a):
+    return np.stack([np.cos(a), np.zeros_like(a), -np.sin(a)], -1)
+
+
+def threads(level):
+    """(places round the rim 0..1, how many each stands for). Each level keeps some of the last one's, so none of them moves when the level changes."""
+    n = [lv["threads"][0] for lv in LEVELS]
+    at = np.sort(((np.arange(n[0]) + np.random.default_rng(77).uniform(-0.9, 0.9, n[0])) / n[0]) % 1)
+    at = (at + 0.1 * np.arange(n[0]) / n[0]) / 1.1                   # never two in one place
+    for a, b in zip(n[:level], n[1:level + 1]):
+        at = at[(np.arange(b) * a) // b]
+    return at, n[0] / n[level]
+
+
+def loose(level):
+    """The arms' loose threads: (arm, share across), and how many each stands for."""
+    n, most = LEVELS[level]["loose"][0], LEVELS[0]["loose"][0]
+    across = np.random.default_rng(78).uniform(0.02, 0.98, (4, most))[:, (np.arange(n) * most) // n]
+    return [(a, v) for a in range(4) for v in across[a]], most / n
+
+
+class Sheets:
+    """Grids of points joined into one mesh, each part with its own corners."""
+    def __init__(self):
+        self.p, self.f, self.n, self.uv0, self.uv1, self.count = [], [], [], [], [], 0
+
+    def grid(self, P, uv0, uv1, crown=False):
+        """P [rows, columns, 3] seen from its front with rows going down and columns to the right; crown: the first row is one place."""
+        a, b = P.shape[:2]
+        i, j = (g.ravel() for g in np.meshgrid(np.arange(a - 1), np.arange(b - 1), indexing="ij"))
+        q = i * b + j
+        w = ((i + j) % 2 == 0)[:, None]                             # the diagonal alternates, so no slant shows when it folds
+        one = np.where(w, np.stack([q, q + b, q + b + 1], 1), np.stack([q, q + b, q + 1], 1))
+        two = np.where(w, np.stack([q, q + b + 1, q + 1], 1), np.stack([q + 1, q + b, q + b + 1], 1))
+        if crown:                                                   # one triangle there, not two
+            one[i == 0] = np.stack([q, q + b, q + b + 1], 1)[i == 0]
+            two = two[i > 0]
+        f = np.concatenate([one, two])
+        n = np.zeros((a * b, 3))
+        p = P.reshape(-1, 3)
+        fn = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
+        for c in range(3):
+            np.add.at(n, f[:, c], fn)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-20)
+        if crown:
+            n[:b] = 0, 1, 0
+        full = lambda *v: np.stack([np.broadcast_to(x, (a, b)).ravel() for x in v], -1)
+        self.p.append(p); self.f.append(f + self.count); self.n.append(n)
+        self.uv0.append(full(*uv0)); self.uv1.append(full(*uv1))
+        self.count += a * b
+
+    def done(self):
+        return dict(zip(("points", "faces", "normals", "uv0", "uv1"), (np.concatenate(x) for x in (self.p, self.f, self.n, self.uv0, self.uv1))))
+
+
+def animal(level):
+    size, s = LEVELS[level], Sheets()
+    up = np.array([0, 1.0, 0])
+    height = lambda u: 0.42 * (1 - u ** 2.2) - 0.42                                             # noqa: E731  the page's bell at rest, crown at 0
+    t = np.arange(size["bell"][2] + 1) / size["bell"][2]            # the seam doubled
+    for part in (0, 1):
+        x = np.arange(size["bell"][part] + 1) / size["bell"][part]
+        u = (0.7 * x + 0.3 * (1 - (1 - x) ** 2))[:, None]           # closer together towards the rim, where it bends
+        y = height(u) + (0 if part else LOOK["Gel"][0] * (1 - u * u) ** 0.75)
+        s.grid((u[..., None] * ring(t * TAU)[None] + y[..., None] * up) * RADIUS, (u, t[None]), (part, 0), crown=True)
+    low = height(1.0)
+    at, many = threads(level)
+    along = np.arange(size["threads"][1] + 1) / size["threads"][1]
+    for a in at:
+        line = ring(np.array(a * TAU)) + (low - 0.6 * along[:, None]) * up
+        half = 0.012 * ring(np.array(a * TAU + TAU / 4))
+        s.grid(np.stack([line - half, line + half], 1) * RADIUS, (along[:, None], np.array([[0.0, 1.0]])), (2 + many / 100, a))
+    steps, wide = size["arms"]
+    q, v = (np.arange(steps + 1) / steps)[:, None], (np.arange(wide + 1) / wide)[None]
+    out = lambda a: ring(np.array((a + 0.5) * TAU / 4))                                         # noqa: E731
+    across = lambda a: ring(np.array((a + 0.5) * TAU / 4 + TAU / 4))                            # noqa: E731
+    half = lambda q: 0.23 * np.sin(np.pi * np.clip(0.12 + 0.8 * q, 0, 1)) ** 0.8                 # noqa: E731
+    for a in range(4):
+        P = (0.2 + 0.7 * q + 0 * v)[..., None] * out(a) + (half(q) * (2 * v - 1))[..., None] * across(a) + (low + 0.38 - 2.5 * q + 0 * v)[..., None] * up
+        s.grid(P * RADIUS, (q, v), (3, a))
+    pairs, many = loose(level)
+    along = np.arange(size["loose"][1] + 1) / size["loose"][1]
+    for a, v in pairs:
+        q = (0.2 + 0.4 * along)[:, None]
+        line = (0.2 + 0.7 * q) * out(a) + half(q) * (2 * v - 1) * across(a) + (low + 0.38 - 2.5 * q) * up
+        s.grid(np.stack([line - 0.012 * across(a), line + 0.012 * across(a)], 1) * RADIUS, (along[:, None], np.array([[0.0, 1.0]])), (2 + many / 100, -(a + v)))
+    t = np.arange(size["rim"] + 1) / size["rim"]
+    P = ring(t * TAU)[None] + (low + np.array([0.004, -0.004]))[:, None, None] * up
+    s.grid(P * RADIUS, (np.array([[0.0], [1.0]]), t[None]), (4, 0))
+    return s.done()
+
+
+def specks():
+    wide, first, rows = SPECKS
+    lo, hi = np.array(TANK).T
+    n = wide * rows
+    at = lo + (hi - lo) * np.random.default_rng(33).uniform(0, 1, (n, 3))
+    at[:2] = lo, hi                                                 # so the mesh's bounds are the whole tank
+    corner = np.array([[0, 0], [1, 0], [1, 1], [0, 1.0]])
+    P = at[:, None] + np.concatenate([(corner - 0.5) * 0.001, np.zeros((4, 1))], 1)
+    row, x = np.divmod(np.arange(n), wide)
+    f = (np.arange(n)[:, None, None] * 4 + np.array([[0, 1, 2], [0, 2, 3]])).reshape(-1, 3)
+    return {"points": P.reshape(-1, 3), "faces": f, "normals": np.tile([0, 0, 1.0], (n * 4, 1)), "uv0": np.tile(corner, (n, 1)),
+            "uv1": np.repeat(np.stack([x, first + row], 1), 4, 0).astype(float)}
+
+
+# ---------------------------------------------------------------- files
+
+def write(name, m):
+    """One mesh, no material, two coordinate sets in 32-bit floats."""
+    blob, views, acc = bytearray(), [], []
+
+    def add(a, ctype, kind, target, **extra):
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": a.nbytes, "target": target})
+        blob.extend(a.tobytes())
+        acc.append({"bufferView": len(views) - 1, "componentType": ctype, "count": len(a), "type": kind, **extra})
+        return len(acc) - 1
+
+    p = m["points"].astype("<f4")
+    at = {"POSITION": add(p, 5126, "VEC3", 34962, min=p.min(0).tolist(), max=p.max(0).tolist()), "NORMAL": add(m["normals"].astype("<f4"), 5126, "VEC3", 34962),
+          "TEXCOORD_0": add(m["uv0"].astype("<f4"), 5126, "VEC2", 34962), "TEXCOORD_1": add(m["uv1"].astype("<f4"), 5126, "VEC2", 34962)}
+    index = add(m["faces"].astype("<u4").reshape(-1), 5125, "SCALAR", 34963)
+    doc = {"asset": {"version": "2.0", "generator": "screen-machine aquarium"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": name}],
+           "meshes": [{"name": name, "primitives": [{"attributes": at, "indices": index}]}], "accessors": acc, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    path = OUT / f"{name}.glb"
+    part = path.with_suffix(".part")
+    part.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(blob)) + struct.pack("<I4s", len(js), b"JSON") + js + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
+    part.replace(path)
+    print(f"{path.name}: {len(p)} points, {len(m['faces'])} triangles, {path.stat().st_size / 1e6:.2f} MB", flush=True)
+
+
+def read(name):
+    """The file back again, as the importer will find it."""
+    b = (OUT / f"{name}.glb").read_bytes()
+    n = struct.unpack_from("<I", b, 12)[0]
+    doc, body = json.loads(b[20:20 + n]), b[28 + n:]
+
+    def get(i):
+        a, v = doc["accessors"][i], doc["bufferViews"][doc["accessors"][i]["bufferView"]]
+        wide = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[a["type"]]
+        return np.frombuffer(body, {5126: "<f4", 5125: "<u4"}[a["componentType"]], a["count"] * wide, v["byteOffset"]).reshape(-1, wide)
+    p = doc["meshes"][0]["primitives"][0]
+    out = {k: get(p["attributes"][g]) for k, g in (("points", "POSITION"), ("normals", "NORMAL"), ("uv0", "TEXCOORD_0"), ("uv1", "TEXCOORD_1"))}
+    return {**out, "faces": get(p["indices"]).reshape(-1, 3)}
+
+
+NAMES = [f"SM_JellyMoon{'_L%d' % i if i else ''}" for i in range(3)]
+
+
+def mesh():
+    for i, name in enumerate(NAMES):
+        write(name, animal(i))
+    write("SM_JellySpecks", specks())
+
+
+def spec():
+    """What the Unreal builder reads (aq_jellies.py): the files, levels of detail, bounds, how to import, and the look."""
+    meshes, bounds = {}, {}
+    for name in [*NAMES, "SM_JellySpecks"]:
+        meshes[name] = {"folder": "Jellies", "file": win(OUT / f"{name}.glb"), "stamp": ur.stamp(OUT / f"{name}.glb"), "nanite": False, "triangles": len(read(name)["faces"])}
+    for name, want, more in (("SM_JellyMoon", REACH * 100, 0), ("SM_JellySpecks", 0, 60.0)):
+        p = read(name)["points"] @ ur.C.T * 100                      # centimetres, Unreal's axes
+        lo, hi = p.min(0), p.max(0)
+        minus, plus = (np.maximum(want + lo, 0), np.maximum(want - hi, 0)) if want else (np.full(3, more), np.full(3, more))
+        bounds[name] = {"min": lo.round(2).tolist(), "max": hi.round(2).tolist(), "extend_negative": minus.round(1).tolist(), "extend_positive": plus.round(1).tolist()}
+    screen = [round(2 * math.sqrt(3) * REACH / (2 * RADIUS) * w / 2160, 3) for w in SWITCH]
+    d = {"textures": {}, "meshes": meshes, "bounds": bounds, "wpo_cm": {k: 0 for k in bounds},      # 0: no limit, a point may go anywhere
+         "lods": {"SM_JellyMoon": {"from": NAMES[1:], "screen": [max(1.0, round(screen[0] * 1.5, 3)), *screen], "threads": [lv["threads"][0] for lv in LEVELS]}},
+         "rest_radius_cm": RADIUS * 100, "look": LOOK, "scene": SCENE,
+         "import": {"use_full_precision_u_vs": True, "generate_lightmap_u_vs": False, "remove_degenerates": False, "recompute_normals": False, "collision": False, "nanite": False},
+         "numbers": {"POINTS": 1232, "POINT_ROWS": 80, "SPECK_TEXELS": SPECKS[0], "SPECK_ROW": SPECKS[1], "SPECK_ROWS": SPECKS[2]}}
+    (OUT / "jellies.json").write_text(json.dumps(d, indent=1, default=float))
+    print("jellies.json:", ", ".join(f"{k} {v['triangles']}" for k, v in meshes.items()))
+
+
+def check():
+    """The files read back: counts, coordinates, no triangle without a size, faces and normals agree, the levels' threads are the nearest level's."""
+    kept = None
+    for i, name in enumerate(NAMES):
+        m, size = read(name), LEVELS[i]
+        p, f, uv0, uv1 = m["points"].astype(float), m["faces"], m["uv0"], m["uv1"].astype(float)
+        fn = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
+        area = np.linalg.norm(fn, axis=1) / 2
+        assert len(f) <= MOST[i], (name, len(f))
+        assert f.max() == len(p) - 1 and np.unique(f).size == len(p) - 2      # each crown leaves one corner over
+        assert area.min() > 1e-10, (name, area.min())                # square metres: a tenth of a millimetre square is 1e-8
+        assert ((fn * m["normals"][f].mean(1)).sum(1) > 0).all()
+        assert np.isfinite(p).all() and np.allclose(np.linalg.norm(m["normals"], axis=1), 1, atol=1e-3)
+        assert uv0.min() == 0 and uv0.max() == 1
+        part = np.floor(uv1[:, 0] + 0.5).astype(int)
+        assert set(np.unique(part)) == {0, 1, 2, 3, 4} and (part[f] == part[f][:, :1]).all()
+        assert (m["normals"][part == 0][:, 1] > 0).all() and (m["normals"][part == 1][:, 1] > 0).all()      # the outside is the front of both sheets
+        for k in (0, 1):
+            a, b = size["bell"][k], size["bell"][2]
+            t, q = uv0[part == k].reshape(a + 1, b + 1, 2), p[part == k].reshape(a + 1, b + 1, 3)
+            assert (t[:, 0, 1] == 0).all() and (t[:, -1, 1] == 1).all() and np.allclose(q[:, 0], q[:, -1], atol=1e-7) and (np.diff(t[:, 0, 0]) > 0).all()
+        at = np.unique(uv1[(part == 2) & (uv1[:, 1] >= 0), 1])
+        assert at.size == size["threads"][0] and at[-1] < 1 and np.unique(uv1[(part == 2) & (uv1[:, 1] < 0), 1]).size == 4 * size["loose"][0]
+        assert kept is None or np.isin(at, kept).all()
+        kept = at
+        many = np.unique((uv1[part == 2, 0] - 2) * 100)
+        assert set(np.unique(uv1[part == 3, 1])) == {0, 1, 2, 3}
+        # nothing the engine would merge: no two corners at one place with the same coordinates and the same normal
+        key = np.c_[np.round(p / 2e-7), np.round(np.c_[uv0, uv1] * 65536)]
+        assert np.unique(key, axis=0).shape[0] == len(p), name
+        print(f"{name}: {len(f)} triangles, {len(p)} points, smallest {area.min() * 1e6:.4f} mm2, a thread stands for {many.round(2).tolist()}; by part",
+              {int(k): int((part[f[:, 0]] == k).sum()) for k in np.unique(part)})
+    m = read("SM_JellySpecks")
+    wide, first, rows = SPECKS
+    assert len(m["faces"]) == 2 * wide * rows and np.unique(m["uv1"], axis=0).shape[0] == wide * rows
+    assert m["uv1"].min(0).tolist() == [0, first] and m["uv1"].max(0).tolist() == [wide - 1, first + rows - 1] and set(np.unique(m["uv0"])) == {0, 1}
+    p, f = m["points"].astype(float), m["faces"]
+    assert (np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])[:, 2] > 1e-7).all()
+    print(f"SM_JellySpecks: {len(f)} triangles")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    for n, do in (("mesh", mesh), ("spec", spec), ("check", check)):
+        if n in (sys.argv[1:] or ["mesh", "spec", "check"]):
+            do()

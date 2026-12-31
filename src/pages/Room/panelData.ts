@@ -4,6 +4,7 @@
 
 import { isButton, parseSceneSpec } from "./catalog.ts";
 import type { LiveMember } from "./roomFx";
+import { tagMatches, tagWords } from "./sceneTags.ts";
 import type { Library, LibraryScene, ModeDef, Params, SchemaProperty } from "./types";
 
 const words = (v: unknown): string[] => (typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
@@ -59,16 +60,42 @@ export function panelRooms(
   });
 }
 
+/** What the mode puts live on each screen. */
+function livesOf(def: ModeDef | undefined): unknown[] {
+  const targets = (def as { targets?: Record<string, { value?: unknown } | null> } | undefined)?.targets ?? {};
+  return Object.entries(targets).flatMap(([k, t]) => {
+    const live = k.startsWith("screens.") ? (t?.value as { live?: unknown } | null | undefined)?.live : undefined;
+    return live ? [live] : [];
+  });
+}
+
+function namedScene(live: unknown): string | null {
+  const spec = typeof live === "object" && live && "scene" in live ? live.scene : live;
+  return presetName(spec as Parameters<typeof presetName>[0]);
+}
+
 /** The mode puts a held scene on a screen (its targets name one). */
 export function modeHoldsScene(def: ModeDef | undefined, lib: Library | null): boolean {
-  const targets = (def as { targets?: Record<string, { value?: unknown } | null> } | undefined)?.targets ?? {};
-  return Object.entries(targets).some(([k, t]) => {
-    const live = k.startsWith("screens.") ? (t?.value as { live?: unknown } | null | undefined)?.live : undefined;
-    if (!live) return false;
-    const spec = typeof live === "object" && "scene" in live ? live.scene : live;
-    const name = presetName(spec as Parameters<typeof presetName>[0]);
+  return livesOf(def).some((live) => {
+    const name = namedScene(live);
     return !!name && isHeld(sceneOf(lib, name));
   });
+}
+
+/** The scenes a mode can be started on, in library order: the siblings of the scene it holds; else the ones its
+ *  scene_tags let the director choose from; else the ones made for it by name (tags.modes). None for a mode that draws
+ *  on the whole library, or with only the one. */
+export function scenesOfMode(mode: string, def: ModeDef | undefined, lib: Library | null): LibraryScene[] {
+  const family = new Set<string>();
+  for (const live of livesOf(def)) {
+    const name = namedScene(live);
+    const tags = words((live as { scene_tags?: unknown }).scene_tags);
+    const its = name
+      ? siblingsOf(name, lib)
+      : (lib?.scenes ?? []).filter((s) => (tags.length ? tags : [`modes:${mode}`]).some((t) => tagMatches(tagWords(s.tags), t)));
+    its.forEach((s) => family.add(s.name));
+  }
+  return family.size > 1 ? (lib?.scenes ?? []).filter((s) => family.has(s.name)) : [];
 }
 
 export type PanelItem = { target: string } | { block: string };

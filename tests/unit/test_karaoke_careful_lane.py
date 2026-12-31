@@ -218,8 +218,6 @@ def test_the_gpu_lane_leaves_careful_passes_to_their_own_lane(tmp_path, monkeypa
         st.update_song(job["id"], refine={"state": "done"})
     monkeypatch.setattr(W.Worker, "careful_one", careful_one)
     monkeypatch.setattr(W.Worker, "_cpu_loop", lambda self: None)
-    monkeypatch.setattr(pace, "gpu_busy", lambda gpu: False)
-
     monkeypatch.setattr(W, "careful_lanes", lambda: ([], None))            # one GPU: the GPU lane does it
     w = W.Worker(st)
     w.start_lanes()
@@ -233,6 +231,7 @@ def test_the_gpu_lane_leaves_careful_passes_to_their_own_lane(tmp_path, monkeypa
     ran.clear()
     monkeypatch.setattr(W, "careful_lanes", lambda: ([1], Path(sys.executable)))
     w2 = W.Worker(st2)
+    w2.careful_blocked = lambda gpu: None                                  # (on the worker: its lanes outlive this test)
     w2.start_lanes()
     assert [t.name for t in w2.threads] == ["karaoke-fetch", "karaoke-gpu", "karaoke-careful-1"]
     assert _wait(lambda: ran == [1], 3)                                    # on GPU 1, by the careful lane only

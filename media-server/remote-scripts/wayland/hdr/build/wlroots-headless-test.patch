@@ -1,0 +1,102 @@
+--- a/include/backend/headless.h
++++ b/include/backend/headless.h
+@@ -22,6 +22,7 @@
+ 
+ 	struct wl_event_source *frame_timer;
+ 	int frame_delay; // ms
++	uint32_t vblank_commit_seq; // KIOSK_HEADLESS_VBLANK: commit waiting for its tick
+ };
+ 
+ struct wlr_headless_backend *headless_backend_from_backend(
+--- a/backend/headless/output.c
++++ b/backend/headless/output.c
+@@ -1,6 +1,7 @@
+ #include <assert.h>
+ #include <stdlib.h>
+ #include <stdio.h>
++#include <time.h>
+ #include <wlr/interfaces/wlr_output.h>
+ #include <wlr/types/wlr_output_layer.h>
+ #include <wlr/util/log.h>
+@@ -33,7 +34,11 @@
+ 
+ static bool output_test(struct wlr_output *wlr_output,
+ 		const struct wlr_output_state *state) {
+-	uint32_t unsupported = state->committed & ~SUPPORTED_OUTPUT_STATE;
++	uint32_t supported = SUPPORTED_OUTPUT_STATE;
++	if (wlr_output->supported_primaries != 0) {
++		supported |= WLR_OUTPUT_STATE_IMAGE_DESCRIPTION;
++	}
++	uint32_t unsupported = state->committed & ~supported;
+ 	if (unsupported != 0) {
+ 		wlr_log(WLR_DEBUG, "Unsupported output state fields: 0x%"PRIx32,
+ 			unsupported);
+@@ -53,6 +58,24 @@
+ 	return true;
+ }
+ 
++// Local patch (Screen Machine kiosk), for tests off the TVs only: with
++// KIOSK_HEADLESS_VBLANK set, frames are shown on a fixed 60 Hz grid, as on a
++// screen, not a whole number of milliseconds after the last commit.
++#define VBLANK_NS 16666667LL
++static int64_t next_vblank_ns(void) {
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	int64_t ns = now.tv_sec * 1000000000LL + now.tv_nsec;
++	return (ns / VBLANK_NS + 1) * VBLANK_NS;
++}
++
++static void arm_vblank(struct wlr_headless_output *output) {
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	int64_t left = next_vblank_ns() - (now.tv_sec * 1000000000LL + now.tv_nsec);
++	wl_event_source_timer_update(output->frame_timer, left / 1000000 + 1);
++}
++
+ static bool output_commit(struct wlr_output *wlr_output,
+ 		const struct wlr_output_state *state) {
+ 	struct wlr_headless_output *output =
+@@ -66,7 +89,10 @@
+ 		output_update_refresh(output, state->custom_mode.refresh);
+ 	}
+ 
+-	if (output_pending_enabled(wlr_output, state)) {
++	if (output_pending_enabled(wlr_output, state) && getenv("KIOSK_HEADLESS_VBLANK") != NULL) {
++		output->vblank_commit_seq = wlr_output->commit_seq + 1;
++		arm_vblank(output);
++	} else if (output_pending_enabled(wlr_output, state)) {
+ 		struct wlr_output_event_present present_event = {
+ 			.commit_seq = wlr_output->commit_seq + 1,
+ 			.presented = true,
+@@ -112,6 +138,18 @@
+ 
+ static int signal_frame(void *data) {
+ 	struct wlr_headless_output *output = data;
++	if (output->vblank_commit_seq != 0) {
++		int64_t when = next_vblank_ns() - VBLANK_NS;
++		struct wlr_output_event_present event = {
++			.commit_seq = output->vblank_commit_seq,
++			.presented = true,
++			.when = { .tv_sec = when / 1000000000LL, .tv_nsec = when % 1000000000LL },
++			.refresh = VBLANK_NS,
++			.flags = WLR_OUTPUT_PRESENT_VSYNC | WLR_OUTPUT_PRESENT_HW_CLOCK,
++		};
++		output->vblank_commit_seq = 0;
++		wlr_output_send_present(&output->wlr_output, &event);
++	}
+ 	wlr_output_send_frame(&output->wlr_output);
+ 	return 0;
+ }
+@@ -138,6 +176,12 @@
+ 
+ 	output_update_refresh(output, 0);
+ 
++	// Local patch (Screen Machine kiosk), for tests off the TVs only
++	if (getenv("KIOSK_HEADLESS_HDR") != NULL) {
++		wlr_output->supported_primaries = WLR_COLOR_NAMED_PRIMARIES_BT2020;
++		wlr_output->supported_transfer_functions = WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
++	}
++
+ 	size_t output_num = ++last_output_num;
+ 
+ 	char name[64];

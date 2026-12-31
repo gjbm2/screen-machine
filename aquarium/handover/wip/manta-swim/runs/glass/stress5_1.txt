@@ -1,0 +1,39 @@
+16 mantas, 240 s, seed 1: FAULTS 2 (at a wall over 5 s: 1; ever slower than .25 m/s: 2); furthest past the glass +0.013 m, nearest median 1.11
+forecast when the rule began to act, against the least water there was: 130 times; it came nearer than said by: median -0.66 m, 90% +1.00, worst +6.32; skin within .1 m of a wall 3 times
+wall rule 14.5%, pressed 1.15%, getting off a wall 1.49%, lean over 25: 38%
+manta 5 (3.0 m): at a wall 7.6 s, slow 33.5 s
+   184 s at  -2.2 1.1  -4.3 head +178 u 0.67 pitch +10 bank -45 gap +3.52 asks -0.18 -0.08 walled 0.0 off 0 way +0 left +0.1 right -5.6
+   185 s at  -2.2 0.9  -3.4 head -176 u 0.79 pitch  +8 bank -17 gap +2.59 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -2.1 right -3.7
+   186 s at  -2.3 1.0  -2.4 head -175 u 0.90 pitch  +7 bank -33 gap +1.58 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -3.3 right -8.7
+   187 s at  -2.2 1.2  -1.7 head +176 u 0.83 pitch  +8 bank -44 gap +0.94 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -2.7 right -9.9
+   188 s at  -1.8 1.3  -1.1 head +163 u 0.74 pitch  +5 bank -59 gap +0.56 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -1.8 right -2.2
+   189 s at  -1.4 1.2  -0.9 head +149 u 0.62 pitch  +2 bank -56 gap +0.06 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -1.3 right -1.5
+   190 s at  -0.9 1.1  -0.8 head +139 u 0.58 pitch  +1 bank -60 gap +0.35 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -1.0 right -1.1
+   191 s at  -0.3 0.9  -0.6 head +129 u 0.59 pitch  -1 bank -56 gap +0.21 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.9 right -1.0
+   192 s at  +0.3 0.4  -0.8 head +120 u 0.62 pitch  -4 bank -76 gap +0.10 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.5 right -0.5
+   193 s at  +0.9 0.0  -0.7 head +115 u 0.62 pitch  -3 bank -76 gap +0.41 asks -0.28 +0.44 walled 1.0 off 0 way -1 left -0.2 right -0.3
+   194 s at  +1.5 -0.2  -0.6 head +112 u 0.61 pitch  -2 bank -65 gap +0.12 asks -0.28 +0.45 walled 1.0 off 0 way -1 left -0.4 right -0.4
+   195 s at  +2.1 0.0  -0.6 head +108 u 0.63 pitch  +5 bank -75 gap +0.26 asks -0.28 +0.17 walled 1.0 off 0 way -1 left -0.3 right -0.3
+   196 s at  +2.4 0.4  -0.4 head +112 u 0.58 pitch +17 bank -67 gap +0.04 asks -0.28 -0.03 walled 1.0 off 0 way -1 left -0.6 right -0.6
+   197 s at  +2.8 0.6  -0.3 head +112 u 0.50 pitch +26 bank -83 gap +0.04 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.6 right -0.6
+   198 s at  +3.1 0.7  -0.3 head +111 u 0.41 pitch +30 bank -82 gap +0.04 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.4 right -0.4
+   199 s at  +3.6 0.8  -0.3 head +107 u 0.43 pitch +26 bank -81 gap +0.04 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.3 right -0.3
+   200 s at  +3.9 0.6  -0.5 head +105 u 0.33 pitch +21 bank -93 gap +0.17 asks -0.28 -0.05 walled 1.0 off 0 way -1 left +0.1 right +0.1
+manta 9 (3.0 m): at a wall 3.7 s, slow 16.6 s
+   201 s at  +8.8 0.0 -17.2 head +103 u 0.66 pitch  +3 bank +48 gap +2.30 asks +0.28 +0.07 walled 1.0 off 0 way +1 left -4.3 right -0.1
+   202 s at  +9.1 -0.1 -16.5 head +118 u 0.69 pitch  -0 bank +53 gap +2.28 asks +0.28 +0.09 walled 1.0 off 0 way +1 left -0.0 right +0.3
+   203 s at  +9.1 -0.2 -15.8 head +135 u 0.70 pitch  -4 bank +47 gap +1.44 asks -0.02 +0.12 walled 0.0 off 0 way +0 left +0.6 right +0.8
+   204 s at  +9.0 -0.4 -15.0 head +147 u 0.77 pitch  -5 bank +12 gap +1.61 asks -0.02 +0.31 walled 0.0 off 0 way +0 left -5.5 right +0.8
+   205 s at  +9.1 -0.5 -14.2 head +149 u 0.72 pitch  -2 bank  +9 gap +1.66 asks +0.13 +0.44 walled 0.0 off 0 way +0 left -4.8 right +0.5
+   206 s at  +9.1 -0.4 -13.7 head +147 u 0.62 pitch  +7 bank  +1 gap +1.86 asks +0.17 +0.20 walled 1.0 off 0 way +1 left -3.9 right +0.0
+   207 s at  +9.2 -0.1 -13.2 head +145 u 0.58 pitch +17 bank  -2 gap +1.90 asks +0.28 +0.12 walled 1.0 off 0 way +1 left -4.2 right -0.5
+   208 s at  +9.4 0.4 -12.6 head +143 u 0.66 pitch +24 bank +12 gap +1.40 asks +0.28 -0.04 walled 1.0 off 0 way +1 left -5.8 right -0.4
+   209 s at  +9.7 0.6 -12.0 head +142 u 0.66 pitch +23 bank  +6 gap +1.39 asks +0.28 -0.00 walled 1.0 off 0 way +1 left -6.0 right -0.8
+   210 s at +10.0 0.8 -11.4 head +134 u 0.63 pitch +24 bank +23 gap +1.05 asks +0.28 -0.00 walled 1.0 off 0 way +1 left -6.7 right -1.2
+   211 s at +10.4 1.0 -10.8 head +130 u 0.69 pitch +24 bank +15 gap +0.63 asks +0.28 -0.03 walled 1.0 off 0 way +1 left -7.5 right -2.0
+   212 s at +10.7 1.3  -9.9 head +134 u 0.80 pitch +24 bank +17 gap +0.07 asks +0.28 -0.05 walled 1.0 off 0 way +1 left -9.4 right -2.1
+   213 s at +11.0 1.6  -9.0 head +134 u 0.88 pitch +23 bank +11 gap +0.04 asks +0.28 -0.05 walled 1.0 off 0 way +1 left -10.0 right -2.7
+   214 s at +10.9 1.6  -8.2 head +137 u 0.68 pitch +17 bank  +2 gap +0.06 asks +0.28 -0.05 walled 1.0 off 0 way +1 left -7.2 right -2.1
+   215 s at +10.9 1.7  -7.5 head +136 u 0.59 pitch +15 bank +10 gap +0.09 asks +0.28 -0.05 walled 1.0 off 0 way +1 left -6.6 right -1.9
+   216 s at +11.0 1.7  -6.9 head +139 u 0.57 pitch +13 bank  +5 gap +0.05 asks +0.28 -0.05 walled 1.0 off 0 way +1 left -6.3 right -1.9
+   217 s at +11.0 1.8  -6.2 head +134 u 0.49 pitch +13 bank +17 gap +0.03 asks +0.28 -0.05 walled 1.0 off 0 way +1 left -5.9 right -1.9

@@ -10,6 +10,8 @@ The stream has key frames only on request, and every other frame needs the one b
 4. While any viewer waits, a key frame is asked for: at once when the viewer joins or falls behind, then again each
    ``ASK_AGAIN_S`` until one comes (never within ``ASK_GAP_S`` of the last). One key frame serves everyone. A viewer may also ask for itself, and keeps its frames.
 5. Messages keep their order with the frames and are never dropped.
+6. A view is drawn in HDR only while everyone who decides for it takes HDR (``hdr``). A viewer that does not is never sent an HDR picture: it waits, and
+   is told why.
 """
 from __future__ import annotations
 
@@ -27,11 +29,17 @@ ASK_GAP_S = 0.25          # after a key frame came, the soonest another is asked
 
 
 class Viewer:
-    def __init__(self) -> None:
+    def __init__(self, exhibit: str = "", asked: float = 0.0, real: bool = False) -> None:
+        self.exhibit, self.asked = exhibit, asked       # the scene it wants, and when that was asked for
+        self.real = real                # a screen that the renderer is drawing for, not somebody's test or tool
+        self.params: dict = {}
+        self.hdr, self.gain = False, 1.0                # it takes HDR pictures (it says so itself), and how bright it wants them: 1 is full
+        self.panel: dict | None = None                  # text it wants written over its HDR picture (the FPS badge), or none
         self.queue: deque[str | bytes] = deque()
         self.frames = 0                 # of the queue
         self.waiting, self.had_frames = True, False
         self.live: dict | None = None   # the live message it was last told
+        self.unfit: int | None = None   # the source it was told it can't have
         self.sent = self.dropped = 0
         self.wake = asyncio.Event()
 
@@ -105,6 +113,7 @@ class Hub:
         self.ask_key, self.clock = ask_key, clock
         self.views: dict[str, View] = {}
         self.epoch = 0
+        self.exhibit = ""                       # the scene being shown: a viewer of another one gets no picture
 
     def view(self, screen: str) -> View:
         if screen not in self.views:
@@ -115,14 +124,44 @@ class Hub:
         return next((v for v in self.views.values() if v.index == index), None)
 
     def watched(self) -> set[str]:
-        return {s for s, v in self.views.items() if v.viewers}
+        return {s for s, v in self.views.items() if self.of(v)}
 
     @property
     def viewers(self) -> int:
-        return sum(len(v.viewers) for v in self.views.values())
+        """Of the scene being shown."""
+        return sum(len(self.of(v)) for v in self.views.values())
 
-    def join(self, screen: str) -> tuple[View, Viewer]:
-        view, viewer = self.view(screen), Viewer()
+    def _decide(self, view: View) -> list[Viewer]:
+        return [v for v in self.of(view) if self.may_ask(v)]
+
+    def hdr(self, view: View) -> bool:
+        """Is this view to be drawn in HDR: one that takes only SDR has it in SDR for all."""
+        who = self._decide(view)
+        return bool(who) and all(v.hdr for v in who)
+
+    def gain(self, view: View) -> float:
+        """How bright an HDR view is drawn: an SDR one is dimmed by whoever shows it."""
+        return min((v.gain for v in self._decide(view)), default=1.0)
+
+    def panel(self, view: View) -> dict | None:
+        """The text to write over an HDR view."""
+        return next((v.panel for v in self._decide(view) if v.panel), None)
+
+    def of(self, view: View) -> list[Viewer]:
+        return [v for v in view.viewers if v.exhibit == self.exhibit]
+
+    def wanted(self) -> str:
+        """The scene last asked for among everyone connected; with nobody there, the one it is."""
+        every = [v for view in self.views.values() for v in view.viewers if self.may_ask(v)]
+        return max(every, key=lambda v: (v.asked, v.exhibit == self.exhibit)).exhibit if every else self.exhibit
+
+    def may_ask(self, viewer: Viewer) -> bool:
+        """While a real screen is in use, everyone else only looks: no test may change the scene, or its light, in front of the people
+        watching it (24 Dec: one of ours took the reef away from the owner)."""
+        return viewer.real or not any(v.real and v.asked > 0 for view in self.views.values() for v in view.viewers)
+
+    def join(self, screen: str, exhibit: str = "", asked: float = 0.0, real: bool = False) -> tuple[View, Viewer]:
+        view, viewer = self.view(screen), Viewer(exhibit, asked, real)
         view.viewers.add(viewer)
         self._ask(view)
         return view, viewer
@@ -133,10 +172,11 @@ class Hub:
     def want_key(self, view: View) -> None:
         self._ask(view)
 
-    def tell_all(self, msg: dict) -> None:
-        """The engine is not live (any more): everyone hears why, and waits for a key frame."""
-        for view in self.views.values():
-            for v in view.viewers:
+    def tell_all(self, msg: dict, others: bool = False, screens: set[str] | None = None) -> None:
+        """The engine is not live (any more): everyone hears why, and waits for a key frame. ``others``: the viewers of
+        another scene than the one shown, instead. ``screens``: only of these."""
+        for view in [v for v in self.views.values() if screens is None or v.screen in screens]:
+            for v in [v for v in view.viewers if (v.exhibit != self.exhibit) == others]:
                 v.interrupt()
                 v.live = None
                 v.tell(msg)
@@ -157,9 +197,10 @@ class Hub:
         if view.source != head.epoch:
             view.source, view.last_seq = head.epoch, -1
             self.epoch += 1
-            view.live = {"state": "live", "epoch": self.epoch, **view.hello, "codec": "hevc", "pixfmt": "nv12"}
-            for v in view.viewers:
+            view.live = {"state": "live", "epoch": self.epoch, "codec": "hevc", "pixfmt": "nv12", **view.hello}
+            for v in self.of(view):
                 v.interrupt()
+                v.unfit = None
         if head.flags & P.KEY:
             view.asked_at = min(view.asked_at, now - ASK_AGAIN_S + ASK_GAP_S)
         view.missed += max(0, head.seq - view.last_seq - 1) if view.last_seq >= 0 else 0
@@ -168,9 +209,18 @@ class Hub:
         view.arrivals.append((now, len(au)))
         out = P.pack_header(P.VIDEO, len(au), flags=head.flags, seq=head.seq, time=head.time, index=index,
                             epoch=view.live["epoch"]) + au
-        for v in view.viewers:
+        viewers = self.of(view)
+        if view.live["pixfmt"] == "p010":
+            for v in [v for v in viewers if not v.hdr]:
+                if v.unfit != self.epoch:
+                    v.unfit = self.epoch
+                    v.interrupt()
+                    v.live = None
+                    v.tell({"state": "starting", "why": "this screen is being drawn in HDR", "eta_s": 1})
+            viewers = [v for v in viewers if v.hdr]
+        for v in viewers:
             v.offer(head, out, view.live)
-        if any(v.waiting for v in view.viewers):
+        if any(v.waiting for v in viewers):
             self._ask(view)
 
     def _ask(self, view: View) -> None:

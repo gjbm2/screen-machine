@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""What the display driver tells the TVs, apart from the picture itself: the HDR10 and BT.2020 marks, the depth, the colour matrix, the EDID.
+
+The old kiosk's sway 1.9 knows none of the HDR ones, so it leaves them as it finds them, and the TV then shows SDR art as if it were
+HDR (25 Dec: north, until it was noticed). So the HDR kiosk's unit runs "prepare" before sway starts and "clear" after it has stopped.
+  kiosk-hdr-signal            say what is set and what differs from the clean kiosk (any user, any time; exit code 1 if not clean)
+  kiosk-hdr-signal --log      the same, into /var/log/kiosk.log too
+  kiosk-hdr-signal --keep     write down the state now as the clean one (the installer does it, on a running kiosk.service)
+  kiosk-hdr-signal prepare    root, nothing drawing: true 10 bit for a TV whose KIOSK_10BIT_* is on, as 4:2:0 with its colour matrix
+  kiosk-hdr-signal clear      root, nothing drawing: everything back"""
+import ctypes as C, glob, hashlib, json, os, re, struct, sys, time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+d = C.CDLL("libdrm.so.2", use_errno=True)
+class Props(C.Structure): _fields_ = [("n", C.c_uint32), ("ids", C.POINTER(C.c_uint32)), ("vals", C.POINTER(C.c_uint64))]
+class Prop(C.Structure): _fields_ = [("id", C.c_uint32), ("flags", C.c_uint32), ("name", C.c_char * 32)]
+class Blob(C.Structure): _fields_ = [("id", C.c_uint32), ("len", C.c_uint32), ("data", C.c_void_p)]
+class Res(C.Structure): _fields_ = [("nfb", C.c_int), ("fbs", C.POINTER(C.c_uint32)), ("ncrtc", C.c_int), ("crtcs", C.POINTER(C.c_uint32)),
+                                    ("nconn", C.c_int), ("conns", C.POINTER(C.c_uint32))]
+class Planes(C.Structure): _fields_ = [("n", C.c_uint32), ("ids", C.POINTER(C.c_uint32))]
+for f, t in dict(drmModeObjectGetProperties=Props, drmModeGetProperty=Prop, drmModeGetPropertyBlob=Blob, drmModeGetResources=Res,
+                 drmModeGetPlaneResources=Planes).items(): getattr(d, f).restype = C.POINTER(t)
+d.drmModeAtomicAlloc.restype = C.c_void_p
+d.drmModeAtomicAddProperty.argtypes = [C.c_void_p, C.c_uint32, C.c_uint32, C.c_uint64]
+d.drmModeAtomicCommit.argtypes = [C.c_int, C.c_void_p, C.c_uint32, C.c_void_p]
+fd = None
+
+
+def card():
+    global fd
+    fd = os.open(sorted(glob.glob("/dev/dri/card*"))[0], os.O_RDWR | os.O_CLOEXEC)
+    d.drmSetClientCap(fd, C.c_uint64(2), C.c_uint64(1)); d.drmSetClientCap(fd, C.c_uint64(3), C.c_uint64(1))   # all planes, atomic
+
+
+def state():
+    """{"connector 185": {property: (property id, value)}} for every connector, CRTC and plane. A blob's value is its content's hash."""
+    r, pl, out = d.drmModeGetResources(fd).contents, d.drmModeGetPlaneResources(fd).contents, {}
+    for kind, code, ids in (("connector", 0xC0C0C0C0, r.conns[:r.nconn]), ("crtc", 0xCCCCCCCC, r.crtcs[:r.ncrtc]), ("plane", 0xEEEEEEEE, pl.ids[:pl.n])):
+        for i in ids:
+            o = d.drmModeObjectGetProperties(fd, i, code); mine = out[f"{kind} {i}"] = {}
+            for j in range(o.contents.n if o else 0):
+                p = d.drmModeGetProperty(fd, o.contents.ids[j]).contents; v = o.contents.vals[j]
+                if p.flags & 16 and v:
+                    b = d.drmModeGetPropertyBlob(fd, C.c_uint32(v)); v = "blob " + (hashlib.sha1(C.string_at(b.contents.data, b.contents.len)).hexdigest()[:10] if b else "gone")
+                mine[p.name.decode()] = (p.id, v)
+    return out
+
+
+# ---- what is left behind ----
+MARKS = "HDR_OUTPUT_METADATA", "Colorspace", "CTM", "GAMMA_LUT", "DEGAMMA_LUT"      # 0 on a clean kiosk; none of them known to sway 1.9
+PASSING = "FB_ID", "IN_FENCE_FD", "OUT_FENCE_PTR", "FB_DAMAGE_CLIPS"                 # new with every frame
+CLEAN = f"{HERE}/../../etc/kiosk/clean.json"
+
+
+def values(st): return {o: {n: v for n, (_, v) in p.items() if n not in PASSING} for o, p in st.items()}
+def marks(st): return [(o, n) for o, p in st.items() for n, (_, v) in p.items() if n in MARKS and v]
+
+
+def left():
+    """What differs from the clean kiosk, in words; empty when nothing does. A plane that shows nothing doesn't count."""
+    st = state(); now = values(st); out = [f"{o} {n} is set" for o, n in marks(st)]
+    try: was = json.load(open(CLEAN))
+    except (OSError, ValueError): return out + ["nothing to compare the rest with (clean.json)"]
+    for o in sorted(now.keys() | was.keys()):
+        a, b = was.get(o, {}), now.get(o, {})
+        if o.startswith("plane") and not a.get("CRTC_ID") and not b.get("CRTC_ID"): continue
+        out += [f"{o} {n}: {a.get(n)} -> {b.get(n)}" for n in sorted(a.keys() | b.keys()) if a.get(n) != b.get(n) and (o, n) not in marks(st)]
+    return out
+
+
+# ---- changing it (root, nothing drawing) ----
+def commit(sets):
+    """[(object, property, value)] in one go."""
+    for _ in range(30):
+        if d.drmIsMaster(fd) or d.drmSetMaster(fd) == 0: break
+        time.sleep(.1)
+    else: return print("something is drawing on the TVs: nothing changed")
+    st, req = state(), d.drmModeAtomicAlloc()
+    for o, n, v in sets: d.drmModeAtomicAddProperty(req, int(o.split()[1]), st[o][n][0], v)
+    if d.drmModeAtomicCommit(fd, req, 0x400, None): print("the driver refused:", os.strerror(C.get_errno()))   # 0x400: a mode set is allowed
+
+
+def edid(tv, new):
+    """Gives the driver another EDID for that TV (None: its own again)."""
+    f = next(iter(glob.glob(f"/sys/kernel/debug/dri/*/{tv}/edid_override")), None)
+    if not f or (new is None and not open(f, "rb").read()): return
+    with open(f, "wb", buffering=0) as h: h.write(new or b"reset")
+    s = glob.glob(f"/sys/class/drm/card*-{tv}")[0]
+    with open(f"{s}/status", "wb", buffering=0) as h: h.write(b"detect")
+    if new and open(f"{s}/edid", "rb").read() != new: print(f"{tv}: the driver didn't take the EDID")
+
+
+def only_420(edid, vic=97):
+    """The TV's own EDID, except that 3840x2160 at 60 Hz (VIC 97) is offered in 4:2:0 only. In RGB, 10 bit doesn't fit the port at 4K60
+    (742 MHz, the port does 594), and the Intel driver then drops to 8 bit before it thinks of 4:2:0; in 4:2:0 only, 10 bit fits (371 MHz).
+    It is a CTA "4:2:0 Video Data Block" (e2 0e 61); the HDR10+ block makes room, nothing here sends HDR10+."""
+    e = bytearray(edid); assert e[:8] == b"\0\xff\xff\xff\xff\xff\xff\0", "not an EDID"
+    c = next(i for i in range(128, len(e), 128) if e[i] == 2); end = e[c + 2]        # the first CTA block; its detailed timings
+    blocks, i = [], 4
+    while i < end:
+        n = 1 + (e[c + i] & 31); blocks.append(bytes(e[c + i:c + i + n])); i += n
+    assert any(b[0] >> 5 == 2 and vic in [x if x > 192 else x & 127 for x in b[1:]] for b in blocks), "the TV doesn't list that mode"
+    assert not any(b[0] >> 5 == 7 and b[1] == 14 for b in blocks), "already has a 4:2:0-only block"
+    data = b"".join(b for b in blocks if not (b[0] >> 5 == 7 and b[1] == 1 and b[2:5] == b"\x8b\x84\x90")) + bytes([0xE2, 14, vic])
+    body = data + bytes(e[c + end:c + 127]).rstrip(b"\0"); assert 4 + len(body) <= 127, "no room"
+    e[c + 4:c + 127] = body.ljust(123, b"\0"); e[c + 2] = 4 + len(data); e[c + 127] = -sum(e[c:c + 127]) & 255
+    return bytes(e)
+
+
+# The Intel driver makes YCbCr with the BT.709 matrix always, while the TV is told BT.2020 and undoes it with that one: greys stay, strong
+# colours shift (a strong red loses about 25 in 1000 of its signal). This matrix, applied before, is inverse(709) x 2020, so that the two cancel.
+MATRIX = [1.050100, -0.046071, -0.004029, 0.054794, 0.960743, -0.015537, 0.003602, 0.009298, 0.987100]
+
+
+def options():
+    """The kiosk's options, read as text (never run: this is root)."""
+    import pwd, subprocess
+    u = subprocess.run(["systemctl", "show", "-p", "User", "--value", "kiosk-hdr.service"], capture_output=True, text=True).stdout.strip()
+    o = {}
+    for f in ("/etc/default/kiosk-hdr", f"{pwd.getpwnam(u).pw_dir}/kiosk-hdr/kiosk-hdr.env", "/run/kiosk-hdr-trial.env"):
+        try: o.update(re.findall(r"\b(KIOSK_\w+)=([\w.@]+)", re.sub(r"(?m)#.*$", "", open(f).read())))
+        except OSError: pass
+    return o
+
+
+def prepare():
+    o, st, sets = options(), state(), []
+    for tv, conn in (("NORTH", "HDMI-A-1"), ("SOUTH", "HDMI-A-2")):
+        s = glob.glob(f"/sys/class/drm/card*-{conn}")[0]; crtc = f"crtc {st['connector ' + open(s + '/connector_id').read().strip()]['CRTC_ID'][1]}"
+        if crtc not in st: continue
+        if o.get("KIOSK_FRESH_MODE") == "1": sets.append((crtc, "ACTIVE", 0))         # the trial: the driver works everything out anew, and logs it
+        if o.get(f"KIOSK_HDR_{tv}") != "on" or o.get(f"KIOSK_10BIT_{tv}") != "on": continue
+        edid(conn, None)                                                             # should it still have the other one
+        edid(conn, only_420(open(f"{s}/edid", "rb").read()))
+        if o.get("KIOSK_10BIT_COLOUR") != "off":
+            m = struct.pack("<9Q", *(round(abs(x) * 2**32) | (x < 0) << 63 for x in MATRIX)); b = C.c_uint32()
+            d.drmModeCreatePropertyBlob(fd, m, C.c_size_t(len(m)), C.byref(b)); sets.append((crtc, "CTM", b.value))
+        print(f"{conn}: 4K60 in 4:2:0 only")
+    if sets: commit(sets)
+
+
+def log(line):
+    print(line)
+    try:
+        with open("/var/log/kiosk.log", "a") as f: f.write(f"{time.strftime('%F %T')}  signal: {line}\n")
+    except OSError: pass
+
+
+if __name__ == "__main__":
+    do = sys.argv[1] if len(sys.argv) > 1 else ""; card()
+    if do == "prepare": prepare()
+    elif do == "clear":
+        for tv in ("HDMI-A-1", "HDMI-A-2"): edid(tv, None)
+        m = marks(state())
+        if m: commit([(o, n, 0) for o, n in m])
+        m = marks(state()); log("after the HDR kiosk: " + ("NOT CLEAN: " + ", ".join(f"{o} {n}" for o, n in m) if m else "plain SDR again"))
+        sys.exit(bool(m))
+    elif do == "--keep":
+        st = state()
+        if marks(st) or sum(o.startswith("crtc") and p["ACTIVE"][1] for o, p in st.items()) < 1: sys.exit("not a clean kiosk: nothing written")
+        json.dump(values(st), open(CLEAN, "w"), indent=1); print("written:", os.path.normpath(CLEAN))
+    else:
+        l = left(); (log if do == "--log" else print)("clean, the same as before the HDR kiosk" if not l else "NOT CLEAN: " + "; ".join(l)); sys.exit(bool(l))

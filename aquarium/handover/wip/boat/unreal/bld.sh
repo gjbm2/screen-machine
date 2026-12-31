@@ -1,0 +1,1 @@
+cd /tmp/claude-1000/s/275215689325/scratchpad/boatgo/$1 && PYTHONPATH=/tmp/claude-1000/s/275215689325/scratchpad/boatgo/$1 /home/gjbm2/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_build --project AquariumBoat --jobs 2

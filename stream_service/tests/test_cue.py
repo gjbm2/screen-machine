@@ -6,7 +6,7 @@ import asyncio
 import pytest
 
 from stream_service.plugins.sources.image import ImageSource
-from stream_service.renderer import Retire, StartTransition, UpdateParams
+from stream_service.renderer import Dip, Retire, StartTransition, UpdateParams
 from stream_service.server import MANAGER
 
 from .test_sessions import AUTH, TOKEN, FakeEngine, body, client, create, make_ready  # noqa: F401 (fixture)
@@ -231,3 +231,82 @@ async def test_a_hand_picked_scene_gets_a_full_dwell(client):
     r = await cue(client, sid, to="warp-cells")
     assert r.status == 202
     assert s.director.due(time.monotonic()) is None and time.monotonic() - s.director.dwell_start < 1.0
+
+
+# -- from one heavy scene to another: dark first, then the building ------------------------------------------
+@pytest.fixture
+def heavy(monkeypatch):
+    from stream_service import sessions as sm
+    monkeypatch.setattr(sm.Session, "_heavy", lambda self, spec: spec is not None and spec.name in HEAVY)
+    monkeypatch.setattr(sm, "DIP_OUT_S", 0.01)
+
+
+HEAVY = ("fractal-zoom", "warp-cells")
+
+
+async def test_heavy_to_heavy_goes_dark_before_it_builds(client, heavy):
+    sid, s, eng = await live(client)
+    order = []
+    real_prepare, real_submit = eng.prepare, eng.submit
+    eng.prepare = lambda src, p: (order.append("prepare"), real_prepare(src, p))[1]
+    eng.submit = lambda cmd: (order.append(type(cmd).__name__), real_submit(cmd))[1]
+    r = await cue(client, sid, to="warp-cells", via="melt-2s")
+    assert r.status == 202 and order == ["Dip", "prepare", "StartTransition"]
+    assert eng.cmds[-1].dip and s.last_cue["transition"] == "through-black" and not s._dip_open
+
+
+async def test_heavy_to_light_keeps_its_transition(client, heavy, monkeypatch):
+    sid, s, eng = await live(client)
+    monkeypatch.setitem(globals(), "HEAVY", ("fractal-zoom",))
+    assert (await cue(client, sid, to="warp-cells", via="melt-2s")).status == 202
+    assert not any(isinstance(c, Dip) for c in eng.cmds) and not eng.cmds[-1].dip
+    assert s.last_cue["transition"] == "melt-2s"
+
+
+async def test_a_heavy_scene_that_cannot_be_built_brings_the_old_one_back(client, heavy):
+    sid, s, eng = await live(client)
+    real, n = eng.prepare, []
+
+    def prepare(src, p):
+        n.append(1)
+        if len(n) == 1:
+            raise RuntimeError("no")
+        return real(src, p)
+    eng.prepare = prepare
+    assert (await cue(client, sid, to="warp-cells")).status >= 400
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if not s._dip_open:
+            break
+    assert isinstance(eng.cmds[-1], StartTransition) and eng.cmds[-1].dip and s.current_name == "fractal-zoom"
+
+
+async def test_of_two_asked_for_the_later_is_shown(client, heavy):
+    sid, s, eng = await live(client)
+    eng.prepare_delay = 0.2
+    first = asyncio.create_task(cue(client, sid, to="warp-cells"))
+    await asyncio.sleep(0.05)
+    assert (await cue(client, sid, to="fractal-zoom")).status == 202
+    assert (await (await first).json()).get("skipped")
+    assert s.current_name == "fractal-zoom"
+    assert len([c for c in eng.cmds if isinstance(c, StartTransition) and c.kind == "scene"]) == 1
+
+
+@pytest.mark.parametrize("by", ["cue", "patch"])
+async def test_the_art_comes_down_between_two_scenes_that_open_with_it(client, heavy, monkeypatch, by):
+    """The cover: the screen's art, brought down by the new scene's own way in; one that loads elsewhere is asked for at once.
+    Whichever way it is asked for: a cue (the panel, the director) or a PATCH (the Room page and its modes)."""
+    sid, s, eng = await live(client)
+    cls = s.mgr.registry.source(s.mgr.presets.resolve_scene("warp-cells").source)
+    monkeypatch.setattr(cls, "entrance", "false-painting", raising=False)
+    monkeypatch.setattr(cls, "loading_words", classmethod(lambda c, p: "Loading"))
+    slept, real = [], asyncio.sleep
+    monkeypatch.setattr("stream_service.sessions.asyncio.sleep", lambda t, *a: (slept.append(t), real(0))[1])
+    if by == "cue":
+        assert (await cue(client, sid, to="warp-cells")).status == 202
+    else:
+        assert (await client.patch(f"/api/sessions/{sid}", json={"scene": "warp-cells"})).status == 200
+    dip = next(c for c in eng.cmds if isinstance(c, Dip))
+    assert type(dip.picture).name == "live_art" and type(dip.transition).name == "false_painting"
+    assert eng.cmds[-1].dip and s.last_cue["transition"] == "false-painting" and 1.2 + 0.1 not in slept
+    assert 4.0 < s.last_cue["duration_s"] < 4.3      # down 1.8, settling 0.25, up 2.1

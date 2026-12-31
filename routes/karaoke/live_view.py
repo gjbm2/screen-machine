@@ -18,6 +18,8 @@ think live view should trigger too. when we hit karaoke stop, I think live view 
     after a Flask restart) while the room is still in it. A karaoke mode picked by hand remembers the mode it came
     from too (2 Dec: Party -> Karaoke by hand, then the panel's Stop, went to the default, Gallery, mid-party).
   - With no karaoke mode in the file: the screen alone, as above.
+  - The modes, and the mode switched, are the karaoke screen's room's own when that room has its own modes (rooms.json
+    "own_modes": the Lab), so a song on its screen never moves another room (owner, 23 Dec: live is per room).
 * Pause, resume and song changes leave it be, and so does a person's own Go live / Back to art in between: only the
   player's own changes move it.
 
@@ -61,10 +63,17 @@ def _room(method: str, path: str, body: Any = None) -> Any:
         return json.loads(r.read() or b"null")
 
 
-def modes_with_karaoke() -> list[str]:
-    """The deployment's karaoke modes: room/modes.json's modes with ``"karaoke": true`` (file order)."""
+def zone_of(screen: Optional[str]) -> Optional[str]:
+    """The screen's room, when that room has its own modes; else None (the site's)."""
+    room = smconfig.room_of_screen(smconfig.deployment(), screen) if screen else None
+    return room if room in smconfig.own_mode_rooms() else None
+
+
+def modes_with_karaoke(zone: Optional[str] = None) -> list[str]:
+    """The karaoke modes: the modes with ``"karaoke": true`` in room/modes.json, or in the zone's own file (file order)."""
     try:
-        modes = json.loads(smconfig.path("room", "modes.json").read_text()).get("modes") or {}
+        path = smconfig.room_modes_path(smconfig.deployment(), zone) if zone else smconfig.path("room", "modes.json")
+        modes = json.loads(path.read_text()).get("modes") or {}
     except (OSError, ValueError):
         return []
     return [name for name, m in modes.items() if isinstance(m, dict) and m.get("karaoke") is True]
@@ -73,9 +82,11 @@ def modes_with_karaoke() -> list[str]:
 class LiveView:
     def __init__(self, store: Store, *, room: Callable[..., Any] = _room,
                  screen_of: Callable[[Optional[str]], Optional[str]] = karaoke_screen,
-                 karaoke_modes: Optional[Callable[[], list[str]]] = None) -> None:
+                 karaoke_modes: Optional[Callable[[], list[str]]] = None,
+                 zone: Callable[[Optional[str]], Optional[str]] = zone_of) -> None:
         self.store, self._room, self._screen_of = store, room, screen_of
-        self._karaoke_modes = karaoke_modes or modes_with_karaoke
+        self._karaoke_modes, self._zone_of = karaoke_modes, zone
+        self._zone: Optional[str] = None              # the karaoke screen's room, when it has its own modes
         self._mode_seen: Optional[str] = None         # the room mode last looked at (None: not yet)
         self._before: Optional[str] = None            # the room mode a song took the room from (Stop puts it back)
         self._moving_to: Optional[str] = None         # a mode change of our own, not to be answered
@@ -99,12 +110,16 @@ class LiveView:
         return self._mode_seen is not None and self._mode_seen in self._kmodes
 
     def step(self) -> None:
-        kmodes = self._kmodes = self._karaoke_modes()
+        with self.store.lock:
+            setting = self.store.s["settings"].get("screen")
+        zone = self._zone_of(self._screen_of(setting))
+        if zone != self._zone:                        # karaoke moved to a room with other modes: a first look at it
+            self._zone, self._mode_seen, self._before, self._moving_to = zone, None, None, None
+        kmodes = self._kmodes = self._karaoke_modes() if self._karaoke_modes else modes_with_karaoke(zone)
         if kmodes:
             self._follow_mode(kmodes)
         with self.store.lock:
             p = dict(self.store.s["player"])
-            setting = self.store.s["settings"].get("screen")
         now = (p.get("rev"), p.get("state"), p.get("stop"))
         was, self._seen = self._seen, now
         if was is None or was[0] == now[0]:
@@ -141,13 +156,17 @@ class LiveView:
                 info(f"karaoke: off ({cur})")
 
     def _mode_now(self) -> tuple[Optional[str], Optional[str]]:
-        m = (self._room("GET", "/api/v1/status") or {}).get("mode") or {}
+        st = self._room("GET", "/api/v1/status") or {}
+        if self._zone:
+            st = next((z for z in st.get("zones") or [] if z.get("room") == self._zone), {})
+        m = st.get("mode") or {}
         return m.get("target") or m.get("current"), m.get("default")
 
     def _put_mode(self, mode: str, why: str) -> None:
         try:
-            self._room("PUT", "/api/v1/mode", {"mode": mode, "source": "karaoke", "reason": why})
-            info(f"karaoke: the room to {mode} ({why})")
+            self._room("PUT", "/api/v1/mode", {"mode": mode, "source": "karaoke", "reason": why,
+                                               **({"room": self._zone} if self._zone else {})})
+            info(f"karaoke: {self._zone or 'the room'} to {mode} ({why})")
         except urllib.error.HTTPError as e:           # an unknown mode, a refusal: not ours to push
             error(f"karaoke mode: {mode}: {e.code} {e.read()[:200]!r}")
 

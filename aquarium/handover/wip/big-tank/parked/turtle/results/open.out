@@ -1,0 +1,14 @@
+glide nothing         t1 lean R  -0.0 head R  -0.0 slide +0.00 nose +0.8 x -0.00 y -0.00  t2 lean R  -0.0 head R  -0.0 slide +0.00 nose +2.4 x -0.00 y +0.00  t3 lean R  -0.0 head R  -0.0 slide +0.00 nose +4.0 x -0.00 y +0.02
+glide look R .3       t1 lean R  +2.6 head R  +0.2 slide +0.00 nose +0.8 x -0.00 y -0.00  t2 lean R  +6.3 head R  +3.0 slide -0.00 nose +2.2 x +0.01 y +0.00  t3 lean R  +9.1 head R  +6.3 slide -0.01 nose +3.4 x +0.04 y +0.02
+glide rudder +.3      t1 lean R  +0.6 head R  +4.3 slide -0.03 nose +0.7 x -0.01 y -0.00  t2 lean R  +0.5 head R +10.2 slide -0.06 nose +2.1 x +0.00 y +0.00  t3 lean R  +0.1 head R +17.1 slide -0.07 nose +3.6 x +0.04 y +0.02
+glide slide R .1      t1 lean R  +1.5 head R  -1.9 slide +0.07 nose +0.8 x +0.08 y -0.00  t2 lean R  +2.9 head R  -4.9 slide +0.06 nose +2.4 x +0.12 y +0.00  t3 lean R  +3.6 head R  -7.8 slide +0.05 nose +4.1 x +0.13 y +0.02
+glide lean R 30       t1 lean R +26.0 head R  +0.4 slide -0.00 nose +0.7 x -0.00 y +0.00  t2 lean R +21.2 head R  +1.1 slide -0.01 nose +2.1 x -0.01 y +0.01  t3 lean R +16.7 head R  +1.8 slide -0.02 nose +3.6 x -0.01 y +0.03
+glide lean R 30 up .3 t1 lean R +26.0 head R  +1.3 slide -0.00 nose +3.2 x +0.01 y +0.01  t2 lean R +20.9 head R  +2.2 slide -0.00 nose +8.1 x +0.02 y +0.06  t3 lean R +16.4 head R  +2.2 slide -0.00 nose +12.0 x +0.04 y +0.13
+beat  nothing         t1 lean R  -0.0 head R  -0.0 slide +0.00 nose +7.0 x +0.00 y +0.02  t2 lean R  -0.0 head R  -0.0 slide +0.00 nose +15.8 x -0.00 y +0.17  t3 lean R  -0.0 head R  -0.0 slide +0.00 nose +12.8 x -0.00 y +0.30
+beat  look R .3       t1 lean R  +3.2 head R  +1.0 slide +0.01 nose +7.5 x +0.01 y +0.02  t2 lean R  +5.9 head R  +1.2 slide +0.01 nose +16.3 x +0.03 y +0.18  t3 lean R +11.2 head R  +2.9 slide -0.01 nose +12.7 x +0.05 y +0.31
+beat  rudder +.3      t1 lean R  +0.6 head R  +2.4 slide -0.03 nose +7.0 x -0.01 y +0.02  t2 lean R  +1.4 head R +10.1 slide -0.07 nose +15.4 x -0.01 y +0.17  t3 lean R  +0.3 head R +19.9 slide -0.10 nose +12.0 x +0.05 y +0.29
+beat  slide R .1      t1 lean R  +0.2 head R  -4.7 slide +0.07 nose +7.1 x +0.06 y +0.02  t2 lean R  +3.3 head R -10.8 slide +0.07 nose +15.9 x +0.06 y +0.17  t3 lean R  +6.2 head R -15.7 slide +0.06 nose +12.9 x -0.00 y +0.30
+beat  lean R 30       t1 lean R +22.7 head R  +7.2 slide -0.02 nose +4.5 x +0.02 y +0.01  t2 lean R +15.8 head R +16.4 slide -0.05 nose +11.2 x +0.12 y +0.13  t3 lean R  +8.7 head R +18.1 slide -0.05 nose +8.4 x +0.24 y +0.24
+beat  lean R 30 up .3 t1 lean R +23.6 head R  +8.8 slide -0.01 nose +7.6 x +0.03 y +0.03  t2 lean R +18.0 head R +18.2 slide -0.04 nose +17.9 x +0.16 y +0.20  t3 lean R +12.4 head R +19.2 slide -0.04 nose +18.7 x +0.29 y +0.39
+beat  right stroke .6 t1 lean R  -5.7 head R  +3.6 slide -0.02 nose +7.9 x -0.00 y +0.04  t2 lean R  +0.7 head R +13.6 slide -0.05 nose +14.4 x +0.04 y +0.17  t3 lean R  -1.5 head R +19.7 slide -0.05 nose +11.5 x +0.15 y +0.29
+done

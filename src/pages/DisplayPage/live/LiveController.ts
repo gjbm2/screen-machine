@@ -45,6 +45,8 @@ interface Session {
   leaving: { holdPts: number; artReady: boolean } | null;
   warmTimer: ReturnType<typeof setTimeout> | null;
   exitTimer: ReturnType<typeof setTimeout> | null;
+  /** The last frame shown: its stream time, and when (performance.now()). */
+  shown: { mediaTime: number; at: number } | null;
   framesSinceStart: number;
   ended: boolean;
   /** performance.now() of the last stall nudge (the player is nudged at most every STALL_MS). */
@@ -144,6 +146,7 @@ export class LiveController {
       warmTimer: null,
       exitTimer: null,
       framesSinceStart: 0,
+      shown: null,
       ended: false,
       lastKick: 0,
     };
@@ -161,7 +164,7 @@ export class LiveController {
         // dead man's handle in checkStall does when no frame has come for DEAD_MS.
       },
       log: deps.log,
-    }, deps.role);
+    }, deps.role, true);
     this.cur = s;
     document.documentElement.setAttribute("data-sm-live", a.session);
     deps.store.dispatch({ type: "live", live: { session: a.session, phase: "connecting" } });
@@ -243,12 +246,20 @@ export class LiveController {
     if (this.cur) this.teardown(this.cur);
   }
 
+  /** performance.now() when the frame at stream time `pts` is on the screen, by the last frame shown; null before one is. */
+  shownAt(session: string, pts: number): number | null {
+    const s = this.cur;
+    if (!s || s.attach.session !== session || !s.shown) return null;
+    return s.shown.at + (pts - s.shown.mediaTime) * 1000;
+  }
+
   // -- internals -----------------------------------------------------------------------------------
 
   private onFrame(s: Session, now: DOMHighResTimeStamp, meta: VideoFrameCallbackMetadata): void {
     if (this.cur !== s || s.ended) return;
     if (!s.player.started) return; // a frame shown by the initial seek, before play()
     s.framesSinceStart++;
+    s.shown = { mediaTime: meta.mediaTime, at: meta.expectedDisplayTime };
     if (!s.visible) {
       // ENTRY CUT: the first presented frame after play(). One attribute flip hides the art stack;
       // the video (already showing this frame underneath) is all that is composited from now on.

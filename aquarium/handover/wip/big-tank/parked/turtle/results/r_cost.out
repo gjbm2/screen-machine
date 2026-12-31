@@ -1,0 +1,2 @@
+one turtle, 18000 steps (cruise, a breath, a rest): its wants 0.027 ms, its water 0.122 ms, together 0.149 ms a step (median 0.132, 99th centile 0.436)
+of the water: senses 0.0072, reflex and pieces 0.0404, lungs and walls 0.0089, the core's step 0.0306 ms; the rest is handing wants in and the answer back

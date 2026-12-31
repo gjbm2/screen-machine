@@ -9,15 +9,14 @@
 // has what the AI costs; elsewhere /room#listening). Both read the show
 // card the page already has (no new polling); a tap shows at once and is sent with the card's own retry pattern.
 
-import { useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import type { RoomApi } from "./api";
 import { Spinner } from "./bits";
 import { aiWords, micWords, useSend, useShowState, type Note, type ShowFeed } from "./MusicCard";
 import type { ShowMicState } from "./types";
 import type { NewLogEntry } from "./useRoomConnection";
-
-const LONG_PRESS_MS = 550;
+import { usePress } from "./usePress";
 
 export interface TopToggles {
   /** The music side's card has arrived (until then the switches show off and say so). */
@@ -68,41 +67,6 @@ export function useTopToggles(api: RoomApi, feed: ShowFeed, addLog: (e: NewLogEn
       set: setAi,
     },
     note,
-  };
-}
-
-/** A long press calls `onLong` (and the click that follows is dropped); a plain tap calls `onTap`. */
-function usePress(onTap: () => void, onLong?: () => void) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fired = useRef(false);
-  const clear = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  return {
-    onPointerDown: (e: ReactPointerEvent) => {
-      if (!onLong || e.button !== 0) return;
-      fired.current = false;
-      clear();
-      timer.current = setTimeout(() => {
-        fired.current = true;
-        onLong();
-      }, LONG_PRESS_MS);
-    },
-    onPointerUp: clear,
-    onPointerLeave: clear,
-    onPointerCancel: clear,
-    onContextMenu: (e: ReactMouseEvent) => {
-      if (onLong) e.preventDefault();
-    },
-    onClick: () => {
-      clear();
-      if (fired.current) {
-        fired.current = false;
-        return;
-      }
-      onTap();
-    },
   };
 }
 

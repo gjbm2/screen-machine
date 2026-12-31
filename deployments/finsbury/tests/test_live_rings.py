@@ -150,9 +150,15 @@ def _event_block(screen, value):
     pytest.skip(f"{screen} has no {value} yet")
 
 
+def _made_here(blk):
+    if '"generate"' not in json.dumps(blk):
+        pytest.skip("cloud's Commission_day only plans: the art studio makes the day (Make_day, 10 Dec)")
+
+
 def test_the_cloud_makes_two_takes_and_chooses_them_as_a_set(monkeypatch):
     import routes.openai
     blk = _event_block("cloud", "Commission_day")
+    _made_here(blk)
     seen = {}
 
     def llm(**k):
@@ -242,6 +248,7 @@ def test_the_cloud_commissions_from_the_north_screens_next_turn(monkeypatch):
                     if t.get("value") == "Commission_day"), blk)
     if not blk:
         pytest.skip("cloud has no Commission_day yet")
+    _made_here(blk)
     import routes.openai
     monkeypatch.setattr(routes.openai, "openai_prompt", lambda **k: {"outputs": [f"prompt {i}" for i in range(8)]})
     at(monkeypatch, 10, 10)                                                         # north is on p3, next p4

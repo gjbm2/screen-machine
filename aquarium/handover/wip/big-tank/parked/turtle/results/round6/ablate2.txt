@@ -1,0 +1,6 @@
+rate 0.3 look 0.2    start: nose -7.93..+8.99, 0.33 m/s | turn 31.55 after +0.11 0.52 m/s | look's hardest 13.5 rad/s2
+rate 0.35 look 0.2   start: nose -7.88..+9.03, 0.32 m/s | turn 31.88 after +0.12 0.51 m/s | look's hardest 13.8 rad/s2
+rate 0.25 look 0.2   start: nose -7.97..+8.95, 0.33 m/s | turn 30.77 after +0.14 0.42 m/s | look's hardest 13.8 rad/s2
+rate 0.3 look 0.18   start: nose -7.75..+9.01, 0.33 m/s | turn 30.98 after +0.04 0.53 m/s | look's hardest 16.2 rad/s2
+rate 0.35 look 0.18  start: nose -7.71..+9.05, 0.32 m/s | turn 31.68 after +0.12 0.51 m/s | look's hardest 16.2 rad/s2
+rate 0.4 look 0.18   start: nose -7.66..+9.09, 0.32 m/s | turn 31.59 after +0.03 0.51 m/s | look's hardest 16.5 rad/s2

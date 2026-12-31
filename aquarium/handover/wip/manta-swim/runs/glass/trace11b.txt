@@ -1,0 +1,63 @@
+pull +0.21 roll_trim +0.80 bend +0.28 due +0.18 slip +0.00 lean +0.42 banked +0.80 yaw_rate -0.12 |  1.00 lap   at  +4.9 +1.3  -9.2 head +127 u 0.75 pitch  +1 bank  +12 roll  +12 | asks turn +16.0 climb   +5 room 1.00 | hz 0.30 amp 0.88 push +0.04 trim -0.08 | walled 1.0 | other 9.5 m
+        _out at 0.02: side in +1 -> out (1.0, 0.18) | way_out before +0 walled before 0.00 clear (-0.25, 1.36)
+        _out at 0.05: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 0.85 clear (-0.27, 1.35)
+        _out at 0.25: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 1.00 clear (-0.38, 1.29)
+        _out at 0.45: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 1.00 clear (-0.68, 1.23)
+        _out at 0.65: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 1.00 clear (-0.79, 1.18)
+        _out at 0.85: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 1.00 clear (-0.93, 1.14)
+pull +0.36 roll_trim +0.72 bend +0.28 due +0.24 slip -0.00 lean +0.47 banked +0.81 yaw_rate -0.05 |  1.50 lap   at  +5.2 +1.4  -9.0 head +127 u 0.73 pitch  +3 bank  +24 roll  +24 | asks turn +16.0 climb   +5 room 1.00 | hz 0.30 amp 0.88 push +0.05 trim -0.07 | walled 1.0 | other 9.5 m
+        _out at 1.05: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 1.00 clear (-1.22, 1.11)
+        _out at 1.25: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 1.00 clear (-1.36, 1.1)
+        _out at 1.45: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 1.00 clear (-1.65, 1.12)
+pull +0.45 roll_trim +0.37 bend +0.26 due +0.26 slip +0.03 lean +0.41 banked +0.75 yaw_rate +0.08 |  2.00 lap   at  +5.4 +1.5  -8.8 head +127 u 0.70 pitch  +5 bank  +36 roll  +36 | asks turn +14.2 climb   +2 room 1.00 | hz 0.31 amp 0.88 push +0.05 trim -0.04 | walled 0.6 | other 9.3 m
+        _out at 1.65: side in +1 -> out (1.0, 0.09) | way_out before +1 walled before 0.88 clear (-1.96, 1.16)
+        _out at 1.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.74 clear (-2.26, 1.2)
+pull +0.25 roll_trim -0.07 bend +0.22 due +0.22 slip +0.04 lean +0.38 banked +0.65 yaw_rate +0.08 |  2.50 lap   at  +5.6 +1.5  -8.6 head +128 u 0.68 pitch  +7 bank  +40 roll  +40 | asks turn +11.9 climb   +0 room 1.00 | hz 0.31 amp 0.90 push +0.06 trim -0.03 | walled 0.3 | other 9.1 m
+        _out at 2.05: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.61 clear (-2.37, 1.24)
+        _out at 2.25: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.48 clear (-2.65, 1.24)
+        _out at 2.45: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.34 clear (-2.77, 1.21)
+pull -0.18 roll_trim -0.20 bend +0.18 due +0.19 slip +0.06 lean +0.48 banked +0.56 yaw_rate +0.01 |  3.00 lap   at  +5.8 +1.6  -8.3 head +129 u 0.68 pitch  +9 bank  +37 roll  +37 | asks turn +10.9 climb   +0 room 1.00 | hz 0.32 amp 0.94 push +0.07 trim -0.04 | walled 1.0 | other 8.8 m
+        _out at 2.65: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.21 clear (-2.88, 1.14)
+        _out at 2.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.08 clear (-3.0, 1.03)
+pull +0.35 roll_trim +0.24 bend +0.27 due +0.23 slip +0.11 lean +0.49 banked +0.72 yaw_rate +0.05 |  3.50 lap   at  +6.1 +1.7  -8.0 head +129 u 0.71 pitch +11 bank  +35 roll  +35 | asks turn +15.9 climb   +0 room 1.00 | hz 0.34 amp 0.97 push +0.07 trim -0.03 | walled 1.0 | other 8.5 m
+        _out at 3.05: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.12, 0.88)
+        _out at 3.25: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.09, 0.7)
+        _out at 3.45: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.28, 0.5)
+pull +0.58 roll_trim +0.24 bend +0.28 due +0.26 slip +0.04 lean +0.45 banked +0.80 yaw_rate +0.26 |  4.00 lap   at  +6.3 +1.8  -7.7 head +131 u 0.75 pitch +12 bank  +42 roll  +42 | asks turn +16.0 climb   +0 room 1.00 | hz 0.35 amp 0.99 push +0.08 trim -0.01 | walled 1.0 | other 8.3 m
+        _out at 3.65: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.64, 0.4)
+        _out at 3.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.83, 0.35)
+pull +0.76 roll_trim -0.01 bend +0.28 due +0.27 slip -0.09 lean +0.06 banked +0.83 yaw_rate +0.35 |  4.50 lap   at  +6.6 +2.0  -7.4 head +135 u 0.74 pitch +12 bank  +49 roll  +49 | asks turn +16.0 climb   -0 room 1.00 | hz 0.36 amp 1.00 push +0.08 trim +0.01 | walled 1.0 | other 8.1 m
+        _out at 4.05: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-4.15, 0.33)
+        _out at 4.25: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-4.26, 0.38)
+        _out at 4.45: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-4.33, 0.51)
+pull +0.71 roll_trim -0.17 bend +0.28 due +0.28 slip -0.12 lean -0.26 banked +0.83 yaw_rate +0.14 |  5.00 lap   at  +6.7 +2.1  -7.1 head +140 u 0.70 pitch +12 bank  +51 roll  +51 | asks turn +16.0 climb  -13 room 1.00 | hz 0.36 amp 1.00 push +0.08 trim +0.04 | walled 1.0 | other 7.8 m
+        _out at 4.65: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-4.18, 0.66)
+        _out at 4.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.97, 0.76)
+pull +0.56 roll_trim -0.15 bend +0.27 due +0.27 slip -0.10 lean -0.10 banked +0.77 yaw_rate -0.03 |  5.50 lap   at  +6.7 +2.2  -6.9 head +145 u 0.66 pitch +14 bank  +48 roll  +48 | asks turn +14.9 climb  -17 room 1.00 | hz 0.37 amp 1.00 push +0.09 trim +0.06 | walled 0.7 | other 7.5 m
+        _out at 5.05: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.99 clear (-3.77, 0.82)
+        _out at 5.25: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.86 clear (-3.59, 0.85)
+        _out at 5.45: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.72 clear (-3.48, 0.87)
+pull +0.41 roll_trim -0.27 bend +0.25 due +0.25 slip -0.05 lean +0.11 banked +0.69 yaw_rate -0.20 |  6.00 lap   at  +6.8 +2.3  -6.7 head +149 u 0.62 pitch +16 bank  +46 roll  +46 | asks turn +14.8 climb  -17 room 1.00 | hz 0.39 amp 1.00 push +0.10 trim +0.07 | walled 1.0 | other 7.2 m
+        _out at 5.65: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.59 clear (-3.33, 0.89)
+        _out at 5.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.46 clear (-3.19, 0.88)
+pull +0.46 roll_trim +0.05 bend +0.28 due +0.27 slip +0.04 lean +0.44 banked +0.72 yaw_rate -0.19 |  6.50 lap   at  +6.8 +2.5  -6.4 head +151 u 0.65 pitch +20 bank  +41 roll  +41 | asks turn +16.0 climb  -17 room 1.00 | hz 0.41 amp 1.00 push +0.11 trim +0.08 | walled 1.0 | other 6.8 m
+        _out at 6.05: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.17, 0.76)
+        _out at 6.25: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.42, 0.48)
+        _out at 6.45: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.66, 0.16)
+pull +0.61 roll_trim -0.23 bend +0.28 due +0.28 slip -0.08 lean +0.28 banked +0.79 yaw_rate +0.19 |  7.00 lap   at  +6.9 +2.8  -6.1 head +155 u 0.69 pitch +24 bank  +53 roll  +53 | asks turn +16.0 climb  -17 room 1.00 | hz 0.42 amp 1.00 push +0.12 trim +0.08 | walled 1.0 | other 6.5 m
+        _out at 6.65: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.57, 0.07)
+        _out at 6.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.27, 0.16)
+pull +0.62 roll_trim -0.41 bend +0.28 due +0.28 slip -0.10 lean -0.10 banked +0.80 yaw_rate +0.02 |  7.50 lap   at  +6.9 +3.1  -5.9 head +162 u 0.68 pitch +29 bank  +61 roll  +61 | asks turn +16.0 climb  -15 room 1.00 | hz 0.43 amp 1.00 push +0.13 trim +0.09 | walled 1.0 | other 6.3 m
+        _out at 7.05: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-2.4, 0.43)
+        _out at 7.25: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-2.97, 0.67)
+        _out at 7.45: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.33, 0.79)
+pull +0.47 roll_trim -0.25 bend +0.27 due +0.28 slip -0.02 lean +0.16 banked +0.75 yaw_rate -0.21 |  8.00 lap   at  +6.8 +3.2  -5.8 head +167 u 0.61 pitch +35 bank  +56 roll  +56 | asks turn +15.3 climb  -17 room 1.00 | hz 0.44 amp 1.00 push +0.14 trim +0.09 | walled 0.8 | other 5.9 m
+        _out at 7.65: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-3.55, 0.9)
+        _out at 7.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.91 clear (-3.61, 1.0)
+pull -0.05 roll_trim +0.04 bend +0.16 due +0.24 slip +0.21 lean +0.42 banked +0.38 yaw_rate -0.54 |  8.50 lap   at  +6.7 +3.1  -5.7 head +169 u 0.39 pitch +41 bank  +13 roll  +13 | asks turn +14.6 climb  -17 room 1.00 | hz 0.43 amp 1.00 push +0.16 trim +0.06 | walled 1.0 | other 5.5 m
+        _out at 8.05: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.78 clear (-3.28, 1.09)
+        _out at 8.25: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 0.64 clear (-2.71, 1.16)
+        _out at 8.45: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-1.67, 0.01)
+pull -0.03 roll_trim +0.12 bend +0.18 due +0.26 slip +0.21 lean +0.40 banked +0.19 yaw_rate -0.31 |  9.00 lap   at  +6.6 +3.1  -5.6 head +168 u 0.30 pitch +48 bank  -23 roll  -23 | asks turn +16.0 climb  -17 room 1.00 | hz 0.42 amp 1.00 push +0.19 trim -0.00 | walled 1.0 | other 5.2 m
+        _out at 8.65: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-2.12, -1.26)
+        _out at 8.85: side in +1 -> out (1.0, 0.0) | way_out before +1 walled before 1.00 clear (-1.9, -1.76)

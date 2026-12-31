@@ -1,0 +1,18 @@
+# Each TV's sound on that TV, whatever order the kernel finds them in (kiosk-sound says how). It writes /run/kiosk-sound/asound.conf,
+# which the TV pages' browsers play through. Without it, or while it isn't sure, they are silent: never on the wrong TV.
+[Unit]
+Description=Which HDMI sound device each TV hears
+After=sound.target
+Before=kiosk.service kiosk-hdr.service
+
+[Service]
+EnvironmentFile=/etc/default/kiosk-hdr
+RuntimeDirectory=kiosk-sound
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/kiosk-hdr/libexec/kiosk/kiosk-sound
+ExecStopPost=/opt/kiosk-hdr/libexec/kiosk/kiosk-sound --silent
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

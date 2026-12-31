@@ -1,0 +1,11 @@
+start nose  -7.9.. +9.2 then  -5.7.. +9.9  m/s at 3,6,9,15 s 0.09 0.19 0.31 0.54  height +0.17
+{} asked 12   9.8 deg/s, lean +37, 0.57 m/s, sideways -0.06 (most 0.09), nose  +2..+11, radius 3.33 m, a quarter turn in 10.7 s, height +0.86 | after: +0.3 deg/s 0.57 m/s
+{} asked 20  15.9 deg/s, lean +38, 0.52 m/s, sideways -0.09 (most 0.11), nose  -3.. +8, radius 1.88 m, a quarter turn in  6.4 s, height +0.83 | after: -0.0 deg/s 0.46 m/s
+{} asked 35  30.8 deg/s, lean +30, 0.52 m/s, sideways -0.14 (most 0.17), nose -15.. -3, radius 0.97 m, a quarter turn in  3.4 s, height +0.28 | after: +0.4 deg/s 0.41 m/s
+{15: 2.0} asked 12   9.8 deg/s, lean +37, 0.58 m/s, sideways -0.06 (most 0.09), nose  +1..+11, radius 3.38 m, a quarter turn in 10.7 s, height +0.87 | after: +0.3 deg/s 0.56 m/s
+{15: 2.0} asked 20  18.0 deg/s, lean +39, 0.56 m/s, sideways -0.09 (most 0.11), nose  -4.. +7, radius 1.79 m, a quarter turn in  6.2 s, height +0.88 | after: +0.2 deg/s 0.58 m/s
+{15: 2.0} asked 35  31.1 deg/s, lean +29, 0.60 m/s, sideways -0.16 (most 0.19), nose -14.. -3, radius 1.11 m, a quarter turn in  3.4 s, height +0.29 | after: +0.3 deg/s 0.53 m/s
+{33: 0.7} asked 12   9.8 deg/s, lean +37, 0.57 m/s, sideways -0.06 (most 0.09), nose  +2..+11, radius 3.34 m, a quarter turn in 10.8 s, height +0.87 | after: +0.2 deg/s 0.57 m/s
+{33: 0.7} asked 20  16.2 deg/s, lean +37, 0.53 m/s, sideways -0.09 (most 0.11), nose  -3.. +9, radius 1.86 m, a quarter turn in  6.3 s, height +0.87 | after: -0.0 deg/s 0.46 m/s
+{33: 0.7} asked 35  31.9 deg/s, lean +27, 0.51 m/s, sideways -0.14 (most 0.17), nose -12.. -0, radius 0.92 m, a quarter turn in  3.4 s, height +0.42 | after: +0.2 deg/s 0.40 m/s
+done

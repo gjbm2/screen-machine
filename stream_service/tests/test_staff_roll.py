@@ -87,6 +87,7 @@ def _run(ctx, snd, s, t0=0.0, frames=30, step=1.0 / 15, each=None):
     return out[(frames - 1) & 1]
 
 
+@pytest.mark.gpu
 def test_draws_notes_and_settles(ctx):
     snd = _sound(ctx)
     s = _make(ctx, snd)
@@ -116,6 +117,7 @@ def test_draws_notes_and_settles(ctx):
         s.close()
 
 
+@pytest.mark.gpu
 def test_no_sound_is_alive(ctx):
     s = _make(ctx, None)
     try:
@@ -126,6 +128,7 @@ def test_no_sound_is_alive(ctx):
         s.close()
 
 
+@pytest.mark.gpu
 def test_night_full_scale_and_half_scale(ctx):
     for preset in ({"look": "night", "render_scale": 1.0, "systems": 3}, {"look": "paper", "render_scale": 0.5}):
         snd = _sound(ctx)                                  # (its own clock from 0)
@@ -154,6 +157,7 @@ def test_time_map_parks_and_anchors():
     assert abs(m.at(100.5) - 0.5) < 1e-6                   # history kept: earlier notes keep their x
 
 
+@pytest.mark.gpu
 def test_cold_first_frame_720p(ctx):
     """As a render worker runs it: set up and primed on a stream of its own before the session's first frame (the
     Sound not updated yet: t_ms 0), then the first real frame on the render stream at photon time on a host up for

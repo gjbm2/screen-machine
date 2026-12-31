@@ -41,12 +41,13 @@ import time
 from collections import deque
 from pathlib import Path
 from email.utils import parsedate_to_datetime
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 import aiohttp
 
 from .pages import CLOSE_REPLACED, PageClient, PageGone
 from .live_art import NEUTRAL_DIRECTION, auto_block, carried_look
+from .scene_settings import SceneSettings, canonical_scene, is_button, names_changed, preset_name
 from .snapshot import SnapshotError, origin_of, safe_art_state
 from .stream_client import StreamError, StreamUnreachable
 from .util import (FileWriter, Mailbox, Notifier, describe_exc, fit_pixels, media_size, read_json, spawn, utc_iso,
@@ -88,7 +89,10 @@ def _reap(task: "asyncio.Future") -> None:
         log.info("an abandoned call finished late: %s", describe_exc(task.exception()))
 
 
-PHASES = ("idle", "freezing", "snapshot", "starting", "attaching", "entering", "live",
+SIGNED = ("loading", "freezing", "snapshot", "starting", "attaching", "entering")     # the loading sign stays through these
+ENTER_S = 5.0            # from loaded to the painting moving (freeze, still, start), until this screen has done it once
+LOAD_POLL_S = 0.5        # how often a scene loading behind the art is asked how far it is
+PHASES = ("idle", "loading", "freezing", "snapshot", "starting", "attaching", "entering", "live",
           "exiting", "leaving", "failed")
 
 
@@ -226,6 +230,7 @@ class ScreenController:
         self.phase = "idle"
         self.detail = ""
         self.layer = "art"
+        self._dropped: dict | None = None  # the session before this one (session's setter), for _stash_look
         self.session: dict | None = None   # {id, attach, profile, live, state, created_out}
         self.frozen_fid: str | None = None
         self.last_error: str | None = None
@@ -244,6 +249,8 @@ class ScreenController:
         self._art_sizes: dict[tuple[str, int], tuple[int, int] | None] = {}
         self.box = Mailbox()
         self.changed = Notifier()
+        self._asked = 0                      # counts set_desired: an edit in flight never writes over a newer request
+        self._settling = asyncio.Lock()      # one settle_settings at a time
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._handshake: str | None = None
@@ -266,6 +273,10 @@ class ScreenController:
         self._timer: asyncio.TimerHandle | None = None
         self._entering_timer: asyncio.TimerHandle | None = None
         self._warm_task: asyncio.Task | None = None
+        self._signed: dict | None = None         # the loading sign on the art now
+        self._enter_s = ENTER_S                  # how long that last part takes on this screen, learned
+        self._loaded_at: float | None = None     # when it began
+        self._load: dict | None = None           # the scene loading while the art stays on: {key, since, over}
         self.anchor_png: bytes | None = None
         self.target_png: bytes | None = None
         self.unmatched: str | None = None       # the last cut went without a matched still (and why), for the page
@@ -388,6 +399,8 @@ class ScreenController:
         if phase == self.phase and detail == self.detail:
             return
         self.phase, self.detail = phase, detail
+        if self._signed and phase != "loading":     # the art stays up, frozen, for some seconds more: so does the sign, until
+            self._sign(self._signed if phase in SIGNED else None)       # the painting moves (on_stream_event)
         log.info("%s: phase %s%s", self.id, phase, f" ({detail})" if detail else "")
         self.mgr.events.emit("screen.phase", {"screen": self.id, "phase": phase, "detail": detail})
         self._changed()
@@ -628,6 +641,17 @@ class ScreenController:
             self._stale_fid = fid
         self.mgr.mask.on_unfrozen(self.id)
 
+    @property
+    def session(self) -> dict | None:
+        return self._session
+
+    @session.setter
+    def session(self, value: dict | None) -> None:
+        old = getattr(self, "_session", None)
+        if old and old.get("id") != (value or {}).get("id"):
+            self._dropped = old
+        self._session = value
+
     async def _stash_look(self, sid: str) -> None:
         """Read the look of our live session before it is deleted while the screen should stay live."""
         try:
@@ -635,7 +659,9 @@ class ScreenController:
         except (StreamError, asyncio.TimeoutError):
             return
         if sess:
-            cur = self.session if (self.session or {}).get("id") == sid else None
+            # What it was showing, by its own record. Often it has just been dropped (a fallback, an exit cut hard) and
+            # a new mode is already wanted: 23 Dec, devtest-2 kept its old scene through a switch to the aquarium.
+            cur = next((s for s in (self.session, self._dropped) if s and s.get("id") == sid), None)
             live = (cur or {}).get("live") or (self.desired.get("live") if isinstance(self.desired, dict) else None)
             self._carry = {"at": self._now(), "live": copy.deepcopy(live), **carried_look(sess)}
 
@@ -928,6 +954,8 @@ class ScreenController:
             self.cancel_expiry(f"desired changed ({source})")
         prev = self.desired
         self.desired = d
+        self._load = None
+        self._asked += 1
         if d == "art":
             self._carry = None                   # a fresh show starts from the mode, not the last one's look
         self._entry_failures = 0
@@ -1102,26 +1130,106 @@ class ScreenController:
             self._hud_task = None
 
     async def patch_live(self, body: dict) -> Any:
-        """PATCH /api/v1/screens/<id>/live: pass the edit to the session, record it in desired."""
+        """PATCH /api/v1/screens/<id>/live: pass the edit to the session, record it in desired. A param that is one of
+        the scene's own settings is kept for the scene instead (scene_settings.py), on every screen showing it, and
+        never in desired. SettingsError: a setting that can't take its value."""
         if (not self.session or self.layer != "live" or self.desired == "art"
                 or self._handshake is not None):
             raise StreamError("not_live", f"{self.id} is not live", 409)
-        sess, before = self.session, self.desired
-        res = await self.mgr.stream.patch(sess["id"], body)
-        live = copy.deepcopy(before["live"])
-        if "scene" in body:
-            live["scene"] = body["scene"]
-            live.pop("params", None)
-        if isinstance(body.get("params"), dict):
-            live["params"] = {**(live.get("params") or {}), **body["params"]}
-        # The PATCH took a round trip: if desired changed meanwhile (e.g. back to art), that
-        # newer request wins; writing ours over it would bring the screen straight back live.
-        if self.desired is before:
-            self.desired = {"live": live}
-        if self.session is sess:
-            sess["live"] = copy.deepcopy(live)
+        sess, before, asked = self.session, copy.deepcopy(self.desired["live"]), self._asked
+        settings, new_scene = self.mgr.settings, body.get("scene") is not None
+        spec = body["scene"] if new_scene else before.get("scene")
+        given = body.get("params") if isinstance(body.get("params"), dict) else {}
+        schema = settings.schema(preset_name(spec))
+        own = {k: v for k, v in given.items() if k in schema and not isinstance(v, dict)}   # (a binding stays a param)
+        rest = {k: v for k, v in given.items() if k not in own}
+        out = {k: v for k, v in body.items() if k != "params" or rest or not own}
+        if own:
+            out.pop("params", None)
+            if rest:
+                out["params"] = rest
+            values, presses = settings.check(preset_name(spec), own)
+            settings.set(preset_name(spec), values)
+        if new_scene:
+            out["scene"] = self.scene_out(spec)              # (a press in a new scene goes nowhere: nothing is lit with one)
+        if new_scene and self.change_by_art(spec, body.get("transition"), rest):
+            if own:
+                await self.mgr.settings_changed(preset_name(spec), list(values), {})
+            return {"desired": self.desired}
+        res = await self.mgr.stream.patch(sess["id"], out) if new_scene or not own or set(out) - {"transition"} else {}
+        if own:
+            await self.mgr.settings_changed(preset_name(spec), list(values), {} if new_scene else presses)
+
+        def edited(live: dict) -> dict:
+            live = copy.deepcopy(live)
+            if new_scene:
+                live["scene"], params = canonical_scene(spec)
+            else:
+                params = live.get("params") or {}
+            live["params"] = settings.without_buttons(spec, {**params, **rest})
+            if not live["params"]:
+                del live["params"]
+            return live
+
+        # The PATCH took a round trip. A newer request (a mode, back to art) or a newer scene wins: writing ours over it
+        # would undo it. Another edit of the same scene meanwhile stays, with ours beside it.
+        def still(live: dict) -> bool:
+            return canonical_scene(live.get("scene"))[0] == canonical_scene(before.get("scene"))[0]
+        if self._asked == asked and self.desired != "art" and still(self.desired["live"]):
+            self.desired = {"live": edited(self.desired["live"])}
+        if self.session is sess and still(sess.get("live") or before):
+            sess["live"] = edited(sess.get("live") or before)
         self._changed()
         return res
+
+    # -- the scenes' own settings (scene_settings.py) ----------------------------------------------------------------
+    def scene_out(self, spec: Any) -> Any:
+        """A scene on its way to the renderer: with what is kept of its settings, under the params it carries."""
+        return self.mgr.settings.fold(spec) if spec is not None else None
+
+    def _param_changes(self, scene: Any, had: dict, params: dict) -> dict:
+        """The params to send for the same scene, set otherwise: one that has gone goes back to what it is by itself."""
+        out = {}
+        for k in names_changed(had, params):
+            try:
+                out[k] = copy.deepcopy(params[k]) if k in params else self.mgr.settings.value(scene, k)
+            except KeyError:                                  # nobody says what it is: it stays as it is
+                continue
+        return out
+
+    async def settle_settings(self, scene: str | None = None, names: Iterable[str] = (),
+                              presses: dict | None = None) -> bool:
+        """Bring the scene on glass to its settings as they are kept now; -> it is `scene` (None: any). `names` changed
+        just now, so they go even over a param this screen's desired value carries. Read back from the renderer, not
+        remembered: a setting can change while its scene is still being made. One at a time per screen, so the last
+        value is the one that stays. StreamError as the renderer gives it."""
+        async with self._settling:
+            sess = self.session
+            if not sess or sess.get("gone") or self.layer != "live":
+                return False
+            now = await self.mgr.stream.get_session(sess["id"]) or {}
+            on = now.get("current_scene") or now.get("scene")
+            if self.session is not sess or not isinstance(on, str) or (scene is not None and on != scene) \
+                    or now.get("scene") not in (None, on):    # another scene is on its way in: its landing settles it
+                return False
+            settings, kept = self.mgr.settings, self.mgr.settings.values(on)
+            have, bound = now.get("scene_params") or {}, now.get("scene_bindings") or {}
+            desired = self.desired["live"] if isinstance(self.desired, dict) else {}
+            own_scene, carried = canonical_scene(scene_with_params(desired))
+            carried = carried if preset_name(own_scene) == on else {}
+            out: dict[str, Any] = {}
+            for name, prop in settings.schema(on).items():
+                if is_button(prop) or (name not in names and (name in carried or (name in bound and name not in kept))):
+                    continue
+                if name not in have and name not in kept and name not in names:
+                    continue
+                want = settings.value(on, name)
+                if name not in have or names_changed({name: have[name]}, {name: want}):
+                    out[name] = want
+            out.update(presses or {})
+            if out:
+                await self.mgr.stream.patch(sess["id"], {"params": out})
+            return True
 
     # -- inbound: page ----------------------------------------------------
     #
@@ -1404,6 +1512,11 @@ class ScreenController:
         typ = evt.get("type")
         if typ == "session.state":
             self.session["state"] = evt.get("state")
+        if typ == "session.panel" and evt.get("way") == "up" and self._signed:     # off with the painting's first moving frame
+            if self._loaded_at is not None:
+                self._enter_s = (self._enter_s + min(15.0, self._now() - self._loaded_at)) / 2
+                self._loaded_at = None
+            self._sign({"label": None, "session": evt["session"], "pts": evt.get("pts")})
         if self._handshake is not None:
             return                       # the handshake watches its own session
         lost = typ in ("session.error", "session.ended") or (
@@ -1625,12 +1738,78 @@ class ScreenController:
                     self._set_phase("idle", f"retry in {self._next_attempt_at - self._now():.1f} s")
                 self._wake_at(self._next_attempt_at)
                 return
+            if await self._still_loading(d["live"]):
+                return
+            if self.desired is not d:
+                continue
             self._warm()                         # the worker's cold start overlaps the freeze and the snapshot
             if page is None:
                 await self._entry_headless()     # live renders whether or not a page shows it
             else:
                 await self._entry(page)
         log.warning("%s: reconcile did not settle in 50 passes", self.id)
+
+    async def _still_loading(self, live: dict) -> bool:
+        """art -> live, for a scene with an entrance of its own (the aquarium: its engine takes a while). It loads while the
+        art stays as it is, with a sign on it (owner, 26 Dec), and only when it is going does the switch begin: the entry
+        below as for any scene, opening with that entrance. Whatever goes wrong here, the entry goes on without it."""
+        spec = self.scene_out(scene_with_params(live))
+        if spec is None or not self.mgr.scene_entrance(spec):
+            self._load = None
+            return False
+        key = json.dumps(spec, sort_keys=True, default=str)
+        ld = self._load
+        if ld is None or ld["key"] != key:
+            ld = self._load = {"key": key, "since": self._now(), "over": False}
+        if ld["over"]:
+            return False
+        profile = live.get("profile") or self.cfg.profile
+        try:
+            got = await self.mgr.stream.load_ahead(self.id, self.cfg.gpu, spec, {"profile": profile, **self._render_size(profile)})
+        except Exception as e:
+            log.warning("%s: loading the scene ahead failed: %s", self.id, describe_exc(e))
+            got = {}
+        if self._load is not ld:                 # something else is wanted by now
+            return False
+        if not isinstance(got, dict) or not got.get("loads"):
+            return False
+        if got.get("ready"):                     # the switch still takes some seconds: the ring fills over them
+            if got.get("label"):
+                self._loaded_at = self._now()
+                over = round(self._enter_s * 1.15, 1)        # a little to spare: it never sits full and still
+                self._sign({"label": got["label"], "done": 1.0, "left_s": over, "over_s": over})
+            return False
+        if self._now() - ld["since"] > self.t.load_in_art_s:
+            ld["over"] = True
+            self._log("warning", f"the scene has not loaded within {self.t.load_in_art_s:g} s: going live, where it says so itself")
+            return False
+        self._set_phase("loading", str(got.get("label") or "loading"))
+        done, left = got.get("done"), got.get("left_s")
+        if done and left is not None:            # loading is only the first part of the wait (owner, 27 Dec: it filled, then stood)
+            load_s = self._now() - ld["since"] + left
+            done = ld["done"] = max(ld.get("done", 0.0), round(done * load_s / (load_s + self._enter_s), 3))
+            left = round(left + self._enter_s, 1)
+        self._sign({"label": got.get("label"), "done": done, "left_s": left})
+        self._wake_at(self._now() + LOAD_POLL_S)
+        return True
+
+    def _sign(self, data: dict | None) -> None:
+        """art.loading: the small sign on the art while the next scene loads (None: take it away)."""
+        self._signed = data if data and data.get("label") else None
+        page = self._page()
+        if page is not None:
+            try:
+                page.send("art.loading", data or {"label": None})
+            except PageGone:
+                pass
+
+    def _ways(self, live: dict) -> dict:
+        """The session's transitions in and out: as asked, and the scene's own entrance for either where none was."""
+        own = self.mgr.scene_entrance(scene_with_params(live))
+        ways = {"in": own, "out": own} if own else {}
+        if (self._load or {}).get("over"):       # it opens on its loading state: nothing to reveal
+            ways.pop("in", None)
+        return {**ways, **copy.deepcopy(live.get("transitions") or {})}
 
     def _warm(self) -> None:
         """POST /api/workers/warm {screen, gpu}, not awaited: stream_service starts this screen's render worker now,
@@ -1646,8 +1825,31 @@ class ScreenController:
                 log.debug("%s: warm hint failed: %s", self.id, describe_exc(e))
         self._warm_task = spawn(go(), f"warm-{self.id}")
 
+    def _by_way_of_art(self, cur: dict, new: dict) -> bool:
+        """A change to a scene with an entrance of its own goes back to the art and in again from there, so that it loads as it
+        does from art: the art itself, with its mask, and the same sign on it (owner, 27 Dec)."""
+        spec = scene_with_params(new)
+        return (spec is not None and canonical_scene(scene_with_params(cur))[0] != canonical_scene(spec)[0]
+                and bool(self.mgr.scene_entrance(spec)))
+
+    def change_by_art(self, spec: Any, transition: Any = None, params: dict | None = None) -> bool:
+        """The live scene is changed for one that comes in from the art (above): asked for here. False: this one isn't, and the
+        stream changes it."""
+        before = self.desired["live"] if isinstance(self.desired, dict) else None
+        if before is None or not self._by_way_of_art((self.session or {}).get("live") or before, {"scene": spec}):
+            return False
+        scene, own = canonical_scene(spec)
+        live = {k: v for k, v in before.items() if k not in ("scene", "params", "transitions")}     # (those are the last scene's)
+        live["scene"] = scene
+        if params := self.mgr.settings.without_buttons(spec, {**own, **(params or {})}):
+            live["params"] = params
+        if transition not in (None, "", "default"):
+            live["transitions"] = {"in": copy.deepcopy(transition)}
+        self.set_desired({"live": live}, source="scene")
+        return True
+
     def _same_stream(self, cur: dict | None, new: dict) -> bool:
-        if not cur:
+        if not cur or self._by_way_of_art(cur, new):
             return False
         return (cur.get("profile") or self.cfg.profile) == (new.get("profile") or self.cfg.profile)
 
@@ -1656,13 +1858,15 @@ class ScreenController:
         body: dict[str, Any] = {}
         if new.get("scene") is None:
             pass                           # the director keeps going; a changed pool is handled below
-        elif cur.get("scene") != new.get("scene"):
-            body["scene"] = scene_with_params(new)
-            tin = (new.get("transitions") or {}).get("in")
-            if tin is not None:
-                body["transition"] = tin
-        elif (cur.get("params") or {}) != (new.get("params") or {}):
-            body["params"] = new.get("params") or {}
+        else:
+            (was, had), (scene, params) = (canonical_scene(scene_with_params(x)) for x in (cur, new))
+            if was != scene:
+                body["scene"] = self.scene_out(scene_with_params(new))
+                tin = (new.get("transitions") or {}).get("in")
+                if tin is not None:
+                    body["transition"] = tin
+            elif changed := self._param_changes(scene, had, params):
+                body["params"] = changed
         if (cur.get("direction") or None) != (new.get("direction") or None):
             # A mode without a direction after one with: back to neutral (a PATCHed direction merges over the old).
             body["direction"] = copy.deepcopy(new.get("direction") or NEUTRAL_DIRECTION)
@@ -1899,19 +2103,20 @@ class ScreenController:
             phase("starting")
             profile = live.get("profile") or self.cfg.profile
             body = {
-                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile),
+                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile), **({"hdr": True} if self.cfg.hdr is True else {}),
                 "anchor": anchor,
                 **({"hud": self.hud} if self.hud else {}),
-                "scene": scene_with_params(live),
+                "scene": self.scene_out(scene_with_params(live)),
                 "ttl_s": self.mgr.cfg.session_ttl_s,
                 "idempotency_key": f"{self.id}-{self.mgr.epoch}-{self._attempt}",
             }
-            if live.get("transitions"):
-                body["transitions"] = live["transitions"]
+            ways = self._ways(live)
+            if ways:
+                body["transitions"] = ways
             look, carried_scene, carried_fx = await self._session_look(live)
             body.update(look)
-            if carried_scene:
-                body["scene"] = carried_scene
+            if carried_scene and carried_scene != spec_name(live.get("scene")):   # (the same: with its params)
+                body["scene"] = self.scene_out(carried_scene)
             if body.get("scene") is None:
                 body["scene"] = "auto"     # the renderer's director picks (weighted, ratings; a room's leader first)
             creating = True
@@ -1937,7 +2142,7 @@ class ScreenController:
                 raise HandshakeError("create session", "response had no session/attach")
             self.session = {"id": sid, "attach": attach, "profile": profile, "live": live,
                             "state": resp.get("state"),
-                            "created_out": (live.get("transitions") or {}).get("out")}
+                            "created_out": ways.get("out")}
             self._level_check(sid, body.get("level", 1.0))
             await self._restore_fx(sid, carried_fx)
             self._changed()
@@ -1978,7 +2183,7 @@ class ScreenController:
             self._after_fallback = False
             self.last_error = None
             self._log("info", f"live on {sid} ({desired_label(d)})")
-            in_s = self.mgr.transition_seconds((live.get("transitions") or {}).get("in"))
+            in_s = self.mgr.transition_seconds(ways.get("in"))
             if self._scan(mark, lambda i: self._is_stream(i, ("session.transition",), sid)
                           and i.get("kind") == "in" and i.get("phase") == "done"):
                 self._set_phase("live")
@@ -2090,17 +2295,18 @@ class ScreenController:
             self.art_shape = await self._art_shape_of(self.kiosk_state)
             profile = live.get("profile") or self.cfg.profile
             body: dict[str, Any] = {
-                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile),
+                "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile), **({"hdr": True} if self.cfg.hdr is True else {}),
                 "anchor": anchor, **({"hud": self.hud} if self.hud else {}),
-                "scene": scene_with_params(live), "ttl_s": self.mgr.cfg.session_ttl_s,
+                "scene": self.scene_out(scene_with_params(live)), "ttl_s": self.mgr.cfg.session_ttl_s,
                 "idempotency_key": f"{self.id}-{self.mgr.epoch}-{self._attempt}",
             }
-            if live.get("transitions"):
-                body["transitions"] = live["transitions"]
+            ways = self._ways(live)
+            if ways:
+                body["transitions"] = ways
             look, carried_scene, carried_fx = await self._session_look(live)
             body.update(look)
-            if carried_scene:
-                body["scene"] = carried_scene
+            if carried_scene and carried_scene != spec_name(live.get("scene")):   # (the same: with its params)
+                body["scene"] = self.scene_out(carried_scene)
             if body.get("scene") is None:
                 body["scene"] = "auto"     # the renderer's director picks (weighted, ratings; a room's leader first)
             try:
@@ -2121,7 +2327,7 @@ class ScreenController:
                 raise HandshakeError("create session", "response had no session/attach")
             self.session = {"id": sid, "attach": attach, "profile": profile, "live": live,
                             "state": resp.get("state"), "headless": True,
-                            "created_out": (live.get("transitions") or {}).get("out")}
+                            "created_out": ways.get("out")}
             self._level_check(sid, body.get("level", 1.0))
             await self._restore_fx(sid, carried_fx)
             self._changed()
@@ -2144,7 +2350,7 @@ class ScreenController:
             self._after_fallback = False
             self.last_error = None
             self._log("info", f"live on {sid} with no page ({desired_label(d)})")
-            in_s = self.mgr.transition_seconds((live.get("transitions") or {}).get("in"))
+            in_s = self.mgr.transition_seconds(ways.get("in"))
             if self._scan(mark, lambda i: self._is_stream(i, ("session.transition",), sid)
                           and i.get("kind") == "in" and i.get("phase") == "done"):
                 self._set_phase("live")
@@ -2230,7 +2436,7 @@ class ScreenController:
         mark = self.box.mark()
         t = self.t
         live = sess.get("live") or {}
-        out_spec = (live.get("transitions") or {}).get("out")
+        out_spec = self._ways(live).get("out")
         # The switch deadline (owner, 23 Oct: "if the mode doesn't change after x seconds then it MUST JUST CHANGE,
         # otherwise the 'off' switch doesn't work"): whatever step it is in (freeze, still, held, art visible), the
         # exit hard-cuts to art at switch_to_art_s. Nothing extends it.
@@ -2332,7 +2538,7 @@ class ScreenController:
                 c is not self._driven and c.welcomed for c in self.mgr.pages.hello_clients(self.id)):
             return False
         t = self.t
-        out_spec = ((sess.get("live") or {}).get("transitions") or {}).get("out")
+        out_spec = self._ways(sess.get("live") or {}).get("out")
         self._handshake = "exit"
         mark = self.box.mark()
 
@@ -2472,6 +2678,8 @@ class ScreensManager:
         self._conn_lock = asyncio.Lock()     # one session listing at a time
         self.files = FileWriter("screens")   # state + snapshot PNGs, off the event loop
         self._sweep_at: float | None = None
+        # Each scene's own settings, one set for the whole site (the Room page's panel under the mode tiles).
+        self.settings = SceneSettings(Path(cfg.state_dir) / "scene_settings.json", self.stream.cached_catalog)
 
     def __getitem__(self, sid: str) -> ScreenController:
         return self.controllers[sid]
@@ -2502,6 +2710,7 @@ class ScreensManager:
         self._started = False            # no more coalesced writes; this one is final
         self._write()
         await self.files.close()
+        await self.settings.close()
 
     def persist(self) -> None:
         """Coalesce state writes to one per loop iteration."""
@@ -2586,6 +2795,17 @@ class ScreensManager:
             self.controllers[client.screen].on_page_closed(client)
         self.events.mark_dirty()
 
+    def to_glass(self, screen: str, type_: str, data: dict) -> bool:
+        """Send to the one page that is the screen (the TV), not to those that watch it. False: there is none."""
+        c = self.controllers.get(screen)
+        page = c._page() if c is not None else None
+        try:
+            if page is not None:
+                page.send(type_, data)
+        except PageGone:
+            page = None
+        return page is not None
+
     def is_frozen(self, screen: str) -> bool:
         c = self.controllers.get(screen)
         return bool(c and c.frozen_fid)
@@ -2598,11 +2818,68 @@ class ScreensManager:
         c = self.controllers.get(str(evt.get("screen")))
         if c is not None:
             c.on_stream_event(evt)
+            if (evt.get("type") == "session.transition" and evt.get("phase") == "started"
+                    and evt.get("kind") == "scene") or (evt.get("type") == "session.state" and evt.get("state") == "live"):
+                self._spawn(self._settle(c), f"settings-{c.id}")
+        if evt.get("type") == "catalog.changed":             # what is kept is read against it (status, fold)
+            self._spawn(self._read_catalog(), "settings-catalog")
+
+    # -- the scenes' own settings (scene_settings.py) ----------------------------------------------------------------
+    def _spawn(self, coro: Any, name: str) -> None:
+        t = spawn(coro, name)
+        self._bg.add(t)
+        t.add_done_callback(self._bg.discard)
+
+    async def _read_catalog(self) -> None:
+        try:
+            await self.stream.catalog(max_age_s=1.0)
+        except StreamError as e:
+            log.info("catalogue not read (%s)", e)
+        self.events.mark_dirty()
+
+    async def _settle(self, c: ScreenController) -> None:
+        """A scene has just come on: a setting changed while it was being made reaches it now."""
+        try:
+            await c.settle_settings()
+        except StreamError as e:
+            log.info("%s: scene settings not checked (%s)", c.id, e)
+
+    async def change_settings(self, scene: str, given: dict | None) -> dict:
+        """PATCH /scenes/{scene}/settings: keep these values (None: back to the scene's own) and set them on every live
+        screen showing it. -> the values kept now. SettingsError as check() gives it; StreamError for a press that
+        reached no screen (a value is kept whatever the renderer says, and is there when the scene next comes on)."""
+        if not self.settings.ready:
+            await self.refresh_catalog()
+        if given is None:
+            names, presses = self.settings.reset(scene), {}
+        else:
+            values, presses = self.settings.check(scene, given)
+            self.settings.set(scene, values)
+            names = list(values)
+        await self.settings_changed(scene, names, presses)
+        return self.settings.values(scene)
+
+    async def settings_changed(self, scene: str, names: list[str], presses: dict | None = None) -> None:
+        self.events.mark_dirty()
+        if not names and not presses:
+            return
+        live = [c for c in self.controllers.values() if c.session and c.layer == "live"]
+        got = await asyncio.gather(*(c.settle_settings(scene, names, presses) for c in live), return_exceptions=True)
+        failed = None
+        for c, r in zip(live, got):
+            if isinstance(r, StreamError):
+                failed = r
+                c._log("warning", f"{scene}: settings not set on the screen now ({r}); they are kept")
+            elif isinstance(r, BaseException):
+                raise r
+        if presses and not any(r is True for r in got):
+            raise failed or StreamError("not_live", f"{scene} is on no screen", 409)
 
     async def _on_stream_connection(self, up: bool) -> None:
         self.events.mark_dirty()
         if not up:
             return
+        self._spawn(self._read_catalog(), "settings-catalog")
         async with self._conn_lock:
             await self._reconcile_sessions()
 
@@ -2664,6 +2941,16 @@ class ScreensManager:
             await asyncio.wait_for(self.stream.catalog(), 2.0)
         except Exception:
             pass                        # durations fall back to defaults
+
+    def scene_entrance(self, spec: Any) -> str | None:
+        """The transition a scene opens and closes with by itself (its plug-in's ``entrance``); None: the usual one."""
+        if spec is None:
+            return None
+        cat = self.stream.cached_catalog() or {}
+        src = spec.get("source") if isinstance(spec, dict) else None
+        name = spec_name(spec)
+        plugin = src or (((cat.get("presets") or {}).get("scenes") or {}).get(name) or {}).get("source") or name
+        return next((s.get("entrance") for s in cat.get("sources") or [] if isinstance(s, dict) and s.get("name") == plugin), None)
 
     def transition_seconds(self, spec: Any) -> float:
         """Length of a transition spec, from the catalog's presets/schemas (default 3 s)."""

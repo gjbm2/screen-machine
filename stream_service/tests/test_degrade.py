@@ -169,16 +169,45 @@ def test_an_encoder_waiting_for_a_cpu_is_the_computer_busy():
 
 def test_repeats_and_late_slots_count_as_overload():
     r = Run()
-    assert r.tick(5.0, repeats=8).step == "scene_rate"                        # 4 of 30 slots per half
+    assert r.tick(5.0, repeats=24).step == "scene_rate"                       # 12 of 30 slots per half
     r = Run()
-    assert r.tick(5.0, repeats=2) is None                                     # one a half: not yet
+    assert r.tick(5.0, repeats=8) is None                                     # 52 new frames of 60: far better than 30
     r = Run()
     assert r.tick(5.0, late=20).step == "scene_rate"                          # a third of the slots late
     r = Run()
     assert r.tick(5.0) is None and r.c.steps == []
 
 
-def test_steps_up_after_10_s_and_30_s_for_fps_when_the_projection_fits():
+def test_a_busy_pc_holding_up_a_few_slots_is_not_the_scenes_cost():
+    """24 Dec: the bonfire (12-13 ms of a 16.7 ms frame) on a PC at 100 % CPU: one slot in ten took 50-200 ms, the
+    mean read as an overload, and the scene was cut to 15 fps, which cures no stall."""
+    def stalled(t0, host, gpu, every, ms):
+        recs = second(t0, 60, host, gpu=gpu)
+        for r in recs[::every]:
+            r.host_ms, r.render_ms = ms, ms + 5.0
+        return recs
+    r = Run()
+    for _ in range(20):
+        r.t += 1.0
+        assert r.c.decide(stalled(r.t - 1.0, 6.0, 7.0, 10, 120.0), r.ctx, r.t, 1000.0 / 60) is None
+    assert r.c.steps == [] and r.c.load["gpu"] < 0.95
+    r.t += 1.0                                                                # the work itself over the frame: stepped
+    assert r.c.decide(stalled(r.t - 1.0, 6.0, 12.0, 10, 120.0), r.ctx, r.t, 1000.0 / 60).step == "scene_rate"
+
+
+def test_a_scene_that_has_just_halved_its_own_rate_is_not_halved_again():
+    """24 Dec: another program took a third of the P4000 for a moment; the fire went to every 2nd frame and, 0.2 s
+    later, the stream to 30 fps on the second before: 15 new frames a second."""
+    r = Run()
+    r.ctx.own_div = 2
+    assert r.tick(20.0) is None                                               # that second was at the old rate
+    assert r.tick(20.0, held_every=2) is None and r.c.steps == []             # it fits now
+    for _ in range(6):                                                        # and if it does not, it steps as ever
+        r.tick(40.0)
+    assert r.c.steps == ["fps"]
+
+
+def test_steps_up_after_5_s_each_once_the_load_is_gone():
     r = Run()
     for _ in range(4):
         r.tick(40.0)
@@ -187,21 +216,59 @@ def test_steps_up_after_10_s_and_30_s_for_fps_when_the_projection_fits():
     for _ in range(40):
         r.tick(3.0)                                                           # the load went: 3 ms a slot
     ups = [c for c in r.changes if not c[2]]
-    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 30 and ups[1][0] == ups[0][0] + 10
+    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 5 and ups[1][0] == ups[0][0] + 5
     for _ in range(12):
         r.tick(3.0)
     assert r.c.steps == [] and r.c.state()["text"] == "full rate, 60 fps" and r.c.state()["level"] == 0
 
 
-def test_no_step_up_while_the_projection_is_over_0_7():
+def test_60_is_tried_though_the_projection_says_it_will_not_fit():
+    """Owner, 24 Dec: "the 30fps cap is broken. why isn't it adaptive?".  The projection is a guess: it kept a scene that
+    fills its time (0.97-1.1 of a 60 fps period) at 30 for good.  Only work hopelessly over is not tried."""
     r = Run(has_fx=False, own_div=1)
     for _ in range(4):
         r.tick(40.0)
     assert r.c.steps == ["scene_rate", "fps"] and r.out_fps == 30
+    t_last = r.t
+    while "fps" in r.c.steps and r.t < t_last + 60:
+        r.tick(35.0)                    # 17.7 ms a slot with the floor, in 33 ms (0.53) -> 1.07 at 60 fps: tried
+    assert r.out_fps == 60 and r.t == t_last + 5
+    r = Run(has_fx=False, own_div=1)
+    for _ in range(4):
+        r.tick(80.0)
     for _ in range(60):
-        r.tick(25.5)                    # 13 ms a slot with the floor, in 33 ms (0.39) -> 0.78 at 60 fps: stays at 30
-    assert r.c.steps == ["scene_rate", "fps"]
-    assert r.c.project("fps", window(second(0.0, 30, 13.0), 1000 / 30), r.ctx, 1000 / 30) == pytest.approx(0.78, 0.05)
+        r.tick(56.0)                    # 28 ms a slot, 1.7 at 60 fps: could not
+    assert "fps" in r.c.steps
+    assert r.c.project("fps", window(second(0.0, 30, 16.2), 1000 / 30), r.ctx, 1000 / 30) == pytest.approx(0.97, 0.05)
+
+
+def test_a_busy_start_does_not_hold_work_that_fits_at_30():
+    """Owner, 23 Dec: "why does it stick at 30fps rather than being more ambitous".  The log fire on the P4000 took
+    13.8 ms a frame: 0.83 of a 60 fps period, over the old line of 0.7, so one busy second at its start kept it at 30."""
+    r = Run(has_fx=False, own_div=1)
+    for _ in range(4):
+        r.tick(40.0)
+    assert "fps" in r.c.steps and r.out_fps == 30
+    t_last = r.t
+    w = window(second(0.0, 30, 13.8), 1000 / 30)
+    assert r.c.project("fps", w, r.ctx, 1000 / 30) == pytest.approx(0.83, 0.02)
+    while "fps" in r.c.steps and r.t < t_last + 60:
+        r.tick(13.8 * 2 - 0.4)          # (tick's ms are a full-rate slot's: 13.8 a slot, as measured, with the floor)
+    assert r.out_fps == 60 and r.t == t_last + 5
+
+
+def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_80_s():
+    r = Run(has_fx=False, own_div=1)
+    c = r.c
+    waits = []
+    for _ in range(7):
+        while "fps" not in c.steps:
+            r.tick(80.0)                # far too much at 60
+        on = r.t
+        while "fps" in c.steps:
+            r.tick(3.0)                 # and nothing at 30: tried again
+        waits.append(r.t - on)
+    assert waits == pytest.approx([5, 10, 20, 40, 80, 80, 80], abs=1.0)
 
 
 def test_scene_rate_projection_uses_the_drawn_slots():
@@ -236,18 +303,18 @@ def test_a_failed_step_up_doubles_its_wait_and_a_settled_one_resets():
     assert r.c.steps == ["scene_rate"]
     for _ in range(10):
         r.tick(3.0)
-    assert r.c.steps == []                                                   # off after 10 s
+    assert r.c.steps == []                                                   # off after 5 s
     r.tick(25.0)                                                             # back on at once: failed
     assert r.c.steps == ["scene_rate"] and r.c.mult["scene_rate"] == 2 and r.c.failed_ups == 1
     on_at = r.t
     while r.c.steps:
         r.tick(3.0)
-    assert r.t - on_at == pytest.approx(20.0)                                # the wait doubled
+    assert r.t - on_at == pytest.approx(10.0)                                # the wait doubled
     for _ in range(int(dg.SETTLE_S) + 1):
         r.tick(3.0)
     r.tick(25.0)
     assert r.c.mult["scene_rate"] == 1                                       # it had stayed off: from 1x again
-    assert r.c.state()["up_wait_s"]["scene_rate"] == 10.0
+    assert r.c.state()["up_wait_s"]["scene_rate"] == 5.0
 
 
 def test_drop_and_the_off_state():

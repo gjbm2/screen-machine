@@ -2,7 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "SceneTypes.h"
+#include "SMConvert.h"
 #include "SMEncoder.h"
+#include "SMHdr.h"
 #include "UObject/StrongObjectPtr.h"
 
 class FSceneViewFamilyContext;
@@ -28,16 +30,25 @@ struct FSMView
 	FSMVideoFormat Format;
 	FSMGlass Glass;
 	float Resolution = 0.5f;
+	FSMHdrLook Hdr;							// of an HDR view (Format.bHdr)
+	TSharedPtr<const FSMPanel, ESPMode::ThreadSafe> Panel;		// text over an HDR view (op view_panel), or none
 	bool bCut = true;						// the next frame has nothing to do with the last
 	int32 FramesDrawn = 0;
 
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
+	TStrongObjectPtr<UTextureRenderTarget2D> Drawn;		// where its last frame is: its own target, or the one it shares
+	FIntPoint DrawnAt = FIntPoint::ZeroValue;
 	FSceneViewStateReference State;
 	TSharedPtr<FSMEncoder, ESPMode::ThreadSafe> Encoder;
 
 	void Make(UWorld* World, const FIPv4Endpoint& Service);
 	~FSMView();
 
-	/** A view family of its own, ready to render into the target. */
-	TUniquePtr<FSceneViewFamilyContext> MakeFamily(UWorld* World, bool bFirst, const TOptional<float>& ExposureBias);
+	static UTextureRenderTarget2D* MakeTarget(FIntPoint Size);
+	/** One view family of these windows, side by side in the target, ready to render. All of them HDR, or none. */
+	static TUniquePtr<FSceneViewFamilyContext> MakeFamily(TConstArrayView<FSMView*> Windows, UTextureRenderTarget2D* Into, UWorld* World, bool bFirst,
+		const TOptional<float>& ExposureBias);
+
+private:
+	void AddTo(FSceneViewFamilyContext& Family, UWorld* World, const TOptional<float>& ExposureBias);
 };

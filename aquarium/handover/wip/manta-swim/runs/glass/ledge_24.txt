@@ -1,0 +1,3 @@
+seed 24 manta0: inside a ledge 0.23 s in all, deepest 0.9 cm (ledge 2 at 18.6 s, point [-5.49 -0.35 -9.7 ])
+ledge 2 box x -5.80..-3.60 y -1.67..-0.34 z -10.00..-6.20 | box corners seen by: ['devtest-l', 'devtest-r', 'north-screen', 'south-screen']
+ 18.52 in ledge 2 0.5 cm | point [-5.53 -0.35 -9.67], +0.91 m to its right of 1.50 half span, -0.13 m ahead | lap at [ -5.41   0.86 -10.59] head  +89 u 0.74 pitch +10 bank +41 | turning +20.4 deg/s, rising +0.13 m/s | seen by ['south-screen', 'devtest-l']

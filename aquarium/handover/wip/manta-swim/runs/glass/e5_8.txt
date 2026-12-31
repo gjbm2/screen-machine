@@ -1,0 +1,2 @@
+seed 8, 240 s: clean | nearest wall 1.13 1.10 | past the glass at most -0.423 | nearest skins (0.055, 'manta0', 'lap', 'blacktip3', 'roam', 116.4) | nearest ledge (0.487, 'manta1', 'lap', 'ledge 16', 71.2) | wall rule 9.0 %, lean over 25 20 % | sweeps (manta, s, m) [] | never begun []
+  seconds (both mantas): {'near': 0, 'along': 0, 'slow': 0, 'low': 0, 'walled': 0, 'urge': 161}

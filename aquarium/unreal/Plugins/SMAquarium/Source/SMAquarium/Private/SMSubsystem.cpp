@@ -12,15 +12,20 @@
 #include "HAL/PlatformFileManager.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/Base64.h"
 #include "Misc/CommandLine.h"
+#include "Misc/Compression.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "RenderTimer.h"
 #include "Serialization/JsonSerializer.h"
+#include "SMMemory.h"
+#include "SMPointsTexture.h"
 #include "SMSchool.h"
 #include "SMTimeStep.h"
+#include "SMWake.h"
 #include "SMViewportClient.h"
 #include "TextureResource.h"
 
@@ -75,6 +80,9 @@ void USMSubsystem::Begin()
 {
 	IsAskedFor(&Service);
 	Active = this;
+	++Maps;
+	UE_LOG(LogSMAquarium, Display, TEXT("level %d of this engine: %s, %.0f MB on the card"), Maps, *GetWorld()->GetOutermost()->GetName(),
+		SMVideoMemoryMb());
 	Params.Init(GetWorld());
 	// the player's own body has no place in the reef
 	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
@@ -149,6 +157,15 @@ void USMSubsystem::Tick(float DeltaTime)
 		}
 		return;
 	}
+	if (TravelAt > 0.0 && Now > TravelAt)
+	{
+		TravelAt = 0.0;
+		UE_LOG(LogSMAquarium, Display, TEXT("opening %s in this engine, %.0f MB on the card"), *TravelTo, SMVideoMemoryMb());
+		// taken up by the engine's next tick (UGameEngine::Tick -> TickWorldTravel -> Browse -> LoadMap). "quiet": no
+		// loading frame is drawn in between; nobody would see it
+		GEngine->SetClientTravel(GetWorld(), *(TravelTo + TEXT("?quiet")), TRAVEL_Absolute);
+		return;
+	}
 	if (Control->SecondsAlone() > AloneSeconds)
 	{
 		UE_LOG(LogSMAquarium, Warning, TEXT("the service has been gone for %.0f s"), AloneSeconds);
@@ -215,10 +232,20 @@ void USMSubsystem::MoveWorld()
 		return;
 	}
 	bSnap |= WorldTime - LastPosed > 0.25;
-	for (USMSchoolComponent* School : Schools)
+	for (USMPoolComponent* School : Schools)
 	{
 		School->Pose(Moment, bSnap);
+		FTransform At;
+		float Engine = 0.f;
+		if (School->Species == BoatSpecies)
+		{
+			const bool bHere = School->Find(Moment, 0, At, Engine);
+			const SMWake::FBoat Boat{FVector2f(float(At.GetTranslation().X), float(At.GetTranslation().Y)) / 100.f,
+				float(FMath::DegreesToRadians(At.Rotator().Yaw)), Engine * 12.f};
+			SMWake::SetBoat(bHere ? &Boat : nullptr);
+		}
 	}
+	SMPoints::Pose(State->GetShapes(), Moment, bSnap);
 	LastTick = Moment.B->Time;
 	LastPosed = WorldTime;
 
@@ -277,7 +304,7 @@ TArray<FSMView*> USMSubsystem::GetViewsToDraw()
 
 void USMSubsystem::Submit(FSMView& View)
 {
-	View.Encoder->Submit(View.Target->GameThread_GetRenderTargetResource(), TimeStep->GetFrame(), WorldTime);
+	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime, View.Hdr.Gain, View.Panel);
 	View.bCut = false;
 	++View.FramesDrawn;
 	if (View.Format.View == Views.CreateConstIterator().Key())
@@ -348,7 +375,8 @@ void USMSubsystem::AnswerWaiting()
 void USMSubsystem::TakeShot(FSMView& View, const FString& Path, const TSharedPtr<FJsonValue>& Id)
 {
 	TArray<FColor> Pixels;
-	if (!View.Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels))
+	const FIntRect Where(View.DrawnAt, View.DrawnAt + FIntPoint(View.Format.Width, View.Format.Height));
+	if (!View.Drawn->GameThread_GetRenderTargetResource()->ReadPixels(Pixels, FReadSurfaceDataFlags(RCM_UNorm, CubeFace_MAX), Where))
 	{
 		Control->Reply(Id, TEXT("could not read the picture back"));
 		return;
@@ -373,6 +401,37 @@ void USMSubsystem::TakeShot(FSMView& View, const FString& Path, const TSharedPtr
 }
 
 // ---------------------------------------------------------------- control
+
+static FString SetPanel(const FJsonObject& Request, FSMView& View)
+{
+	FString Data;
+	if (!Request.TryGetStringField(TEXT("data"), Data) || Data.IsEmpty())
+	{
+		View.Panel.Reset();
+		return FString();
+	}
+	const TSharedRef<FSMPanel, ESPMode::ThreadSafe> Panel = MakeShared<FSMPanel, ESPMode::ThreadSafe>();
+	FIntPoint& At = Panel->At;
+	FIntPoint& Size = Panel->Size;
+	int32 Serial = 0;
+	if (!View.Format.bHdr || !Request.TryGetNumberField(TEXT("x"), At.X) || !Request.TryGetNumberField(TEXT("y"), At.Y) || !Request.TryGetNumberField(TEXT("w"), Size.X)
+		|| !Request.TryGetNumberField(TEXT("h"), Size.Y) || !Request.TryGetNumberField(TEXT("serial"), Serial) || Serial < 0 || Serial > 0x3FFF
+		|| At.X < 0 || At.Y < 0 || Size.X < 4 || Size.Y < 2 || Size.X > View.Format.SentWidth - At.X || Size.Y > View.Format.SentHeight - At.Y
+		|| (At.X | At.Y | Size.Y) & 1 || Size.X & 3)
+	{
+		return TEXT("view_panel needs an HDR view, and an even x, y, w (by 4), h inside its picture, a serial and data");
+	}
+	TArray<uint8> Packed;
+	Panel->Serial = uint16(Serial);
+	Panel->Cells.SetNumUninitialized(Size.X * Size.Y / 4);
+	if (!FBase64::Decode(Data, Packed)
+		|| !FCompression::UncompressMemory(NAME_Zlib, Panel->Cells.GetData(), Size.X * Size.Y, Packed.GetData(), Packed.Num()))
+	{
+		return TEXT("view_panel: the data is not w x h bytes, zlib in base64");
+	}
+	View.Panel = Panel;
+	return FString();
+}
 
 void USMSubsystem::Handle(const FRequest& Request)
 {
@@ -405,9 +464,43 @@ void USMSubsystem::Handle(const FRequest& Request)
 	{
 		bHasView ? Views[Index]->Encoder->GetLink().RequestKey() : void(Error = NoView());
 	}
+	else if (Op == TEXT("view_gain"))		// the room's brightness on an HDR view; an SDR view's is stream_service's own
+	{
+		FSMHdrLook Look = bHasView ? Views[Index]->Hdr : FSMHdrLook();
+		if (!bHasView)
+		{
+			Error = NoView();
+		}
+		else if (!Views[Index]->Format.bHdr || !Request->TryGetNumberField(TEXT("gain"), Look.Gain) || !Look.IsGood())
+		{
+			Error = TEXT("view_gain needs an HDR view and a gain of 0 to 1");
+		}
+		else
+		{
+			Views[Index]->Hdr = Look;
+		}
+	}
+	else if (Op == TEXT("view_panel"))		// text over an HDR view: x, y, w, h in pixels of what is sent, serial, and data (zlib in base64, SMPanel.usf's bytes). Without data: none
+	{
+		Error = bHasView ? SetPanel(*Request, *Views[Index]) : NoView();
+	}
 	else if (Op == TEXT("set"))
 	{
 		Error = Set(*Request);
+	}
+	else if (Op == TEXT("get"))
+	{
+		FString Path;
+		TSharedPtr<FJsonValue> Value;
+		if (!Request->TryGetStringField(TEXT("path"), Path))
+		{
+			Error = TEXT("get needs a path");
+		}
+		else if (Params.Get(Path, Value, Error))
+		{
+			Fields = MakeShared<FJsonObject>();
+			Fields->SetField(TEXT("value"), Value);
+		}
 	}
 	else if (Op == TEXT("cvar"))
 	{
@@ -438,6 +531,27 @@ void USMSubsystem::Handle(const FRequest& Request)
 	{
 		QuitAt = FPlatformTime::Seconds() + 0.2;
 	}
+	else if (Op == TEXT("map"))
+	{
+		FString Map;
+		if (!Request->TryGetStringField(TEXT("map"), Map) || !Map.StartsWith(TEXT("/")))
+		{
+			Error = TEXT("map needs a level's package name");
+		}
+		else if (!FPackageName::DoesPackageExist(Map))
+		{
+			Error = FString::Printf(TEXT("no level %s in this project"), *Map);
+		}
+		else if (Map == GetWorld()->GetOutermost()->GetName())
+		{
+			Error = FString::Printf(TEXT("already in %s"), *Map);		// yes always means: this link ends and the next comes from there
+		}
+		else
+		{
+			TravelTo = Map;
+			TravelAt = FPlatformTime::Seconds() + 0.25;		// time for the answer to go out, as with quit
+		}
+	}
 	else
 	{
 		Error = FString::Printf(TEXT("no such op '%s'"), *Op);
@@ -463,6 +577,8 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 		Animals->Destroy();
 	}
 	Schools.Reset();
+	BoatSpecies = -1;
+	SMWake::SetBoat(nullptr);
 	SpeciesNow = Asked;
 	LastPosed = -1.0;
 	Animals = GetWorld()->SpawnActor<AActor>();
@@ -480,8 +596,15 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 			continue;
 		}
 		(*Row)->TryGetStringField(TEXT("name"), Name);
+		if (Name == TEXT("boat"))
+		{
+			BoatSpecies = Species;
+		}
 		double WpoCm = 0.0;
 		(*Row)->TryGetNumberField(TEXT("wpo_cm"), WpoCm);
+		int32 Extra = 0;
+		(*Row)->TryGetNumberField(TEXT("extra"), Extra);
+		Extra = FMath::Clamp(Extra, 0, SM::MaxExtra);
 		TArray<int32> Looks;
 		for (int32 V = 1; V < 8; ++V)
 		{
@@ -510,10 +633,10 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 						*Slot.MaterialInterface->GetName(), Slot.MaterialInterface->GetMaxWorldPositionOffsetDisplacement(), WpoCm);
 				}
 			}
-			USMSchoolComponent* School = NewObject<USMSchoolComponent>(Animals, FName(*FString::Printf(TEXT("School_%d_%s_%d"), Species, *Name, Look)));
+			USMPoolComponent* School = NewObject<USMPoolComponent>(Animals, FName(*FString::Printf(TEXT("School_%d_%s_%d"), Species, *Name, Look)));
 			School->SetStaticMesh(Mesh);
+			School->MakePool(uint16(Species), Capacity, Extra, Look, Looks);
 			School->RegisterComponent();
-			School->MakePool(uint16(Species), Capacity, Look, Looks);
 			Schools.Add(School);
 		}
 	}
@@ -541,8 +664,31 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	Request->TryGetStringField(TEXT("screen"), Format.Screen);
 	Request->TryGetNumberField(TEXT("fps"), Format.Fps);
 	Request->TryGetNumberField(TEXT("bitrate"), Format.Bitrate);
+	Format.SentWidth = Format.Width;
+	Format.SentHeight = Format.Height;
+	Request->TryGetNumberField(TEXT("sent_w"), Format.SentWidth);
+	Request->TryGetNumberField(TEXT("sent_h"), Format.SentHeight);
+	Request->TryGetNumberField(TEXT("preset"), Format.Preset);
 	double Resolution = 0.5;
 	Request->TryGetNumberField(TEXT("resolution"), Resolution);
+	FSMHdrLook Hdr;
+	Request->TryGetBoolField(TEXT("hdr"), Format.bHdr);
+	Request->TryGetNumberField(TEXT("hdr_white"), Hdr.White);
+	Request->TryGetNumberField(TEXT("hdr_peak"), Hdr.Peak);
+	Request->TryGetNumberField(TEXT("gain"), Hdr.Gain);
+	if (Format.bHdr && !Hdr.IsGood())
+	{
+		return TEXT("view_open: hdr_white, hdr_peak or gain is out of range");
+	}
+	if (Format.SentWidth != Format.Width || Format.SentHeight != Format.Height)
+	{
+		if (!Format.bHdr || Format.SentWidth < Format.Width || Format.SentHeight < Format.Height || (Format.SentWidth | Format.SentHeight) & 1
+			|| int64(Format.SentWidth) * Format.SentHeight > MaxPixels)
+		{
+			return TEXT("view_open: sent_w and sent_h are for an HDR view, even, and no smaller than w and h");
+		}
+	}
+	Format.HdrPeak = FMath::RoundToInt32(Hdr.Peak);
 	if (Format.View < 0 || Format.View > 0xFFFF || Format.Width < 64 || Format.Height < 64 || int64(Format.Width) * Format.Height > MaxPixels
 		|| (Format.Width | Format.Height) & 1 || Format.Fps < 1 || Format.Fps > 240 || Format.Bitrate < 1'000'000 || Format.Bitrate > 800'000'000
 		|| Resolution < 0.25 || Resolution > 2.0)
@@ -556,8 +702,11 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	}
 
 	const TUniquePtr<FSMView>* Open = Views.Find(Format.View);
-	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height && (*Open)->Format.Fps == Format.Fps
-		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
+	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height
+		&& (*Open)->Format.SentWidth == Format.SentWidth && (*Open)->Format.SentHeight == Format.SentHeight && (*Open)->Format.Preset == Format.Preset
+		&& (*Open)->Format.Fps == Format.Fps
+		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.bHdr == Format.bHdr && (!Format.bHdr || (*Open)->Format.HdrPeak == Format.HdrPeak)
+		&& (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
 	if (!bSame)
 	{
 		CloseView(Format.View);
@@ -572,6 +721,7 @@ FString USMSubsystem::OpenView(const FRequest& Request, bool& bOutLater)
 	View.bCut |= FVector::Dist(View.Glass.Eye, Glass.Eye) > 50.0;
 	View.Glass = Glass;
 	View.Resolution = float(Resolution);
+	View.Hdr = Hdr;
 
 	float Nearest = Glass.Distance;
 	for (const auto& [Index, Other] : Views)
@@ -634,5 +784,8 @@ TSharedPtr<FJsonObject> USMSubsystem::Stats() const
 	Out->SetNumberField(TEXT("late"), TimeStep ? TimeStep->GetLate() : 0);
 	Out->SetNumberField(TEXT("encode_ms"), Round(EncodeMs));
 	Out->SetNumberField(TEXT("views"), Views.Num());
+	Out->SetStringField(TEXT("map"), GetWorld()->GetOutermost()->GetName());
+	Out->SetNumberField(TEXT("maps"), Maps);
+	Out->SetNumberField(TEXT("vram_mb"), FMath::RoundToDouble(SMVideoMemoryMb()));
 	return Out;
 }

@@ -1,0 +1,45 @@
+{
+ "before": {},
+ "own": {
+  "plugins": [
+   "SMAquarium"
+  ],
+  "ini": {
+   "DefaultInput.ini": [
+    "[/Script/Engine.InputSettings]",
+    "DefaultPlayerInputClass=/Script/Engine.PlayerInput",
+    "DefaultInputComponentClass=/Script/Engine.InputComponent"
+   ]
+  }
+ },
+ "after": {
+  "lean": true,
+  "add": [
+   "-notraceserver",
+   "-DDC=(ZenLocal)"
+  ],
+  "at_once": true
+ },
+ "after_one_by_one": {
+  "lean": true,
+  "add": [
+   "-notraceserver",
+   "-DDC=(ZenLocal)"
+  ]
+ },
+ "cooked": {
+  "program": "Staged/Windows/Aquarium/Binaries/Win64/Aquarium.exe",
+  "add": [
+   "-notraceserver"
+  ],
+  "at_once": true
+ },
+ "cooked_quiet": {
+  "program": "Staged/Windows/Aquarium/Binaries/Win64/Aquarium.exe",
+  "add": [
+   "-notraceserver",
+   "-dpcvars=r.PSOPrecache.GlobalShaders=0"
+  ],
+  "at_once": true
+ }
+}

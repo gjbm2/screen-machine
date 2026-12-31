@@ -1,0 +1,1 @@
+seed 7, 240 s: clean | nearest wall 0.71 0.67 | past the glass at most -0.233 | nearest skins (0.462, 'manta1', 'lap', 'turtle5', 'glass', 135.7) | nearest ledge (0.057, 'manta1', 'lap', 'ledge 16', 187.0) | wall rule 16.0 %, lean over 25 30 % | sweeps (manta, s, m) [] | never begun []

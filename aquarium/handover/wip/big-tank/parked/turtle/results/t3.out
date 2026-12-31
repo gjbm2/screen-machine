@@ -1,0 +1,9 @@
+.....F.                                                                  [100%]
+=================================== FAILURES ===================================
+______________ test_a_touching_skin_presses_the_turtle_off_gently ______________
+aquarium/service/tests/test_swim.py:229: in test_a_touching_skin_presses_the_turtle_off_gently
+    assert slide < .10
+E   assert 0.11582593953697724 < 0.1
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_swim.py::test_a_touching_skin_presses_the_turtle_off_gently
+1 failed, 6 passed, 9 deselected in 20.42s

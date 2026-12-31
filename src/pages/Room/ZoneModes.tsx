@@ -8,7 +8,7 @@ import type { RoomApi } from "./api";
 import { ModeEditor } from "./ModeEditor";
 import { ModeSwitcher } from "./ModeSwitcher";
 import type { SceneTagIndex } from "./sceneTags";
-import type { Catalog, ModeDef, RoomStatus, TrackedTransition, ZoneStatus } from "./types";
+import type { Catalog, Library, ModeDef, RoomStatus, TrackedTransition, ZoneStatus } from "./types";
 import { useDescribe } from "./useDescribe";
 import type { NewLogEntry } from "./useRoomConnection";
 
@@ -20,6 +20,7 @@ export function ZoneModes({
   transition,
   status,
   catalog,
+  library,
   connected,
   now,
   addLog,
@@ -35,6 +36,7 @@ export function ZoneModes({
   transition: TrackedTransition | null;
   status: RoomStatus;
   catalog: Catalog | null;
+  library: Library | null;
   connected: boolean;
   now: number;
   addLog: (e: NewLogEntry) => void;
@@ -61,6 +63,7 @@ export function ZoneModes({
         mode={zone.mode}
         transition={transition}
         catalog={catalog}
+        library={library}
         connected={connected}
         now={now}
         addLog={addLog}

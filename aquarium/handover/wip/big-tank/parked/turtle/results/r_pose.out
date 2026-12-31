@@ -1,0 +1,12 @@
+edge   0 broad   +0 ask -35: -37.0 deg/s, 0.08 m/s forward, 0.08 sideways, skid 46 deg, bank -16
+edge  80 broad   +0 ask -35: -34.8 deg/s, 0.08 m/s forward, 0.08 sideways, skid 45 deg, bank -12
+edge   0 broad  +60 ask -35: -38.1 deg/s, 0.07 m/s forward, 0.08 sideways, skid 48 deg, bank -15
+edge   0 broad  -60 ask -35: -33.5 deg/s, 0.07 m/s forward, 0.09 sideways, skid 50 deg, bank -11
+edge  80 broad  +60 ask -35: -36.3 deg/s, 0.06 m/s forward, 0.06 sideways, skid 43 deg, bank -16
+edge  80 broad  -60 ask -35: -30.2 deg/s, 0.13 m/s forward, 0.09 sideways, skid 35 deg, bank -6
+edge   0 broad   +0 ask -20: -21.1 deg/s, 0.28 m/s forward, 0.17 sideways, skid 32 deg, bank -14
+edge  80 broad   +0 ask -20: -20.7 deg/s, 0.30 m/s forward, 0.17 sideways, skid 29 deg, bank -12
+edge   0 broad  +60 ask -20: -22.3 deg/s, 0.25 m/s forward, 0.16 sideways, skid 33 deg, bank -19
+edge   0 broad  -60 ask -20: -19.5 deg/s, 0.29 m/s forward, 0.18 sideways, skid 31 deg, bank -4
+edge  80 broad  +60 ask -20: -22.0 deg/s, 0.26 m/s forward, 0.16 sideways, skid 31 deg, bank -18
+edge  80 broad  -60 ask -20: -19.3 deg/s, 0.32 m/s forward, 0.16 sideways, skid 27 deg, bank -0

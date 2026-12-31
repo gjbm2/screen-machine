@@ -7,7 +7,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "SMSubsystem.generated.h"
 
-class USMSchoolComponent;
+class USMPoolComponent;
 class USMTimeStep;
 
 /** The aquarium inside Unreal (docs/AQUARIUM.md): takes the service's world and draws the windows it asks for. Exists
@@ -72,8 +72,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<AActor> Animals;
 	UPROPERTY()
-	TArray<TObjectPtr<USMSchoolComponent>> Schools;
+	TArray<TObjectPtr<USMPoolComponent>> Schools;
 	FString SpeciesNow;		// the list they were made from
+	int32 BoatSpecies = -1;	// the one that floats: it makes waves (SMWake.h)
 
 	TMap<int32, TUniquePtr<FSMView>> Views;
 	TMap<int32, uint32> Epochs;
@@ -98,4 +99,10 @@ private:
 	double DrawnRate = 0.0;
 
 	double QuitAt = 0.0;
+
+	// another scene in this engine (op "map"): the level to open, and when. LoadMap then ends this world, and with it this
+	// object, its links, views and encoders (Deinitialize); the next world's object begins as this one did at the start
+	FString TravelTo;
+	double TravelAt = 0.0;
+	static inline int32 Maps = 0;		// levels begun in this process
 };

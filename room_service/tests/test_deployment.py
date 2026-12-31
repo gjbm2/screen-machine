@@ -75,7 +75,7 @@ def test_the_yaml_still_overrides_the_addresses():
 
 
 def test_one_show_address_for_the_feel_and_the_lights(tmp_path):
-    ad = adapters(tmp_path, show=None, lights=None, show_url="http://127.0.0.1:9", remotes=[], sonos=False,
+    ad = adapters(tmp_path, show=True, lights=None, show_url="http://127.0.0.1:9", remotes=[], sonos=False,
                   blinds=Placeholder("blinds", []))
     assert ad["show"].url == "http://127.0.0.1:9" and ad["light"].url == "http://127.0.0.1:9"
 

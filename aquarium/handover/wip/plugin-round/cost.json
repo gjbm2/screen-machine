@@ -1,0 +1,466 @@
+{
+ "plug_fish_before": {
+  "frames": [
+   120
+  ],
+  "GPUTime": [
+   153.04,
+   164.18
+  ],
+  "GPU/TemporalSuperResolution": [
+   25.93,
+   28.4
+  ],
+  "GPU/NaniteVisBuffer": [
+   18.3,
+   20.12
+  ],
+  "GPU/LumenScreenProbeGather": [
+   16.37,
+   18.05
+  ],
+  "GPU/NaniteBasePass": [
+   15.99,
+   17.68
+  ],
+  "GPU/ShadowProjection": [
+   9.27,
+   9.6
+  ],
+  "GPU/LumenSceneLighting": [
+   7.79,
+   8.34
+  ],
+  "GPU/ShadowDepths": [
+   6.71,
+   7.63
+  ],
+  "GPU/Unaccounted": [
+   6.57,
+   8.31
+  ],
+  "GPU/SMSeaDraw": [
+   5.7,
+   5.97
+  ],
+  "GPU/VolumetricFog": [
+   4.68,
+   5.77
+  ],
+  "GPU/RenderDeferredLighting": [
+   3.98,
+   5.0
+  ],
+  "GPU/LumenSceneUpdate": [
+   3.12,
+   4.38
+  ],
+  "GPU/SlateUI": [
+   2.62,
+   2.74
+  ],
+  "GPU/GlobalDistanceFieldUpdate": [
+   2.61,
+   3.58
+  ],
+  "GPU/SMSeaResolve": [
+   2.37,
+   2.41
+  ],
+  "GPU/PostProcessing": [
+   1.55,
+   2.4
+  ],
+  "GPU/Lights": [
+   1.29,
+   1.37
+  ],
+  "GPU/TranslucentLighting": [
+   1.2,
+   2.2
+  ],
+  "GPU/SMSeaWaves": [
+   1.17,
+   1.19
+  ],
+  "GPU/Basepass": [
+   1.08,
+   1.26
+  ],
+  "GPU/NaniteReadback": [
+   0.83,
+   1.14
+  ],
+  "GPU/SubmitBufferUploads": [
+   0.81,
+   1.11
+  ],
+  "GPU/Fog": [
+   0.14,
+   0.14
+  ],
+  "GPU/RenderVelocities": [
+   0.08,
+   0.97
+  ],
+  "GPU/DistanceFieldShadows": [
+   0.07,
+   0.07
+  ],
+  "GPU/HZB": [
+   0.06,
+   0.06
+  ],
+  "GPU/Translucency": [
+   0.05,
+   0.05
+  ],
+  "GPU/UpdateLumenSceneBuffers": [
+   0.04,
+   0.07
+  ]
+ },
+ "plug_before": {
+  "frames": [
+   120
+  ],
+  "GPUTime": [
+   16.84,
+   58.25
+  ],
+  "GPU/NaniteVisBuffer": [
+   2.12,
+   9.95
+  ],
+  "GPU/LumenScreenProbeGather": [
+   1.5,
+   5.35
+  ],
+  "GPU/NaniteBasePass": [
+   1.48,
+   6.34
+  ],
+  "GPU/Unaccounted": [
+   1.32,
+   3.48
+  ],
+  "GPU/GlobalDistanceFieldUpdate": [
+   1.24,
+   5.69
+  ],
+  "GPU/TemporalSuperResolution": [
+   1.17,
+   6.64
+  ],
+  "GPU/ShadowDepths": [
+   0.84,
+   4.17
+  ],
+  "GPU/LumenSceneLighting": [
+   0.8,
+   4.06
+  ],
+  "GPU/SMSeaDraw": [
+   0.57,
+   2.74
+  ],
+  "GPU/SlateUI": [
+   0.53,
+   1.57
+  ],
+  "GPU/ShadowProjection": [
+   0.51,
+   2.36
+  ],
+  "GPU/RenderDeferredLighting": [
+   0.48,
+   1.06
+  ],
+  "GPU/LumenSceneUpdate": [
+   0.43,
+   1.47
+  ],
+  "GPU/VolumetricFog": [
+   0.26,
+   0.77
+  ],
+  "GPU/SMSeaResolve": [
+   0.25,
+   1.35
+  ],
+  "GPU/PostProcessing": [
+   0.23,
+   0.82
+  ],
+  "GPU/Lights": [
+   0.13,
+   0.14
+  ],
+  "GPU/TranslucentLighting": [
+   0.12,
+   0.66
+  ],
+  "GPU/SMSeaWaves": [
+   0.11,
+   0.66
+  ],
+  "GPU/SubmitBufferUploads": [
+   0.09,
+   0.09
+  ],
+  "GPU/NaniteReadback": [
+   0.08,
+   0.08
+  ],
+  "GPU/Basepass": [
+   0.08,
+   0.14
+  ],
+  "GPU/DistanceFields": [
+   0.06,
+   0.06
+  ],
+  "GPU/RenderVelocities": [
+   0.06,
+   0.06
+  ],
+  "GPU/Fog": [
+   0.06,
+   0.06
+  ],
+  "GPU/DistanceFieldShadows": [
+   0.05,
+   0.06
+  ]
+ },
+ "plug_fish_after": {
+  "frames": [
+   120
+  ],
+  "GPUTime": [
+   15.68,
+   17.54
+  ],
+  "GPU/TemporalSuperResolution": [
+   2.15,
+   2.19
+  ],
+  "GPU/LumenScreenProbeGather": [
+   1.71,
+   1.75
+  ],
+  "GPU/NaniteVisBuffer": [
+   1.69,
+   1.72
+  ],
+  "GPU/NaniteBasePass": [
+   1.53,
+   1.59
+  ],
+  "GPU/Unaccounted": [
+   1.04,
+   1.23
+  ],
+  "GPU/ShadowProjection": [
+   0.79,
+   0.81
+  ],
+  "GPU/LumenSceneLighting": [
+   0.68,
+   0.71
+  ],
+  "GPU/ShadowDepths": [
+   0.68,
+   0.7
+  ],
+  "GPU/RenderDeferredLighting": [
+   0.67,
+   0.68
+  ],
+  "GPU/SMSeaDraw": [
+   0.5,
+   0.51
+  ],
+  "GPU/VolumetricFog": [
+   0.44,
+   0.44
+  ],
+  "GPU/GlobalDistanceFieldUpdate": [
+   0.29,
+   0.32
+  ],
+  "GPU/Lights": [
+   0.26,
+   0.27
+  ],
+  "GPU/SMSeaResolve": [
+   0.23,
+   0.23
+  ],
+  "GPU/LumenSceneUpdate": [
+   0.23,
+   0.25
+  ],
+  "GPU/PostProcessing": [
+   0.22,
+   0.22
+  ],
+  "GPU/SlateUI": [
+   0.21,
+   0.22
+  ],
+  "GPU/Basepass": [
+   0.16,
+   0.16
+  ],
+  "GPU/Fog": [
+   0.12,
+   0.12
+  ],
+  "GPU/TranslucentLighting": [
+   0.11,
+   0.11
+  ],
+  "GPU/SMSeaWaves": [
+   0.1,
+   0.1
+  ],
+  "GPU/SubmitBufferUploads": [
+   0.07,
+   0.07
+  ],
+  "GPU/NaniteReadback": [
+   0.07,
+   0.08
+  ],
+  "GPU/RenderVelocities": [
+   0.07,
+   0.08
+  ],
+  "GPU/HZB": [
+   0.06,
+   0.06
+  ],
+  "GPU/DistanceFieldShadows": [
+   0.06,
+   0.06
+  ],
+  "GPU/Translucency": [
+   0.04,
+   0.05
+  ]
+ },
+ "plug_clip breeze 0": {
+  "frames": [
+   120
+  ],
+  "GPUTime": [
+   15.57,
+   18.34
+  ],
+  "GPU/NaniteVisBuffer": [
+   1.84,
+   1.89
+  ],
+  "GPU/LumenScreenProbeGather": [
+   1.3,
+   1.33
+  ],
+  "GPU/NaniteBasePass": [
+   1.24,
+   1.35
+  ],
+  "GPU/Unaccounted": [
+   1.17,
+   1.35
+  ],
+  "GPU/TemporalSuperResolution": [
+   0.96,
+   0.97
+  ],
+  "GPU/GlobalDistanceFieldUpdate": [
+   0.94,
+   1.07
+  ],
+  "GPU/ShadowDepths": [
+   0.76,
+   0.82
+  ],
+  "GPU/LumenSceneLighting": [
+   0.71,
+   0.73
+  ],
+  "GPU/SMSeaDraw": [
+   0.48,
+   0.49
+  ],
+  "GPU/RenderDeferredLighting": [
+   0.43,
+   0.44
+  ],
+  "GPU/ShadowProjection": [
+   0.43,
+   0.43
+  ],
+  "GPU/LumenSceneUpdate": [
+   0.35,
+   0.45
+  ],
+  "GPU/VolumetricFog": [
+   0.24,
+   0.25
+  ],
+  "GPU/SMSeaResolve": [
+   0.23,
+   0.23
+  ],
+  "GPU/PostProcessing": [
+   0.22,
+   0.22
+  ],
+  "GPU/SlateUI": [
+   0.21,
+   0.21
+  ],
+  "GPU/Lights": [
+   0.13,
+   0.13
+  ],
+  "GPU/TranslucentLighting": [
+   0.11,
+   0.12
+  ],
+  "GPU/SMSeaWaves": [
+   0.1,
+   0.1
+  ],
+  "GPU/SubmitBufferUploads": [
+   0.08,
+   0.08
+  ],
+  "GPU/Basepass": [
+   0.08,
+   0.08
+  ],
+  "GPU/NaniteReadback": [
+   0.07,
+   0.08
+  ],
+  "GPU/Fog": [
+   0.06,
+   0.06
+  ],
+  "GPU/DistanceFields": [
+   0.05,
+   0.05
+  ],
+  "GPU/RenderVelocities": [
+   0.05,
+   0.05
+  ],
+  "GPU/DistanceFieldShadows": [
+   0.05,
+   0.05
+  ]
+ }
+}

@@ -1,0 +1,181 @@
+"""The cichlid tanks as plain grey solids through both real TVs, without Unreal: for composing the two layouts (24 Dec 2026; the glass is the
+whole picture since the owner's correction of 24 Dec, 09:25).
+
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.cichlid_sketch [--out both.jpg] [--width 960] [--plain]
+
+The screen IS the tank's front glass: 1.65 x 0.93 m, edge to edge, life size. Nothing in front of it or round it is drawn. What shows that it is
+a tank is inside: both end walls starting at the picture's edges, the back wall and its corners, the sand meeting the glass along the bottom,
+the water's surface from below along the top. A tank per screen (owner, 23 Dec), each with its own heap of stones.
+
+Metres, per pane: x to the viewer's right from the pane's middle, y up from the TV's middle, the glass at z = 0 and the tank behind it (z < 0).
+The windows come from aquarium/service/panes.py at life size, with this view's eye; the eye, the tank and the heaps are read from
+aquarium/scene/cichlid.json, and the stones are laid by the world's own stones(). Water looks 1.36 times shallower than it is (gaps-and-answers.md,
+section 2): the eye stays where it is and everything behind the glass is drawn at depth / K.
+
+Prints for each window the share of the picture that is floor (sand), open water (the tank's back seen through water), the water's surface
+from below, set (rock), and the two end walls.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from aquarium.service import panes as PANES
+from aquarium.service.world import cichlid as C
+from aquarium.service.world import tank_shell as TS
+from aquarium.tools.common import renders
+
+# Everything here is read from aquarium/scene/cichlid.json: the eye, the box, the sand, the heaps. The stones are laid by the world's own stones().
+SCENE = C.read()
+EYE = {"eye_back": SCENE["eye_back"], "eye_drop": SCENE["eye_drop"], "strength": SCENE["eye_strength"]}
+
+
+def panes():
+    """Each TV's window (aquarium/service/panes.py) for this view's eye. Everything of this view is drawn through these."""
+    return PANES.panes(scale=1.0, **EYE)
+
+
+K = TS.K                    # how much shallower water looks from the room: 1.36
+# The tank of both screens: its front glass is the pane itself (width, height), and this deep front to back.
+TANK = {"w": 1.65, "h": 1.65 * 9 / 16, "d": SCENE["tanks"][0]["shell"]["depth"]}
+WATER = TANK["h"]           # the surface meets the glass at the picture's top edge, the tank's floor at its bottom edge: no dry band, no rim
+SAND = tuple(SCENE["tanks"][0]["shell"]["substrate"])       # its depth at the front glass and at the back: it climbs away from the viewer
+LAYOUTS = {t["screen"]: t for t in SCENE["tanks"]}
+
+GREY = {"floor": .78, "water": .30, "surface": .62, "set": .55, "walls": .46}   # plain greys by kind, before the light
+NAMES = ("floor", "open water", "surface", "set", "end walls")
+
+
+def solids(screen: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Every stone of a TV's tank as one ellipsoid: middle (y from the TV's middle), half sizes, own axes as columns. The world's own (cichlid.solids)."""
+    at, half, turn = C.solids(SCENE, list(LAYOUTS).index(screen), TANK["w"], TANK["h"])
+    return at - [0, TANK["h"] / 2, 0], half, turn
+
+
+def boulders(layout: dict, tank: dict = TANK) -> np.ndarray:
+    """Every stone of a tank as (x, y, z, half-width, half-height, half-depth), y from the tank's floor, z negative behind the glass."""
+    return C.stones(layout, tank["w"], tank["h"])
+
+
+def _sand(z: float | np.ndarray, tank: dict = TANK):
+    return SAND[0] + (SAND[1] - SAND[0]) * np.clip(-z / tank["d"], 0, 1)
+
+
+def _ellipsoids(o: np.ndarray, d: np.ndarray, e: tuple, lo: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+    """(how far along each ray the first stone is, or inf; which one). e: their middles, and the matrices that make each a ball of radius 1."""
+    best, which = np.full(len(d), np.inf), np.full(len(d), -1)
+    for i, (c, m) in enumerate(zip(*e)):
+        oc, dr = (o - c) @ m.T, d @ m.T
+        A, B, C_ = (dr * dr).sum(1), (oc * dr).sum(1), (oc * oc).sum(1) - 1
+        disc = B * B - A * C_
+        t = np.where(disc > 0, (-B - np.sqrt(np.maximum(disc, 0))) / A, np.inf)
+        ok = (t > lo) & (t < best)
+        best[ok], which[ok] = t[ok], i
+    return best, which
+
+
+def box(tank: dict = TANK) -> dict[str, float]:
+    """The tank in the pane's own metres (y from the TV's middle): its floor, its surface, its two ends and its back. True depth."""
+    return {"floor": -tank["h"] / 2, "surface": tank["h"] / 2, "left": -tank["w"] / 2, "right": tank["w"] / 2, "back": -tank["d"]}
+
+
+def window(pane: dict, layout: dict, tank: dict, size: tuple[int, int], rocks_too: bool = True) -> tuple[np.ndarray, dict[str, float], dict[str, float]]:
+    """(the grey picture, the shares of the picture by kind, a few more measures). `rocks_too` False: the empty tank, its shadows kept."""
+    w, h = size
+    half_w, half_h = pane["width"] / 2, pane["width"] * h / w / 2
+    eye = pane["eye"] - pane["mid"]
+    X, Y = (g.ravel() for g in np.meshgrid(((np.arange(w) + .5) / w - .5) * 2 * half_w, (.5 - (np.arange(h) + .5) / h) * 2 * half_h))
+    P = np.stack([X, Y, np.zeros_like(X)], 1)
+    d = P - eye                                                      # t = 1 at the glass; behind it, z = -eye_z (t - 1)
+    n = len(X)
+    b = box(tank)
+    floor, dk = b["floor"], tank["d"] / K                            # the tank's depth as it looks
+    o = np.broadcast_to(eye, (n, 3))
+    at, half, turn = solids(layout["screen"])
+    e = at / (1, 1, K), np.einsum("mji->mij", turn) / half[:, :, None] * (1, 1, K)          # as they look: 1.36 times nearer the glass
+    climb = (SAND[1] - SAND[0]) / dk
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cand = {"back": (-dk - eye[2]) / d[:, 2], "left": (b["left"] - eye[0]) / d[:, 0], "right": (b["right"] - eye[0]) / d[:, 0],
+                "top": (b["surface"] - eye[1]) / d[:, 1],
+                # the sand: y = floor + s0 - climb * z (z as it looks): a plane that climbs to the back
+                "sand": (floor + SAND[0] - eye[1] - climb * eye[2]) / (d[:, 1] + climb * d[:, 2])}
+    far, kind = np.full(n, np.inf), np.full(n, 1)
+    look = {"back": 1, "left": 4, "right": 4, "top": 2, "sand": 0}
+    for name, t in cand.items():
+        t = np.where(np.isfinite(t) & (t > 1.0005), t, np.inf)
+        ok = t < far
+        far[ok], kind[ok] = t[ok], look[name]
+    shade = np.choose(kind, [GREY["floor"], GREY["water"], GREY["surface"], GREY["set"], GREY["walls"]]).astype(float)
+    if rocks_too:
+        te, which = _ellipsoids(o, d, e, 1.0005)
+        rock = te < far
+        far[rock], kind[rock] = te[rock], 3
+    else:
+        rock = np.zeros(n, bool)
+    cut = Y < floor + SAND[0]                                        # the sand's own edge against the front glass
+    far[cut], kind[cut], rock[cut], shade[cut] = 1.0, 0, False, GREY["floor"]
+    p = o + far[:, None] * d
+    # light from the lamps above: the boulders' own roundness, and what stands between them and the lamps
+    up = np.array([0.12, 1.0, 0.10]) / np.linalg.norm([0.12, 1.0, 0.10])
+    norm = np.zeros((n, 3))
+    norm[kind == 0] = (0, 1, 0)
+    if rock.any():
+        c, m = e[0][which[rock]], e[1][which[rock]]
+        g = np.einsum("nji,nj->ni", m, np.einsum("nij,nj->ni", m, p[rock] - c))
+        norm[rock] = g / np.linalg.norm(g, axis=1, keepdims=True)
+        shade[rock] = GREY["set"]
+    lit = np.flatnonzero((kind == 0) | (kind == 3))
+    shadow = np.isfinite(_ellipsoids(p[lit] + .004 * norm[lit], np.broadcast_to(up, (len(lit), 3)), e, 1e-4)[0])
+    light = np.clip(norm[lit] @ up, 0, 1) * np.where(shadow, .45, 1.0)
+    shade[lit] *= .30 + .85 * light
+    wall = kind == 4
+    shade[wall] *= .80 + .35 * np.clip((p[wall, 1] - floor) / tank["h"], 0, 1)      # brighter toward the lamps
+    wave = np.sin(p[:, 0] * 46) * np.sin(p[:, 2] * K * 52 + 1.3)
+    top = kind == 2
+    shade[top] = GREY["surface"] + .16 * wave[top]                   # a ruffled mirror, seen from below
+    through = np.linalg.norm((p - (o + d)) * (1, 1, K), axis=1)      # true metres of water
+    veil = 1 - np.exp(-.55 * through)
+    shade = shade * (1 - veil) + .36 * veil
+
+    share = {NAMES[k]: float((kind == k).mean()) for k in range(5)}
+    more = {"boulders": len(at), "highest": float((at[:, 1] + np.sqrt(((turn[:, 1] * half) ** 2).sum(1))).max() - floor), "eye_x": float(eye[0]), "eye_y": float(eye[1]), "eye_back": float(eye[2])}
+    return shade.reshape(h, w), share, more
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--width", type=int, default=960, help="of one window's picture")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--plain", action="store_true", help="the two pictures only, no words under them")
+    a = ap.parse_args()
+    p = panes()
+    size = a.width, a.width * 9 // 16
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", max(13, a.width // 52))
+    except OSError:
+        font = ImageFont.load_default()
+    bar, gap = (0 if a.plain else 2 * (font.size + 6) + 8), 14
+    print(f"tank {TANK['w']:.2f} x {TANK['h']:.2f} x {TANK['d']:.2f} m (looks {TANK['d'] / K:.2f} m deep), {TANK['w'] * TANK['d'] * WATER * 1000:.0f} litres; its front glass is the whole picture")
+    both = Image.new("RGB", (2 * size[0] + gap, size[1] + bar), (0, 0, 0))
+    for k, (screen, tv) in enumerate((("south-screen", "LEFT TV"), ("north-screen", "RIGHT TV"))):
+        img, share, more = window(p[screen], LAYOUTS[screen], TANK, size)
+        line = ", ".join(f"{q} {v:.0%}" for q, v in share.items())
+        print(f"{tv} ({screen}), \"{LAYOUTS[screen]['name']}\": {line}")
+        print(f"    {more['boulders']} boulders, the highest {more['highest']:.2f} m above the tank's floor; "
+              f"eye {more['eye_x']:+.2f} m across, {more['eye_y']:+.2f} m up, {more['eye_back']:.2f} m back", flush=True)
+        at = k * (size[0] + gap)
+        both.paste(Image.fromarray((255 * np.clip(img, 0, 1) ** (1 / 1.6)).astype(np.uint8)).convert("RGB"), (at, 0))
+        if bar:
+            dr = ImageDraw.Draw(both)
+            dr.text((at + 6, size[1] + 5), f"{tv} ({screen}): {LAYOUTS[screen]['name']}", fill=(240, 240, 240), font=font)
+            dr.text((at + 6, size[1] + 5 + font.size + 6), line, fill=(200, 200, 200), font=font)
+    out = Path(a.out) if a.out else renders() / "cichlid_sketch.jpg"
+    both.save(out, quality=90)
+    print(out)
+
+
+if __name__ == "__main__":
+    main()

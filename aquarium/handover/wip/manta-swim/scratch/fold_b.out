@@ -1,0 +1,173 @@
+#3   0 at +1.0 +0.80 -1.00 head +180 u 0.77 pitch  +0 bank  +45 off 0.0 want -0.28 +0.78 -0.07 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.30 size 1.00 lean -0.01 twist -0.03 pull -0.03 press 0
+#12   0 at +1.0 -0.96 -1.00 head +148 u 0.77 pitch  +0 bank   -0 off 0.0 want -0.28 +0.78 +0.15 +0.00 +0.00 +0.95 +0.00 +0.00 | hz 0.30 size 1.00 lean -0.01 twist -0.03 pull +0.03 press 0
+#24   0 at +1.0 -0.97 -1.00 head +115 u 0.77 pitch  +0 bank   -0 off 0.0 want -0.28 +0.78 +0.15 +0.00 +0.00 +0.95 +0.00 +0.00 | hz 0.30 size 1.00 lean -0.01 twist -0.03 pull +0.03 press 13
+#3   1 at +0.9 +0.70 -0.81 head +180 u 0.48 pitch  +0 bank  +31 off 0.0 want -0.28 +0.78 -0.03 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.30 size 0.88 lean +0.11 twist -0.23 pull +0.00 press 30
+#12   1 at +1.1 -1.00 -0.84 head +147 u 0.49 pitch  -0 bank   -1 off 0.0 want -0.28 +0.78 +0.37 +0.00 +0.00 +0.83 +0.00 +0.00 | hz 0.35 size 0.84 lean -0.11 twist -0.09 pull +0.15 press 22
+#24   1 at +1.3 -0.94 -1.00 head +117 u 0.51 pitch  +0 bank  -11 off 0.0 want -0.28 +0.78 +0.15 +0.00 +0.00 +0.67 +0.00 +0.00 | hz 0.34 size 0.76 lean -0.46 twist -0.09 pull +0.15 press 19
+#3   2 at +0.8 +0.60 -0.81 head -180 u 0.25 pitch  +1 bank  +13 off 0.0 want -0.28 +0.78 -0.00 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.29 size 0.99 lean +0.38 twist -0.19 pull +0.00 press 117
+#12   2 at +1.3 -1.08 -0.79 head +145 u 0.32 pitch  +0 bank   +9 off 0.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +0.95 +0.00 +0.00 | hz 0.37 size 0.90 lean -0.40 twist -0.08 pull +0.15 press 16
+#24   2 at +1.6 -1.00 -0.96 head +124 u 0.39 pitch  +1 bank  -13 off 0.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +0.88 +0.00 +0.00 | hz 0.37 size 0.84 lean -0.42 twist +0.09 pull +0.15 press 0
+#3   3 at +0.6 +0.58 -0.83 head -174 u 0.15 pitch  +0 bank  +11 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.29 size 1.00 lean +0.35 twist -0.50 pull +0.45 press 0
+#12   3 at +1.6 -1.01 -0.80 head +144 u 0.27 pitch  +2 bank   -0 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.37 size 0.95 lean -0.38 twist -0.10 pull +0.17 press 0
+#24   3 at +2.0 -1.06 -0.74 head +129 u 0.40 pitch  +2 bank   -6 off 0.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +0.87 +0.00 +0.00 | hz 0.38 size 0.85 lean -0.42 twist -0.09 pull +0.15 press 39
+#3   4 at +0.4 +0.46 -0.92 head -170 u 0.08 pitch  -0 bank   +8 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist -0.44 pull +0.80 press 0
+#12   4 at +1.9 -1.11 -0.83 head +146 u 0.20 pitch  +2 bank   -2 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.36 size 1.00 lean -0.36 twist +0.26 pull +0.80 press 0
+#24   4 at +2.4 -1.03 -0.90 head +131 u 0.27 pitch  +6 bank  -10 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.38 size 0.99 lean -0.38 twist +0.49 pull +0.80 press 48
+#3   5 at +0.1 +0.33 -0.87 head -172 u 0.07 pitch  +0 bank   -6 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist -0.20 pull +0.80 press 0
+#12   5 at +2.1 -1.22 -0.80 head +148 u 0.16 pitch  +2 bank   +5 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.36 size 1.00 lean -0.35 twist -0.05 pull +0.80 press 89
+#24   5 at +2.7 -1.06 -0.91 head +138 u 0.19 pitch +13 bank   +9 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.37 size 1.00 lean -0.36 twist -0.20 pull +0.47 press 0
+#3   6 at +0.1 +0.30 -0.82 head -174 u 0.05 pitch  +1 bank  -10 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist +0.03 pull +0.80 press 0
+#12   6 at +2.4 -1.23 -0.85 head +147 u 0.14 pitch  +2 bank   -3 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.35 size 1.00 lean -0.34 twist +0.36 pull +0.80 press 50
+#24   6 at +3.0 -0.99 -0.79 head +145 u 0.19 pitch +19 bank  +11 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.36 size 1.00 lean -0.36 twist -0.50 pull +0.16 press 0
+#3   7 at +0.1 +0.18 -0.91 head -174 u 0.05 pitch  +1 bank  -15 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.17 twist +0.46 pull +0.80 press 0
+#12   7 at +2.7 -1.30 -0.94 head +150 u 0.08 pitch  +2 bank   -3 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.34 size 1.00 lean -0.34 twist +0.35 pull +0.80 press 0
+#24   7 at +3.4 -0.86 -0.68 head +149 u 0.21 pitch +24 bank  -14 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.34 size 1.00 lean -0.37 twist -0.50 pull +0.20 press 47
+#3   8 at +0.1 +0.02 -0.84 head -170 u 0.05 pitch  +2 bank  -10 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 0
+#12   8 at +2.9 -1.37 -0.83 head +154 u 0.12 pitch  +1 bank   +1 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.33 size 1.00 lean -0.34 twist +0.15 pull +0.80 press 0
+#24   8 at +3.6 -0.85 -0.60 head +148 u 0.20 pitch +26 bank  -26 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.36 twist -0.50 pull +0.17 press 37
+#3   9 at -0.0 -0.04 -0.81 head -166 u 0.05 pitch  +2 bank   -8 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.01 twist +0.22 pull +0.80 press 12
+#12   9 at +3.1 -1.34 -0.87 head +156 u 0.07 pitch  +0 bank   -5 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.33 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 50
+#24   9 at +3.8 -0.87 -0.64 head +144 u 0.15 pitch +29 bank  -27 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.29 size 1.00 lean -0.35 twist -0.50 pull +0.11 press 0
+#3  10 at -0.2 -0.14 -0.88 head -161 u 0.05 pitch  +2 bank  -10 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist +0.26 pull +0.80 press 0
+#12  10 at +3.2 -1.26 -0.91 head +158 u 0.05 pitch  -1 bank   -5 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 0
+#24  10 at +4.1 -0.82 -0.66 head +143 u 0.15 pitch +31 bank  -31 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.27 size 1.00 lean -0.35 twist -0.50 pull +0.15 press 50
+#3  11 at -0.3 -0.32 -0.86 head -155 u 0.06 pitch  +1 bank  -20 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.25 twist +0.50 pull +0.80 press 13
+#12  11 at +3.3 -1.24 -0.80 head +160 u 0.08 pitch  -1 bank   -1 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean -0.34 twist +0.17 pull +0.80 press 90
+#24  11 at +4.1 -0.74 -0.57 head +146 u 0.13 pitch +34 bank  -18 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.26 size 1.00 lean -0.34 twist -0.50 pull +0.15 press 18
+#3  12 at -0.4 -0.41 -0.83 head -151 u 0.10 pitch  +1 bank  -13 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist +0.39 pull +0.80 press 43
+#12  12 at +3.4 -1.20 -0.82 head +160 u 0.06 pitch  -3 bank   -4 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 28
+#24  12 at +4.1 -0.71 -0.53 head +147 u 0.10 pitch +38 bank  -25 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.25 size 1.00 lean -0.34 twist -0.50 pull +0.15 press 0
+#3  13 at -0.5 -0.48 -0.92 head -148 u 0.05 pitch  +1 bank  -14 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist +0.39 pull +0.80 press 0
+#12  13 at +3.6 -1.26 -0.93 head +161 u 0.05 pitch  -7 bank  -11 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean -0.34 twist +0.50 pull +0.80 press 0
+#24  13 at +4.2 -0.76 -0.58 head +148 u 0.05 pitch +41 bank  -16 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.26 size 1.00 lean -0.34 twist -0.50 pull +0.15 press 0
+#3  14 at -0.5 -0.63 -0.97 head -144 u 0.05 pitch  +3 bank  -24 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.12 twist +0.50 pull +0.80 press 0
+#12  14 at +3.7 -1.34 -0.86 head +166 u 0.05 pitch -11 bank   -5 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 2
+#24  14 at +4.4 -0.79 -0.63 head +153 u 0.05 pitch +43 bank  -25 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.26 size 1.00 lean -0.34 twist -0.50 pull +0.15 press 50
+#3  15 at -0.6 -0.70 -0.88 head -143 u 0.05 pitch  +6 bank  -17 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.03 twist +0.50 pull +0.80 press 42
+#12  15 at +3.9 -1.31 -0.83 head +169 u 0.05 pitch -12 bank   -4 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 50
+#24  15 at +4.4 -0.80 -0.60 head +157 u 0.05 pitch +44 bank  -23 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.27 size 1.00 lean -0.34 twist -0.50 pull +0.15 press 18
+#3  16 at -0.7 -0.75 -0.95 head -143 u 0.05 pitch  +8 bank   -9 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist +0.25 pull +0.80 press 19
+#12  16 at +4.0 -1.18 -1.07 head +173 u 0.05 pitch -12 bank   -9 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.34 twist +0.43 pull +0.80 press 0
+#24  16 at +4.4 -0.81 -0.61 head +160 u 0.05 pitch +45 bank  -27 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.28 size 1.00 lean -0.34 twist -0.50 pull +0.18 press 0
+#3  17 at -0.8 -0.88 -1.02 head -141 u 0.05 pitch +10 bank  -17 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist +0.46 pull +0.79 press 0
+#12  17 at +4.1 -1.15 -0.98 head -179 u 0.05 pitch  -8 bank   -8 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 0
+#24  17 at +4.5 -0.86 -0.66 head +165 u 0.05 pitch +46 bank  -21 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.29 size 1.00 lean -0.34 twist -0.50 pull +0.15 press 33
+#3  18 at -0.9 -0.96 -0.93 head -138 u 0.08 pitch +11 bank  -14 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.19 twist +0.42 pull +0.80 press 50
+#12  18 at +4.1 -1.10 -0.79 head -173 u 0.06 pitch  -6 bank  -11 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.34 twist +0.48 pull +0.80 press 148
+#24  18 at +4.4 -0.84 -0.78 head +171 u 0.05 pitch +46 bank  -18 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.30 size 1.00 lean -0.19 twist -0.50 pull +0.15 press 10
+#3  19 at -1.1 -0.96 -1.10 head -136 u 0.05 pitch +12 bank   -5 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist -0.05 pull +0.77 press 50
+#12  19 at +4.2 -1.09 -0.90 head -168 u 0.05 pitch  -5 bank   -7 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.34 twist +0.40 pull +0.80 press 0
+#24  19 at +4.3 -0.81 -0.75 head +175 u 0.05 pitch +44 bank  -23 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.29 size 1.00 lean +0.31 twist -0.50 pull +0.15 press 0
+#3  20 at -1.4 -1.05 -1.34 head -136 u 0.05 pitch +14 bank   -3 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist -0.08 pull +0.65 press 0
+#12  20 at +4.3 -1.18 -0.97 head -160 u 0.05 pitch  -6 bank   -5 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean -0.17 twist +0.25 pull +0.80 press 0
+#24  20 at +4.3 -0.81 -0.75 head +179 u 0.05 pitch +42 bank  -18 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.28 size 1.00 lean -0.19 twist -0.50 pull +0.15 press 36
+#3  21 at -1.5 -1.11 -1.40 head -135 u 0.05 pitch +18 bank   -8 off 14.0 want +0.28 +0.78 +0.50 +1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist +0.34 pull +0.43 press 0
+#12  21 at +4.1 -1.30 -0.83 head -155 u 0.08 pitch  -9 bank   -3 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.13 twist +0.10 pull +0.80 press 25
+#24  21 at +4.3 -0.78 -0.82 head -174 u 0.05 pitch +39 bank  -22 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.27 size 1.00 lean -0.10 twist -0.50 pull +0.15 press 50
+#3  22 at -1.9 -1.02 -1.46 head -133 u 0.14 pitch +20 bank  +12 off 14.0 want +0.28 +0.78 +0.50 +1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist +0.50 pull +0.43 press 50
+#12  22 at +4.1 -1.26 -0.90 head -153 u 0.05 pitch -10 bank   +6 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist -0.36 pull +0.80 press 0
+#24  22 at +4.1 -0.78 -0.91 head -168 u 0.05 pitch +34 bank  -15 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.25 size 1.00 lean +0.34 twist -0.50 pull +0.15 press 0
+#3  23 at -2.1 -0.96 -1.39 head -129 u 0.20 pitch +22 bank   +8 off 14.0 want +0.28 +0.78 +0.50 +1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.36 twist +0.50 pull +0.38 press 0
+#12  23 at +4.0 -1.26 -0.92 head -155 u 0.05 pitch -10 bank   +7 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist -0.37 pull +0.80 press 0
+#24  23 at +4.0 -0.85 -0.84 head -164 u 0.06 pitch +27 bank  -27 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.24 size 1.00 lean +0.31 twist -0.50 pull +0.17 press 0
+#3  24 at -2.4 -0.87 -1.34 head -123 u 0.23 pitch +26 bank  +11 off 14.0 want +0.28 +0.78 +0.50 +1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.30 size 1.00 lean +0.37 twist +0.50 pull +0.21 press 0
+#12  24 at +3.9 -1.30 -0.77 head -154 u 0.10 pitch -11 bank   +5 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.19 twist -0.27 pull +0.80 press 196
+#24  24 at +3.9 -0.93 -0.74 head -161 u 0.09 pitch +20 bank  -29 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.26 size 1.00 lean -0.28 twist -0.50 pull +0.58 press 86
+#3  25 at -2.6 -0.74 -1.50 head -120 u 0.24 pitch +30 bank  +19 off 14.0 want +0.28 +0.78 +0.50 +1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.29 size 1.00 lean +0.37 twist +0.50 pull +0.04 press 0
+#12  25 at +3.8 -1.25 -0.90 head -154 u 0.05 pitch -12 bank   +6 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist -0.40 pull +0.80 press 0
+#24  25 at +3.7 -0.90 -0.77 head -158 u 0.07 pitch +13 bank  -18 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.29 size 1.00 lean +0.21 twist -0.50 pull +0.80 press 5
+#3  26 at -2.9 -0.67 -1.57 head -118 u 0.22 pitch +32 bank  +28 off 14.0 want +0.28 +0.78 +0.50 +1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.27 size 1.00 lean +0.37 twist +0.50 pull +0.14 press 9
+#12  26 at +3.7 -1.24 -1.09 head -156 u 0.05 pitch -16 bank  +14 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist -0.50 pull +0.80 press 68
+#24  26 at +3.4 -0.97 -0.84 head -159 u 0.07 pitch  +4 bank   -9 off 14.0 want -0.28 +0.78 +0.50 -1.00 +0.00 +1.00 +0.00 +1.00 | hz 0.30 size 1.00 lean +0.34 twist -0.50 pull +0.80 press 0
+#3  27 at -3.1 -0.62 -1.54 head -115 u 0.23 pitch +33 bank  +30 off 13.7 want +0.28 +0.78 +0.12 +0.00 +0.00 +1.00 +1.00 +0.00 | hz 0.30 size 0.95 lean +0.54 twist +0.27 pull +0.26 press 0
+#12  27 at +3.6 -1.25 -1.03 head -159 u 0.05 pitch -19 bank   +6 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.31 size 1.00 lean +0.34 twist -0.40 pull +0.80 press 26
+#24  27 at +3.2 -1.12 -0.73 head -165 u 0.11 pitch  -4 bank  -14 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.32 size 1.00 lean +0.34 twist -0.08 pull +0.80 press 61
+#3  28 at -3.4 -0.56 -1.57 head -107 u 0.25 pitch +30 bank  +29 off 12.7 want +0.25 +0.78 +0.12 +0.00 +0.00 +1.00 +1.00 +0.00 | hz 0.37 size 0.72 lean +0.60 twist -0.29 pull +0.22 press 0
+#12  28 at +3.4 -1.26 -0.87 head -159 u 0.10 pitch -20 bank   +5 off 13.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.32 size 1.00 lean +0.34 twist -0.27 pull +0.56 press 28
+#24  28 at +3.2 -1.15 -0.72 head -173 u 0.06 pitch -13 bank   -2 off 13.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.38 size 0.76 lean -0.17 twist +0.00 pull +0.36 press 0
+#3  29 at -3.7 -0.46 -1.65 head  -92 u 0.30 pitch +26 bank  +30 off 11.7 want +0.01 +0.78 +0.12 +0.00 +0.00 +1.00 +1.00 +0.00 | hz 0.41 size 0.70 lean +0.60 twist -0.32 pull -0.31 press 0
+#12  29 at +3.3 -1.31 -0.78 head -161 u 0.11 pitch -21 bank   +5 off 12.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.32 size 1.00 lean +0.34 twist -0.27 pull +0.56 press 0
+#24  29 at +3.2 -1.21 -0.82 head +178 u 0.05 pitch -20 bank   +8 off 12.1 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.35 size 0.93 lean -0.16 twist -0.27 pull +0.56 press 46
+#3  30 at -4.1 -0.35 -1.94 head  -74 u 0.37 pitch +22 bank  +31 off 10.7 want -0.00 +0.78 +0.12 +0.00 +0.00 +1.00 +1.00 +0.00 | hz 0.43 size 0.70 lean +0.60 twist -0.34 pull -0.22 press 0
+#12  30 at +3.2 -1.36 -0.78 head -163 u 0.08 pitch -20 bank   -5 off 11.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.32 size 1.00 lean +0.34 twist -0.07 pull +0.56 press 128
+#24  30 at +3.3 -1.32 -0.76 head +171 u 0.07 pitch -21 bank   +4 off 11.1 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.33 size 1.00 lean -0.28 twist -0.17 pull +0.56 press 448
+#3  31 at -4.2 -0.28 -2.34 head  -52 u 0.39 pitch +18 bank  +38 off 9.7 want -0.00 +0.78 +0.12 +0.00 +0.00 +1.00 +1.00 +0.00 | hz 0.44 size 0.70 lean +0.60 twist -0.40 pull -0.12 press 0
+#12  31 at +2.9 -1.28 -0.82 head -163 u 0.05 pitch -19 bank   +4 off 10.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.32 size 1.00 lean +0.34 twist -0.27 pull +0.56 press 50
+#24  31 at +3.5 -1.29 -0.84 head +167 u 0.05 pitch -20 bank   -4 off 10.1 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.33 size 1.00 lean -0.34 twist +0.27 pull +0.56 press 50
+#3  32 at -4.1 -0.39 -2.89 head  -32 u 0.48 pitch +11 bank  +26 off 8.7 want +0.01 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.39 size 0.88 lean +0.22 twist -0.23 pull +0.00 press 0
+#12  32 at +2.8 -1.24 -0.96 head -163 u 0.05 pitch -18 bank   +5 off 9.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.32 size 1.00 lean +0.34 twist -0.27 pull +0.56 press 0
+#24  32 at +3.6 -1.25 -1.06 head +167 u 0.05 pitch -18 bank   -5 off 9.1 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.32 size 1.00 lean -0.34 twist +0.27 pull +0.56 press 0
+#3  33 at -3.7 -0.42 -3.56 head  -15 u 0.61 pitch  +7 bank  +17 off 7.7 want +0.01 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.35 size 0.94 lean -0.37 twist -0.45 pull -0.17 press 0
+#12  33 at +2.6 -1.29 -0.89 head -163 u 0.05 pitch -17 bank   -4 off 8.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.31 size 1.00 lean +0.34 twist -0.13 pull +0.54 press 0
+#24  33 at +3.7 -1.26 -1.00 head +166 u 0.05 pitch -14 bank   +2 off 8.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.32 size 1.00 lean -0.38 twist +0.01 pull +0.41 press 0
+#3  34 at -3.2 -0.48 -4.28 head   -0 u 0.75 pitch  +3 bank   +9 off 6.7 want +0.03 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.36 size 0.93 lean -0.27 twist -0.15 pull -0.13 press 0
+#12  34 at +2.3 -1.26 -0.81 head -161 u 0.11 pitch -14 bank   -1 off 7.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.32 size 1.00 lean +0.34 twist -0.20 pull +0.43 press 50
+#24  34 at +4.1 -1.21 -0.77 head +161 u 0.18 pitch  -9 bank   -4 off 7.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.38 size 0.74 lean -0.60 twist +0.00 pull +0.20 press 50
+#3  35 at -2.6 -0.83 -5.03 head   +9 u 0.88 pitch  -2 bank   +3 off 5.7 want +0.03 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.41 size 0.99 lean +0.21 twist -0.06 pull +0.80 press 0
+#12  35 at +2.1 -1.28 -0.94 head -159 u 0.05 pitch -14 bank   +6 off 6.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.38 size 0.75 lean -0.22 twist +0.00 pull +0.41 press 0
+#24  35 at +4.4 -1.30 -0.83 head +154 u 0.17 pitch  -7 bank   +0 off 6.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.42 size 0.70 lean -0.60 twist +0.00 pull +0.15 press 0
+#3  36 at -2.2 -0.70 -5.61 head  +15 u 0.80 pitch  +3 bank   +3 off 4.7 want +0.03 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.44 size 0.98 lean +0.38 twist -0.03 pull +0.23 press 0
+#12  36 at +1.9 -1.35 -0.88 head -157 u 0.11 pitch -13 bank  +15 off 5.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.42 size 0.70 lean -0.60 twist -0.02 pull +0.37 press 17
+#24  36 at +4.7 -1.31 -0.91 head +147 u 0.17 pitch  -5 bank   -1 off 5.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.43 size 0.70 lean -0.60 twist +0.00 pull +0.15 press 50
+#3  37 at -1.9 -0.32 -6.16 head  +19 u 0.75 pitch +11 bank   +1 off 3.7 want +0.03 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.40 size 0.96 lean +0.12 twist +0.13 pull -0.54 press 0
+#12  37 at +1.8 -1.28 -0.81 head -159 u 0.09 pitch -10 bank   -3 off 4.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.43 size 0.70 lean -0.60 twist +0.00 pull +0.22 press 168
+#24  37 at +5.1 -1.35 -1.00 head +143 u 0.19 pitch  -4 bank   -6 off 4.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.44 size 0.70 lean -0.60 twist +0.00 pull +0.15 press 0
+#3  38 at -1.6 -0.14 -6.66 head  +20 u 0.68 pitch +12 bank   +0 off 2.7 want +0.01 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.37 size 1.00 lean +0.29 twist +0.02 pull -0.35 press 0
+#12  38 at +1.5 -1.21 -0.78 head -172 u 0.05 pitch  -8 bank  -16 off 3.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.44 size 0.70 lean -0.60 twist +0.03 pull +0.16 press 28
+#24  38 at +5.5 -1.41 -0.91 head +136 u 0.29 pitch  -4 bank   +2 off 3.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.45 size 0.70 lean -0.60 twist +0.00 pull +0.15 press 50
+#3  39 at -1.1 -0.28 -7.68 head  +22 u 0.92 pitch  +6 bank   -4 off 1.7 want -0.06 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.36 size 0.95 lean -0.05 twist -0.19 pull +0.17 press 0
+#12  39 at +1.5 -1.14 -0.94 head +172 u 0.05 pitch -13 bank  -24 off 2.0 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.45 size 0.70 lean -0.60 twist +0.20 pull +0.36 press 4
+#24  39 at +6.0 -1.38 -1.08 head +132 u 0.32 pitch  -2 bank   -9 off 2.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.45 size 0.70 lean -0.60 twist +0.00 pull +0.15 press 0
+#3  40 at -0.6 -0.39 -8.92 head  +21 u 1.14 pitch  +3 bank  -15 off 0.7 want -0.13 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.37 size 0.93 lean +0.04 twist -0.08 pull +0.42 press 0
+#12  40 at +1.6 -1.18 -1.26 head +165 u 0.05 pitch -19 bank  -15 off 1.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.39 size 0.92 lean -0.34 twist +0.27 pull +0.56 press 16
+#24  40 at +6.5 -1.45 -1.00 head +129 u 0.36 pitch  -4 bank   +5 off 1.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.45 size 0.70 lean -0.60 twist +0.00 pull +0.15 press 8
+#3  41 at -0.3 -0.16 -10.08 head  +18 u 1.17 pitch  +6 bank  -22 off 13.7 want -0.17 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.36 size 0.93 lean -0.10 twist -0.05 pull +0.23 press 0
+#12  41 at +1.9 -1.27 -1.27 head +160 u 0.05 pitch -23 bank   +2 off 0.0 want +0.00 +0.78 +0.45 +0.00 +0.00 +0.95 +0.00 +0.00 | hz 0.35 size 1.00 lean -0.34 twist +0.11 pull +0.56 press 18
+#24  41 at +7.1 -1.41 -1.11 head +126 u 0.40 pitch  -5 bank   -8 off 0.1 want -0.28 +0.78 +0.45 +0.00 +0.00 +1.00 -1.00 +0.00 | hz 0.44 size 0.80 lean -0.43 twist +0.06 pull +0.15 press 50
+#3  42 at -0.2 +0.06 -11.06 head  +15 u 1.09 pitch  +8 bank  -17 off 12.7 want -0.11 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.35 size 0.93 lean -0.23 twist +0.01 pull -0.03 press 0
+#12  42 at +2.0 -1.25 -1.28 head +155 u 0.05 pitch -22 bank   -7 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.33 size 1.00 lean -0.34 twist +0.41 pull +0.80 press 0
+#24  42 at +7.4 -1.47 -1.19 head +128 u 0.30 pitch  -7 bank   +2 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.41 size 0.98 lean -0.39 twist +0.11 pull +0.80 press 0
+#3  43 at -0.1 +0.16 -11.88 head  +13 u 0.96 pitch  +9 bank  -17 off 11.7 want -0.17 +0.78 +0.13 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.36 size 0.95 lean -0.46 twist -0.26 pull +0.09 press 0
+#12  43 at +2.2 -1.29 -1.24 head +157 u 0.08 pitch -19 bank   -8 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.33 size 1.00 lean -0.34 twist +0.44 pull +0.80 press 0
+#24  43 at +7.7 -1.45 -1.13 head +128 u 0.29 pitch  -5 bank   -0 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.39 size 1.00 lean -0.39 twist +0.28 pull +0.80 press 50
+#3  44 at -0.1 +0.32 -12.71 head  +10 u 0.91 pitch +10 bank  -17 off 10.7 want -0.05 +0.78 +0.10 +0.00 +0.00 +1.00 +0.00 +0.00 | hz 0.36 size 0.96 lean -0.06 twist +0.39 pull -0.20 press 0
+#12  44 at +2.4 -1.36 -1.05 head +161 u 0.15 pitch -17 bank   -6 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.33 size 1.00 lean -0.35 twist +0.40 pull +0.80 press 33
+#24  44 at +8.0 -1.30 -0.98 head +131 u 0.32 pitch  -2 bank   -4 off 14.0 want +0.00 +0.78 +0.50 +0.00 +0.00 +1.00 +0.00 +1.00 | hz 0.38 size 1.00 lean -0.40 twist +0.38 pull +0.80 press 0
+free 23 of 36, half of them by 31 s; pressed 18 s each
+head pitch bank height | 3 m off and swimming after s | pressed s in all | a wing's end past the glass, m
+ 180    0    0 -1.0 | 42 | 29.2 | +0.30
+ 180    0    0 +0.8 | 44 | 21.8 | +0.31
+ 180    0   45 -1.0 | 28 | 16.5 | +0.00
+ 180    0   45 +0.8 | 32 | 8.8 | +0.00
+ 180    0  -45 -1.0 | never | 26.0 | +0.19
+ 180    0  -45 +0.8 | 42 | 21.7 | +0.20
+ 180  -40    0 -1.0 | never | 31.4 | +0.00
+ 180  -40    0 +0.8 | 25 | 7.7 | +0.09
+ 180  -40   45 -1.0 | 41 | 18.5 | +0.25
+ 180  -40   45 +0.8 | never | 18.4 | +0.46
+ 180  -40  -45 -1.0 | never | 29.9 | +0.00
+ 180  -40  -45 +0.8 | 22 | 7.1 | +0.09
+ 148    0    0 -1.0 | never | 24.5 | +0.04
+ 148    0    0 +0.8 | 25 | 6.3 | +0.00
+ 148    0   45 -1.0 | 18 | 8.3 | +0.21
+ 148    0   45 +0.8 | 28 | 27.7 | +0.28
+ 148    0  -45 -1.0 | never | 22.7 | +0.03
+ 148    0  -45 +0.8 | 27 | 10.5 | +0.10
+ 148  -40    0 -1.0 | never | 26.4 | +0.29
+ 148  -40    0 +0.8 | 25 | 10.5 | +0.00
+ 148  -40   45 -1.0 | never | 27.0 | +0.10
+ 148  -40   45 +0.8 | 29 | 10.1 | +0.06
+ 148  -40  -45 -1.0 | never | 24.7 | +0.19
+ 148  -40  -45 +0.8 | 18 | 4.0 | +0.15
+ 115    0    0 -1.0 | never | 25.6 | +0.08
+ 115    0    0 +0.8 | 24 | 20.2 | +0.20
+ 115    0   45 -1.0 | 14 | 3.2 | +0.04
+ 115    0   45 +0.8 | 30 | 10.8 | +0.01
+ 115    0  -45 -1.0 | never | 24.6 | +0.11
+ 115    0  -45 +0.8 | 12 | 2.3 | +0.11
+ 115  -40    0 -1.0 | never | 28.2 | +0.08
+ 115  -40    0 +0.8 | 27 | 7.8 | +0.17
+ 115  -40   45 -1.0 | never | 26.5 | +0.17
+ 115  -40   45 +0.8 | 25 | 9.0 | +0.10
+ 115  -40  -45 -1.0 | 8 | 30.7 | +0.26
+ 115  -40  -45 +0.8 | 15 | 2.0 | +0.14

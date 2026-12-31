@@ -42,12 +42,12 @@ URLs, JSON or ids:
    (the lamps it lists, from one shared fixtures poll). Screens or lamps in no room go in an
    **Other** section at the end; a room with nothing to show is left out. Without `status.rooms` (an older
    room_service) the page shows one flat **Screens** list and **Lights**, as before. There is no blinds view yet.
-   **Throttle GPU** (owner, 4 Dec; `ThrottleGpu.tsx`): the first row of the Screens fold, above the screen cards,
+   **Throttle GPU** (owner, 4 Dec; `ThrottleGpu.tsx`): in the Look fold with the director's controls (owner, 23 Dec),
    a switch that starts off. On = the screens' own picks take the scenes and effects that are heavy on the room's
    slowest graphics card far less often (the renderer's `throttle.py`, `GET`/`PUT /renderer/api/throttle`; the
    numbers are `config/live/throttle_gpu.json`); ones rated 3★ or more in the Scene library are left alone, nothing
-   is banned, and a person can still pick anything. Its line says how many it turns down; the fold's closed
-   summary ends "· Throttle GPU on" while it is on. `/room#screens` opens the fold.
+   is banned, and a person can still pick anything. The Look fold's closed summary ends "· Throttle GPU on" while
+   it is on.
    **Screens**: one card per screen with its name (`status.screens.<id>.name`, the site config's) and its state in words: "Showing
    art", "Live · Fractal zoom", "Switching to live…", "Going back to art…", "Waiting to go
    live… · Can't go live yet", "Problem — tap for details". The state wraps rather than
@@ -234,11 +234,12 @@ Use it from the LAN address. room_service is not exposed through ngrok. Over HTT
 
 | Action | Call |
 |---|---|
-| Mode button | `PUT /api/v1/mode {mode}`; the newest tap wins, and one the room doesn't answer is sent again every 2 s for a minute. Tapping the current mode applies it again. |
+| Mode button | `PUT /api/v1/mode {mode}`; the newest tap wins, and one the room doesn't answer is sent again every 2 s for a minute. Tapping the current mode applies it again. A hold on a tile lists the mode's scenes; a pick adds `scene`: this switch starts on it instead of the mode's own. |
 | Add, duplicate, move, delete a mode | `GET /api/v1/room/config`, then `PUT /api/v1/room/config {config, base_revision, note}`; undo of a delete puts the previous file back with the delete's revision |
 | Go live | `PUT /api/v1/screens/{id} {desired: {live: {scene, transitions: {in, out}, profile?}}}` |
 | Back to art | `PUT /api/v1/screens/{id} {desired: "art"}` |
 | Parameter edit while live | `PATCH /api/v1/screens/{id}/live {params}`. Changes are batched and sent at most every 200 ms, with **at most one request in flight**. Edits made meanwhile merge into the next request, so a slow room_service or stream_service never builds a backlog of stale values. Order is kept, and the last value always goes. **Reset** sends the preset's value back, because PATCH merges. |
+| A scene's own settings (the mode's panel, and the screen's card) | `PATCH /api/v1/scenes/<scene>/settings` `{set: {…}}` or `{reset: true}`: one request in flight, at most one per 200 ms, always the last value. room_service keeps them for the scene, for the whole site; the page reads them from `status.scene_settings`. Choosing a sibling scene is a cue to each live screen in the room. Without `scene_settings` in the status (an older room_service) the panel shows only the scenes. |
 | Switch scene while live | Picking a scene in the picker sends `POST /api/v1/screens/{id}/cue {to: <preset name or {source}>, transition?, at}` straight away (`transition` only when one is chosen; `at` is `beat` with **On the beat**). room_service records it in the desired state. Without the live routes the page falls back to `PATCH /api/v1/screens/{id}/live {scene, transition: <in transition>}`. The new scene starts from its preset values, and its parameters can then be changed live. If the switch is refused, the picker goes back. |
 | Library, thumbnails | `GET /api/v1/library` with the catalog (and again 2 s after a `catalog.changed` stream event); thumbnails are `<img src>` to `/api/v1/thumb/<plug-in>.png?v=…`. A 404 on the library means an older room_service: the page keeps the plain selects and hides the live controls. |
 | The look | `GET /api/v1/screens/{id}/look` when the screen's session changes, 350 ms after any stream event for that session (scene, cue, effects, director, palette, state), and every 20 s. |
@@ -311,12 +312,17 @@ A room with `"own_modes": true` in rooms.json is a mode zone in room_service (se
 with their own modes"). room_service's status then lists it under `zones` (absent otherwise), and its switches come
 as `room_mode.transition` events (`data.room`); `mode.transition` is always the site's. On this page:
 
-- The site's modes (Auto above them) get a caption naming the rooms they cover ("Drawing room"). Under them, each
-  zone has its own mode strip under its room's name (`ZoneModes.tsx`): the same tiles, progress line, Edit modes and
-  mode editor, on the room's own modes file, and no Auto row (Auto switches the site's modes).
+- **Which room** (`components/room/RoomSelect.tsx`; owner, 23 Dec: "live mode is per room (or per screen) not global"):
+  the room's name starts the header's status line as a small drop-down, each room with its mode and "Live" while one of
+  its screens is; the same drop-down is beside "Go to" in the app menu. What belongs to a room below it is the
+  picked room's: its modes and their panel, Look's live card, Sonos, Screens, Lights, today's art. Listening and the
+  piano are the house's. The site's rooms have the Auto row (Auto switches the site's modes); a zone has its own mode
+  strip, on its own modes file (`ZoneModes.tsx`).
+- The pick is remembered on the device (`components/room/roomPick.ts`) and shared with the mode menu in every page's
+  header, which switches that room, names it, and lists the others at its end. `/room?screen=<id>` picks that screen's room.
 - Look says which rooms the show plays in (also when a room has `"show": false` and no zone).
 - Settings › Room & modes gets a "Whose modes" picker that switches the group to a zone's modes file.
-- The nav's mode menu and the header line stay on the site's mode.
+- The header line is about the picked room.
 
 `RoomApi.forRoom(room)` is the same client with the modes calls (modes, setMode, roomConfig, saveRoomConfig,
 validateConfigUrl, describe) naming that room (`?room=`, or `room` in PUT /api/v1/mode's body). `ModeSwitcher` and
@@ -334,10 +340,12 @@ are made and the page is as before (`zones.test.ts`).
 | `api.ts` | `RoomApi` fetch client, URL storage, error explanations |
 | `types.ts` | LIVE_V1 §1.1 and §3 types (tolerant of added fields) |
 | `catalog.ts` | Picker choices, schema defaults, spec building |
-| `zones.ts`, `ZoneModes.tsx` | Mode zones: the captions, the transition tracking shared with the site's, and a zone's own mode strip with its editor |
+| `zones.ts`, `ZoneModes.tsx` | Mode zones: the rooms to pick from, the captions, the transition tracking shared with the site's, and a zone's own mode strip with its editor |
 | `ModeSwitcher.tsx`, `EditModesSheet.tsx` | Mode tiles, the More tile and Edit modes (duplicate, move, delete with undo), the progress line and its step list (also used by the menu) |
 | `modeWords.ts` | What a mode changes in the room, in words from describe: the tiles' line, the progress line's "glitterball starting", the menu's "not connected yet" sentences, steps in words |
-| `ScreenCard.tsx` | One screen: status in words, inline core controls (hidden Cancel while a mode change owns the go-live), the "More" unroll |
+| `ModePanel.tsx`, `panelData.ts` | The panel under the mode tiles, from data only: each room showing a scene a mode holds (`tags.auto: false` and `tags.modes`) gets its sibling scenes, as a drop-down (each with its own picture, or its name alone until it has one), that scene's settings and a link to all of them ("All settings": the renderer's `scene-settings.html`), then the mode's own `panel` items from modes.json: room targets, or a block. `BLOCKS` maps a block's name to its component, the only place a new block needs code. |
+| `useSceneSettings.ts`, `settingsWriter.ts`, `useTargetValue.ts` | The panel's values: scene settings held and sent, and a room target's value |
+| `ScreenCard.tsx` | One screen: its picture (while live, a small one of what is on it now, every few seconds: `useLiveStill.ts`), status in words, the FPS button while live (`diag.<screen>`), inline core controls (hidden Cancel while a mode change owns the go-live), the "More" unroll |
 | `useScreenControls.ts` | A screen's live-control state: form, desired-state sync, Go live / Back to art / scene switch, batched live PATCH (kept in the always-mounted card, so it survives "More" closing) |
 | `LiveControls.tsx` | `CoreControls` and `GoLiveRow` (inline), `LiveSettingsPanel` and `ScenePanel` (in "More"), and the plain selects |
 | `LivePanel.tsx` | The live controls: `SceneButton`, `ScenePicker`, `PickingRows` (Scenes and Effects, How many, energy), the effect chips, sheet and picker, `ColoursRow`, `LookControls` (a screen's) and `LookSettings` (under "More") |

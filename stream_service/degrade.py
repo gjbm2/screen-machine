@@ -2,7 +2,8 @@
 
 One per session, where its Engine runs (renderer.py: the render worker for ``workers: proc`` screens, the service
 otherwise), on the render thread at a frame boundary.  Every DECIDE_S it reads the last second of the engine's frame
-records and decides with arithmetic only.  Per output slot (means, ms) it knows:
+records and decides with arithmetic only.  Per output slot (means, ms, of what a slot of its kind, drawn or held,
+typically takes: one that took more than STALL_X times its kind's median counts as that much) it knows:
   * host: the render thread's wall time per rendered slot (own CPU + run-queue wait + blocked: GIL, locks, syscalls);
   * gpu:  the frame's GPU span where it outlasted the host's submit by GPU_MARGIN_MS (real GPU work; a shorter span is
           the GPU waiting on the host);
@@ -26,9 +27,15 @@ and an encoder that cannot keep up get it at once.  A profile with ``patience_s`
 page) waits that long for all of them.  The why is the busiest stage, except that an encode stage with at least ENC_RUNQ_SHARE of the encode thread's time
 in the run queue, or with NVENC itself under NVENC_BUSY (NVML, read once a second off the render thread), is the host's ("computer busy", 21 Oct: NVENC was 29-46% busy while the box ran at load 40-53 on
 20 vCPUs); the step taken is the same.  None left: it stays where it is (``floor``).  Down at most once a second: the window after a change starts at the
-change.  Up: the last step on comes off once its projection (the load without it, from the same numbers) has stayed
-under UP_LOAD for its UP_WAIT_S (fps 30 s) and as long since the last change.  A step that has to come back on within
-SETTLE_S of coming off doubles its wait (up to WAIT_MAX_X); one that stays off that long starts again from 1x.  Frozen
+change.  Up: the last step on comes off after UP_WAIT_S with no overloaded second and as long since the last change:
+a try.  The projection (the load without the step, from the same numbers) does not stand in its way unless the work is
+hopelessly over (TRY_LOAD): it was a gate till 24 Dec, and a scene that spends the time it is given (the log fire: more
+physics steps at 30 fps) read 1.0-1.1 of a 60 fps period for good, never tried, though it fitted (owner: "the 30fps cap
+is broken. why isn't it adaptive?") ("we should be opportunistic about frame rate"; owner, 23 Dec: "why does it stick at 30fps rather than being more ambitious": the log fire on
+the P4000, 13.8 ms a frame, was 0.82 of a 60 fps period, over the old 0.7, so one busy second at its start held it at 30
+for good; and a scene that steps its own time does less a frame at 60 than the projection says).  A step that has to come
+back on within SETTLE_S of coming off doubles its wait (up to WAIT_MAX_X); one that stays off that long starts again from
+1x.  Frozen
 (no change, windows restart) across the entry (until the master bus is fully open) and the exit.  It never stops a
 stream and never refuses: every step keeps the stream playing.
 
@@ -54,13 +61,17 @@ STEPS = ("scene_rate", "fps")
 WHY = {"host": "computer busy", "gpu": "GPU busy", "enc": "encoder busy", "fallback": "encoder fell back"}
 DECIDE_S = 1.0          # decisions per second, each over the last second
 DOWN_LOAD = 0.95        # a stage this busy in both halves of a second: one step down
-UP_LOAD = 0.7           # a step comes off only if the projection without it is under this share of the period
-REPEAT_SHARE = 0.05     # ... or this share of the slots repeated (at least 2)
+TRY_LOAD = 1.5          # a step is tried off unless the projection without it is this far over the period
+REPEAT_SHARE = 1 / 3     # ... or this share of the slots repeated (at least 2).  0.05 till 24 Dec: 57 new frames of 60
+#                         were cut to 30.  Half rate only gains once near half the slots are lost anyway
+STALL_X = 2.0           # a slot this many times its kind's median was held up (the PC starved the thread for 20-200 ms):
+#                         not what the work costs, and half rate does not cure it (24 Dec: the bonfire, 12-13 ms of GPU
+#                         work on a PC at 100 % CPU, was cut to 15 fps by the mean of a second with a few such slots)
 LATE_SHARE = 0.25       # ... or started more than a period late
 MIN_SLOTS = 3           # a half with fewer slots says nothing
-UP_WAIT_S = {"scene_rate": 10.0, "fps": 30.0}
+UP_WAIT_S = {"scene_rate": 5.0, "fps": 5.0}
 SETTLE_S = 60.0
-WAIT_MAX_X = 8
+WAIT_MAX_X = 16         # (a try that keeps failing: every 80 s)
 GPU_MARGIN_MS = 1.0     # as guard.GPU_BOUND_MARGIN_MS: a span this much over the host's submit is real GPU work
 ENC_RUNQ_SHARE = 0.5    # the encode stage busiest with this share of its thread's time runnable, not running: "host"
 NVENC_BUSY = 0.85       # ... or with NVENC itself (NVML) under this share busy: "host" too
@@ -102,49 +113,51 @@ class Window:
         return min(1.0, self.enc_runq_ms / self.enc_ms) if self.enc_ms > EPS else 0.0
 
 
+def typical(xs: list) -> float:
+    """The mean, with the slots that were held up (over STALL_X times the median) counted as STALL_X times it."""
+    if not xs:
+        return 0.0
+    top = STALL_X * sorted(xs)[len(xs) // 2]
+    return sum(min(x, top) for x in xs) / len(xs)
+
+
 def window(recs: Iterable[Any], period_ms: float) -> Window:
     """renderer._Rec rows -> a Window.  Host and GPU are over rendered slots (a repeat renders nothing), the encoder
     over every slot it has taken; the GPU span of a frame still on the GPU is not known yet and is left out."""
     w = Window()
-    host = cpu = runq = blk = gpu = enc = erq = wait = dh = dg = 0.0
-    n_gpu = n_enc = nd = ndg = 0
+    cpu = runq = blk = erq = wait = 0.0
+    host: tuple = ([], [])                  # (drawn, held)
+    gpu: tuple = ([], [])
+    enc: list = []
     for r in recs:
         w.slots += 1
         if r.slip_ms > period_ms:
             w.late += 1
         wait += r.wait_ms or 0.0
         if r.write_ms is not None:
-            enc += r.write_ms
+            enc.append(r.write_ms)
             erq += r.enc_runq_ms or 0.0
-            n_enc += 1
         if r.repeat:
             w.repeats += 1
             continue
         w.rendered += 1
         h = r.host_ms or 0.0
-        host += h
+        host[bool(r.held)].append(h)
         cpu += r.cpu_ms or 0.0
         runq += r.runq_ms or 0.0
         blk += r.blocked_ms or 0.0
-        g = None
         if r.render_ms is not None:
-            g = r.render_ms if r.render_ms > h + GPU_MARGIN_MS else 0.0
-            gpu += g
-            n_gpu += 1
-        if not r.held:
-            dh += h
-            nd += 1
-            if g is not None:
-                dg += g
-                ndg += 1
+            gpu[bool(r.held)].append(r.render_ms if r.render_ms > h + GPU_MARGIN_MS else 0.0)
     k = max(1, w.rendered)
-    w.host_ms, w.cpu_ms, w.runq_ms, w.blocked_ms = host / k, cpu / k, runq / k, blk / k
-    w.gpu_ms = gpu / n_gpu if n_gpu else 0.0
-    w.enc_ms = enc / n_enc if n_enc else 0.0
-    w.enc_runq_ms = erq / n_enc if n_enc else 0.0
+    (hd, hh), (gd, gh) = ([typical(x) for x in host], [typical(x) for x in gpu])
+    w.host_ms = (hd * len(host[0]) + hh * len(host[1])) / k
+    w.cpu_ms, w.runq_ms, w.blocked_ms = cpu / k, runq / k, blk / k
+    w.gpu_ms = (gd * len(gpu[0]) + gh * len(gpu[1])) / max(1, len(gpu[0]) + len(gpu[1]))
+    w.enc_ms = typical(enc)
+    w.enc_runq_ms = min(w.enc_ms, erq / len(enc)) if enc else 0.0
     w.wait_ms = wait / max(1, w.slots)
-    w.drawn_host_ms = dh / nd if nd else None
-    w.drawn_gpu_ms = dg / ndg if ndg else None
+    w.drawn_host_ms = hd if host[0] else None
+    w.drawn_gpu_ms = gd if gpu[0] else None
     return w
 
 
@@ -189,7 +202,7 @@ class Controller:
         self.changed_at: Optional[float] = None    # pace clock
         self.since: Optional[float] = None         # wall clock of the last change
         self.window_from: Optional[float] = None   # decisions read records from here on (a change, an unfreeze)
-        self.ok_since: Optional[float] = None      # the last step's projection under UP_LOAD since
+        self.ok_since: Optional[float] = None      # no overloaded second (nor a hopeless projection) since
         self.over_since: Optional[float] = None    # overloaded (both halves) in every decision since
         self.mult = {s: 1 for s in STEPS}
         self.off_at: dict[str, float] = {}         # when a step last came off
@@ -197,6 +210,7 @@ class Controller:
         self.floor = False                         # overloaded with no step left
         self.load: Optional[dict] = None
         self.downs = self.ups = self.failed_ups = 0
+        self.own_div = 1                           # the scene's own rate_div at the last decision
         self.room: tuple = ()                      # the room's floor: steps its other screens took (set_room)
         self.room_why: Optional[str] = None        # ... in words ("in step with south-screen (GPU busy)")
 
@@ -232,8 +246,14 @@ class Controller:
             self.frozen, self.window_from, self.ok_since, self.over_since = True, now, None, None
             return None
         if self.frozen:                           # just opened: a whole second from here before anything
+            self.own_div = ctx.own_div
             self.frozen, self.window_from, self.ok_since, self.over_since = False, now, None, None
             return None
+        if ctx.own_div != self.own_div:           # the scene changed its own rate: judge it by a second at that rate
+            slower, self.own_div = ctx.own_div > self.own_div, ctx.own_div
+            if slower:                            # (24 Dec: both halved within 0.2 s of each other, 60 -> 15 fps)
+                self.window_from, self.over_since = now, None
+                return None
         if self.window_from is not None and now - self.window_from < DECIDE_S - EPS:
             return None
         mid = now - DECIDE_S / 2
@@ -271,7 +291,7 @@ class Controller:
             self.ok_since = None
             return None
         last = self.steps[-1]
-        if self.project(last, whole, ctx, period_ms) >= UP_LOAD:
+        if self.project(last, whole, ctx, period_ms) >= TRY_LOAD:
             self.ok_since = None
             return None
         if self.ok_since is None:

@@ -47,7 +47,7 @@ from stream_service.gpu import raw_module
 from stream_service.plugins._lib.cuda import HELPERS, launch_2d
 from stream_service.plugins._lib.palettes import palette_coeffs
 from stream_service.plugins._lib.params import enum, num, standard_scene_params
-from stream_service.plugins._lib.upsample import internal_size
+from stream_service.plugins._lib.upsample import SHARP, internal_size
 from stream_service.plugins.base import Source
 
 log = logging.getLogger("stream_service.plugins.piano_strings")
@@ -129,7 +129,7 @@ def _layout(aspect: float, persp: float) -> tuple[np.ndarray, dict]:
     return crs, {"k": k, "z_top": z_top, "xt0": xt0, "spt": spt, "xb0": xb0, "spb": spb}
 
 
-_SRC = HELPERS + r"""
+_SRC = HELPERS + SHARP + r"""
 #define NB """ + str(NB) + r"""
 #define NT """ + str(NT) + r"""
 #define PB0 """ + str(LOW) + r"""
@@ -586,7 +586,7 @@ void compose(uchar4* __restrict__ out, const uchar4* __restrict__ buf, const flo
     const int W = (int)P[14], H = (int)P[15], w = (int)P[12], h = (int)P[13];
     const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= W || y >= H) return;
-    const float4 b = (w == W && h == H) ? ld(buf, x, y, w, h) : bilin(buf, (x + 0.5f) * w / W, (y + 0.5f) * h / H, w, h);
+    const float4 b = (w == W && h == H) ? ld(buf, x, y, w, h) : sharp_up(buf, x, y, w, h, W, H);
     float3 c = mk(b.x, b.y, b.z) * (1.f / 255.f);
     const float sx = (x + 0.5f) / H, v = 1.f - (y + 0.5f) / H;
     float X, Z;

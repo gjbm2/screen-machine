@@ -14,16 +14,23 @@ export interface SceneTagIndex {
   facets: Record<string, Record<string, number>>;
 }
 
+/** A scene's tags as words by facet. */
+export function tagWords(tags: Record<string, unknown> | undefined): Record<string, string[]> {
+  const words: Record<string, string[]> = {};
+  for (const [facet, v] of Object.entries(tags ?? {})) {
+    const list = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && x !== "");
+    if (list.length) words[facet] = list;
+  }
+  return words;
+}
+
 export function buildTagIndex(catalog: Catalog | null): SceneTagIndex {
   const scenes: SceneTagIndex["scenes"] = [];
   const facets: SceneTagIndex["facets"] = {};
   for (const [name, p] of Object.entries(catalog?.presets?.scenes ?? {})) {
     const tags = (p as { tags?: Record<string, unknown> }).tags ?? {};
-    const words: Record<string, string[]> = {};
-    for (const [facet, v] of Object.entries(tags)) {
-      const list = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && x !== "");
-      if (!list.length) continue;
-      words[facet] = list;
+    const words = tagWords(tags);
+    for (const [facet, list] of Object.entries(words)) {
       const f = (facets[facet] ??= {});
       for (const w of new Set(list)) f[w] = (f[w] ?? 0) + 1;
     }

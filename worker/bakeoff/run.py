@@ -1,5 +1,5 @@
 """Make a bake-off round: every prompt on every contender, through the app's own generator (refiner "none", so each
-model gets the same words), published to devtest. Writes ~/.local/state/screen-machine/bakeoff/<round>.json for the
+model gets the same words), published to devtest-l. Writes ~/.local/state/screen-machine/bakeoff/<round>.json for the
 page at /api/bakeoff/<round> (routes/bakeoff_api.py). Re-running fills in only what is missing.
 
     python worker/bakeoff/run.py worker/bakeoff/round1.json [--app http://127.0.0.1:5000] [--parallel 3]
@@ -52,7 +52,7 @@ def build(spec, data):
 
 
 def make(app, round_id, data, item, entry):
-    body = {"prompt": item["prompt"], "workflow": entry["workflow"], "params": {"publish_destination": "devtest"}}
+    body = {"prompt": item["prompt"], "workflow": entry["workflow"], "params": {"publish_destination": "devtest-l"}}
     if entry["workflow"]:
         body["refiner"] = "none"
     t0 = time.time()
@@ -64,7 +64,7 @@ def make(app, round_id, data, item, entry):
         img = (res.get("images") or [{}])[0]
         job = requests.get(f"{app}/api/jobs/{img.get('job_id')}", timeout=30).json()
         fn = job.get("published_path")
-        entry.update(job_id=img.get("job_id"), filename=fn, image=f"/api/buckets/devtest/raw/{fn}" if fn else img.get("url"),
+        entry.update(job_id=img.get("job_id"), filename=fn, image=f"/api/buckets/devtest-l/raw/{fn}" if fn else img.get("url"),
                      cost_gbp=job.get("cost_gbp"), seconds=round(time.time() - t0, 1), error=None)
         if data.get("kind") == "score":
             entry.update(workflow=job.get("workflow"), refined_prompt=job.get("refined_prompt"))

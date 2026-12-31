@@ -160,3 +160,70 @@ def test_random_events_never_give_an_undecodable_frame(seed):
         for v in watching:
             v[2].take()
     assert all(not v[1].waiting and v[2].shown for v in watching)
+
+
+def test_a_test_viewer_changes_nothing_while_a_real_screen_watches():
+    hub = H.Hub(lambda *a: None, lambda: 0.0)
+    hub.exhibit = "reef"
+    _, tool = hub.join("a", "big-tank", 5.0)
+    assert hub.may_ask(tool) and hub.wanted() == "big-tank"              # alone, it may
+    view, tv = hub.join("a", "reef", 1.0, real=True)
+    assert hub.wanted() == "reef" and not hub.may_ask(tool) and hub.may_ask(tv)      # though the tool asked later
+    _, other = hub.join("b", "big-tank", 9.0, real=True)
+    assert hub.wanted() == "big-tank"                                    # another real screen may, as ever
+    other.asked = tv.asked = 0.0                                         # the renderer has moved on, its lines not closed yet
+    assert hub.may_ask(tool)
+    hub.leave(view, tv)
+
+
+HDR = {"w": 4, "h": 2, "fps": 60, "pixfmt": "p010", "matrix": "bt2020-pq"}
+
+
+def test_a_view_is_hdr_only_while_everyone_who_decides_takes_it(rig):
+    hub, view, viewer, src, now, asked = rig
+    assert not hub.hdr(view)
+    viewer.hdr = True
+    _, other = hub.join("vj")
+    assert not hub.hdr(view)                        # one of two
+    other.hdr = True
+    assert hub.hdr(view)
+    hub.leave(view, other)
+    _, tv = hub.join("vj", asked=5.0, real=True)
+    assert not hub.hdr(view)                        # the real screen takes only SDR, whatever the others say
+    tv.hdr, viewer.hdr = True, False
+    assert hub.hdr(view)                            # and somebody who only looks does not take it out of HDR
+    hub.leave(view, tv)
+    hub.leave(view, viewer)
+    assert not hub.hdr(view)
+
+
+def test_a_viewer_of_sdr_never_gets_an_hdr_picture(rig):
+    hub, view, viewer, src, now, asked = rig
+    _, tv = hub.join("vj")
+    tv.hdr = True
+    src.frame()
+    assert viewer.frames == tv.frames == 1          # SDR is for everyone
+    src.epoch, src.seq, src.key = 2, 0, True
+    hub.source_up(view.index, HDR)
+    for i in range(300):
+        now[0] = 10 + i / 60
+        src.frame()
+        Decoder(tv).take(0)
+        tv.queue.clear()
+        tv.frames = 0
+    assert viewer.frames == 0 and [json.loads(m)["state"] for m in viewer.queue] == ["live", "starting"]
+    assert not asked                                # nor is a key frame asked for on its account
+    assert tv.live["pixfmt"] == "p010" and tv.live["matrix"] == "bt2020-pq"
+    src.epoch, src.seq, src.key = 3, 0, True
+    src.connect()
+    src.frame()
+    assert viewer.frames == 1 and json.loads(viewer.queue[-2])["pixfmt"] == "nv12"
+
+
+def test_the_brightness_of_an_hdr_view_is_the_deciders_lowest(rig):
+    hub, view, viewer, src, now, asked = rig
+    assert hub.gain(view) == 1.0
+    viewer.gain = 0.2
+    _, tv = hub.join("vj", asked=1.0, real=True)
+    tv.gain = 0.6
+    assert hub.gain(view) == 0.6

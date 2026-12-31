@@ -3,6 +3,10 @@
 //
 //   server -> page: {"type":"config",…}  [0x01][init]  [0x02][key:u8][frame_id:u32 BE][moof+mdat]…  {"type":"eos"}
 //   page -> server: {"type":"stats", presented, dropped, buffered_ms, edge_jumps} about once a second
+//                   {"type":"caps","hdr":true} at the start, from a page that can show HDR (caps.ts hdrNow)
+//
+// The stream may change between SDR and HDR (HDR while an HDR screen is watching; sdrCanvas.ts shows it on an SDR one): a config with "follows" and its init come in their
+// place among the frames, the timeline runs on, and the SourceBuffer changes type there. Nothing is dropped or seeked.
 //
 // Player rules (LIVE_V1 §2.2 rules 4, 5, 8; DCL §2.5 "Player"):
 //   * play() at playbackRate 1.0 once >= target_buffer_ms is buffered; playbackRate is never changed;
@@ -20,9 +24,10 @@
 // every frame, so it is the overlay's cost that decides whether frames drop: the karaoke layer was measured on
 // 1 Dec at 13-20% dropped as first built and ~0.5% as plain text (budget and rules: karaoke/KaraokeLayer.tsx's head
 // note). Keep overlays opaque-or-small, unblurred, and moved by transform/opacity only.
-import { mimeFor, mseSupported } from "../control/caps";
+import { hdrNow, mimeFor, mseSupported } from "../control/caps";
 import type { LiveAttach } from "../control/protocol";
 import { mediaSocketUrl } from "../secureUrls";
+import { SdrCanvas } from "./sdrCanvas";
 
 const MSG_INIT = 0x01;
 const MSG_FRAME = 0x02;
@@ -33,6 +38,9 @@ const STATS_MS = 1000;
 // never a playbackRate change. edge_jumps and stalls go out in the stats, so a stall-prone link (powerline) shows.
 const EDGE_HOLD_MS = 900;
 const EDGE_MARGIN_S = 0.07;
+// A stream in which nothing answers to music (`relaxed`: an aquarium's own) may run this far ahead instead. It comes earlier than the drawn one
+// before it, and jumping to its edge froze the picture for 50 to 200 ms, twice, just after the painting had gone (28 Dec).
+const RELAXED_MARGIN_S = 0.8;
 // Run dry: this many stalls in the window -> one pause to refill, then not again for REFILL_EVERY_MS. The pause ends
 // at the target or after REFILL_MAX_MS (under LiveController's STALL_MS), whatever has come by then.
 const REFILL_STALLS = 4;
@@ -40,6 +48,7 @@ const REFILL_WINDOW_MS = 3000;
 const REFILL_EVERY_MS = 10_000;
 const REFILL_MAX_MS = 1500;
 const NO_PROGRESS_MS = 3000;
+const EVICT_CLEAR_S = 0.4;
 const EVICT_KEEP_S = 10;
 
 export interface MediaConfig {
@@ -51,6 +60,11 @@ export interface MediaConfig {
   fps: number;
   timescale?: number;
   frame_duration?: number;
+  hdr?: boolean;
+  /** This config takes over in its place in the stream (SDR to HDR, or back). */
+  follows?: boolean;
+  /** Nothing in the stream from here on answers to music: how late it is shown does not matter. */
+  relaxed?: boolean;
 }
 
 export interface PlayerEvents {
@@ -72,6 +86,8 @@ interface Chunk {
   init: boolean;
   keyTime: number | null;
   hasFrame: boolean;
+  /** An init of another codec: the SourceBuffer takes this type first, and the chunk is appended by itself. */
+  mime?: string;
 }
 
 /** Let a live <video> go: paused, no source, load() (which drops its media player and the hardware decoder it holds),
@@ -102,6 +118,8 @@ export class MseLivePlayer {
   private queue: Chunk[] = [];
   private inflight: Chunk[] | null = null;
   private waitingKey = true;
+  /** The config before the init that is coming: it takes over in its place (a type to change to, or "" for the same). */
+  private nextMime: string | null = null;
   private keyTimes: number[] = [];
   private watchTimer: ReturnType<typeof setInterval> | null = null;
   private statsTimer: ReturnType<typeof setInterval> | null = null;
@@ -109,12 +127,16 @@ export class MseLivePlayer {
   private destroyed = false;
   private failed = false;
   private aheadSince: number | null = null;
+  /** The stream is, or was until the buffer is back near its target, a relaxed one. */
+  private relaxed = false;
   private lastAppendAt: number | null = null;
   private lastGrowthAt = performance.now();
   private lastEnd = -1;
   private stallTimes: number[] = [];
   private refillSince: number | null = null;
   private lastRefillAt = -Infinity;
+  /** Over the <video> once the stream has been HDR: what an SDR screen sees (sdrCanvas.ts). */
+  private sdr: SdrCanvas | null = null;
 
   /** play() has been called (the entry cut may happen on the next presented frame). */
   started = false;
@@ -133,6 +155,8 @@ export class MseLivePlayer {
     readonly attach: LiveAttach,
     private events: PlayerEvents,
     private role?: string,
+    /** The page puts this <video> on the screen as it is, so an HDR stream may go to it (a 3D view of it may not). */
+    private hdr = false,
   ) {
     const v = document.createElement("video");
     v.muted = true;
@@ -182,6 +206,9 @@ export class MseLivePlayer {
     }
     ws.binaryType = "arraybuffer";
     this.ws = ws;
+    ws.onopen = () => {
+      if (this.hdr && hdrNow()) ws.send(JSON.stringify({ type: "caps", hdr: true }));
+    };
     ws.onmessage = (ev) => this.onMessage(ev.data);
     ws.onclose = (ev) => {
       if (this.ws !== ws || this.destroyed) return;
@@ -241,7 +268,7 @@ export class MseLivePlayer {
     const ws = this.ws;
     this.ws = null;
     if (ws) {
-      ws.onmessage = ws.onclose = ws.onerror = null;
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
       try {
         ws.close(1000, "teardown");
       } catch {
@@ -263,6 +290,8 @@ export class MseLivePlayer {
     } catch {
       /* gone */
     }
+    this.sdr?.destroy();
+    this.sdr = null;
     releaseLiveVideo(v); // pause, drop src, load(): releases the decoder (VA-API on the kiosk); then out of the page
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.objectUrl = null;
@@ -290,8 +319,10 @@ export class MseLivePlayer {
     this.bytesReceived += data.byteLength;
     if (u8[0] === MSG_INIT) {
       // A (re)sent init segment goes ahead of any queued fragment; the next fragment must be a keyframe.
-      this.queue = this.queue.filter((c) => c.init);
-      this.queue.push({ data: u8.subarray(1), init: true, keyTime: null, hasFrame: false });
+      // (One that follows on from the stream before it: in its place, after them all.)
+      if (this.nextMime === null) this.queue = this.queue.filter((c) => c.init);
+      this.queue.push({ data: u8.subarray(1), init: true, keyTime: null, hasFrame: false, mime: this.nextMime || undefined });
+      this.nextMime = null;
       this.waitingKey = true;
       this.pump();
     } else if (u8[0] === MSG_FRAME && data.byteLength > 6) {
@@ -314,6 +345,18 @@ export class MseLivePlayer {
   }
 
   private onConfig(cfg: MediaConfig): void {
+    if (this.config && cfg.follows) {
+      const mime = mimeFor(cfg.codec || this.attach.codec, cfg.codec_string);
+      if (cfg.codec_string !== this.config.codec_string && !mseSupported(mime)) {
+        this.fail("unsupported-codec", mime);
+        return;
+      }
+      this.nextMime = cfg.codec_string === this.config.codec_string ? "" : mime;
+      this.config = cfg;
+      if (cfg.relaxed) this.relaxed = true;
+      this.events.log(`live: ${cfg.hdr ? "HDR" : "SDR"} from here`);
+      return;
+    }
     if (this.config) {
       if (cfg.codec_string && cfg.codec_string !== this.config.codec_string) this.fail("config-changed", cfg);
       return;
@@ -359,7 +402,17 @@ export class MseLivePlayer {
     }
     // Steady state: one queued fragment, appended as the socket message's own view (no copy; LIVE_V1
     // §2.2 rule 11). Only when appends have fallen behind are the queued fragments joined into one.
-    const batch = this.queue.splice(0, this.queue.length);
+    // (An init of another codec changes the buffer's type first, so what is queued before it goes by itself.)
+    const change = this.queue.findIndex((c, i) => c.mime !== undefined && i > 0);
+    const batch = this.queue.splice(0, change > 0 ? change : this.queue.length);
+    if (batch[0].mime !== undefined) {
+      try {
+        sb.changeType(batch[0].mime);
+      } catch (e) {
+        this.fail("changeType-failed", String(e));
+        return;
+      }
+    }
     let buf: Uint8Array;
     if (batch.length === 1) {
       buf = batch[0].data;
@@ -447,6 +500,8 @@ export class MseLivePlayer {
   /**
    * Remove played data, cutting just before a keyframe: MSE extends a remove() to the next random-access
    * point, so cutting elsewhere would also take the GOP being played (lab finding, client.js evict()).
+   * Well before it: in a scene's own stream that runs below 60 a second a keyframe begins up to a few slots earlier
+   * than its fragment says, and a cut after it took 0.65 s that had yet to be shown (28 Dec, 10 s into the stream).
    */
   private evict(force: boolean): boolean {
     const sb = this.sb;
@@ -461,7 +516,7 @@ export class MseLivePlayer {
       else break;
     }
     if (k === null) return false;
-    const end = k - 0.5 / this.fps;
+    const end = k - EVICT_CLEAR_S;
     if (end <= b.start(0)) return false;
     try {
       sb.remove(0, end);
@@ -480,6 +535,8 @@ export class MseLivePlayer {
     this.presented = meta.presentedFrames;
     this.lastPresentedAt = performance.now();
     this.lastMediaTime = meta.mediaTime;
+    if (this.config?.hdr) this.sdr ??= new SdrCanvas(this.video);
+    this.sdr?.draw(); // before the cut, which may show it
     try {
       this.events.onFrame(now, meta);
     } catch (e) {
@@ -524,7 +581,8 @@ export class MseLivePlayer {
     }
     const end = b.end(b.length - 1);
     const ahead = end - ct;
-    if (this.targetS > 0 && ahead > this.targetS + EDGE_MARGIN_S) {
+    if (this.relaxed && !this.config?.relaxed && ahead <= this.targetS + EDGE_MARGIN_S) this.relaxed = false;
+    if (this.targetS > 0 && ahead > this.targetS + (this.relaxed ? RELAXED_MARGIN_S : EDGE_MARGIN_S)) {
       if (this.aheadSince === null) this.aheadSince = now;
       else if (now - this.aheadSince >= EDGE_HOLD_MS) {
         v.currentTime = end - this.targetS; // hard jump to the live edge; never a speed-up

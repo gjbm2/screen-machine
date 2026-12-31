@@ -30,7 +30,7 @@ are still listed, marked `available: false` with `why`. The pickers:
   notwithstanding where it gets emitted ... it must be TIED to the scene control").
   - **Made by the scene** (`room_service/scene_sound.py`): screen control is what puts a scene on a screen, and it
     alone makes a scene's sound. While it has a session live on a screen showing a scene that makes a sound (today
-    `log-fire`), that session has a sound, `/audio/scene/<session id>.wav`, mixed live to that session's fire
+    every fireplace: the scenes the `log_fire` plug-in draws), that session has a sound, `/audio/scene/<session id>.wav`, mixed live to that session's fire
     (`smsound/fire.py`). When the screen goes back to art or the session moves to another scene, the sound ends and
     its address answers 404. Nothing else can start one.
   - **Placed by the app** (`room_service/adapters/ambience.py`): the room row `ambience.fire` says only where a
@@ -43,6 +43,15 @@ are still listed, marked `available: false` with `why`. The pickers:
     and what was there are put back). On a screen, room_service tells that screen's display pages (`sound.ambience`
     on the control socket, and in the welcome) and the page plays it (`src/pages/DisplayPage/AmbienceSound.tsx`; a
     browser needs one click on the page first).
+- **The false painting's motor** (27 Dec) is always heard on the screen the painting moves on: its own display page plays
+  it, in time with its picture. The renderer says when the painting begins to move, which way and for how long
+  (`session.panel`; any transition that covers the scene and names a `sound`), room_service passes it to the page that is that screen (never one that only watches it, as the Room page's previews do)
+  (`sound.panel`) unless the room row `ambience.motor` is `"off"` (or sets `{"volume": 0-100}`), or the Sonos in
+  that room, karaoke or the piano is playing, and `src/pages/DisplayPage/PanelSound.tsx` starts `GET
+  /audio/panel/<sound>-<way>-<ms>.wav` (`smsound/panel.py`: two BBC recordings, cut to the move's length, their pitch and
+  loudness following the panel's speed, `smsound/travel.py`) on the move's own frame. A page nobody has clicked is silent, except where the browser is started allowed to play. On the TVs' mini-PC
+  `kiosk-sound.service` (`media-server/remote-scripts/wayland/hdr/kiosk-sound`) keeps each page's sound on its own TV: the
+  kernel's HDMI device numbers change places when the mini-PC starts, so it asks the sound chip, and while unsure is silent.
 - **Settings › Sound & timing** lists them all.
 
 ## Latency (`smsound/latency.py`)

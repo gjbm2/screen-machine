@@ -1,0 +1,27 @@
+.....F.                                                                  [100%]
+=================================== FAILURES ===================================
+________________ test_a_very_near_skin_presses_the_turtle_away _________________
+
+    def test_a_very_near_skin_presses_the_turtle_away():
+        """Told of another skin 3 cm off its right side, it is pushed to its left by a force on its shell, as a shark is; nothing is moved."""
+        from aquarium.tools import bigtank_turtle_swim as TS
+        went = []
+        for near in (False, True):
+            t = TS.SwimTurtle([0.0, .1, -5.0], 0.0, 1.0, -1.665, 3.35, seed=3)
+            water = TS.Water([t], {"floor": -1.665, "surface": 3.35})
+            first = t.pos.copy()
+            for i in range(60):
+                t.step(DT)
+                if near:
+                    t.bump(np.array([-1.0, 0.0, 0.0]), .03)
+                water.step(DT)
+                assert np.linalg.norm(t.pos - first) < .06            # a body gathers speed: it does not jump
+                first = t.pos.copy()
+            went.append(t.pos[0])
+>       assert went[1] < went[0] - .1
+E       assert np.float64(-0.05409977161644213) < (np.float64(-3.03724110213642e-05) - 0.1)
+
+aquarium/service/tests/test_swim.py:228: AssertionError
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_swim.py::test_a_very_near_skin_presses_the_turtle_away
+1 failed, 6 passed, 9 deselected in 39.04s

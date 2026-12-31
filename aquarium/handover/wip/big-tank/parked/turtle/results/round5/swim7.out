@@ -1,0 +1,26 @@
+.........F........                                                       [100%]
+=================================== FAILURES ===================================
+_______ test_the_turtle_lives_by_its_own_states_in_whatever_room_it_has ________
+
+    def test_the_turtle_lives_by_its_own_states_in_whatever_room_it_has():
+        """Nobody asks it anything. Its air runs low and it goes up; its room is made smaller round it and it swims back in, never jumping."""
+        from aquarium.tools import bigtank_turtle_swim as TS
+        tank = {"floor": -1.665, "surface": 3.35}
+        t = TS.SwimTurtle([14.0, .1, -9.0], np.radians(90), 1.0, tank["floor"], tank["surface"], seed=3)
+        t.room, t.air, t.tired, water, was, did = (-16.0, 16.0, -19.0), .35, 0.0, TS.Water([t], tank), t.pos.copy(), set()
+        for i in range(int(100 / DT)):
+            if i == 60:
+                t.room = (-10.5, 10.5, -15.0)
+            t.step(DT)
+            water.step(DT)
+>           assert np.linalg.norm(t.pos - was) < .02
+E           AssertionError: assert np.float64(0.020542351923575227) < 0.02
+E            +  where np.float64(0.020542351923575227) = <function norm at 0x7f5ebfb41730>((array([  5.480269  ,   2.86824088, -13.32974998]) - array([  5.49920087,   2.87504838, -13.33390095])))
+E            +    where <function norm at 0x7f5ebfb41730> = <module 'numpy.linalg' from '/home/gjbm2/.venvs/sm-aquarium/lib/python3.12/site-packages/numpy/linalg/__init__.py'>.norm
+E            +      where <module 'numpy.linalg' from '/home/gjbm2/.venvs/sm-aquarium/lib/python3.12/site-packages/numpy/linalg/__init__.py'> = np.linalg
+E            +    and   array([  5.480269  ,   2.86824088, -13.32974998]) = <aquarium.tools.bigtank_turtle_swim.SwimTurtle object at 0x7f5ea96469f0>.pos
+
+aquarium/service/tests/test_swim.py:208: AssertionError
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_swim.py::test_the_turtle_lives_by_its_own_states_in_whatever_room_it_has
+1 failed, 17 passed in 43.96s

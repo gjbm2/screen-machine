@@ -1,0 +1,19 @@
+wishes (turn rad/s, climb rad, speed m/s): jumps over .05 in a step, a minute
+  raw turn     11.46   over .02:  19.11   hardest acceleration of it 99% 88.80, most 3175.20 /s2
+  raw climb     8.28   over .02:  10.53   hardest acceleration of it 99% 53.25, most 3960.00 /s2
+  asked turn    0.05   over .02:   0.54   hardest acceleration of it 99% 1.74, most 375.41 /s2
+  asked climb   0.00   over .02:   0.88   hardest acceleration of it 99% 1.28, most 85.20 /s2
+  asked speed   2.31   over .02:   2.36   hardest acceleration of it 99% 18.35, most 2495.92 /s2
+body, deg/s2 (50%, 99%, most):  heading     1.6    68.6   934.5 | pitch     3.4    95.4   707.8 | roll     2.2    53.0   978.0
+front flipper, deg/s2: steady beat, its line   308.5  1872.6  6063.5 | its blade's turn   425.0  3413.7 14370.8 | all the time: line    87.2  1452.4  6063.5 blade   102.8  2777.4 14370.8
+  beat begins             249 times   line median    724 most   5714 | blade   2038  12530 | heading   12  155  pitch   77  592  roll   17  179
+  beat ends               251 times   line median    287 most   1756 | blade    488   9222 | heading    8  219  pitch   26  264  roll   10  671
+  dive strokes begins      18 times   line median   4556 most   6009 | blade   9378  13542 | heading   71  185  pitch  433  708  roll   26   60
+  dive strokes ends        18 times   line median   2378 most   3588 | blade   3300   8842 | heading   33  139  pitch  198  373  roll   22   94
+  breath begins            18 times   line median    946 most   1756 | blade   7025   9222 | heading   58  219  pitch  176  264  roll   19   62
+  breath ends              18 times   line median   4495 most   5714 | blade   9259  12530 | heading   56  155  pitch  401  592  roll   25   58
+  settling begins           5 times   line median   1267 most   1454 | blade   2351   3674 | heading   20  108  pitch   18   27  roll   20   77
+  settling ends             5 times   line median   1431 most   1435 | blade   2347   2701 | heading  117  146  pitch   40   41  roll  161  179
+  looking about begins      5 times   line median    126 most    135 | blade   1113   1188 | heading  106  128  pitch   15   20  roll   32  116
+  looking about ends        5 times   line median   1431 most   1435 | blade   2347   2701 | heading  117  146  pitch   40   41  roll  161  179
+done

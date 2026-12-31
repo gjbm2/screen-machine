@@ -19,8 +19,32 @@ from aquarium.tools.common import AQ
 BAND = 0.42            # no layer of detail moves the surface further than this
 
 
+MARGIN = 0.18
+
+
 def load_spec() -> dict:
     return yaml.safe_load((AQ / "scene" / "reef.yaml").read_text())
+
+
+def windows() -> list[dict[str, np.ndarray]]:
+    """The windows that the reef is composed for, each once, from the left: the live screens' (aquarium/service/views.py)."""
+    from aquarium.service import views
+    own = {tuple(map(tuple, w.values())): w for w in views.windows().values()}
+    return [{k: np.array(v, float) for k, v in w.items()} for w in sorted(own.values(), key=lambda w: w["ll"][0])]
+
+
+def on_glass(p: np.ndarray, w: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Where a point behind the glass is in a window's picture: 0..1 from the left, 0..1 from the bottom. (The panes hang plumb, facing +z.)"""
+    e, t = w["eye"], w["eye"][2] / np.maximum(w["eye"][2] - p[..., 2], 1e-6)
+    return ((e[0] + (p[..., 0] - e[0]) * t - w["ll"][0]) / (w["lr"][0] - w["ll"][0]),
+            (e[1] + (p[..., 1] - e[1]) * t - w["ll"][1]) / (w["ul"][1] - w["ll"][1]))
+
+
+def beside(p: np.ndarray, wins: list[dict]) -> np.ndarray:
+    """How far to the side of what the nearest window sees, in widths of its picture: 0 inside, and planted a little beyond (MARGIN), because the
+    room is measured again now and then."""
+    u = np.stack([on_glass(p, w)[0] for w in wins])
+    return np.maximum(np.maximum(-u, u - 1), 0).min(0)
 
 
 def smin(a, b, k):
@@ -82,13 +106,21 @@ class Rock:
 
     GRID = 0.1
 
+    def size(self) -> np.ndarray:
+        return np.round((self.HI - self.LO) / self.GRID).astype(int) + 1
+
+    def masses(self, i: int) -> np.ndarray:
+        """Eight slices of ``_coarse`` from the i-th on."""
+        n = self.size()
+        ax = [lo + self.GRID * np.arange(k) for lo, k in zip(self.LO, n)]
+        g = np.stack(np.meshgrid(ax[0][i:i + 8], ax[1], ax[2], indexing="ij"), -1)
+        warp = 0.22 * N.fbm3(g / 1.3, 2, 31)
+        return np.concatenate([self.mass(g + warp)[..., None], warp], -1).astype(np.float32)
+
     def _coarse(self):
         """The melted masses and the warp, on a world-aligned grid: smooth, so interpolating them costs nothing."""
         if not hasattr(self, "_grid"):
-            n = np.round((self.HI - self.LO) / self.GRID).astype(int) + 1
-            g = np.stack(np.meshgrid(*[lo + self.GRID * np.arange(k) for lo, k in zip(self.LO, n)], indexing="ij"), -1)
-            warp = 0.22 * N.fbm3(g / 1.3, 2, 31)
-            self._grid = np.concatenate([self.mass(g + warp)[..., None], warp], -1).astype(np.float32)
+            self._grid = np.concatenate([self.masses(i) for i in range(0, self.size()[0], 8)])
         return self._grid
 
     def field(self, p: np.ndarray, fine: bool = True) -> np.ndarray:
@@ -126,16 +158,25 @@ class Rock:
 
 
 class Sand:
-    """Height of the sand: long swells, a bank against the rock, ripples that die out against it."""
+    """Height of the sand: a floor that rises and falls as reef.yaml says, long swells, a bank against the rock, ripples that die out against it."""
 
     def __init__(self, spec: dict, rock_distance):
         self.s, self.rock_distance = spec["sand"], rock_distance
+        self.at = np.array(spec["sand"].get("floor", []), float).reshape(-1, 3)
+
+    def floor(self, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+        """Between the named points by nearness; ``y`` far from all of them."""
+        total, weight = 0.02 * self.s["y"], 0.02
+        for px, pz, py in self.at:
+            w = np.exp(-((x - px) ** 2 + (z - pz) ** 2) / (2 * 1.3 ** 2))
+            total, weight = total + w * py, weight + w
+        return total / weight
 
     def height(self, x: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(height, distance to the rock at sand level, ripple 0 trough to 1 crest)."""
         s = self.s
         q = np.stack([x, np.zeros_like(x), z], -1)
-        base = s["y"] + s["relief"] * 1.6 * N.fbm(q / 2.0, 3, 81)
+        base = self.floor(x, z) + s["relief"] * 1.6 * N.fbm(q / 2.0, 3, 81)
         gap = np.clip(self.rock_distance(np.stack([x, base, z], -1)), 0, 4)
         base = base + s["bank"] * np.exp(-gap / 0.30) * (0.55 + 0.9 * N.fbm(q / 0.7, 2, 82) + 0.2)
         r = s["ripple"]

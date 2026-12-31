@@ -1,0 +1,84 @@
+--- a/stream_service/plugins/sources/aquarium.py
++++ b/stream_service/plugins/sources/aquarium.py
+@@ -55,6 +55,7 @@
+ FALLBACK_RGB = (6, 62, 96)
+ EXHIBITS = pathlib.Path(af.protocol.__file__).resolve().parents[1] / "exhibits"
+ FRAMED_S = 0.8               # the window's edge comes in over this, if the first pictures were drawn without it
++DARK = {"jellies": 0.1}     # as DIM, for a scene with no sun in it: nearly black water
+ OUTDOOR = {"reef"}          # seen from a house under the sea: a window's edge is drawn round these
+ 
+ _SRC = HELPERS + r"""
+@@ -366,7 +367,7 @@
+     heavy = True            # between the aquarium and a fire: through black, never both at once (layers.DarkSwitchLayer)
+     params = {
+         **standard_scene_params(palette=None, render_scale=1.0),
+-        "exhibit": hidden(enum(["reef", "big-tank"], "reef", "Exhibit")),     # (the scene is the choice)
++        "exhibit": hidden(enum(["reef", "big-tank", "jellies"], "reef", "Exhibit")),     # (the scene is the choice)
+         "daylight": num(0.0, 1.0, 0.7, "Daylight", basic=True),
+         "time": enum(["set", "auto"], "set", "Time of day", tier="regional", basic=True),
+         "breeze": num(0.0, 1.0, 0.5, "Wind", basic=True),
+@@ -389,6 +390,7 @@
+         self.told = 0.0                              # when live_state was last replaced
+         self.poster, self.broken = None, False
+         self.feed: Optional[af.AquariumFeed] = None
++        self.dim = DARK.get(params["exhibit"], DIM)
+         self.reader: Optional[af.Reader] = None
+         screen, exhibit = getattr(ctx, "screen", None) or None, params["exhibit"]
+         url = af.service_url() if screen else None
+@@ -494,7 +496,7 @@
+         launch_2d(self.kernel, self.W, self.H,
+                   (*img(self.back), *img(self.front), out, np.int32(self.W), np.int32(self.H), np.float32(k),
+                    np.float32(f.light), np.float32(math.fmod(self.t, 36000.0)), np.float32(p["energy"]),
+-                   np.float32(gain), np.float32(SHARPEN), np.float32(1.0 if f.state == "poster" else DIM)))
++                   np.float32(gain), np.float32(SHARPEN), np.float32(1.0 if f.state == "poster" else self.dim)))
+         if self.reader is not None and k < 1.0 and self.back is None:
+             self._write(out, self.loading.alpha * max(0.0, 1.0 - 2.5 * k) * min(1.0, gain))
+         portal = self.portal
+--- a/stream_service/plugins/sources/aquarium.presets.yaml
++++ b/stream_service/plugins/sources/aquarium.presets.yaml
+@@ -17,13 +17,30 @@
+     modes: [aquarium]
+ 
+ # The big tank (aquarium/handover/big-tank.md): manta rays, sharks and a turtle, life size, in a zoo's ocean tank. It sets no light of its own
+-# from here, so its settings are how deep the tank is and where you stand. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
++# from here, so its one setting is where you stand. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
+ aquarium-big-tank:
+   label: Aquarium, big tank
+   source: aquarium
+-  params: {exhibit: big-tank, viewpoint: 0.0}
++  params: {exhibit: big-tank}
+   settings:
+-    tank_size: {label: Depth of the tank, min: 0.0, max: 1.0, default: 0.5, ends: [Shallower, Deeper]}
++    viewpoint: {ends: [At the screen, Middle of the room]}
++  tags:
++    auto: false
++    modes: [aquarium]
++
++# Moon jellyfish under a black light (aquarium/handover/jellies.md). `lamp` is the service's (glow.py has the colours), `tank_size` and `how_many`
++# the world's (world/jellies.py): size 1 is a tank just the screen's size, with the screen as its front glass.
++aquarium-jellies:
++  label: Aquarium, glowing jellyfish
++  source: aquarium
++  params: {exhibit: jellies, viewpoint: 0.0}
++  settings:
++    lamp:
++      label: Colour of the light
++      choices: [drift, blue-violet, violet, deep-blue, blue-green]
++      labels: {drift: Drifts by itself, blue-violet: Blue-violet, violet: Violet, deep-blue: Deep blue, blue-green: Blue-green}
++    how_many: {label: How many, min: 1, max: 24, default: 12}
++    tank_size: {label: Size of the tank, min: 1.0, max: 3.0, default: 1.0, ends: [The screen, Three times it]}
+     viewpoint: {ends: [At the screen, Middle of the room]}
+   tags:
+     auto: false
+--- /dev/null
++++ b/aquarium/exhibits/jellies.yaml
+@@ -0,0 +1,9 @@
++# Glowing moon jellyfish in a dark tank (aquarium/handover/jellies.md). The screen is the front glass; each TV looks into its own.
++map: /Game/Aquarium/Jellies/Jellies
++label: the jellyfish
++world: aquarium.service.world.jellies:World
++cast: aquarium.service.world.jellies:Cast
++light: aquarium.service.glow:Glow
++eye_back: 1.5
++eye_drop: 0.065
++eye_strength: 0.0

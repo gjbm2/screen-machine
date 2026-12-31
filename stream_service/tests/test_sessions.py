@@ -465,3 +465,20 @@ async def test_every_session_hears_the_piano(client):
     assert r.status == 200
     r = await client.post("/api/sound/test", json={"on": False}, headers=AUTH)
     assert r.status == 200
+
+
+async def test_a_screen_in_hdr_has_an_hdr_stream_from_the_start(client):
+    res, s = await create(client)
+    assert s.summary()["hdr"] is None and not s.profile.hdr
+    res, s = await create(client, screen="devtest-l", hdr=True, profile="hevc-1080p30")      # nobody has said anything yet
+    assert s.profile.hdr and s.engine.profile.hdr and s.summary()["hdr"]["players"] is False
+    ws = await client.ws_connect(res["attach"]["url"].split(str(client.port), 1)[1])
+    await ws.send_str(json.dumps({"type": "caps", "hdr": True}))
+    for _ in range(40):
+        if s.summary()["hdr"]["players"]:
+            break
+        await asyncio.sleep(0.02)
+    assert s.summary()["hdr"]["players"] is True
+    await ws.close()
+    r = await client.post("/api/sessions", json=body(hdr="yes"), headers=AUTH)
+    assert r.status == 400

@@ -1,0 +1,11 @@
+4 mantas x 150 s, seed 1. Largest: value | change a second | change of that a second (99.9 % of the time under)
+  asks: turn                        0.28 |   15.40 |    924.1 ( 343.58) | at its fastest 0.00% of the time
+  asks: climb                       0.15 |    4.76 |    285.4 (  13.52) | at its fastest 0.00% of the time
+  asks: roll                        0.00 |    0.00 |      0.0 (   0.00) | at its fastest 0.00% of the time
+  wings: one wider than the other   0.49 |    0.59 |      5.7 (   4.02) | at its fastest 1.72% of the time
+  wings: twist together (pull)      0.80 |    1.50 |    115.7 (  57.64) | at its fastest 0.76% of the time
+  wings: twist apart (roll)         0.80 |    1.50 |    159.2 (  88.80) | at its fastest 3.18% of the time
+  beat Hz                           0.51 |    0.06 |      0.3 (   0.08) | at its fastest 0.04% of the time
+  stroke's size                     0.94 |    0.09 |      0.4 (   0.25) | at its fastest 0.00% of the time
+  body: turns, rad/s                0.98 |    9.83 |    621.3 ( 262.10) | at its fastest 0.01% of the time
+  body: climbs, rad/s               0.61 |    5.68 |    582.0 ( 219.25) | at its fastest 0.00% of the time

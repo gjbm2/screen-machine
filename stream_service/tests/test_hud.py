@@ -4,6 +4,7 @@ kernel itself runs in the GPU tests)."""
 from __future__ import annotations
 
 import time
+import zlib
 from types import SimpleNamespace
 
 import numpy as np
@@ -120,3 +121,32 @@ async def test_a_followers_panel_keeps_updating(client):
     for i in range(4):
         b.tick(now + i * 0.6)
     assert b.engine.hud.on and len(got) >= 3
+
+
+def test_badge_names_the_card():
+    said = {}
+    s = SimpleNamespace(gpu=1, profile=SimpleNamespace(w=3840, h=2160),
+                        engine=SimpleNamespace(window_stats=lambda _: {"content_fps": 59.9}, summary=lambda: {"scene_state": said or None}),
+                        mgr=SimpleNamespace(gpu_names=lambda: [{"index": 0, "name": "NVIDIA GeForce RTX 4060"}, {"index": 1, "name": "Quadro P4000"}]))
+    assert H.badge_line(s).strip() == "60fps 3840x2160 P4000" and len(H.badge_line(s)) == H.BIG_COLS
+    said["card"] = 0                                                 # the aquarium's engine is on the other card
+    assert H.badge_line(s).strip() == "60fps 3840x2160 RTX 4060"
+    s.mgr.gpu_names = lambda: []
+    assert H.badge_line(s).strip() == "60fps 3840x2160"
+
+
+def test_the_panel_as_a_picture_for_a_scenes_own_engine():
+    cp = SimpleNamespace(uint8=np.uint8, asarray=lambda a: a, zeros=np.zeros, cuda=SimpleNamespace(alloc_pinned_memory=lambda n: bytearray(n), Event=lambda **_: _Ev()))
+    h = H.HudDraw(cp, None, 3840, 2160, 60)
+    h.set(*H.encode(["60fps 3840x2160".rjust(H.BIG_COLS)], [], big=True))
+    x, y, ink = h.picture(h.now(7))
+    assert (x, y) == (h.bx0, h.by0) and ink.shape == (h.bph, h.bpw) and x + ink.shape[1] <= 3840 - 64 and ink.max() == 127
+    assert h.now(7) == h.now(8)                                      # it is sent again only when its words change
+    assert len(zlib.compress(ink.tobytes(), 1)) < 40_000
+    h.lamp = lambda: 1.0
+    h.set(*H.encode(["one", "two"], [1]))
+    x, y, ink = h.picture(h.now(12))
+    rows = ink[h.pad:h.pad + 2 * h.ch, h.pad:h.pad + H.COLS * h.cw]
+    assert rows[:h.ch].max() == 127 and rows[h.ch:].max() == 255 and rows[h.ch:].min() == 128 and h.now(12) != h.now(13)
+    assert (ink[h.pad:h.pad + h.ch, h.pad + (H.COLS - 1) * h.cw:h.pad + H.COLS * h.cw] == 127).all()
+    assert len(zlib.compress(ink.tobytes(), 1)) < 200_000

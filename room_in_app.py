@@ -472,6 +472,8 @@ def run_forever(*, port: int | None = None, config: str | os.PathLike | None = N
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("room_service")          # it may reach the house (smconfig/devices.py)
     import argparse
     p = argparse.ArgumentParser(description="room_service exactly as the app runs it (its own thread and loop)")
     p.add_argument("--host", default="0.0.0.0")

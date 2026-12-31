@@ -316,4 +316,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("heat_test")          # it asks the live renderer whether a TV is on this GPU (smconfig/devices.py)
     sys.exit(main())

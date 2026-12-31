@@ -6,6 +6,7 @@
 3. A pile at rest stays exactly where it is, and sleeps.
 4. Nothing leaves the hearth, goes under the floor, or turns into NaN, whatever is done to the pile.
 """
+import time
 import numpy as np
 import pytest
 
@@ -312,3 +313,24 @@ def test_a_hand_puts_logs_on_and_they_stay():
         p.settle(8.0)
         check(p, f"grate log {j}")
     assert (np.abs(p.x[p.alive][:, 0]) < hw).all() and (p.x[p.alive][:, 2] < front).all(), "one is outside the grate"
+
+
+def test_a_fire_laid_ahead_is_put_back_as_it_lay_and_used_once(monkeypatch):
+    """Between two fires the screen is black while the new one is laid: one of each is laid beforehand."""
+    from stream_service.plugins.sources import log_fire as lf
+    monkeypatch.setattr(lf, "FIREPLACES", {"hearth": lf.FIREPLACES["hearth"]})
+    monkeypatch.setattr(lf, "LAY_AHEAD_WAIT_S", 0.0)
+    monkeypatch.setattr(lf, "_LAID", {})
+    lf._lay_ahead()
+    end = time.monotonic() + 120.0
+    while not lf._LAID.get("hearth") and time.monotonic() < end:
+        time.sleep(0.1)
+    (seed, laid), = lf._LAID["hearth"]
+    assert (laid[:, 7] > 0).sum() == len(lf.build_pile(seed, "hearth"))
+    pile = lf._lay_pile(lf.fireplace("hearth"), seed, laid)
+    try:
+        assert np.allclose(pile.poses(), laid, atol=1e-6)
+        pile.settle(6.0)
+        assert np.abs(pile.poses()[:, :3] - laid[:, :3]).max() < 0.03
+    finally:
+        pile.close()

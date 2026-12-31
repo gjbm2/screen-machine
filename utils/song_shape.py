@@ -135,4 +135,6 @@ def main(argv: Optional[list] = None) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("flask")          # started by the live service (smconfig/devices.py)
     raise SystemExit(main())

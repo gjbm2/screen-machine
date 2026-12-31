@@ -43,6 +43,7 @@ void FSMParams::Init(UWorld* InWorld)
 	const ADirectionalLight* Sun = First<ADirectionalLight>(World.Get());
 	const ASkyLight* Sky = First<ASkyLight>(World.Get());
 	bHasLight = Sun && Sky && Vectors.Contains(TEXT("Sun")) && Vectors.Contains(TEXT("Sky"));
+	bHasSunColour = bHasLight && Vectors.Contains(TEXT("SunColor"));		// maps published before Dec 2026 lack it
 	if (bHasLight)
 	{
 		ClearSun = FMath::Max(Sun->GetLightComponent()->Intensity, UE_SMALL_NUMBER);
@@ -57,11 +58,17 @@ void FSMParams::WriteLight()
 	if (Sun && Sky && Collection.IsValid())
 	{
 		const FVector To = -Sun->GetLightComponent()->GetDirection();
-		FLinearColor Colour = Sky->GetLightComponent()->GetLightColor();
+		FLinearColor Colour = Sky->GetLightComponent()->GetLightColor() * FLinearColor(WaterColour.X, WaterColour.Y, WaterColour.Z);
 		Colour.A = Sky->GetLightComponent()->Intensity / ClearSky;
 		UMaterialParameterCollectionInstance* Mpc = World->GetParameterCollectionInstance(Collection.Get());
 		Mpc->SetVectorParameterValue(TEXT("Sun"), FLinearColor(To.X, To.Y, To.Z, Sun->GetLightComponent()->Intensity / ClearSun));
 		Mpc->SetVectorParameterValue(TEXT("Sky"), Colour);
+		if (bHasSunColour)
+		{
+			FLinearColor SunColour = Sun->GetLightComponent()->GetLightColor();
+			SunColour.A = 1.f;
+			Mpc->SetVectorParameterValue(TEXT("SunColor"), SunColour);
+		}
 	}
 }
 
@@ -71,15 +78,35 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 	const FLinearColor Colour(V.X, V.Y, V.Z);
 	OutSize = 1;
 
-	if (Path.StartsWith(TEXT("mpc.")))
+	if (Path.StartsWith(TEXT("mpc.")) || Path.StartsWith(TEXT("mpc:")))
 	{
-		UMaterialParameterCollectionInstance* Mpc = Collection.IsValid() ? W->GetParameterCollectionInstance(Collection.Get()) : nullptr;
-		const FName Name(*Path.RightChop(4));
-		if (Mpc && Collection->GetScalarParameterNames().Contains(Name))
+		// mpc.Name: the shared collection. mpc:View.Name: that view's own, /Game/Aquarium/View/MPC_View
+		UMaterialParameterCollection* Of = Collection.Get();
+		FString Rest = Path.RightChop(4), Label = TEXT("MPC_Aquarium");
+		if (Path[3] == TEXT(':'))
+		{
+			FString View;
+			if (!Rest.Split(TEXT("."), &View, &Rest) || View.IsEmpty() || Rest.IsEmpty()
+				|| View.FindLastCharByPredicate([](TCHAR C) { return !FChar::IsAlnum(C) && C != TEXT('_'); }) != INDEX_NONE)
+			{
+				OutError = FString::Printf(TEXT("'%s' is not mpc:View.Name"), *Path);
+				return false;
+			}
+			Label = TEXT("MPC_") + View;
+			TWeakObjectPtr<UMaterialParameterCollection>& Held = Own.FindOrAdd(View);
+			if (!Held.IsValid())
+			{
+				Held = LoadObject<UMaterialParameterCollection>(nullptr, *FString::Printf(TEXT("/Game/Aquarium/%s/%s"), *View, *Label), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			}
+			Of = Held.Get();
+		}
+		UMaterialParameterCollectionInstance* Mpc = Of ? W->GetParameterCollectionInstance(Of) : nullptr;
+		const FName Name(*Rest);
+		if (Mpc && Of->GetScalarParameterNames().Contains(Name))
 		{
 			return bWrite ? Mpc->SetScalarParameterValue(Name, V.X) : Mpc->GetScalarParameterValue(Name, V.X);
 		}
-		if (Mpc && Collection->GetVectorParameterNames().Contains(Name))
+		if (Mpc && Of->GetVectorParameterNames().Contains(Name))
 		{
 			OutSize = 4;
 			if (bWrite)
@@ -91,7 +118,7 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 			V = FVector4f(Is.R, Is.G, Is.B, Is.A);
 			return true;
 		}
-		OutError = Mpc ? FString::Printf(TEXT("MPC_Aquarium has no parameter '%s'"), *Name.ToString()) : FString(TEXT("the project has no MPC_Aquarium"));
+		OutError = Mpc ? FString::Printf(TEXT("%s has no parameter '%s'"), *Label, *Name.ToString()) : FString::Printf(TEXT("the project has no %s"), *Label);
 		return false;
 	}
 
@@ -107,6 +134,11 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 		if (Path == TEXT("sun.intensity"))
 		{
 			bWrite ? Sun->SetIntensity(V.X) : void(V.X = Sun->Intensity);
+			return true;
+		}
+		if (Path == TEXT("sun.shafts"))		// how strongly the water shows its beams, against what it does on the reef
+		{
+			bWrite ? Sun->SetVolumetricScatteringIntensity(V.X) : void(V.X = Sun->VolumetricScatteringIntensity);
 			return true;
 		}
 		OutSize = 3;
@@ -130,7 +162,7 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 			return true;
 		}
 	}
-	else if (Path == TEXT("sky.intensity"))
+	else if (Path.StartsWith(TEXT("sky.")))
 	{
 		ASkyLight* Actor = First<ASkyLight>(W);
 		if (!Actor)
@@ -139,7 +171,23 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 			return false;
 		}
 		USkyLightComponent* Sky = Actor->GetLightComponent();
-		bWrite ? Sky->SetIntensity(V.X) : void(V.X = Sky->Intensity);
+		if (Path == TEXT("sky.intensity"))
+		{
+			bWrite ? Sky->SetIntensity(V.X) : void(V.X = Sky->Intensity);
+			return true;
+		}
+		if (Path == TEXT("sky.color"))		// on top of the cubemap's own colours; the water's veil takes it too (WriteLight)
+		{
+			OutSize = 3;
+			const FLinearColor Is = Sky->GetLightColor();
+			bWrite ? Sky->SetLightColor(Colour) : void(V = FVector4f(Is.R, Is.G, Is.B, 0.f));
+			return true;
+		}
+	}
+	else if (Path == TEXT("water.color"))	// the water's own light against the sky light's on the reef: only in the collection's Sky
+	{
+		OutSize = 3;
+		bWrite ? void(WaterColour = V) : void(V = WaterColour);
 		return true;
 	}
 	else if (Path.StartsWith(TEXT("fog.")))
@@ -185,6 +233,28 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 	}
 	OutError = FString::Printf(TEXT("no such path '%s'"), *Path);
 	return false;
+}
+
+bool FSMParams::Get(const FString& Path, TSharedPtr<FJsonValue>& OutValue, FString& OutError)
+{
+	FVector4f V(0.f, 0.f, 0.f, 0.f);
+	int32 Size = 0;
+	if (!Access(Path, V, false, Size, OutError))
+	{
+		return false;
+	}
+	if (Size == 1)
+	{
+		OutValue = MakeShared<FJsonValueNumber>(V.X);
+		return true;
+	}
+	TArray<TSharedPtr<FJsonValue>> List;
+	for (int32 I = 0; I < Size; ++I)
+	{
+		List.Add(MakeShared<FJsonValueNumber>(V[I]));
+	}
+	OutValue = MakeShared<FJsonValueArray>(List);
+	return true;
 }
 
 bool FSMParams::Set(const FString& Path, const FJsonValue& Value, float RampSeconds, FString& OutError)

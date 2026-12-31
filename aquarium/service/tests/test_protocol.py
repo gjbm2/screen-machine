@@ -41,9 +41,9 @@ def test_state_round_trip():
     n = 4
     z = np.zeros(n)
     rec = P.records(np.array([[1.0, 2.0, -3.0]] * n), z + math.pi / 2, z, z, z + 1.25, z + 0.9999999, z + 1, z + 0.5, z - 1,
-                    z + 0.5, np.array([0, 1, 2, 3]))
+                    np.array([[9.0, -3.5, 0.0]] * n), np.array([0, 1, 2, 3]))
     assert np.allclose(rec["p"][0], [300, 100, 200]) and rec["phase"][0] == 16384 and rec["pect"][0] == 65535
-    assert rec["bend"][0] == -127 and rec["speed"][0] == 500
+    assert rec["bend"][0] == -127 and rec["k"][0].tolist() == [127, -64, 0]
     m = P.pack_state([(3, 10, rec), (4, 14, rec[:0])], tuple(range(8)), seq=5, time=2.0, epoch=1)
     h = P.unpack_header(m[:32])
     surge, groups = P.unpack_state(h, m[32:])
@@ -51,3 +51,15 @@ def test_state_round_trip():
     assert (groups[0][2] == rec).all()
     with pytest.raises(P.ProtocolError):
         P.unpack_state(h, m[32:] + b"x")
+
+
+def test_a_species_with_numbers_of_its_own():
+    rec = np.zeros(3, P.rec_with(5))
+    rec["p"], rec["x"] = [[1, 2, 3]] * 3, np.arange(15).reshape(3, 5) - 7
+    plain = np.zeros(2, P.REC)
+    m = P.pack_state([(3, 0, rec), (4, 3, plain)], (0.0,) * 8, seq=1, time=1.0, epoch=1)
+    assert rec.dtype.itemsize == 37 and m[64:68] == b"\x03\x00\x25\x00" and len(m) == 32 + 32 + 2 * 16 + 3 * 37 + 2 * 32
+    _, groups = P.unpack_state(P.unpack_header(m[:32]), m[32:])
+    assert (groups[0][2] == rec).all() and (groups[1][2] == plain).all() and P.rec_with(0) is P.REC
+    with pytest.raises(ValueError):
+        P.rec_with(P.MAX_EXTRA + 1)

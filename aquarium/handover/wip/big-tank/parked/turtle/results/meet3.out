@@ -1,0 +1,9 @@
+builder_cpu: paused, the machine is needed (slot 1)
+seed 3, 4 min, propel shark,turtle
+   sandtiger2-turtle5     nearest skin  33.6 cm at 232.1 s
+   manta0-manta1          nearest skin  38.2 cm at  36.5 s
+   manta1-turtle5         nearest skin  40.9 cm at 114.6 s
+   sandtiger2  glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -9.8 to 10.4  z -20.1 to -2.6  passes 2  nearly stopped 0.0%
+   blacktip3   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -10.0 to 10.6  z -19.8 to -1.9  passes 3  nearly stopped 0.0%
+   blacktip4   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -8.7 to 10.1  z -20.0 to -1.6  passes 2  nearly stopped 0.0%
+all seeds: meetings under 10 cm 0, pairs that touched 0, walls pressed 0.00% of shark-steps, passes of the glass 7, furthest along the tank 10.6 m

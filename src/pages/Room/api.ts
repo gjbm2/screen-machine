@@ -302,6 +302,12 @@ export class RoomApi {
     );
   }
 
+  /** Every setting of the scene on these live screens, for all of them or one at a time: the renderer's own page
+   *  (stream_service/static/scene-settings.html). */
+  sceneSettingsUrl(screenIds: string[]): string {
+    return `${this.baseUrl}/renderer/static/scene-settings.html?screens=${screenIds.map(encodeURIComponent).join(",")}`;
+  }
+
   /** The PC's load and the live screens' frame rates, for the header's "PC busy" (GET /renderer/api/diag and
    *  /renderer/api/state through room_service's pass-through). */
   async pcLoad(signal?: AbortSignal): Promise<{ diag: RendererDiag; state: RendererState }> {
@@ -329,12 +335,13 @@ export class RoomApi {
   }
 
   /** ``via``: which control asked (room_service logs it as the switch's source, "web:<via>"), so a switch nobody
-   *  remembers making can be traced to the button that sent it. */
-  setMode(mode: string, via: string, room: string | null = this.room) {
+   *  remembers making can be traced to the button that sent it. ``scene``: start on this one, not the mode's own. */
+  setMode(mode: string, via: string, room: string | null = this.room, scene?: string) {
     return this.json<{ transition_id?: string; room?: string }>("PUT", "/api/v1/mode", {
       mode,
       source: `web:${via}`,
       ...(room ? { room } : {}),
+      ...(scene ? { scene } : {}),
     });
   }
 
@@ -349,6 +356,11 @@ export class RoomApi {
   /** A scene's own settings, for every screen showing it: {set} or {reset}. A button's name in set is one press. */
   sceneSettings(scene: string, body: { set: Params } | { reset: true }) {
     return this.json<{ scene: string; values: Params }>("PATCH", `/api/v1/scenes/${encodeURIComponent(scene)}/settings`, body);
+  }
+
+  /** A mode's own settings, in this room's modes (room_service scene_cycle.py). */
+  modeSettings(mode: string, body: { set: Params } | { reset: true }) {
+    return this.json<{ mode: string; values: Params }>("PATCH", `/api/v1/modes/${encodeURIComponent(mode)}/settings${this.roomQuery()}`, body);
   }
 
   /** The Throttle GPU switch (stream_service throttle.py), through the /renderer pass-through. */
@@ -414,6 +426,11 @@ export class RoomApi {
 
   thumbUrl(path: string | null | undefined): string | null {
     return path && path.startsWith("/api/v1/thumb/") ? `${this.baseUrl}${path}` : null;
+  }
+
+  /** A small picture of what a live screen is showing now (useLiveStill). */
+  stillUrl(screen: string): string {
+    return `${this.baseUrl}/api/v1/screens/${encodeURIComponent(screen)}/still.jpg`;
   }
 
   look(screen: string, signal?: AbortSignal) {

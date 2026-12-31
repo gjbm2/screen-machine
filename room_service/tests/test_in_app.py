@@ -31,16 +31,20 @@ def write_config(tmp: Path) -> Path:
     (tmp / "modes.yaml").write_text(
         "default: gallery\nmodes:\n  gallery:\n    label: Gallery\n    state:\n      screens: art\n"
         "transitions:\n  - {from: '*', to: '*', steps: [rest]}\n")
+    (tmp / "rooms.json").write_text(json.dumps({"lab": {"name": "Lab", "screens": ["devtest"]}}))
     cfg = {
         "stream_service": {"url": "http://127.0.0.1:9", "token_file": str(tmp / "stream.token")},
         "flask": {"url": "http://127.0.0.1:9", "ws": "ws://127.0.0.1:9/"},
+        "show_service": {"url": "http://127.0.0.1:9"},
         "art_page_base": "http://127.0.0.1:9",
         "screens": {"devtest": {"gpu": 0, "live_enabled": False, "mask_push": False}},
         "blinds": {"enabled": False}, "sonos": {"enabled": False},
         "snapshot": {"enabled": False},
         "ingest": {"enabled": False},
         "service": {"state_dir": str(tmp / "state"), "token_file": str(tmp / "room.token"),
-                    "page_keys_file": str(tmp / "page_keys.json"), "modes_file": str(tmp / "modes.yaml")},
+                    "page_keys_file": str(tmp / "page_keys.json"), "modes_file": str(tmp / "modes.yaml"),
+                    "rooms_file": str(tmp / "rooms.json"),                      # the test's own room and screen
+                    "destinations_file": str(tmp / "no-destinations.json")},
     }
     p = tmp / "room.yaml"
     p.write_text(json.dumps(cfg))          # JSON is valid YAML

@@ -16,6 +16,7 @@ the details panel and the log).  The one stop (:class:`TripMonitor`) is a hang:
     A plug-in's first call whose span is the host's own submit (the GPU waited on it: a cold start's imports, kernel
     compiles, an atlas build, a GIL stall in an in-process session) is the host's time, not a GPU hang: never
     stopped, only logged (7c, 22 Oct: staff_roll's first frame read 6229 ms in a cold in-process preview).
+    Nor is a later call the host was held up in (the PC swapping), unless the next one is the same.
 A stop calls the owner's ``trip(fc, SlowPlugin)``, which substitutes through the failure paths the layers already
 have (layers.py, effects.py): a scene shows black and the session cues a recovery, a transition finishes as a cut,
 an effect is dropped.  Internal plug-ins (the anchor / exit stills) are never timed.
@@ -64,12 +65,14 @@ class SlowPlugin(RuntimeError):
 
 class Stat:
     """Per call-site timing state, kept on the owner (``owner.gpu_stat``)."""
-    __slots__ = ("samples", "last_ms", "n_over", "sum_over", "tripped", "probation", "cpu_ms", "gpu_bound_ms", "frame_total")
+    __slots__ = ("samples", "last_ms", "n_over", "sum_over", "tripped", "probation", "cpu_ms", "gpu_bound_ms", "frame_total",
+                 "stalls")
 
     def __init__(self) -> None:
         self.samples = 0
         self.last_ms = 0.0              # the GPU span (event to event): includes the host's stalls between launches
         self.cpu_ms = 0.0               # that call's own CPU on the host (thread time: no lock or run-queue waits)
+        self.stalls = 0                 # calls in a row whose HANG_MS or more was the host held up
         self.gpu_bound_ms = 0.0         # the span when it outlasted the host's submit (real GPU work), else 0
         self.frame_total = None         # all the GPU work of the frame its last span was in, ms (layers: the rest)
         self.n_over = 0
@@ -279,6 +282,17 @@ class GpuTimer:
             log.info("GPU guard: %s %s's first call took %.0f ms, all of it the host's submit (a cold start), "
                      "not a GPU hang: kept", rec.kind, plugin_name(rec.kind, rec.owner, rec.obj), ms)
             why = None
+        if ms < self.mon.frame_ms:
+            st.stalls = 0
+        elif ms - rec.wall_ms < self.mon.frame_ms:
+            # The host was held up inside the call and the GPU waited (24 Dec: the PC out of memory and swapping, frames
+            # of 4.6-9.6 s, all but a moment of it the submit; the fire was stopped three times in 90 s).  Two in a
+            # row are a call that really blocks that long: stopped.
+            st.stalls += 1
+            if why == "frame" and st.stalls < 2:
+                log.info("GPU guard: %s %s's frame took %.0f ms, %.0f of it the host held up, not a GPU hang: kept",
+                         rec.kind, plugin_name(rec.kind, rec.owner, rec.obj), ms, rec.wall_ms)
+                why = None
         if why == "frame" and ms > ASLEEP_MS:
             # One frame that "took" minutes is the machine asleep or the process paused under it (the laptop, 21 Dec:
             # a 15 minute pause read as one 883 s frame, and the fire was swapped for another scene), not a hang.

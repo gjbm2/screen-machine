@@ -194,6 +194,7 @@ void FftCS(uint3 Group : SV_GroupID, uint Col : SV_GroupIndex)
 float Chop;
 float GustStrength;
 float SwellAmplitude;
+float Rough;
 float FoamKeep;
 float4 GustAt;		// how far the two layers of gusts have travelled, m; each wrapped at its tile
 RWTexture2DArray<float4> OutMove;
@@ -230,7 +231,7 @@ void UnpackCS(uint3 Id : SV_DispatchThreadID)
 	const float XX = B.y * Chop, YY = B.z * Chop, XY = B.w * Chop;
 
 	const float2 UV = float2(Id.xy) / MapSize;
-	float Extra = SwellAmplitude;
+	float Extra = Id.x == 1 ? Rough : SwellAmplitude;		// read by SMSeaSwell, and by the ceiling (aquarium/unreal/Shaders/surface.hlsl)
 	if (Id.z == 0)
 	{
 		Extra = 1 + 0.60 * GustStrength * Noise(UV - GustAt.xy / SM_SEA_TILE.x, 5, 1);

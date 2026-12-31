@@ -587,16 +587,16 @@ def new_device(model: str, label: str, host: str, rf_dir: Path | None = None, ty
 
 
 def from_config(path: str | Path | None = None, state_dir: str | Path | None = None,
-                rms: dict[str, RM4] | None = None) -> list[Adapter]:
+                rms: dict[str, RM4] | None = None, pretend: bool = False) -> list[Adapter]:
     """Every device file in the deployment's room/rf/ with a "device" block (or just `path`), in name order; devices on the same
     RM4 Pro share one connection. Each file gives its power adapter (dry_run until it has codes) and, with a
     "settings" block, a settings adapter ("settings_subsystem", e.g. mirror_ball_motor); a "type": "light" file gives
     one light adapter (rf_light.py). Placeholders with their values without python-broadlink; nothing for a file that
     is missing or unreadable (the glitterball's built-in placeholder stays). `rms` (host -> RM4) shares connections
-    with devices already running (one added in Settings)."""
+    with devices already running (one added in Settings). `pretend`: placeholders all the same (nothing is sent)."""
     rms = {} if rms is None else rms
     if path:
-        return _from_file(Path(path), state_dir, rms)
+        return _from_file(Path(path), state_dir, rms, pretend)
     out: list[Adapter] = []
     for p in sorted(RF_DIR.glob("*.json")):
         try:
@@ -604,7 +604,7 @@ def from_config(path: str | Path | None = None, state_dir: str | Path | None = N
                 continue                         # blinds.json: the Bloc hub, not the RM4 Pro
         except (OSError, ValueError, AttributeError):
             pass                                 # _from_file says what's wrong with it
-        out += _from_file(p, state_dir, rms)
+        out += _from_file(p, state_dir, rms, pretend)
     return out
 
 
@@ -629,7 +629,7 @@ def _placeholders(raw: dict, sub: str, settings_sub: str, settings: dict, light:
     return out
 
 
-def _from_file(p: Path, state_dir: str | Path | None, rms: dict[str, RM4]) -> list[Adapter]:
+def _from_file(p: Path, state_dir: str | Path | None, rms: dict[str, RM4], pretend: bool = False) -> list[Adapter]:
     if not p.exists():
         return []
     try:
@@ -642,8 +642,9 @@ def _from_file(p: Path, state_dir: str | Path | None, rms: dict[str, RM4]) -> li
     settings_sub = str(raw.get("settings_subsystem") or f"{sub}_motor")
     settings = {m: s for m, s in (raw.get("settings") or {}).items() if isinstance(s, dict)}
     light = raw.get("type") == "light"
-    if not rf_enabled():
-        log.info("%s: the deployment's rf capability is off; placeholder (nothing is sent)", sub)
+    if pretend or not rf_enabled():
+        log.info("%s: %s; placeholder (nothing is sent)", sub,
+                 "not the house's own room_service" if pretend else "the deployment's rf capability is off")
         return _placeholders(raw, sub, settings_sub, settings, light)
     try:
         import broadlink  # noqa: F401
@@ -873,4 +874,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("broadlink_rf")          # it learns and sends on the real RM4 Pro (smconfig/devices.py)
     sys.exit(main())

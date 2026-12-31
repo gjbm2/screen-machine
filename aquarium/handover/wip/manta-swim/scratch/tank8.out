@@ -1,0 +1,49 @@
+seed 7, shark,manta, 3 min. A step of the whole world: median 4.28 ms, 95% 16.06, 99% 28.71, worst 45.38 (at 76 s); over 10 ms: 1734 steps
+out of the tank (looked at every 6th step; steps, cm through the glass, cm under the sand): {'turtle5': (5, np.float64(5.3), 0.0)}
+slip (sideways over 0.10 m/s, share of the time; most): manta0 28.4% 0.33, manta1 31.8% 0.44
+nearest skins: manta1-turtle5 2 cm at 107 s, sandtiger2-turtle5 8 cm at 21 s, manta0-manta1 51 cm at 154 s, manta0-sandtiger2 61 cm at 153 s, manta1-blacktip4 68 cm at 126 s, manta0-turtle5 75 cm at 0 s, manta1-blacktip3 84 cm at 81 s, manta0-blacktip4 99 cm at 104 s
+manta 0 (3.0 m): speed 0.77 (0.52 to 1.20) | pitch -20 to 19 | off its level, lapping: 0.41 m (beating level 0.40, gliding 0.75, banked over 25 deg 0.40; shares 29 2 63%); in all 0.50 | glides 2% | nearest the glass its middle came 3.42 m
+   walls: pressed at all in 0.26% of steps, over 100 N in 0.02%; hardest 150 N at 141 s | did: lap@0 bank@89 lap@102
+manta 1 (2.4 m): speed 0.68 (0.08 to 0.97) | pitch -23 to 26 | off its level, lapping: 0.39 m (beating level 0.40, gliding 0.55, banked over 25 deg 0.39; shares 20 0 65%); in all 0.43 | glides 0% | nearest the glass its middle came 0.54 m
+   walls: pressed at all in 1.55% of steps, over 100 N in 0.13%; hardest 395 N at 92 s | did: lap@0 sweep@77 lap@98 climb@175
+manta 0: pressed 0.26% of steps, longest 0.3 s, most 150 N | slide p95 0.20 most 0.33 | slower than .3 m/s for at most 0.0 s | along the glass (some part within 1 m of it, for over 2 m): 0 times, 0 s in all, nearest skin 2.05 m
+manta 1: pressed 1.55% of steps, longest 1.1 s, most 395 N | slide p95 0.23 most 0.44 | slower than .3 m/s for at most 4.2 s | along the glass (some part within 1 m of it, for over 2 m): 1 times, 11 s in all, nearest skin 0.02 m
+in step: within a tenth of a stroke of each other 20% of the time (by chance 20%), longest 15 s
+tank (-10.5, 10.5, -15.0): a manta in a window 100% of the time, longest gap 0 s, close passes 3.3 in ten minutes
+   sweep by manta 1 from 77 s: window at -2.0: bank 27, belly 2.44 m off the glass, height +0.44; window at +2.0: bank 13, belly 4.12 m off the glass, height +0.18
+sweeps: 1, of which 0 passed a window banked over 50 degrees with the belly within 1 m
+history: [(13.5, 'sandtiger_pass', 2), (57.0, 'turtle_glass', 5), (57.5, 'manta_sweep', 1), (89.5, 'manta_bank', 0), (102.5, 'sandtiger_pass', 2), (108.5, 'blacktip_pass', 4), (139.0, 'manta_climb', 1), (142.0, 'blacktip_pass', 3)]
+wall rule acting 13.3% of the time; banked over 25 deg 70%; resting 1%
+
+seed 3, shark,manta, 3 min. A step of the whole world: median 3.50 ms, 95% 14.53, 99% 17.90, worst 47.76 (at 102 s); over 10 ms: 1010 steps
+out of the tank (looked at every 6th step; steps, cm through the glass, cm under the sand): {'manta0': (380, np.float64(7.6), np.float64(9.0)), 'turtle5': (294, 0.0, np.float64(0.4))}
+slip (sideways over 0.10 m/s, share of the time; most): manta0 70.5% 1.01, manta1 26.9% 0.32
+nearest skins: manta1-sandtiger2 13 cm at 112 s, manta1-turtle5 22 cm at 41 s, manta0-turtle5 39 cm at 138 s, manta1-blacktip4 54 cm at 2 s, sandtiger2-turtle5 58 cm at 104 s, blacktip4-turtle5 80 cm at 70 s, manta1-blacktip3 82 cm at 5 s, blacktip3-blacktip4 89 cm at 46 s
+manta 0 (3.0 m): speed 0.18 (0.05 to 0.70) | pitch -80 to 8 | off its level, lapping: 1.47 m (beating level 0.00, gliding 0.00, banked over 25 deg 1.47; shares 0 0 100%); in all 1.47 | glides 0% | nearest the glass its middle came 0.54 m
+   walls: pressed at all in 64.20% of steps, over 100 N in 41.48%; hardest 1684 N at 11 s | did: lap@0
+manta 1 (2.4 m): speed 0.70 (0.54 to 1.09) | pitch -17 to 30 | off its level, lapping: 0.70 m (beating level 0.62, gliding 0.68, banked over 25 deg 0.72; shares 22 2 78%); in all 0.70 | glides 2% | nearest the glass its middle came 3.26 m
+   walls: pressed at all in 0.00% of steps, over 100 N in 0.00%; hardest 0 N at 10 s | did: lap@0
+manta 0: pressed 64.20% of steps, longest 4.2 s, most 1684 N | slide p95 0.46 most 1.01 | slower than .3 m/s for at most 64.5 s | along the glass (some part within 1 m of it, for over 2 m): 2 times, 133 s in all, nearest skin -0.08 m
+manta 1: pressed 0.00% of steps, longest 0.0 s, most 0 N | slide p95 0.21 most 0.32 | slower than .3 m/s for at most 0.0 s | along the glass (some part within 1 m of it, for over 2 m): 0 times, 0 s in all, nearest skin 2.30 m
+in step: within a tenth of a stroke of each other 17% of the time (by chance 20%), longest 3 s
+tank (-10.5, 10.5, -15.0): a manta in a window 100% of the time, longest gap 0 s, close passes 23.3 in ten minutes
+sweeps: 0, of which 0 passed a window banked over 50 degrees with the belly within 1 m
+history: [(50.0, 'blacktip_pass', 3), (52.5, 'manta_climb', 0), (59.0, 'turtle_rest', 5), (75.5, 'manta_climb', 1), (79.5, 'sandtiger_pass', 2), (102.0, 'blacktip_pass', 4), (113.0, 'manta_sweep', 0), (131.0, 'turtle_breathe', 5), (142.5, 'blacktip_pass', 3), (151.5, 'sandtiger_pass', 2)]
+wall rule acting 27.7% of the time; banked over 25 deg 89%; resting 1%
+
+seed 5, shark,manta, 3 min. A step of the whole world: median 3.75 ms, 95% 13.99, 99% 17.63, worst 46.10 (at 106 s); over 10 ms: 882 steps
+out of the tank (looked at every 6th step; steps, cm through the glass, cm under the sand): {'manta0': (77, np.float64(11.1), np.float64(6.6)), 'manta1': (3, 0.0, np.float64(0.3))}
+slip (sideways over 0.10 m/s, share of the time; most): manta0 41.2% 0.39, manta1 28.1% 0.74
+nearest skins: manta0-manta1 2 cm at 156 s, manta1-blacktip3 32 cm at 96 s, manta0-turtle5 41 cm at 154 s, manta1-blacktip4 53 cm at 14 s, blacktip4-turtle5 60 cm at 129 s, manta0-blacktip3 91 cm at 133 s, blacktip3-blacktip4 93 cm at 57 s, manta1-turtle5 99 cm at 153 s
+manta 0 (3.0 m): speed 0.72 (0.13 to 1.14) | pitch -66 to 23 | off its level, lapping: 0.61 m (beating level 0.75, gliding 0.39, banked over 25 deg 0.54; shares 32 1 64%); in all 0.61 | glides 1% | nearest the glass its middle came 0.27 m
+   walls: pressed at all in 9.63% of steps, over 100 N in 4.40%; hardest 1684 N at 158 s | did: lap@0 climb@54 lap@60
+manta 1 (2.4 m): speed 0.70 (0.53 to 1.03) | pitch -33 to 24 | off its level, lapping: 0.36 m (beating level 0.32, gliding 0.00, banked over 25 deg 0.38; shares 29 0 65%); in all 0.37 | glides 0% | nearest the glass its middle came 1.79 m
+   walls: pressed at all in 1.49% of steps, over 100 N in 0.14%; hardest 865 N at 157 s | did: lap@0 bank@57 lap@67
+manta 0: pressed 9.63% of steps, longest 7.1 s, most 1684 N | slide p95 0.26 most 0.39 | slower than .3 m/s for at most 5.5 s | along the glass (some part within 1 m of it, for over 2 m): 1 times, 22 s in all, nearest skin -0.11 m
+manta 1: pressed 1.49% of steps, longest 0.8 s, most 865 N | slide p95 0.22 most 0.74 | slower than .3 m/s for at most 0.0 s | along the glass (some part within 1 m of it, for over 2 m): 0 times, 0 s in all, nearest skin 1.04 m
+in step: within a tenth of a stroke of each other 22% of the time (by chance 20%), longest 10 s
+tank (-10.5, 10.5, -15.0): a manta in a window 88% of the time, longest gap 17 s, close passes 10.0 in ten minutes
+sweeps: 0, of which 0 passed a window banked over 50 degrees with the belly within 1 m
+history: [(2.0, 'turtle_breathe', 5), (42.0, 'manta_climb', 0), (43.0, 'manta_bank', 1), (49.5, 'blacktip_pass', 4), (57.5, 'sandtiger_pass', 2), (85.5, 'blacktip_pass', 3), (90.5, 'manta_sweep', 0), (109.5, 'turtle_glass', 5), (112.0, 'blacktip_pass', 4), (117.5, 'sandtiger_pass', 2), (162.5, 'manta_sweep', 0)]
+wall rule acting 25.8% of the time; banked over 25 deg 68%; resting 0%
+

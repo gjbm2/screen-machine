@@ -1,0 +1,21 @@
+flipper spikes over 20:
+slides, worst spells:
+   142.52s do breathe stage 0 wturn -0.08 w -0.83 speed 0.42 slip 0.25 heave 0.04 held 0.00 phase 33.55 effL 0.84 effR 0.20 foldL 0.00 foldR 0.00 lookA 0.39 lookU 0.47 bank -0.25 pitch -0.36 x 1.96 y 2.16 z -13.94 beat 1.00
+   183.07s do cruise stage 0 wturn -0.22 w -0.21 speed 0.37 slip 0.21 heave -0.03 held 0.05 phase 46.11 effL 1.00 effR 0.85 foldL 0.00 foldR 0.00 lookA 0.07 lookU 0.17 bank 0.13 pitch -0.22 x -9.06 y 1.27 z -11.68 beat 1.00
+   327.65s do glass stage 0 wturn 0.52 w 0.56 speed 0.31 slip -0.20 heave 0.03 held 0.00 phase 81.57 effL 0.43 effR 0.93 foldL 0.00 foldR 0.00 lookA -0.20 lookU 0.15 bank -0.03 pitch 0.00 x -9.61 y 0.06 z -2.30 beat 1.00
+    31.65s do cruise stage 0 wturn 0.38 w 0.26 speed 0.28 slip -0.20 heave -0.03 held 0.07 phase 7.00 effL 1.00 effR 0.80 foldL 0.00 foldR 0.00 lookA 0.12 lookU 0.02 bank -0.26 pitch -0.06 x 5.60 y 0.69 z -1.49 beat 1.00
+   357.67s do glass stage 0 wturn 0.23 w -0.15 speed 0.39 slip 0.20 heave -0.01 held 0.08 phase 92.06 effL 1.00 effR 0.19 foldL 0.00 foldR 0.00 lookA 0.47 lookU 0.44 bank -0.19 pitch -0.06 x -3.75 y -0.34 z -1.14 beat 1.00
+   337.38s do glass stage 0 wturn 0.14 w 0.59 speed 0.33 slip -0.20 heave 0.02 held 0.00 phase 85.57 effL 0.10 effR 0.94 foldL 0.00 foldR 0.00 lookA -0.47 lookU 0.09 bank -0.24 pitch -0.02 x -10.03 y 0.12 z -5.64 beat 1.00
+   133.98s do cruise stage 0 wturn -0.01 w -0.30 speed 0.39 slip 0.19 heave -0.02 held 0.00 phase 29.70 effL 0.97 effR 0.28 foldL 0.00 foldR 0.00 lookA 0.41 lookU -0.17 bank 0.30 pitch 0.10 x 5.83 y 1.71 z -13.64 beat 1.00
+   207.87s do cruise stage 0 wturn -0.17 w -0.18 speed 0.33 slip 0.18 heave -0.01 held 0.04 phase 52.11 effL 1.00 effR 0.75 foldL 0.00 foldR 0.00 lookA 0.14 lookU 0.20 bank -0.02 pitch -0.04 x -2.44 y 0.90 z -6.04 beat 1.00
+  breathe0    4.4% of time, sliding 67% of it
+  breathe1    0.6% of time, sliding 0% of it
+  breathe2    6.5% of time, sliding 26% of it
+  cruise0    74.3% of time, sliding 28% of it
+  glass0     14.2% of time, sliding 44% of it
+  turn asked 0.00-0.05: 37.1% of time, mean slide 0.045, over .10 9%
+  turn asked 0.05-0.10: 19.5% of time, mean slide 0.063, over .10 16%
+  turn asked 0.10-0.20: 21.9% of time, mean slide 0.099, over .10 52%
+  turn asked 0.20-0.30: 11.9% of time, mean slide 0.111, over .10 64%
+  turn asked 0.30-0.40:  6.8% of time, mean slide 0.115, over .10 59%
+  turn asked 0.40-0.70:  2.8% of time, mean slide 0.133, over .10 82%

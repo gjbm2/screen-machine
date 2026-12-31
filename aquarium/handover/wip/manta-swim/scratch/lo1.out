@@ -1,0 +1,15 @@
+lap, 12 mantas, 150 s: walls pressed in 0.000% of manta-steps, hardest 0 N; speed 0.05..1.01 (least a manta's 1st percentile 0.07); nearest its middle came to the glass 2.12 m
+ 0 3.0 m sense +1 at x -5.7..+9.1 z -18.7..-3.4: off its level lapping 0.18 m (95% 0.95) | pitch -12..15 bank -4..35 | speed 0.49..0.91 | pressed 0.00% hardest 0 N
+ 1 3.0 m sense -1 at x -7.8..+3.3 z -19.8..-3.3: off its level lapping 2.37 m (95% 2.50) | pitch 10..25 bank -35..17 | speed 0.05..0.62 | pressed 0.00% hardest 0 N
+ 2 2.4 m sense +1 at x -8.1..+7.5 z -18.4..-4.5: off its level lapping 0.15 m (95% 0.44) | pitch -9..6 bank -6..27 | speed 0.53..0.80 | pressed 0.00% hardest 0 N
+ 3 2.4 m sense -1 at x -9.2..+6.8 z -17.9..-4.1: off its level lapping 0.10 m (95% 0.48) | pitch -10..7 bank -27..2 | speed 0.52..0.81 | pressed 0.00% hardest 0 N
+ 4 3.0 m sense +1 at x -5.7..+8.4 z -16.9..-2.7: off its level lapping 0.17 m (95% 0.67) | pitch -10..14 bank -4..40 | speed 0.44..0.91 | pressed 0.00% hardest 0 N
+ 5 3.0 m sense -1 at x -6.5..+9.4 z -18.4..-2.9: off its level lapping 0.10 m (95% 0.38) | pitch -5..4 bank -29..-2 | speed 0.60..0.88 | pressed 0.00% hardest 0 N
+ 6 2.4 m sense +1 at x -8.2..+8.4 z -19.9..-4.8: off its level lapping 0.06 m (95% 0.19) | pitch -3..4 bank -35..7 | speed 0.52..0.80 | pressed 0.00% hardest 0 N
+ 7 2.4 m sense -1 at x -7.6..+8.3 z -18.4..-3.8: off its level lapping 0.08 m (95% 0.30) | pitch -4..5 bank -28..10 | speed 0.51..0.79 | pressed 0.00% hardest 0 N
+ 8 3.0 m sense +1 at x -6.5..+9.1 z -16.4..-3.6: off its level lapping 0.28 m (95% 0.79) | pitch -11..16 bank -5..35 | speed 0.55..0.96 | pressed 0.00% hardest 0 N
+ 9 3.0 m sense -1 at x -6.7..+5.9 z -17.5..-3.0: off its level lapping 0.21 m (95% 1.54) | pitch -15..14 bank -31..-3 | speed 0.60..1.01 | pressed 0.00% hardest 0 N
+10 2.4 m sense +1 at x -9.5..+7.3 z -18.5..-2.1: off its level lapping 0.07 m (95% 0.22) | pitch -5..5 bank -8..30 | speed 0.50..0.80 | pressed 0.00% hardest 0 N
+11 2.4 m sense -1 at x -8.2..+8.1 z -17.5..-2.7: off its level lapping 0.13 m (95% 0.44) | pitch -9..6 bank -35..3 | speed 0.53..0.84 | pressed 0.00% hardest 0 N
+one manta: in a window 95% of the time (89..100), longest gap 6 s (worst 12), close passes (within 3 m) in ten minutes 1.8 (0.0..4.3); slow (under .35 m/s) 7.3% of the time
+wall rule acting 2.9% of the time (fully 1.0%); banked over 25 deg 19%; resting 5%; nods and climbs: pitch p95 13

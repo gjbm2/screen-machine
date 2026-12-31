@@ -1,0 +1,9 @@
+cd /home/gjbm2/dev/screen-machine; export PYTHONPATH=.
+BUILDER_SLOTS="6 5 1 2 3 4" aquarium/tools/builder_cpu.sh bash -c "python -m aquarium.tools.open_ocean_fish check | tail -1; python /tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/dry.py --compile > /tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/dry.txt 2>&1"; grep '^dry\|Error\|wrong\|FAILED' /tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/dry.txt | cut -c1-300; grep -q "^dry: clean" /tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/dry.txt || exit 1
+Q="/home/gjbm2/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"
+T="/Game/Aquarium/OpenOcean/Trial/M_OpenOcean_"; A=aq_open_ocean; K="{'OF_RIM': 0.0, 'OF_LOBE': 0.7, 'OF_OVER': 0.5}"
+p() { ID=$($Q add open-ocean --minutes 3 --who "Aquarium scenes" "scene_still --module aq_open_ocean --name $1 --steps materials,level,still --cost --size 2560x1440 --call \"materials=$2 and None\" --call \"level=$3\" --call \"still=clip({out}, {w}, {h}, frames=$4, percent=100, cost=True, cvars={'sg.AntiAliasingQuality': 2, 'r.AntiAliasingMethod': 1})\"" | grep -o '24-[0-9]*-open-ocean[-0-9]*' | head -1); echo "$1 $ID"; $Q wait $ID | grep "FAILED\|still ok\|Error\|levels from" | grep -v "^\\$" | cut -c1-260; }
+p ov2_e "sardine(name='Sardine2', water=$A.W, home='/Trial')" "lean(name='SM_OpenOcean_LeanE', skin='${T}Sardine2', look=$K, at=(4.0, 6.5)) or $A.level('north-screen', 'c', many=None) or $A.swap('SM_OpenOcean_LeanE')" 30
+[ -f /mnt/c/Users/Greg/sm-aquarium/renders/unreal/ov2_e/0000.png ] || exit 1
+p ov2_clip "sardine(name='SardineTape2', water=$A.W, tape=True, home='/Trial')" "lean(name='SM_OpenOcean_LeanTape', skin='${T}SardineTape2', look=$K, at=(4.5, 6.5), room_cm=775.0) or $A.level('north-screen', 'tape', many=None) or $A.swap('SM_OpenOcean_LeanTape')" 300
+~/.venvs/sm-aquarium/bin/python /tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/results.py ov2_e ov2_clip | cut -d'|' -f1

@@ -46,6 +46,7 @@ log = logging.getLogger("stream_service.worker")
 
 PREPARE_THREADS = 3
 STATS_HZ = 2.0
+AHEAD_S = 10.0              # a scene loading ahead of its session is let go this long after the last ask
 PR_SET_PDEATHSIG = 1
 ENC_WAIT_S = 10.0       # a start waits this long for its encoder being made ahead, else makes its own
 SLOW_RPC_S = 2.0        # an RPC slower than this is logged
@@ -73,6 +74,7 @@ class _Listener:
     def on_encoder_config(self, *a): ...
     def on_media(self, *a): ...
     def on_transition(self, *a): ...
+    def on_panel(self, *a): ...
     def on_failed(self, *a): ...
     def on_plugin_error(self, *a): ...
     def on_fx(self, *a): ...
@@ -126,12 +128,14 @@ class Worker:
         self._warm_on_media = False                  # the warm waits for the session's first packet (session.ready)
         self._import_lock = threading.Lock()
         self._mlock = threading.Lock()
+        self._ahead: Optional[dict] = None           # a scene loading ahead of its session: {key, obj, asked}
+        self._ahead_lock = threading.Lock()
         self.inline = {"submit": self._submit, "sync": self._sync, "hud": self._hud, "hud_text": self._hud_text,
                        "key": self._key, "in": self._input, "gone": self._gone, "warm": self._warm_async,
                        "enc": self._enc_hint, "exit": lambda _d: self.exit("asked")}
         self.rpcs = {"bind": (self.life, self._bind), "prepare": (self.prep, self._prepare),
                      "start": (self.life, self._start), "stop": (self.life, self._stop),
-                     "frames": (self.life, self._frames)}
+                     "frames": (self.life, self._frames), "load": (self.prep, self._load)}
 
     # -- start-up ---------------------------------------------------------------------------------------------------
     def boot(self) -> dict:
@@ -159,6 +163,7 @@ class Worker:
         n = 0
         while not self.stop_evt.wait(period):
             n += 1
+            self._ahead_over()
             eng = self.engine
             if eng is not None and eng.started_at is not None:
                 try:
@@ -326,6 +331,38 @@ class Worker:
                 log.exception("closing %r failed", o)
 
     # -- RPCs ----------------------------------------------------------------------------------------------------
+    def _load(self, d: dict) -> dict:
+        """A scene's loading, ahead of its session (Source.load): begun at the first ask, and how far it is at every one."""
+        key = (d["cls"], d["screen"], repr(sorted(d["params"].items())), d["width"], d["height"], d["fps"])
+        with self._ahead_lock:
+            was = self._ahead
+            if was is None or was["key"] != key:
+                obj = self._cls(d["cls"]).load(gpu=self.gpu, screen=d["screen"], width=d["width"], height=d["height"],
+                                               fps=d["fps"], params=d["params"], hdr=bool(d.get("hdr")))
+                self._ahead = {"key": key, "obj": obj}
+                if was is not None and was["obj"] is not None:
+                    was["obj"].close()
+            self._ahead["asked"] = time.monotonic()
+            obj = self._ahead["obj"]
+            return {"ready": True} if obj is None else obj.status()
+
+    def _ahead_over(self) -> None:
+        """Nobody asks any more: the session has it by now, or it is not wanted."""
+        a = self._ahead
+        if a is None or not self._ahead_lock.acquire(blocking=False):
+            return
+        try:
+            if self._ahead is not a or time.monotonic() - a["asked"] < AHEAD_S:
+                return
+            self._ahead = None
+        finally:
+            self._ahead_lock.release()
+        if a["obj"] is not None:
+            try:
+                a["obj"].close()
+            except Exception:
+                log.exception("letting go of a scene loaded ahead failed")
+
     def _bind(self, d: dict) -> dict:
         from .modulation import SessionRuntime
         from .inputs import Sampler
@@ -482,7 +519,7 @@ class Worker:
     # -- inline messages (reader thread, in order) ------------------------------------------------------------
     def _submit(self, d: tuple) -> None:
         from .effects import EffectChain, FxUpdate
-        from .renderer import Retire, StartTransition, UpdateParams
+        from .renderer import Dip, Retire, StartTransition, UpdateParams
         eng = self.engine
         op = d[0]
         if eng is None:
@@ -504,7 +541,14 @@ class Worker:
                         if o is not None:
                             eng.submit(Retire(o))
                     return
-                eng.submit(StartTransition(kind, tid, src, trans, at_mono, more[0] if more else None))
+                eng.submit(StartTransition(kind, tid, src, trans, at_mono, more[0] if more else None,
+                                           dip=len(more) > 1 and bool(more[1])))
+            elif op == "dip":
+                pic = trans = None
+                if len(d) > 2:
+                    pic = self.table.give(d[2]["hid"])
+                    trans = self._make(d[3]["make"]) if "make" in d[3] else self.table.give(d[3]["hid"])
+                eng.submit(Dip(d[1], pic, trans))
             elif op == "up":
                 _, hid, params, bindings = d
                 src = self.table.get(hid)
@@ -542,6 +586,8 @@ class Worker:
         eng = self.engine
         if rd is not None and eng is not None:      # the room's degrade floor (docs/ENSEMBLE.md §8.9)
             eng.set_room_degrade(*rd)
+        if "direct_ok" in d and eng is not None:    # the scene's own HDR video may be sent on (direct.py)
+            eng.direct_ok = bool(d["direct_ok"])
 
     def _hud(self, on: bool) -> None:
         self.hud_on = bool(on)
@@ -803,4 +849,6 @@ def main(argv: Optional[list[str]] = None) -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("stream_service")          # started by the live service (smconfig/devices.py)
     main()

@@ -324,8 +324,9 @@ exactly the objects it always did. `room_service/tests/test_golden.py` checks th
 - **Show claims.** Every claim member, the site's included, reads its own want, kept in `show_claims.json`.
   show_service's `/api/v1/mic` and `/api/v1/listening` get the OR of the wants. A read that finds show_service holding
   something else (a restart, a failed PUT) puts the OR back.
-- **API.** `PUT /api/v1/mode` takes `room`: an `own_modes` room's zone; no room, or another room, means the site; a
-  room rooms.json lacks is 404 `unknown_room`. The 202 echoes `room` when one was sent. `GET /api/v1/modes`,
+- **API.** `PUT /api/v1/mode` takes `scene`: every screen the mode sets live starts on that preset instead of the mode's
+  own, this time only (one the catalogue lacks is 404 `unknown_scene`; ignored by a mode with nothing live). It takes `room`:
+  an `own_modes` room's zone; no room, or another room, means the site; a room rooms.json lacks is 404 `unknown_room`. The 202 echoes `room` when one was sent. `GET /api/v1/modes`,
   `/room/describe` and `/room/config` (GET, PUT, validate) take `?room=`, and `/room/plan` takes it in the body.
   `PUT /screens/{id}`, `/room/targets`, `/room/assume` and `/room/stored/{slot}/{target}` go to the target's owner.
   `DELETE /room/stored/{slot}` clears that slot in every zone.
@@ -349,6 +350,19 @@ exactly the objects it always did. `room_service/tests/test_golden.py` checks th
   top-level `flask`, `mask` (sensor ingest, below), `snapshotter`, `service`; `subsystems` also lists
   `page.<screen>.timed_reload`.
 * Transition steps also carry `id, kind, group, after, started_at, finished_at`; transitions carry `warnings`.
+* **Scene settings** (`scene_settings.py`). Each scene's own settings (declared in its preset, `stream_service/plugins/CONVENTIONS.md`)
+  are kept here, one set per scene for the whole site, in `scene_settings.json` in the state dir: only what differs from
+  the scene's defaults, until changed or reset.
+  - `PATCH /api/v1/scenes/<scene>/settings` `{"set": {name: value}}` or `{"reset": true}` answers `{scene, values}` and
+    applies at once to every live screen showing the scene. A button (`x-ui.widget: "button"`) in `set` is passed on and
+    never kept. Unknown scene 404; unknown setting or bad value 400; catalogue not read yet 503.
+  - `status.scene_settings` `{scene: {name: value}}` is always present, even empty.
+  - Whenever a scene goes to the renderer (a session created, a cue, a change of scene), its kept values go with it, under
+    any params the request carries. `desired` never holds them, so a mode's row still compares equal.
+  - `PATCH /screens/<id>/live {params}`: a name in the scene's settings goes to the store; the rest go to `desired`.
+* **A mode's `panel`** (`modes.json`): what the Room page shows for the mode besides its scenes, a list of room targets
+  (`"ambience.fire"`) or `{"block": "<name>"}` (a block written for it, `src/pages/Room/ModePanel.tsx`). A target the site
+  lacks is left out with a warning. `GET /api/v1/modes` and `/room/describe` carry it.
 * `GET /api/v1/modes` also returns `default` and `error`. `PUT /api/v1/screens/<id>` returns `{screen, desired}` (+ `for_s, desired_expires_in_s, desired_expires_to` with for_s).
 * Snapshot PNGs, like every route, ignore a `?token=`.
 * Optional config: `allowed_hosts`, `screens.<id>.timed_reload`, `mask.min_fetch_interval_s`,
@@ -372,6 +386,7 @@ like the other operate routes; the Host / Origin / CORS middlewares apply as eve
 | `GET /api/v1/library` | `GET /api/catalog` + `GET /dev/library` | UI-ready summary: scene presets (source, tags, `x-ui.basic` values, `in_auto`), transition presets (cut first, `duration_s`), effect presets (stage, basic param names), palettes (swatch, family), `sources` with their basic schemas, facets for tag chips, `vocab`, the direction and auto defaults (as built in `director.py`), and a `thumb` URL per item. Gzipped (~70 KB for ~1000 presets). Cached 30 s; dropped on `catalog.changed` and on a stream reconnect. |
 | `GET /api/v1/thumb/{name}.png[?v=]` | `GET /dev/thumb/{name}.png` | `name` is a plug-in name (`^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$`, else 400 `bad_name`). JPEG body as stream_service sends it, `Cache-Control: max-age=300`; LRU of 300, 4 upstream fetches at a time, a miss is not re-asked for 60 s (404 `no_thumb`). |
 | `POST /api/v1/screens/{id}/cue` `{to, transition?, at?, idempotency_key?}` | `POST /api/sessions/{sid}/cue` `{to, via, at, source: "panel"}` | `to`: a scene preset, a scene spec or `"auto"` (next pick). `transition` → `via`; absent or `"default"` = the renderer's precedence (director's pick when auto is on, else the session `in`). 202 with the stream body plus `recorded`. At most 1 per second per screen (429 `too_fast`, §C.2). |
+| `GET /api/v1/screens/{id}/still.jpg` | one whole frame of `/media/{sid}` | A small picture (480 px wide) of what the live screen shows now, for its card on the Room page (`live_still.py`). room_service joins as one more viewer, takes the first whole frame and leaves; no GPU. One picture serves everyone for 3 s. 409 `not_live` in art, 502 `no_still` when none can be had. |
 | `GET /api/v1/screens/{id}/look` | `GET /api/sessions/{sid}` | `{screen, session, state, scene, current_scene, scene_params, transitions, auto, direction, palette, palette_transition_s, beat_follow, masters, fx, cue, current_scene_effects, lead_ms}`. |
 | `PATCH /api/v1/screens/{id}/look` `{auto?, direction?, palette?, palette_transition_s?, direction_ease_s?, beat_follow?}` | `PATCH /api/sessions/{sid}` (look fields only) | One route for the session-level axes, mirroring the as-built PATCH. `auto` merges over the current block (as built); `auto: true\|false` is short for `{enabled: …}`; `auto: null` removes it. `direction` is **merged over the session's current direction** here (the renderer replaces it whole; one GET first), `direction.fx` likewise. `palette: null` goes back to each scene's own colours (as built; the proposal says 400). Answers with the look. |
 | `GET` / `PUT /api/v1/screens/{id}/fx` `{stack, fade_s?, master?, if_rev?}` | `GET` / `PUT /api/sessions/{sid}/fx` | Pass-through. PUT replaces the whole stack (echo GET entries back to keep them); `if_rev` → 409 `fx_conflict` on a race. |
@@ -433,3 +448,11 @@ reset, ack cadence, 4029 flood, reading drop, Flask fetch stops/resumes, snap < 
 as a process on a free port in 3031–3039 with temp config and keys, a fake relay replaying 50 ↔ 2000 lux
 steps and a held window, a viewer page; set `INGEST_E2E_RESULTS=<file>` to keep the measurements) and
 `test_make_sensor_key.py` (the helper).
+
+## A mode's scenes taking turns
+
+`scene_cycle.py`: every so many minutes a random other scene of the family on screen (the held scenes sharing a
+`tags.modes` word) goes to each live screen of the room, with its kept settings. `"cycle": {"on", "every_min"}` on a mode
+in modes.json is where it starts. The Room page's panel changes it: `PATCH /api/v1/modes/{mode}/settings` with
+`{"set": {"cycle"?, "every_min"?}}` or `{"reset": true}` (`?room=` for a room with its own modes). What was changed is kept
+in `<state dir>/mode_settings.json` and said in status `mode_settings` (a room zone's in its `zones` entry).

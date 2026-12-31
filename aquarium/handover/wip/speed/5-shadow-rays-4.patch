@@ -1,0 +1,9 @@
+diff --git a/aquarium/unreal/Python/aq_quality.py b/aquarium/unreal/Python/aq_quality.py
+--- a/aquarium/unreal/Python/aq_quality.py
++++ b/aquarium/unreal/Python/aq_quality.py
+@@ -12,3 +12,4 @@
+     "laptop": {"sg.ShadowQuality": 2, "sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 1, **COMMON,
+-               "r.VolumetricFog.GridPixelSize": 12, "r.VolumetricFog.GridSizeZ": 96},
++               "r.VolumetricFog.GridPixelSize": 12, "r.VolumetricFog.GridSizeZ": 96,
++               "r.Shadow.Virtual.SMRT.RayCountDirectional": 4},      # 8 by its shadow quality; look at the soft edges on the sand
+     "beauty": {"sg.ShadowQuality": 3, "sg.GlobalIlluminationQuality": 3, "sg.ReflectionQuality": 1, **COMMON,

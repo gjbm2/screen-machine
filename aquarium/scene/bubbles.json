@@ -1,0 +1,47 @@
+{
+ "about": "Not a scene for a TV: the bubbles part's own test level (aquarium/handover/platform/bubbles.md), read by aquarium/unreal/Python/aq_bubbles.py. The water is SEA of aquarium/tools/bubbles_film.py, so that the engine's picture and the processor's can be laid side by side. `plain` is that water, `water` the platform's own open water, for a second look at the same bubbles.",
+ "eye": {
+  "scale": 1.0,
+  "eye_back": 1.5,
+  "eye_drop": 0.065,
+  "strength": 0.0
+ },
+ "bubbles": {
+  "rows": 24
+ },
+ "plain": {
+  "Top": [2.3,3.3,3.5,0.66
+  ],
+  "Side": [0.0008,0.042,0.21
+  ],
+  "Deep": [0.0003,0.004,0.04
+  ],
+  "Loss": [0.2,0.06,0.04
+  ]
+ },
+ "water": {
+  "from": "the open-ocean block of scene/open-water.json with its surface at 0, as in the film",
+  "surface": 0.0,
+  "bed": -60.0,
+  "loss": [0.42,0.085,0.078
+  ],
+  "neutral": 0.0,
+  "swell": [[ 0.1, 7.19424, 80.0, 20.0, 0.0],[ 0.05, 5.10204, 40.0, -35.0, 1.9]
+  ],
+  "tide": [0.0,0.0
+  ],
+  "haze": {"level": [ 0.0015, 0.105, 0.135],"up": [ 3.0, 2.8, 2.8],"side": 0.1,"glow": [ 0.05, 0.75, 1.0],"glow_tight": 6.0},
+  "down": [0.3,0.055,0.05
+  ],
+  "sun": {"up": 62.0,"to": 8.0,"colour": [ 1.0, 0.97, 0.92],"strength": 2.3},
+  "above": {"horizon": [ 0.35, 0.85, 0.95],"zenith": [ 2.0, 3.6, 3.9],"sun": 3.5},
+  "surface_look": {"steep": 1.9,"soft": 0.07,"mirror": 1.2},
+  "caustics": {"much": 1.0,"fade_m": 25.0},
+  "shafts": {"colour": [ 0.02, 0.6, 0.75],"from": 1.0,"gain": 1.6,"fine_m": 0.09,"strength": 0.8,"forward": 0.55},
+  "ambient": 0.65,
+  "far": 30.0,
+  "bloom": 0.35,
+  "sea": {"wind": 7.0,"fetch": 4.0},
+  "specks": null
+ }
+}

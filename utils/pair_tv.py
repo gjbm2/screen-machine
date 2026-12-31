@@ -37,4 +37,6 @@ def main(ids: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("pair_tv")          # it pairs with the real TVs (smconfig/devices.py)
     sys.exit(main(sys.argv[1:]))

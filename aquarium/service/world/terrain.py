@@ -11,18 +11,20 @@ from pathlib import Path
 
 import numpy as np
 
-SAND_Y, SURFACE_Y = -1.2, 3.0
+from aquarium.service.world import compiled
+
+SAND_Y, SURFACE_Y = -1.2, 3.0            # the surface where the scene does not say (reef.json, surface_y): ask Terrain.surface_y
 log = logging.getLogger("aquarium.world")
 
 
 class Terrain:
-    def __init__(self, dist: np.ndarray, origin, cell: float, features: list[dict]):
+    def __init__(self, dist: np.ndarray, origin, cell: float, features: list[dict], surface_y: float = SURFACE_Y):
+        self.surface_y = float(surface_y)
         d = np.asarray(dist, np.float32)
         gx, gy, gz = np.gradient(d, cell)
-        self.field = np.stack([d, gx, gy, gz], -1).reshape(-1, 4)
-        self.shape, self.origin, self.cell = np.array(d.shape), np.asarray(origin, float).reshape(3), float(cell)
-        self.stride = np.array([d.shape[1] * d.shape[2], d.shape[2], 1])
-        self.corners = np.array([[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)]) @ self.stride
+        # for compiled.py: distance and slope at every sample, the distances alone, and where they are
+        self.arrays = (np.stack([d, gx, gy, gz], -1).reshape(-1, 4), np.ascontiguousarray(d).reshape(-1),
+                       np.array(origin, float).reshape(3), float(cell), d.shape, SAND_Y)
         self.features = [{"kind": f["kind"], "pos": np.array(f["pos"], float), "radius": float(f.get("radius", 0.5))}
                          for f in features]
 
@@ -30,27 +32,26 @@ class Terrain:
     def load(cls, scene_dir: Path) -> "Terrain":
         sdf, scene = Path(scene_dir) / "reef_sdf.npz", Path(scene_dir) / "reef.json"
         try:
-            features = json.loads(scene.read_text())["features"]
+            made = json.loads(scene.read_text())
             with np.load(sdf) as z:
-                return cls(z["dist"], z["origin"], float(z["cell"]), features)
+                return cls(z["dist"], z["origin"], float(z["cell"]), made["features"], made.get("surface_y", SURFACE_Y))
         except (OSError, KeyError, ValueError) as e:
             log.warning("no reef in %s (%s: %s): the animals use the stand-in", scene_dir, type(e).__name__, e)
             return stand_in()
 
     def sample(self, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(metres to rock, unit direction out of it) at p (..., 3). Beyond the grid: open water over sand."""
-        q = (p - self.origin) / self.cell
-        i = np.minimum(np.maximum(q, 0).astype(np.int64), self.shape - 2)
-        f = q - i
-        x, y, z = np.moveaxis(np.stack([1 - f, f], -1), -2, 0)
-        w = (x[..., :, None, None] * y[..., None, :, None] * z[..., None, None, :]).reshape(*q.shape[:-1], 1, 8)
-        v = (w @ self.field.take((i @ self.stride)[..., None] + self.corners, axis=0).astype(float))[..., 0, :]
-        d, n = v[..., 0], v[..., 1:]
-        out = ((q < 0) | (q > self.shape - 1)).any(-1)
-        if out.any():
-            d = np.where(out, p[..., 1] - SAND_Y, d)
-            n = np.where(out[..., None], (0.0, 1.0, 0.0), n)
-        return d, n / (np.sqrt((n * n).sum(-1, keepdims=True)) + 1e-6)
+        p = np.asarray(p, float)
+        d, n = np.empty(p.shape[:-1]), np.empty(p.shape)
+        compiled.sample(np.ascontiguousarray(p).reshape(-1, 3), self.arrays, d.reshape(-1), n.reshape(-1, 3))
+        return d[()], n
+
+    def distance(self, p: np.ndarray) -> np.ndarray:
+        """``sample`` without the direction, in half the time: for whoever only asks how far."""
+        p = np.asarray(p, float)
+        d = np.empty(p.shape[:-1])
+        compiled.distance(np.ascontiguousarray(p).reshape(-1, 3), self.arrays, d.reshape(-1))
+        return d[()]
 
     def to_height(self, p: np.ndarray, h, steps: int = 5) -> np.ndarray:
         """Move points straight off or towards the rock until they are h from it."""
@@ -62,7 +63,7 @@ class Terrain:
     def clear(self, a: np.ndarray, b: np.ndarray, room: float, looks: int = 7) -> np.ndarray:
         """Whether the straight ways from a (3,) or (n, 1, 3) to each b (m, 3) keep room from the rock, the ends apart."""
         t = np.linspace(0.12, 0.9, looks).reshape(-1, *[1] * max(2, a.ndim))
-        return (self.sample(a + (b - a) * t)[0] > room).all(0)
+        return (self.distance(a + (b - a) * t) > room).all(0)
 
     def homes(self, kinds: list[str], n: int, seen, apart: float, used: list) -> list[dict]:
         """n places for groups of a species, apart if there are enough: the kinds in order of preference, those in the
@@ -92,7 +93,7 @@ class Terrain:
             d, up = self.sample(p)
             r = np.hypot(p[:, 0] - centre[0], p[:, 2] - centre[2]) / radius
             chance = np.exp(-(d - low) / (0.3 * (high - low) + 1e-3)) * np.clip(1.25 - r, 0, 1)
-            ok = (d > low) & (d < high) & (rng.random(m) < chance) & (p[:, 2] < -0.6) & (p[:, 1] < SURFACE_Y - 0.4)
+            ok = (d > low) & (d < high) & (rng.random(m) < chance) & (p[:, 2] < -0.6) & (p[:, 1] < self.surface_y - 0.4)
             ok &= (p[:, 1] < centre[1]) if under else (up[:, 1] > 0.15)
             for q in p[ok]:
                 if len(kept) == n:

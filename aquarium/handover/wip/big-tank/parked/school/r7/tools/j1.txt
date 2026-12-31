@@ -1,0 +1,1 @@
+trevally.berth.steady_s=0.3 trevally.berth.comes_s=0.6 fusilier.berth.comes_s=0.6

@@ -1071,4 +1071,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("latency_cal")          # it measures the real screens (smconfig/devices.py)
     main()

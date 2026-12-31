@@ -234,20 +234,20 @@ DRAFT = {"event": "notice", "scope": "work", "from": "2026-12-01T09:10", "until"
          "payload": {"kind": "notice", "id": "d1", "text": "Bowling tonight", "draft": True}}
 
 
-def test_a_draft_taken_just_before_a_restart_is_sent_again_and_drawn(house):
+def test_a_draft_taken_just_before_a_restart_is_drawn_all_the_same(house):
     """notion-bot 059 (2 Dec, 08:11): the-beast took the bowling draft, started drawing it, and a Flask restart 5 s
-    later lost the drawing; the item read taken with no card. At start-up the door sends it again."""
+    later lost the drawing; the item read taken with no card. Since 3 Dec the schedule itself runs an important block
+    again that a restart cut short (routes/scheduler_inflight.py); the door still sends an item again that has no card."""
     house.install("cloud", SLOW)
     house.install("the-beast", {"triggers": []})
     house.api.put("/api/v1/events/d1", json=DRAFT)
     house.run(seconds=5)
     assert house.api.get("/api/v1/events/d1").get_json()["taken"]["cloud"] is True
     house.restart("cloud")
-    house.run(minutes=2)
-    assert not [a for _, d, a, _ in house.actions if d == "cloud"], "the restart lost the drawing"
-    assert events.redeliver_unmade() == [("d1", "cloud")]           # the-beast's copy still waits in its queue
-    house.run(minutes=2)
+    house.run(minutes=4)
     assert [a for _, d, a, _ in house.actions if d == "cloud"] == ["generate"]
+    assert events.redeliver_unmade() == [("d1", "cloud")]           # (no card is filed here; the-beast's copy still waits)
+    house.run(minutes=2)
     assert house.api.get("/api/v1/events/d1").get_json()["taken"]["cloud"] is True
 
 

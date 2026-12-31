@@ -155,3 +155,15 @@ async def test_for_s_deadline_survives_a_restart(harness: Harness):
     h.screen().expiry["deadline"] = time.time() - 5
     h.screen()._arm_expiry(min_delay=0.1)
     await h.wait(lambda: h.screen().desired == "art", 2, "reverted after restart")
+
+
+async def test_a_session_is_asked_for_in_hdr_only_where_the_screens_config_says_so(harness: Harness):
+    h = harness
+    await live_headless(h)
+    assert "hdr" not in creates(h)[-1][2]
+    await put(h, "art")
+    c = h.screen()
+    await h.wait(lambda: c.session is None and c.phase == "idle", 3, "back to art")
+    c.cfg.hdr = True
+    await live_headless(h)
+    assert creates(h)[-1][2]["hdr"] is True

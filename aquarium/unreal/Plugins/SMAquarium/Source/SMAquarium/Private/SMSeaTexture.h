@@ -11,6 +11,9 @@ enum class ESMSeaMap : uint8
 	MoveBefore,		// the same in the last frame
 	Slope,			// xy: slope, z: spread or pinched, w: foam
 	Caustic,		// rgb: refracted sunlight, 1 = calm water. One slice a depth
+	Wake,			// a boat's waves (SMWake.h): height, slopes, smoothness; how the surface curves; numbers about the boat
+	WakeBefore,		// the same in the last frame
+	Wash,			// r: the bubbles its propeller leaves, from the side
 	Count UMETA(Hidden)
 };
 
@@ -31,7 +34,7 @@ public:
 	virtual EMaterialValueType GetMaterialType() const override { return MCT_Texture2DArray; }
 	virtual ETextureClass GetTextureClass() const override { return ETextureClass::Other2DNoSource; }
 	virtual float GetSurfaceWidth() const override;
-	virtual float GetSurfaceHeight() const override { return GetSurfaceWidth(); }
+	virtual float GetSurfaceHeight() const override;
 	virtual float GetSurfaceDepth() const override { return 0.f; }
 	virtual uint32 GetSurfaceArraySize() const override;
 };

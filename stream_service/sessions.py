@@ -68,6 +68,7 @@ from .fx_director import FX_EVENT_P, FxDirector, FxMove
 from .fx_state import GESTURE, SessionFx
 from .gpu import out_of_memory
 from .guard import trip_budget_ms
+from .layers import COVER_DOWN, COVER_UP, DIP_OUT_S, DIP_SETTLE_S, DIP_UP_S
 from .inputs import BEAT_FOLLOW, BIND_SIGNALS, Sampler, ShowInputs, default_fixture, load_photon
 from .library import Calibration, origin_of, vetting
 from .media import MediaHub
@@ -82,7 +83,7 @@ from .plugins.base import ParamError, is_button, release_buttons, repaints_colou
 from .plugins.sources.image import ImageSource, load_png
 from .presets import Presets, SceneSpec, TransitionSpec
 from .profiles import PROFILES, Profile, at_fps
-from .renderer import Engine, EngineListener, Retire, StartTransition, UpdateParams
+from .renderer import Dip, Engine, EngineListener, Retire, StartTransition, UpdateParams
 from .switches import StreamSwitches
 
 log = logging.getLogger("stream_service.sessions")
@@ -286,6 +287,8 @@ class Session(EngineListener):
         self.engine.degrade_mode = sw.degrade(screen) if sw is not None else "on"   # change 5: degrade.py
         self.degrade: Optional[dict] = None         # its last state (on_degrade): the panel, the summary's fallback
         self.media.want_key = getattr(self.engine, "request_keyframe", None)   # a joining player gets an IDR at once
+        self.hdr = False                            # the screen's live block says "hdr": true (create)
+        self.media.on_caps = self._hdr_sync
         self.lock = asyncio.Lock()
         self.pending_scene: Any = None      # set up, shown on go
         self.current_scene: Any = None      # the scene source that is (or is becoming) visible
@@ -651,6 +654,80 @@ class Session(EngineListener):
             src.fx_chain = EffectChain(slots)
             src.fx_specs = spec.effects
         return src
+
+    # -- from one heavy scene to another: through black, never both at once (layers.DarkSwitchLayer) -------
+    HEAVY_FRAME = 0.5       # a scene that takes more of a frame than this on this GPU is heavy
+    _dip_open = False       # the screen was sent to black for a scene that has not started yet
+    _undipping = False
+    _asked_n = 0            # scenes asked for by name so far: of two being built, the later one is shown
+
+    def _heavy(self, spec: Optional[SceneSpec]) -> bool:
+        if spec is None:
+            return False
+        try:
+            if getattr(self.mgr.registry.source(spec.source), "heavy", False):
+                return True
+            e = self.mgr.calibration.entry(spec.source, self.gpu) or {}
+            p50, rc = e.get("p50"), e.get("render_scale") or 1.0
+            r = spec.params.get("render_scale")
+            r = rc if isinstance(r, bool) or not isinstance(r, (int, float)) else r
+            return p50 is not None and float(p50) * (float(r) / float(rc)) ** 2 * self.pixels_ratio() \
+                > self.HEAVY_FRAME * 1000.0 / self.profile.fps
+        except Exception:                                    # noqa: BLE001 - not known: a plain transition
+            return False
+
+    def _dips(self, spec: SceneSpec) -> bool:
+        return self._heavy(self.current_spec) and self._heavy(spec)
+
+    def _loading_words(self, spec: SceneSpec) -> Optional[str]:
+        return self.mgr.registry.source(spec.source).loading_words(spec.params)
+
+    async def _cover_for(self, spec: SceneSpec, via: Optional[TransitionSpec]) -> Optional[tuple]:
+        """What comes down between two heavy scenes: the screen's art, on the way in asked for or the new scene's own, if that
+        is one that covers.  -> (its picture, its transition), set up; None: black."""
+        reg, pic = self.mgr.registry, None
+        try:
+            own = getattr(reg.source(spec.source), "entrance", None)
+            for t in (via, self.mgr.presets.resolve_transition(own) if own else None):
+                if t is not None and getattr(reg.transition(t.transition), "covers", False):
+                    pic = await self._make_scene(self.mgr.presets.resolve_scene({"source": "live_art"}))
+                    return pic, await self._transition_ready(t, mapped=False)
+        except Exception as e:                               # noqa: BLE001 - degrade: black
+            log.warning("[%s] no cover for the change to %s, black instead: %s", self.id, spec.name, e)
+            if pic is not None:
+                self._retire(pic)
+        return None
+
+    async def _go_dark(self, spec: SceneSpec, via: Optional[TransitionSpec]) -> Optional[tuple]:
+        """Before a change between two heavy scenes, whoever asks for it (a cue, a PATCH): the screen goes dark, or behind its
+        cover, and only then is the next one built, so that neither slows the other.  -> what the cue says of the cover."""
+        if self._dip_open:
+            return None
+        self._dip_open = True
+        cover, down, cover_as = await self._cover_for(spec, via), DIP_OUT_S, None
+        if cover is not None:
+            whole = cover[1].duration_s
+            down, cover_as = COVER_DOWN * whole, (cover[1].frozen_spec.name, COVER_DOWN * whole, COVER_UP * whole)
+        self.engine.submit(Dip(DIP_OUT_S, *(cover or ())))
+        if self._loading_words(spec) is None:        # (one that loads elsewhere is asked for as the cover comes down)
+            await asyncio.sleep(down + 0.1)
+        return cover_as
+
+    async def _undip(self, asked: int, why: str) -> None:
+        """The scene the screen went dark for could not be built: the one before it again."""
+        if not self._dip_open or self._undipping or asked != self._asked_n or self.state not in LIVE_STATES:
+            return
+        self._undipping = True
+        try:
+            await self.cue({"to": spec_body(self.current_spec), "at": "now"}, cause="auto", reason="plugin_error",
+                           detail=f"{why}; back to {self.current_name}")
+        except Exception as e:                               # noqa: BLE001
+            log.warning("[%s] bringing the scene back after a failed switch failed: %s", self.id, e)
+            if self._dip_open and self.state in LIVE_STATES:
+                self.emit("session.warning", detail=f"{why}, and {self.current_name} could not be brought back: "
+                                                    f"showing black until the next cue")
+        finally:
+            self._undipping = False
 
     def _cue_split(self, props: dict, bindings: dict, params: dict, key: str) -> tuple[dict, dict]:
         """-> (params with the cue-mode mappings sampled in, the bindings left for the render thread)."""
@@ -1174,14 +1251,29 @@ class Session(EngineListener):
         if new_scene:
             # entering/live: prepared outside the session lock, so an exit never waits behind it (R5)
             epoch = self._epoch
-            src = await self._make_scene(spec)
-            trans = await self._transition_ready(trans_spec)
+            self._asked_n += 1
+            asked, dip, cover_as = self._asked_n, self._dips(spec), None
+            try:
+                if dip:
+                    cover_as = await self._go_dark(spec, trans_spec if body.get("transition") else None)
+                src = await self._make_scene(spec)
+                trans = await self._transition_ready(trans_spec)
+            except BaseException as e:
+                if self._dip_open and asked == self._asked_n and not self._undipping:
+                    asyncio.create_task(self._undip(asked, f"{spec.name} could not be shown ({type(e).__name__})"))
+                raise
             async with self.lock:
                 if self._epoch != epoch or self.state not in LIVE_STATES:   # e.g. exited or failed
                     self._retire(src, trans)
                     raise SessionError(409, "bad_state", f"session is {self.state}")
+                cue = self._new_cue("patch", spec, trans_spec, src, trans, "now")
+                cue["dip"], cue["cover"] = dip, cover_as
+                if dip and asked != self._asked_n:      # another was asked for while this one was being built
+                    self._retire(src, trans)
+                    self._cue_event("skipped", cue, why="another scene was asked for since")
+                    return
                 self.scene_spec = spec
-                self._dispatch(self._new_cue("patch", spec, trans_spec, src, trans, "now"))
+                self._dispatch(cue)
         else:
             if body.get("params") is not None and self.current_scene is not None:
                 self.engine.submit(UpdateParams(self.current_scene, {**spec.params, **self._presses(spec, body["params"])},
@@ -1344,17 +1436,22 @@ class Session(EngineListener):
         tid = self.next_tid()
         cue["tid"] = tid
         cue["at_pts"] = self._pts_at(at_mono)
+        dip = bool(cue.get("dip")) or self._dips(cue["spec"])
+        if dip:
+            name, down, up = cue.get("cover") or ("through-black", DIP_OUT_S, DIP_UP_S)
+            cue["transition"], cue["duration_s"] = name, down + DIP_SETTLE_S[0] + up
         cue["end_pts"] = cue["at_pts"] + cue["duration_s"]
         self.cue_info[tid] = {k: cue[k] for k in ("cue_id", "cause", "reason", "source", "scene", "transition",
                                                     "detail") if cue.get(k) is not None}
         self.inflight[tid] = cue
+        self._dip_open = False
         if self.current_spec is not None and self.current_spec.name != cue["scene"]:
             self.prev_spec = self.current_spec
         self.current_spec = cue["spec"]
         self.current_scene = cue["src"]
         self.current_name = cue["scene"]
         self.engine.submit(StartTransition("scene", tid, cue["src"], cue["trans"], at_mono=at_mono,
-                                           clock=None if rt0 is None else rt0 - lead))
+                                           clock=None if rt0 is None else rt0 - lead, dip=dip))
         self._cue_event("scheduled", cue)
         self.director.note_cue(cue["scene"], cue["transition"], self.sampler.snapshot())
         if cue["cause"] != "auto" and self.director.dwell_start is not None:
@@ -1920,6 +2017,7 @@ class Session(EngineListener):
         self._require(*LIVE_STATES)
         via = self.mgr.presets.resolve_transition(body["via"]) if body.get("via") is not None else None
         epoch = self._epoch
+        dip, asked, cover_as = False, 0, None
         if to == "auto":
             if self.director.auto is None:
                 raise SessionError(409, "auto_unavailable", "the session has no auto block")
@@ -1950,30 +2048,39 @@ class Session(EngineListener):
             detail = f"{detail}; {pk['why']}" if detail else pk["why"]
         else:
             spec = self._fit(self.mgr.presets.resolve_scene(to), sets_render_scale(to))
+            self._asked_n += 1
+            asked, dip = self._asked_n, self._dips(spec)
             if via is not None:
                 trans_spec = via
-            elif self.director.enabled:
+            elif self.director.enabled and not dip:
                 t = self.director.pick_transition(self.mgr.presets.transitions)
                 trans_spec = self.mgr.presets.resolve_transition(t[0]) if t else self.t_in
             else:
                 trans_spec = self.t_in
-            src = await self._make_scene(spec)          # outside the lock (R5)
             try:
-                trans = await self._transition_ready(trans_spec)
-            except Exception as e:
-                if via is not None or trans_spec is self.t_in:
-                    self._retire(src)
-                    raise
-                if not getattr(e, "oom", False):
-                    self.director.blacklist_transition(trans_spec.name)     # the director's pick: fall back
-                self.emit("session.warning", detail=f"transition {trans_spec.name} failed to prepare "
-                                                    f"({type(e).__name__}); skipped for this session")
-                trans_spec = self.t_in
+                if dip:
+                    cover_as = await self._go_dark(spec, via)
+                src = await self._make_scene(spec)          # outside the lock (R5)
                 try:
                     trans = await self._transition_ready(trans_spec)
-                except Exception:
-                    self._retire(src)
-                    raise
+                except Exception as e:
+                    if via is not None or trans_spec is self.t_in:
+                        self._retire(src)
+                        raise
+                    if not getattr(e, "oom", False):
+                        self.director.blacklist_transition(trans_spec.name)     # the director's pick: fall back
+                    self.emit("session.warning", detail=f"transition {trans_spec.name} failed to prepare "
+                                                        f"({type(e).__name__}); skipped for this session")
+                    trans_spec = self.t_in
+                    try:
+                        trans = await self._transition_ready(trans_spec)
+                    except Exception:
+                        self._retire(src)
+                        raise
+            except BaseException as e:
+                if self._dip_open and asked == self._asked_n and not self._undipping:
+                    asyncio.create_task(self._undip(asked, f"{spec.name} could not be shown ({type(e).__name__})"))
+                raise
         async with self.lock:
             if self._epoch != epoch or self.state not in LIVE_STATES:
                 self._retire(src, trans)
@@ -1982,7 +2089,13 @@ class Session(EngineListener):
                 raise SessionError(409, "bad_state", f"session is {self.state}")
             cue = self._new_cue(cause, spec, trans_spec, src, trans, at, reason, detail, source, photon_at)
             cue["stagger"] = stagger
-            outcome = self._dispatch(cue)
+            cue["dip"], cue["cover"] = dip, cover_as
+            if dip and asked != self._asked_n:      # another was asked for while this one was being built
+                self._retire(src, trans)
+                self._cue_event("skipped", cue, why="another scene was asked for since")
+                outcome = "skipped"
+            else:
+                outcome = self._dispatch(cue)
             if outcome != "skipped":
                 self.scene_spec = spec
                 self._energy_due = None     # a new scene, picked after the Energy step: that answers it (C5)
@@ -2771,7 +2884,7 @@ class Session(EngineListener):
         if h.lamp is None:
             h.lamp = lambda: (self.runtime.signals or {}).get("beat", 0.0)
         h.on = bool(self.hud_wanted) and self.state not in ("ended", "failed")
-        if not (h.on or h.fade > 0.0) or now - self._hud_t < self._hud_period:
+        if not h.on or now - self._hud_t < self._hud_period:      # (as it fades out it keeps what it says)
             return
         self._hud_t = now
         from .hud import badge_line, encode
@@ -3188,6 +3301,11 @@ class Session(EngineListener):
         return st
 
     # -- engine callbacks (loop thread) ----------------------------------------------
+    def _hdr_sync(self) -> None:
+        """Who watches has changed. The stream of a screen whose live block says HDR is HDR for everyone (media.takes_hdr)."""
+        if self.hdr:
+            log.info("[%s] HDR: %s", self.id, "an HDR screen is watching" if self.media.takes_hdr() else "no HDR screen is watching: the pages convert it")
+
     def on_encoder_config(self, cfg, config_msg: dict, init_msg: bytes) -> None:
         if self.state == "ended":
             return
@@ -3204,6 +3322,11 @@ class Session(EngineListener):
                 self.set_state("holding")
             self.emit("session.ready")
         self.media.on_frame(frame_id, key, msg)
+
+    def on_panel(self, way: str, pts: float, seconds: float, sound: Optional[str]) -> None:
+        """The picture that covers the scene moves "up" or "down" from ``pts`` for ``seconds``, with that ``sound`` (or none)."""
+        if self.state not in ("ended", "failed"):
+            self.emit("session.panel", way=way, pts=round(pts, 6), seconds=round(seconds, 3), sound=sound)
 
     def on_transition(self, kind: str, phase: str, pts: float, tid: int, superseded: bool) -> None:
         if self.state in ("ended", "failed"):
@@ -3391,6 +3514,7 @@ class Session(EngineListener):
                       **{k: e.get(k) for k in ("encode_cpu_ms", "slot_to_packet_ms", "forced_idrs")},   # change 2
                       "gc_ms": e.get("gc_ms")},                                   # paced GC in a render worker
             "client_stats": self.media.summary(),
+            "hdr": None if not self.hdr else {"players": self.media.takes_hdr(), **(e.get("hdr") or {})},
             # LIVE_V1 1.1 (R22)
             "current_scene": self.current_name, "scene_bindings": self.scene_spec.bindings,
             "cue": {"pending": None if self.pending is None else {
@@ -4123,24 +4247,8 @@ class SessionManager:
         return s
 
     # -- create ------------------------------------------------------------------
-    def _parse(self, body: Any) -> dict:
-        if not isinstance(body, dict):
-            raise ParamError("bad_request", "body must be a JSON object")
-        known = {"screen", "gpu", "profile", "anchor", "scene", "transitions", "ttl_s", "idempotency_key",
-                 "color_trc", "fixture", "width", "height", "room", "hud", *LOOK_FIELDS}
-        unknown = set(body) - known
-        if unknown:
-            raise ParamError("bad_request", f"unknown fields {sorted(unknown)}")
-        screen = body.get("screen")
-        if not isinstance(screen, str) or not SCREEN_RE.match(screen):
-            raise ParamError("bad_request", "screen must be an id like 'devtest'")
-        if not smconfig.enabled("live"):
-            log.warning("create refused: the deployment %s has live off", smconfig.deployment_id())
-            raise ParamError("live_off", "live sessions are switched off for this deployment (capability 'live')")
-        gpu = body.get("gpu", 0)
-        n_gpus = len(self.gpu_names())
-        if isinstance(gpu, bool) or not isinstance(gpu, int) or gpu < 0 or (n_gpus and gpu >= n_gpus):
-            raise ParamError("bad_request", f"gpu must be an index 0..{max(0, n_gpus - 1)}")
+    def _profile(self, body: dict, screen: str) -> tuple:
+        """(the profile's name, the profile at this screen's rate and the size asked for)."""
         pname = body.get("profile", "hevc-2160p60")
         if pname not in PROFILES:
             raise ParamError("unknown_profile", f"unknown profile {pname!r} (known: {sorted(PROFILES)})")
@@ -4159,6 +4267,33 @@ class SessionManager:
                 raise ParamError("bad_request", f"width x height is over the profile's {profile.w}x{profile.h} "
                                                 "pixels: pick a smaller size or a bigger profile")
             profile = dataclasses.replace(profile, w=w - w % 2, h=h - h % 2)    # 4:2:0 needs even sizes
+        return pname, profile
+
+    @staticmethod
+    def _beside(profile: Any, cls: type, screen: str) -> Any:
+        """The profile for a scene that is this class's: small and quick where its engine's own stream goes through the same encoder."""
+        from .workers import screen_live
+        return profile.beside(screen_live(screen).get("beside_size")) if profile.hdr and cls.sends_own else profile
+
+    def _parse(self, body: Any) -> dict:
+        if not isinstance(body, dict):
+            raise ParamError("bad_request", "body must be a JSON object")
+        known = {"hdr", "screen", "gpu", "profile", "anchor", "scene", "transitions", "ttl_s", "idempotency_key",
+                 "color_trc", "fixture", "width", "height", "room", "hud", *LOOK_FIELDS}
+        unknown = set(body) - known
+        if unknown:
+            raise ParamError("bad_request", f"unknown fields {sorted(unknown)}")
+        screen = body.get("screen")
+        if not isinstance(screen, str) or not SCREEN_RE.match(screen):
+            raise ParamError("bad_request", "screen must be an id like 'devtest'")
+        if not smconfig.enabled("live"):
+            log.warning("create refused: the deployment %s has live off", smconfig.deployment_id())
+            raise ParamError("live_off", "live sessions are switched off for this deployment (capability 'live')")
+        gpu = body.get("gpu", 0)
+        n_gpus = len(self.gpu_names())
+        if isinstance(gpu, bool) or not isinstance(gpu, int) or gpu < 0 or (n_gpus and gpu >= n_gpus):
+            raise ParamError("bad_request", f"gpu must be an index 0..{max(0, n_gpus - 1)}")
+        pname, profile = self._profile(body, screen)
         if profile.codec == "av1":
             from .gpu import supports_av1_encode
             if supports_av1_encode(gpu) is False:
@@ -4214,8 +4349,34 @@ class SessionManager:
         hud = body.get("hud", False)
         if not isinstance(hud, bool) and hud != "fps":
             raise ParamError("bad_request", "hud must be true, false or \"fps\"")
-        return dict(screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
+        if not isinstance(body.get("hdr", False), bool):
+            raise ParamError("bad_request", "hdr must be true or false")
+        if body.get("hdr"):                      # from its first frame, whatever the scene (hdr_out.py)
+            profile = profile.in_hdr()
+            if scene is not None:
+                profile = self._beside(profile, self.registry.source(scene.source), screen)
+        return dict(hdr=profile.hdr, screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
                     idempotency_key=key, png=png, rgb=rgb, look=look, room=look_room, hud=hud, profile_asked=pname)
+
+    async def load_ahead(self, body: dict, gpu: Optional[int]) -> dict:
+        """The scene of a screen's next session, named before the session is asked for: whether it has to load first, how far
+        it is, and what the screen says meanwhile (``Source.loading_words / load``)."""
+        screen, no = body["screen"], {"screen": body["screen"], "loads": False}
+        if body["scene"] in ("auto", None) or not smconfig.enabled("live"):
+            return no
+        spec = self.presets.resolve_scene(body["scene"])
+        cls = self.registry.source(spec.source)
+        label = cls.loading_words(spec.params)
+        if label is None or getattr(self, "workers", None) is None:
+            return no
+        from .workers import cls_ref, screen_live
+        _, p = self._profile(body, screen)
+        if screen_live(screen).get("hdr") is True:
+            p = self._beside(p.in_hdr(), cls, screen)
+        got = await self.workers.load_ahead(screen, gpu, {
+            "cls": cls_ref(cls, self.registry), "screen": screen, "width": p.w, "height": p.h, "fps": p.fps, "params": spec.params,
+            "hdr": screen_live(screen).get("hdr") is True}, p)
+        return {"loads": True, "ready": False, "label": label, **got}
 
     def attach_for(self, s: Session, host: str) -> dict:
         base = self.public_base or f"ws://{host}"
@@ -4256,6 +4417,7 @@ class SessionManager:
                 p["scene"] = self.first_scene(p, look, ld)
             s = Session(self, sid=sid, screen=p["screen"], gpu=p["gpu"], profile=p["profile"], scene=p["scene"],
                         t_in=p["t_in"], t_out=p["t_out"], ttl_s=p["ttl_s"], idempotency_key=key, **look)
+            s.hdr = p["hdr"]
             s.room = p["room"]
             if not self.in_show(p["screen"]):       # a room with "show": false: no music feed (frames and cues)
                 s.show, s.runtime.feed = False, None

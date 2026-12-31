@@ -1,0 +1,181 @@
+--- a/aquarium/tools/bigtank_jack.py
++++ b/aquarium/tools/bigtank_jack.py
+@@ -192,14 +192,14 @@
+         """Where the gill cover's hind edge is at a height."""
+         edge = getattr(self.k, "edge", None)
+         if edge is not None:
+-            return np.interp(y, edge[0], edge[1])
++            return PchipInterpolator(*edge)(np.clip(y, edge[0][0], edge[0][-1]))       # a curve through the traced points: straight between them it had corners
+         at, above, below = self.k.cover
+         return at - np.where(y > 0, above, below) * y ** 2 / .1
+ 
+     def plate(self, y):
+         """Where the cheek plate's hind edge is at a height (a kind with none: well in front of the gill cover's)."""
+         cheek = getattr(self.k, "cheek", None)
+-        return np.interp(y, cheek[0], cheek[1]) if cheek is not None else self.cover(y) - .06
++        return PchipInterpolator(*cheek)(np.clip(y, cheek[0][0], cheek[0][-1])) if cheek is not None else self.cover(y) - .06
+ 
+     def lips(self, s):
+         """The mouth line's height at a place along the head."""
+--- a/aquarium/tools/bigtank_jack_skin.py
++++ b/aquarium/tools/bigtank_jack_skin.py
+@@ -23,7 +23,7 @@
+ from aquarium.tools.bigtank_shark_skin import _line, _mix, cells, fbm
+ 
+ LOOKS = ("bigeye", "golden")
+-BACK = {"bigeye": np.array([.020, .032, .031]), "golden": np.array([.250, .220, .070])}
++BACK = {"bigeye": np.array([.014, .038, .041]), "golden": np.array([.250, .220, .070])}
+ FLANK = {"bigeye": np.array([.500, .530, .530]), "golden": np.array([.600, .500, .170])}
+ UNDER = {"bigeye": np.array([.720, .725, .700]), "golden": np.array([.720, .670, .400])}
+ FIN = {"bigeye": np.array([.105, .120, .118]), "golden": np.array([.760, .540, .050])}
+@@ -43,7 +43,7 @@
+     # the back's colour comes down towards the lateral line in front and the scutes behind, and gives way to the silver over a broad band:
+     # in the photographs there is no edge between them at all
+     # it runs straight from over the eye to the stalk (following the lateral line's arch and dive, it made a step in the middle of the side)
+-    edge = np.interp(s, (0, .05, .10, .25, .45, .62, .80, 1), (.004, .032, .060, .078, .062, .034, .013, .006)) + .010 * big + .003 * mid
++    edge = np.interp(s, (0, .05, .10, .25, .45, .62, .80, 1), (-.004, .012, .036, .074, .062, .034, .013, .006)) + .010 * big + .003 * mid
+     dark = step(-.050, .042, y - edge)
+     belly = step(-.20, -.85, t)
+     c = _mix(FLANK[look] * (1 + .08 * big + .06 * mid + .04 * small)[..., None], BACK[look] * (1 + .18 * big + .14 * mid + .08 * small)[..., None], dark)
+@@ -64,7 +64,7 @@
+     relief = relief + on * armour * (.0010 + .0007 * plate) - on * (1 - armour) * .00015
+     # the gill cover: it lies over the body behind it. A step in the relief, easy in front and soft behind, and the shade it throws there: no line
+     lo, hi = (k.edge[0][0], k.edge[0][-1]) if getattr(k, "edge", None) else (-.105, .07)
+-    head = step(lo - .010, lo + .012, y) * step(hi + .010, hi - .012, y)
++    head = step(lo - .014, lo + .022, y) * step(hi + .004, hi - .034, y)
+     d = s - form.cover(y)
+     relief = relief + .0032 * np.where(d < 0, np.exp(d / .030), np.exp(-d / .0032)) * head
+     under = np.where(d > 0, np.exp(-d / .012), np.exp(d / .0012)) * head                       # the shade the cover throws: dark at its edge, gone in a hundredth
+@@ -78,8 +78,8 @@
+     mirror = mirror * (1 - .42 * under)
+     # the head has no scales: its silver is thin skin over bone, dented like foil, and it breaks the light up in small bright creases
+     foil = step(.006, -.012, d) * step(.012, .04, s) * step(1.25, 1.7, np.hypot(s - k.eye[0], y - k.eye[1]) / k.eye[2])
+-    relief = relief + foil * (.0011 * fbm(p * [22, 40, 26], 2, 7))
+-    mirror = mirror * (1 - foil * np.clip(.16 + .42 * fbm(p * [30, 34, 48], 3, 9), 0, .55))                  # and is dull and bright by turns, a finger wide
++    relief = relief + foil * (.0024 * fbm(p * [22, 34, 30], 2, 7) + .0019 * fbm(np.stack([p[..., 0] * 30, (y + .55 * s) * 95, (s - .55 * y) * 26], -1), 3, 11) * (.35 + .65 * step(.012, -.030, y - form.lips(s))))
++    mirror = mirror * (1 - foil * np.clip(.14 + .40 * fbm(p * [30, 60, 48], 3, 9), 0, .45))                  # and is dull and bright by turns, a finger wide
+     c = c * (1 - .30 * step(1.2, .5, np.hypot((s - k_root(form)[0]) / .012, (y - k_root(form)[1]) / .018)) * (np.abs(x) > .5 * form.wide(s)))[..., None]     # the side fin's root
+     if gold:
+         # dark bars down the flank, broad and narrow by turns, fading towards the belly: faint on a grown fish
+@@ -107,21 +107,23 @@
+     (a0, _), (a1, _) = k.mouth
+     g1 = k.gape[0][-1] if getattr(k, "gape", None) else a1
+     d = y - form.lips(s)
+-    slit = np.exp(-(d / .0030) ** 2) * step(a0 - .006, a0 + .002, s) * step(a1 + .010, a1 - .010, s)
+-    jaw = np.exp(-(d / .0030) ** 2) * step(a1 - .010, a1 + .010, s) * step(g1 + .006, g1 - .006, s)
+-    c = _mix(c, INK * 2, .85 * slit) * (1 - .30 * jaw)[..., None]
+-    mirror = mirror * (1 - .9 * slit) * (1 - .4 * jaw)
+-    relief = relief - .0014 * slit - .0007 * jaw
++    # (the lips part at the snout and close behind it: a wedge that thins and fades, not a line drawn as far as the corner)
++    back = np.clip((s - a0) / (a1 - a0), 0, 1)
++    slit = np.exp(-(d / (.0056 - .0042 * back)) ** 2) * step(a0 - .006, a0 + .002, s) * step(.92, .30, back)
++    jaw = np.exp(-(d / .0034) ** 2) * step(.30, .75, back) * step(g1 + .004, g1 - .030, s)
++    c = _mix(c, INK * 2, .90 * slit) * (1 - .12 * jaw)[..., None]
++    mirror = mirror * (1 - .9 * slit) * (1 - .16 * jaw)
++    relief = relief - .0014 * slit - .0003 * jaw
+     # the lips either side of it, and the upper jaw's bone: a plate that widens backwards under the eye and lies over the cheek
+     lips = step(a0 - .004, a0 + .004, s) * step(a1 + .012, a1 - .012, s)
+-    relief = relief + (.0013 * np.exp(-((d - .0065) / .0040) ** 2) + .0017 * np.exp(-((d + .0080) / .0055) ** 2)) * lips
++    relief = relief + (.0011 * np.exp(-((d - .0070) / .0050) ** 2) + .0024 * np.exp(-((d + .0120) / .0095) ** 2)) * lips
+     tall = .007 + .020 * np.clip((s - a0) / (g1 - a0), 0, 1)
+     tall = tall * np.sqrt(np.clip(1 - (np.maximum(s - (g1 - .016), 0) / .0185) ** 2, 0, 1))                 # its hind end is round
+-    bone = step(-.0010, .0016, d) * step(tall + .0022, tall - .0006, d) * step(g1 + .0045, g1 + .0005, s) * step(a0 + .010, a0 + .030, s)
+-    relief = relief + .0020 * bone
++    bone = step(-.0075, .0050, d) * step(tall + .0040, tall - .0090, d) * step(g1 + .0045, g1 + .0005, s) * step(a0 + .010, a0 + .030, s)
++    relief = relief + .0019 * bone * (1 + .5 * mid)
+     rim = step(-.0060, -.0008, d) * step(tall + .0075, tall + .0010, d) * step(g1 + .012, g1 + .003, s) * step(a0 + .015, a0 + .045, s) * (1 - bone)
+-    c = c * (1 - .42 * rim)[..., None]
+-    mirror = mirror * (1 - .55 * rim)
++    c = c * (1 - .20 * rim)[..., None]
++    mirror = mirror * (1 - .30 * rim)
+     # the two nostrils in front of the eye
+     for ns, ny in ((.0560, .0350), (.0635, .0372)):
+         hole = step(1.3, .6, np.hypot(s - ns, (y - ny) * 1.3) / .0021)
+--- a/aquarium/unreal/Shaders/bigtank_jack_skin.hlsl
++++ b/aquarium/unreal/Shaders/bigtank_jack_skin.hlsl
+@@ -64,7 +64,7 @@
+ float rays = 0.0, thin = 0.0, ink = plain;                             // ink: how much of a fin is its own colour
+ if (plain > 0.5) {
+ 	// rays fan from the root, a little uneven; drawn only where a ray is wider than a point of the screen
+-	float fan = UV.y * lerp(30.0 + 12.0 * UV.x, 15.0, side) + 1.2 * jk.n3(float3(UV * float2(3.0, 9.0), 1.7));
++	float fan = UV.y * lerp(34.0, 15.0, side) + 0.5 * jk.n3(float3(UV * float2(3.0, 9.0), 1.7));
+ 	float on = 1.0 - smoothstep(0.25, 0.80, abs(frac(fan) - 0.5) * 2.0);
+ 	rays = (on - 0.42) * saturate(1.6 - 3.5 * (abs(ddx(fan)) + abs(ddy(fan)))) * smoothstep(0.02, 0.20, UV.x);      // (by the ray's own width on the screen: too fine, it shimmered)
+ 	float lead = (1.0 - smoothstep(0.03, 0.15 + 0.25 * UV.x, UV.y)) * smoothstep(0.0, 0.04, UV.x);
+@@ -89,7 +89,7 @@
+ float2 plate = (slope + gr.xy * Skin.y * saturate(1.5 - path / 3.0)) * (1.0 - ink);              // the mirror's own: the relief without the grain (with it, the flank was salt and pepper)
+ float3 nm = normalize(V0 - back * plate.x - V1 * plate.y) * Parameters.TwoSidedSign;
+ float3 loss = bt.tint(path);
+-float mirror = surf.b * (1.0 - ink) * (1.0 - 0.10 * side);
++float mirror = surf.b * (1.0 - ink) * (1.0 - 0.22 * side);
+ // the eye: e towards the tail and up, 1 at the iris's rim
+ float3 eyeAt = float3(@BT_JK_EYE@), pupilAt = float3(@BT_JK_PUPIL@);
+ float flank = (1.0 - plain) * step(0.5, Kind.y);
+@@ -97,19 +97,25 @@
+ float qe = length(e);
+ float soft = max(px / (metres * eyeAt.z), 0.025);                     // a point of the screen, in eye radii
+ float lid = flank * (1.0 - smoothstep(1.30 - soft, 1.70 + soft, qe));
+-float ball = flank * (1.0 - smoothstep(1.02 - soft, 1.06 + soft, qe));
+-float qp = length(float2(pb.z + @BT_SK_PIVOT@ - pupilAt.x, pb.y - pupilAt.y)) / eyeAt.z;
++float ball = flank * (1.0 - smoothstep(0.94 - soft, 1.08 + soft, qe));
++// the pupil is not a disc: drawn out a little towards the snout, where a swimming fish looks
++float2 pe = float2(pb.z + @BT_SK_PIVOT@ - pupilAt.x, pb.y - pupilAt.y) / eyeAt.z;
++float qp = length(pe * float2(pe.x < 0.0 ? 0.88 : 1.02, 1.03 + 0.10 * pe.x));
+ float pupil = ball * (1.0 - smoothstep(pupilAt.z / eyeAt.z - soft, pupilAt.z / eyeAt.z + soft, qp));
+ if (lid > 0.0) {
+-	float streak = jk.n3(float3(atan2(e.y, e.x) * 7.0, qe * 2.5, 0.5));
++	float streak = jk.n3(float3(e * 2.2, 0.5)), rp = pupilAt.z / eyeAt.z;
+ 	// measured off a photograph: the pupil 0.56 of the ring and in its middle, a thin dark line round the ring at three quarters. The ring is
+ 	// silver to dull gold, little lighter than the cheek, dark under the brow (a pale ring stared, whatever one photograph has: owner's lead);
+ 	// the eye lies flush: a narrow soft shade round it, more above, and no dark moat
+-	float rim = (qe - 0.80) / 0.06;
+-	float3 iris = Eye.rgb * (0.70 + 0.60 * streak) * (1.0 - 0.35 * exp(-rim * rim)) * lerp(1.0, 0.38, smoothstep(-0.10, 0.75, e.y)) * (1.0 - 0.45 * smoothstep(0.86, 1.02, qe));
++	float rim = (qp - rp - 0.075) / 0.050;
++	float3 iris = Eye.rgb * (0.80 + 0.40 * streak) * (0.80 + 1.5 * exp(-rim * rim)) * lerp(1.0, 0.45, smoothstep(-0.10, 0.80, e.y)) * (1.0 - 0.60 * smoothstep(0.72, 1.0, qe));
++	// the fatty lid: clear tissue over the eye's front and hind parts, a tall opening left over the pupil; it greys what is under it
++	float fat = flank * smoothstep(0.42, 0.95, abs(e.x)) * (1.0 - smoothstep(1.0, 1.75, length(e * float2(0.80, 1.15))));
++	iris = lerp(iris, float3(0.115, 0.135, 0.135), 0.45 * fat);
+ 	float sock = 1.0 - smoothstep(1.02, lerp(1.16, 1.34, saturate(0.5 + 0.5 * e.y)), qe);
+ 	float shade = flank * sock * (1.0 - ball) * lerp(0.45, 1.0, saturate(0.5 + 0.7 * e.y));
+ 	base *= 1.0 - 0.65 * shade;
++	base *= 1.0 - 0.18 * fat * (1.0 - ball);
+ 	base = lerp(base, lerp(iris, float3(0.004, 0.004, 0.005), pupil), ball);
+ 	mirror = lerp(mirror * (1.0 - 0.65 * shade), Eye.w * (1.0 - pupil) * (0.4 + 1.2 * streak), ball);
+ }
+@@ -121,9 +127,12 @@
+ // scales, each with its own lean and its own return, in rows that run along the body; they fade where a scale is smaller than the screen's
+ // point; none on the head
+ float2 drift = float2(jk.n3(pm * 40.0), jk.n3(pm * 40.0 + 9.0));
+-float2 sc = jk.scale(float2(pm.z * 300.0, pm.y * 240.0) + 1.5 * drift);
+-float fine = saturate(1.8 - px * 850.0) * (1.0 - ink) * (1.0 - ball) * smoothstep(0.17, 0.24, pb.z + @BT_SK_PIVOT@);
+-float glint = smoothstep(0.45, 1.0, sc.x) * sc.y;
++float2 sc = jk.scale(float2(pm.z * 330.0, pm.y * 230.0) + 2.5 * drift);
++float fine = saturate(1.8 - px * 850.0) * (1.0 - ink) * (1.0 - ball) * smoothstep(0.255, 0.285, pb.z + @BT_SK_PIVOT@);
++// every scale a little brighter in its middle than at its edge; only where the light just catches them do single ones flash, in patches that
++// wander over the flank as it turns (bright ones strewn evenly were sequins)
++float caught = smoothstep(0.50, 0.85, jk.n3(float3(pm.z * 16.0, pm.y * 26.0, 4.0 * dot(v, back) + 3.0)));
++float glint = smoothstep(0.35, 1.0, sc.x) * sc.y * sc.y * caught;
+ float3 up = normalize(Up);
+ nm = lerp(nm, n, max(ball, ink));
+ float3 np = nm - up * dot(nm, up) * Mirror.x * (1.0 - ball);
+@@ -142,15 +151,15 @@
+ // under the scutes the dim water below. (With the plates bolt upright all over, the side was one flat grey.) And the lit water is not even:
+ // waves break it into patches a hand wide that lie across the fish, and rows of scales return it unequally.
+ float high = smoothstep(-0.105, 0.085, pb.y + 0.045 * dot(V0, up));
+-float patches = jk.n3(float3(WP.x * 0.055, WP.y * 0.055 + WP.z * 0.02, 5.0 + pm.y * 5.0)) - 0.5;
++float patches = smoothstep(0.30, 0.80, jk.n3(float3(WP.x * 0.055, WP.y * 0.055 + WP.z * 0.02, 5.0 + pm.y * 5.0))) - 0.42;
+ float rowsOf = jk.n3(float3(pm.z * 34.0, pm.y * 150.0, 8.1)) - 0.5;
+-room *= lerp(0.50, 1.45, high) * (1.0 + 0.7 * patches * high + 0.03 * rowsOf);
++room *= lerp(0.44, 1.50, high) * (1.0 + 1.0 * patches * high + 0.03 * rowsOf);
+ float fres = lerp(0.70, 1.0, pow(1.0 - saturate(abs(dot(n, v))), 3.0));
+ float3 stain = saturate(base / max(dot(base, float3(0.2126, 0.7152, 0.0722)), 0.03));
+-Glow = room * lerp(float3(1.0, 1.0, 1.0), stain, 0.6) * (Sheen.w * mirror * fres * (1.0 + fine * (0.42 * glint + 0.10 * (sc.y - 0.4) - 0.05))) * loss;
++Glow = room * lerp(float3(1.0, 1.0, 1.0), stain, 0.6) * (Sheen.w * mirror * fres * (1.0 + fine * (0.45 * glint + 0.13 * (sc.y - 0.4) + 0.10 * (sc.x - 0.5) * sc.y))) * loss;
+ // the eye is wet: one small light in it, where the lamps overhead put it, above the pupil's edge towards the snout
+-float2 gl = (e - float2(-0.24, 0.40)) / float2(0.115, 0.085);
+-Glow += float3(0.75, 0.92, 1.0) * (2.6 * ball * exp(-dot(gl, gl)) * (0.35 + 0.65 * lampy)) * loss;
++float2 gl = (e - float2(-0.22, 0.42)) / float2(0.110, 0.050), dome = (e - float2(-0.05, 0.62)) / float2(0.55, 0.26);
++Glow += float3(0.75, 0.92, 1.0) * (ball * (1.7 * exp(-dot(gl, gl)) + 0.05 * exp(-dot(dome, dome))) * (0.35 + 0.65 * lampy)) * loss;
+ base *= (1.0 - 0.75 * mirror * (1.0 - ball)) * lerp(1.0, lerp(0.75, 1.0, high), 1.0 - ink);      // the sand's light under it is weak
+ float3 bx = ddx(n), by = ddy(n);
+ surf.r = saturate(sqrt(surf.r * surf.r + min(0.30, dot(bx, bx) + dot(by, by))));      // a ridge narrower than a point of the screen has no glint of its own (the dotted outlines)

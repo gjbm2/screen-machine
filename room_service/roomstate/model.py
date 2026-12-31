@@ -77,7 +77,7 @@ RETRIEVE_ONLY = {"else", "max_age_s"}
 TOP_KEYS = {"default", "labels", "groups", "modes", "transitions", "description", "autopilot", "put_back_max_age_s",
             "transition_s"}
 MODE_KEYS = {"label", "extends", "abstract", "state", "on_enter", "on_exit", "description", "autopilot", "icon", "voice",
-             "on_room_page", "karaoke", "transition_s"}
+             "on_room_page", "karaoke", "transition_s", "panel", "cycle"}
 # "transition_s": how long a change of mode takes (owner, 26 Nov: "one transition machinery"): every change the mode
 # makes is sent with opts {"over_s": transition_s} (an entry's own opts.over_s wins), so each adapter eases its device
 # over the same time: the DMX lights and the show starting or stopping (show_service), the Hue lamps, Sonos volume.
@@ -87,6 +87,13 @@ MODE_KEYS = {"label", "extends", "abstract", "state", "on_enter", "on_exit", "de
 # live_view.py): entering such a mode starts karaoke, leaving it stops it. Absent: false.
 # "on_room_page": where the mode's tile sits on the Room page, "main" (the mode row, the default) or "more" (behind
 # the row's "More modes" chip). A plain per-mode field (owner, 24 Oct), read by the page only.
+# "panel": what the mode adds to the Room page's panel under the mode tiles (owner, 23 Dec), in order: room targets by
+# name ("ambience.fire": drawn from the target's own schema), and {"block": "<name>"}, a part the page has written for it
+# (ModePanel.tsx BLOCKS: karaoke's queue). A target this site lacks is left out, with a warning. A plain per-mode field
+# (not inherited), read by the page only. The scenes and their settings aren't listed: they come from the scene on screen.
+# "cycle": {"on": true, "every_min": 30} (owner, 24 Dec): the mode's scenes take turns by themselves, a random one every so
+# many minutes (scene_cycle.py). Where the two start: the page's panel changes them, and what it sets is kept beside this
+# file, not in it. Absent: the mode has no such settings. A plain per-mode field (not inherited).
 # "voice": the mode's short name for Alexa (owner 18 Oct; routes/alexa.py feeds only these to its AI step); "" = none.
 VOICE_MAX = 40
 # "autopilot" (show_brain's Auto, docs/SHOW_ENGINE.md §8.9): read by show_brain, carried here as an object, unchecked
@@ -231,6 +238,8 @@ class Mode:
     voice: str = ""
     on_room_page: str = "main"
     transition_s: float | None = None    # how long its changes take (opts.over_s); None: each adapter's own
+    panel: list = field(default_factory=list)   # as written: targets and {"block": name} (RoomConfig.panel: what is here)
+    cycle: dict | None = None            # {"on", "every_min"}: its scenes take turns by themselves (scene_cycle.py)
 
 
 @dataclass
@@ -695,6 +704,24 @@ class RoomConfig:
             place = "main"
         if "karaoke" in raw and not isinstance(raw["karaoke"], bool):
             self._fail(ptr("modes", name, "karaoke"), "karaoke is true or false")
+        panel = raw.get("panel")
+        panel = [] if panel is None else panel
+        for i, x in enumerate(panel if isinstance(panel, list) else [None]):
+            if not (isinstance(x, str) and x or isinstance(x, dict) and set(_own(x)) == {"block"}
+                    and isinstance(x["block"], str) and x["block"]):
+                self._fail(ptr("modes", name, "panel", *([i] if isinstance(panel, list) else [])),
+                           'panel is a list of room targets and {"block": "<name>"}')
+                panel = []
+                break
+        cycle = raw.get("cycle")
+        if cycle is not None:
+            every = cycle.get("every_min", 30) if isinstance(cycle, dict) else None
+            if (not isinstance(every, int) or isinstance(every, bool) or not 5 <= every <= 120
+                    or not isinstance(cycle.get("on", True), bool) or set(_own(cycle)) - {"on", "every_min"}):
+                self._fail(ptr("modes", name, "cycle"), 'cycle is {"on": true or false, "every_min": 5 to 120}')
+                cycle = None
+            else:
+                cycle = {"on": cycle.get("on", True), "every_min": every}
         ts = raw.get("transition_s")
         if ts is not None and not _seconds(ts):
             self._fail(ptr("modes", name, "transition_s"), "transition_s must be a number of seconds, 0 or more")
@@ -711,9 +738,15 @@ class RoomConfig:
                     {t: origin[t] for t in self.targets if t in origin},
                     signals["on_enter"], signals["on_exit"],
                     description=str(raw.get("description") or ""), icon=icon,
-                    voice=" ".join(str(voice or "").split()), on_room_page=place, transition_s=ts)
+                    voice=" ".join(str(voice or "").split()), on_room_page=place, transition_s=ts,
+                    panel=[dict(_own(x)) if isinstance(x, dict) else x for x in panel], cycle=cycle)
         self.modes[name] = mode
         return mode
+
+    def panel(self, name: str) -> list:
+        """The mode's panel as this site can show it: its targets that exist here, and its blocks."""
+        return [dict(x) if isinstance(x, dict) else x for x in self.modes[name].panel
+                if isinstance(x, dict) or x in self.targets]
 
     def mode(self, name: str) -> Mode:
         """A mode that can be requested; ConfigError for an unknown or abstract one."""
@@ -1022,6 +1055,9 @@ class RoomConfig:
                 warn("", "placeholder_values_unchecked",
                      f"{sub!r}: a placeholder with no values in its device config; its values aren't checked")
         for name, m in self.modes.items():
+            for i, x in enumerate(m.panel):
+                if isinstance(x, str) and x not in self.targets:
+                    warn(ptr("modes", name, "panel", i), "panel_target_missing", f"{x!r} isn't here, so it isn't shown")
             raw = _own(self.raw.get("modes", {})).get(name) or {}
             if raw.get("extends") or raw.get("abstract"):
                 warn(ptr("modes", name), "legacy_inheritance", f"{name!r} uses extends/abstract")
@@ -1108,12 +1144,15 @@ _ERRORS = [   # (substring of the internal message, code, text; {sel} = the row'
     ("unknown mode", "no_such_mode", "This names a mode that doesn't exist"),
     ("icon must be", "bad_icon", "That icon isn't one of the room's icons"),
     ("on_room_page must be", "bad_room_page", "The tile can only be in the mode row or under More modes"),
+    ("panel is a list", "bad_panel", "The mode's panel lists settings and blocks by name"),
+    ("cycle is {", "bad_cycle", "Changing scene by itself is on or off, every 5 to 120 minutes"),
     ("unknown key", "unknown_setting", "This has a setting the room doesn't know: {detail}"),
     ("is not one of", "bad_value", "That isn't one of its choices: {detail}"),
     ("belongs to", "other_room", "{detail}"),
 ]
 _WARNINGS = {
     "guard_inactive": "{who} aren't wired up yet, so the screens can light up before they're done",
+    "panel_target_missing": "This mode's panel lists something this room doesn't have, so it isn't shown",
     "rule_unused": "An earlier ordering rule always wins, so this one never runs",
     "falls_to_catch_all": "Some switches use the 'everything else' order",
     "unknown_subsystem": "This names something the room doesn't know (a misspelt name?)",

@@ -8,6 +8,7 @@ from aquarium.service.daylight import Day
 from aquarium.service.tests.test_daylight import SPEC
 from aquarium.service.tests.test_world import real_reef, watch
 from aquarium.service.world import EVENTS
+from aquarium.service.world.brain import SLEEP, TRAVEL
 from aquarium.service.world.programme import Programme
 from aquarium.service.world.sim import World
 from aquarium.service.world.terrain import stand_in
@@ -77,6 +78,18 @@ def test_a_night_that_was_there_from_the_start(flat):
     assert w.animals.asleep.sum() > 0.98 * w.night.sleeps.sum()
 
 
+def test_one_that_gave_up_on_the_way_goes_on_to_its_hidden_bed_after_a_rest(flat):
+    w = World("", 3, terrain=flat, night=1.0)
+    night, a = w.night, w.animals
+    for name, again in (("parrotfish", True), ("chromis", False)):
+        i = int(w.cast.slots(name)[0])
+        night.bed[i] = a.base[i]                    # lay down where it was, far from its own
+        night.own[0][i] = a.base[i] + [0.5, 0.2, -0.4]
+        w.brain.mode[i] = SLEEP
+        night.leads(i)
+        assert (w.brain.mode[i] == TRAVEL) == again and bool(a.asleep[i]) != again
+
+
 def test_the_same_seed_is_the_same_night(flat):
     def go():
         w = World("", 4, terrain=flat)
@@ -95,7 +108,7 @@ def test_a_whole_day_at_speed(flat):
     day, step, seconds = Day(SPEC), w.step, 170
 
     def on():
-        w.set_night(float(day._at("night", (12 + 24 * w.t / seconds) % 24)))
+        w.set_night(float(day._at("night", (12 + 24 * min(w.t / seconds, 1)) % 24)))        # and noon it stays, until the last have left
         step()
     w.step = on
     seen = watch(w, seconds, ["shark", "fusiliers", "trevally", "shark", "startle", "surgeonfish"])
@@ -107,7 +120,8 @@ def test_a_whole_day_at_speed(flat):
 
 def test_the_shark_comes_more_often_at_night_and_the_rest_less():
     def visits(level):
-        w = SimpleNamespace(t=0.0, rng=np.random.default_rng(1), passes=[], night=SimpleNamespace(level=level, visits=SPEC["visits"]))
+        w = SimpleNamespace(t=0.0, rng=np.random.default_rng(1), passes=[], night=SimpleNamespace(level=level, visits=SPEC["visits"]),
+                            boat=SimpleNamespace(there=False, headline=False))
         p, count = Programme(w), dict.fromkeys(EVENTS, 0)
 
         def start(name):

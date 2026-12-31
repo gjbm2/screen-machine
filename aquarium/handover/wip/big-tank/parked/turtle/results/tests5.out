@@ -1,0 +1,11 @@
+............F....                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_the_turtle_starts_softly_and_pivots ___________________
+aquarium/service/tests/test_swim.py:271: in test_the_turtle_starts_softly_and_pivots
+    assert -8 < min(pitch) and max(pitch) < 15
+E   assert (-8 < np.float64(-4.649799874452141) and np.float64(15.285926530582525) < 15)
+E    +  where np.float64(-4.649799874452141) = min([np.float64(-0.0), np.float64(-0.02535761674097228), np.float64(-0.062048314483570316), np.float64(-0.10941877191539001), np.float64(-0.16697653622408132), np.float64(-0.23431329550490576), ...])
+E    +  and   np.float64(15.285926530582525) = max([np.float64(-0.0), np.float64(-0.02535761674097228), np.float64(-0.062048314483570316), np.float64(-0.10941877191539001), np.float64(-0.16697653622408132), np.float64(-0.23431329550490576), ...])
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_swim.py::test_the_turtle_starts_softly_and_pivots
+1 failed, 16 passed in 100.08s (0:01:40)

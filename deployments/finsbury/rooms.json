@@ -45,19 +45,7 @@
         ]
       },
       {
-        "power": "plug.smart-plug-hazer",
-        "settings": []
-      },
-      {
         "power": "plug.smart-plug-a-xmas-lights",
-        "settings": []
-      },
-      {
-        "power": "plug.gigbar-ne",
-        "settings": []
-      },
-      {
-        "power": "plug.gigbar-se",
         "settings": []
       }
     ]
@@ -65,7 +53,10 @@
   "lab": {
     "name": "Lab",
     "screens": [
-      "devtest"
-    ]
+      "devtest-l",
+      "devtest-r"
+    ],
+    "screens_slow_together": false,
+    "own_modes": true
   }
 }

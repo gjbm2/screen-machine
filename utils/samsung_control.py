@@ -114,4 +114,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("samsung_control")          # it controls the real TVs (smconfig/devices.py)
     main()

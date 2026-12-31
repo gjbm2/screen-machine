@@ -1,4 +1,4 @@
-"""batch.py: batch GPU jobs run one at a time per listed GPU, and a live session always wins the GPU."""
+"""batch.py: batch GPU jobs run one at a time per listed GPU, beside what is live there, giving way by degrees."""
 import asyncio
 
 import pytest
@@ -15,9 +15,9 @@ async def until(cond, timeout=8.0):
 
 @pytest.fixture
 async def batch():
-    live = {}                                   # gpu -> why it is busy
-    b = Batch([1], lambda gpu: live.get(gpu), tick_s=0.02)
-    b.live = live
+    live, free = {}, {}                         # session -> (frames, late); gpu -> free MB
+    b = Batch([1], lambda gpu: live, free_mb=free.get, tick_s=0.02, pace_s=0.05)
+    b.screens, b.free = live, free
     task = asyncio.create_task(b.run())
     yield b
     task.cancel()
@@ -44,28 +44,40 @@ async def test_jobs_run_one_at_a_time_in_order(batch):
     assert a.state == "done" and a.finished <= b.started
 
 
-async def test_a_job_waits_while_its_gpu_is_live(batch):
-    batch.live[1] = "north-screen is live"
+async def test_a_job_runs_beside_a_live_screen(batch):
+    batch.screens["north"] = (1000, 10)
+    job = batch.submit("sleep", {"s": 0.2})
+    await until(lambda: job.state == "done")
+
+
+async def test_a_job_slows_as_live_frames_run_late_never_stops_and_comes_back(batch):
+    batch.screens["north"] = (0, 0)
+    job = batch.submit("sleep", {"s": 1.5})
+    await until(lambda: job.state == "running")
+    late = True
+
+    async def play():
+        while True:
+            f, l = batch.screens["north"]
+            batch.screens["north"] = (f + 10, l + (3 if late else 0))
+            await asyncio.sleep(0.01)
+    t = asyncio.create_task(play())
+    await until(lambda: job.share <= 0.1)
+    at = job.progress
+    await until(lambda: job.progress > at)      # slower, and still going
+    late = False
+    await until(lambda: job.share == 1.0 or job.state == "done")
+    await until(lambda: job.state == "done", timeout=20)
+    t.cancel()
+
+
+async def test_a_job_waits_for_room_in_the_gpus_memory(batch):
+    batch.free[1] = 300
     job = batch.submit("sleep", {"s": 0.1})
     await asyncio.sleep(0.2)
-    assert job.state == "queued" and job.waiting == "north-screen is live" and job.restarts == 0
-    del batch.live[1]
+    assert job.state == "queued" and job.waiting == "the GPU's memory is full"
+    batch.free[1] = 4000
     await until(lambda: job.state == "done")
-
-
-async def test_a_session_taking_the_gpu_kills_the_job_and_it_runs_again_from_the_start(batch, tmp_path):
-    job = batch.submit("sleep", {"s": 1.5, "touch": str(tmp_path / "made")})
-    await until(lambda: job.state == "running" and job.progress > 0)
-    pid = job.proc.pid
-    batch.live[1] = "north-screen is live"
-    await until(lambda: job.state == "queued")
-    assert job.restarts == 1 and job.progress == 0.0 and not (tmp_path / "made").exists()
-    with pytest.raises(ProcessLookupError):
-        import os
-        os.kill(pid, 0)                         # its process is gone, not paused
-    del batch.live[1]
-    await until(lambda: job.state == "done")
-    assert (tmp_path / "made").exists() and job.restarts == 1
 
 
 async def test_a_failed_job_says_why_and_the_next_one_still_runs(batch):

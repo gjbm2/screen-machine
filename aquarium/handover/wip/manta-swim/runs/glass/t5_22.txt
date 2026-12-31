@@ -1,0 +1,4 @@
+seed 22, 240 s: clean | nearest wall 0.51 1.11 | past the glass at most -0.611 | nearest skins (0.038, 'manta0', 'lap', 'manta1', 'lap', 19.9) | nearest ledge (0.169, 'manta0', 'lap', 'ledge 12', 183.7) | wall rule 23.5 %, lean over 25 31 % | sweeps (manta, s, m) [] | never begun []
+  seconds (both mantas): {'near': 0, 'along': 0, 'slow': 0, 'low': 0, 'walled': 0, 'urge': 317}
+  stops near the glass, seconds: {'not along 0.6': 12.7, 'not yet 4.8 m': np.float64(11.7), 'slow': 0.0, 'nose': 0.0, 'will head out': 13.3, 'will head in': 0.0, 'wing not near': np.float64(26.1), 'wall ahead': np.float64(3.5), 'too low': np.float64(0.0), 'somebody': 9.8}
+  wishes: refused by the world {} | manta0 bank 64-121 s begun (within 6 m 3 s, along 0, another there 0) | manta1 bank 69-121 s begun (within 6 m 10 s, along 10, another there 1) | manta0 sweep 128-228 s given up (within 6 m 7 s, along 3, another there 0)

@@ -1,0 +1,16 @@
+# Replaces the aquarium-open-ocean block in stream_service/plugins/sources/aquarium.presets.yaml, at the same publish as the files beside it.
+# A bait ball (aquarium/handover/open-ocean.md): sardines and three sharks in open water. Its time of day and its wind as the reef's (owner, 27 Dec), from its own
+# aquarium/scene/open-ocean-day.yaml; its wind goes on to a gale at the top.
+aquarium-open-ocean:
+  label: Aquarium, open ocean
+  source: aquarium
+  params: {exhibit: open-ocean, viewpoint: 0.0}
+  settings:
+    time: {label: Changes by time of day, labels: {auto: By time of day}, switch: {on: auto, off: set}}
+    daylight: {when: {time: set}}
+    wind: {label: Changes by itself, labels: {auto: By itself}, switch: {on: auto, off: set}}
+    breeze: {when: {wind: set}, ends: [Calm, Storm]}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]

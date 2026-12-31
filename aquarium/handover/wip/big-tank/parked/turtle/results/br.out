@@ -1,0 +1,47 @@
+room 0.2 turn 0.62 {}
+     out 0.0 s, highest +0.01, pitch out  +0, middle -0.17, away at 33.5 s, tries again 0, end -1.84, steepest after 40 s 35
+     out 1.4 s, highest +0.09, pitch out  +9, middle -0.15, away at 22.5 s, tries again 0, end -2.42, steepest after 40 s 28
+     out 1.1 s, highest +0.12, pitch out +13, middle -0.15, away at 21.9 s, tries again 0, end -2.15, steepest after 40 s 23
+     out 0.8 s, highest +0.10, pitch out +14, middle -0.16, away at 30.2 s, tries again 0, end -1.72, steepest after 40 s 26
+room 0.2 turn 0.15 {}
+     out 1.1 s, highest +0.17, pitch out +22, middle -0.16, away at 27.0 s, tries again 0, end -1.89, steepest after 40 s 25
+     out 1.4 s, highest +0.08, pitch out  +8, middle -0.15, away at 23.1 s, tries again 0, end -2.52, steepest after 40 s 28
+     out 1.1 s, highest +0.11, pitch out +12, middle -0.15, away at 22.6 s, tries again 0, end -1.85, steepest after 40 s 24
+     out 1.1 s, highest +0.14, pitch out +20, middle -0.17, away at 29.7 s, tries again 0, end -2.16, steepest after 40 s 26
+room 0.5 turn 0.62 {}
+     out 0.0 s, highest +0.01, pitch out  +0, middle -0.17, away at 37.9 s, tries again 0, end -1.88, steepest after 40 s 32
+     out 1.3 s, highest +0.09, pitch out  +9, middle -0.15, away at 22.5 s, tries again 0, end -2.49, steepest after 40 s 28
+     out 1.1 s, highest +0.12, pitch out +13, middle -0.15, away at 21.9 s, tries again 0, end -2.16, steepest after 40 s 23
+     out 1.2 s, highest +0.10, pitch out +11, middle -0.16, away at 30.3 s, tries again 0, end -1.55, steepest after 40 s 27
+room 0.5 turn 0.15 {}
+     out 1.1 s, highest +0.17, pitch out +22, middle -0.16, away at 26.8 s, tries again 0, end -1.52, steepest after 40 s 23
+     out 1.4 s, highest +0.08, pitch out  +8, middle -0.15, away at 23.1 s, tries again 0, end -2.51, steepest after 40 s 27
+     out 1.1 s, highest +0.11, pitch out +12, middle -0.15, away at 22.6 s, tries again 0, end -1.83, steepest after 40 s 24
+     out 1.4 s, highest +0.14, pitch out +17, middle -0.17, away at 29.8 s, tries again 0, end -2.04, steepest after 40 s 27
+room 0.5 turn 0.15 {9: 0.1}
+     out 1.1 s, highest +0.17, pitch out +22, middle -0.16, away at 25.3 s, tries again 0, end -1.97, steepest after 40 s 14
+     out 1.3 s, highest +0.10, pitch out  +9, middle -0.15, away at 22.7 s, tries again 0, end -2.29, steepest after 40 s 31
+     out 1.5 s, highest +0.20, pitch out +24, middle -0.19, away at 18.6 s, tries again 0, end -2.67, steepest after 40 s 12
+     out 1.2 s, highest +0.15, pitch out +20, middle -0.16, away at 29.0 s, tries again 0, end -2.01, steepest after 40 s 29
+room 0.8 turn 0.15 {}
+     out 1.5 s, highest +0.16, pitch out +18, middle -0.16, away at 27.1 s, tries again 0, end -2.39, steepest after 40 s 28
+     out 1.4 s, highest +0.08, pitch out  +8, middle -0.15, away at 23.1 s, tries again 0, end -2.46, steepest after 40 s 27
+     out 1.1 s, highest +0.11, pitch out +12, middle -0.15, away at 22.6 s, tries again 0, end -1.83, steepest after 40 s 24
+     out 1.8 s, highest +0.14, pitch out +15, middle -0.17, away at 30.1 s, tries again 0, end -2.12, steepest after 40 s 26
+room 0.5 turn 0.15 {11: 0.4, 12: 0.5}
+     out 1.8 s, highest +0.17, pitch out +17, middle -0.15, away at 24.5 s, tries again 0, end -1.60, steepest after 40 s 36
+     out 1.4 s, highest +0.08, pitch out  +7, middle -0.15, away at 23.1 s, tries again 0, end -2.07, steepest after 40 s 32
+     out 1.8 s, highest +0.16, pitch out +12, middle -0.15, away at 29.6 s, tries again 0, end -2.05, steepest after 40 s 34
+     out 1.2 s, highest +0.15, pitch out +21, middle -0.16, away at 31.0 s, tries again 0, end -2.09, steepest after 40 s 23
+room 0.8 turn 0.15 {9: 0.1, 11: 0.4, 12: 0.5}
+     out 1.3 s, highest +0.17, pitch out +19, middle -0.15, away at 22.6 s, tries again 0, end -0.90, steepest after 40 s 33
+     out 1.4 s, highest +0.10, pitch out  +9, middle -0.15, away at 22.7 s, tries again 0, end -1.88, steepest after 40 s 31
+     out 1.1 s, highest +0.09, pitch out +10, middle -0.15, away at 24.8 s, tries again 0, end -1.14, steepest after 40 s 34
+     out 1.4 s, highest +0.14, pitch out +17, middle -0.17, away at 30.1 s, tries again 0, end -1.85, steepest after 40 s 28
+now 9 s: nose -4.7 at 0.8s .. 14.3 at 6.0s | 9-20 s: -2.7..11.7 | speed at 3,6,9,15 s 0.06 0.16 0.31 0.48 | look +0.15 -0.25 -0.20 +0.01 -0.19 -0.36 -0.19 +0.03 -0.38
+{11: 0.4, 12: 0.5} 9 s: nose -4.0 at 0.8s .. 12.5 at 6.2s | 9-20 s: -4.3..11.9 | speed at 3,6,9,15 s 0.04 0.10 0.25 0.47 | look +0.12 -0.16 -0.13 +0.02 -0.14 -0.29 -0.15 +0.05 -0.37
+{11: 0.4, 12: 0.6} 9 s: nose -4.0 at 0.8s .. 11.9 at 6.2s | 9-20 s: -3.9..11.5 | speed at 3,6,9,15 s 0.04 0.10 0.21 0.40 | look +0.12 -0.16 -0.13 +0.02 -0.14 -0.27 -0.14 +0.03 -0.37
+{11: 0.45} 9 s: nose -4.3 at 0.8s .. 12.9 at 6.1s | 9-20 s: -3.2..11.0 | speed at 3,6,9,15 s 0.05 0.12 0.24 0.40 | look +0.13 -0.20 -0.17 +0.01 -0.17 -0.32 -0.16 +0.01 -0.38
+{11: 0.45, 12: 0.6} 9 s: nose -4.3 at 0.8s .. 13.7 at 6.1s | 9-20 s: -3.5..11.8 | speed at 3,6,9,15 s 0.05 0.13 0.29 0.49 | look +0.13 -0.20 -0.17 +0.02 -0.17 -0.34 -0.17 +0.03 -0.37
+{11: 0.35, 12: 0.5} 9 s: nose -3.6 at 0.8s .. 10.3 at 6.2s | 9-20 s: -4.0..11.3 | speed at 3,6,9,15 s 0.03 0.07 0.17 0.35 | look +0.10 -0.11 -0.09 +0.02 -0.11 -0.21 -0.10 +0.05 -0.35
+done

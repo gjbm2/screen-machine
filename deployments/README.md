@@ -98,6 +98,7 @@ kiosk:                             # only a site with the kiosk mini-PC
 host:                              # machine paths some services need
   fonts_dir: /mnt/c/Windows/Fonts
   windows_python: /mnt/c/Windows/py.exe
+  unreal_python: /mnt/c/Windows/py.exe     # aquarium: talks to the Unreal session. Not windows_python, which says that this PC has speakers
   unreal_engine: /mnt/c/Program Files/Epic Games/UE_5.9   # aquarium: the engine, and the Windows folder with its
   aquarium_workspace: /mnt/c/Users/Greg/sm-aquarium       # project and built assets (outside git)
   aquarium_python: ~/.venvs/sm-aquarium/bin/python
@@ -191,8 +192,8 @@ the art director and hints, which serve the default room. The ensemble is the de
 whose screen is in another room is never one of its players. The default room (`deployment.yaml` `default_room`, else
 the first room) can have neither key.
 
-room_service reads the rooms when it starts. After changing `own_modes`, restart room_service, which means
-restarting Flask (tell the other sessions first). Until then its status says so in `mode.rooms_error`. show_service
+room_service reads the rooms when it starts. After changing `own_modes`, restart room_service
+(`scripts/ctl restart room`; tell the other sessions first). Until then its status says so in `mode.rooms_error`. show_service
 and stream_service pick up `show` on their own.
 
 In room_service an `own_modes` room is a mode zone (`room_service/zones.py`, described in `room_service/README.md`).
@@ -208,9 +209,10 @@ room. The scheduler's `_room_mode` event gives a room's screens their room's mod
 art director checks each of its rooms by that room's own mode. The "turn Auto on" hints never show in such a room.
 With no such room, no request carries a `room`.
 
-On the Room page the site's modes get a caption naming the rooms they cover ("Drawing room"), and under them each
-such room has its own mode strip under its name: the same tiles, progress line and mode editor, on its own modes
-file, with no Auto row. Look says which rooms the show plays in. Settings › Room & modes gets a room picker. A
+The Room page's status line starts with the room as a drop-down (also beside "Go to" in the app menu): the site's rooms
+("Drawing room") and each such room, with the mode each is in. What is below it is the picked room's, on its own modes file, with no Auto row.
+A karaoke song switches the modes of the karaoke screen's own room, or, if that room has no karaoke mode, only the screen.
+Look says which rooms the show plays in. Settings › Room & modes gets a room picker. A
 room's e-ink tag (dot_service) shows that room's mode, and no Auto. Without such a room, none of this shows and the
 pages send exactly what they did.
 
@@ -230,7 +232,7 @@ These are notes, not problems:
 `smconfig` gives code the facts: `own_mode_rooms()`, `out_of_show_rooms()`, `show_screens()` (None when every
 screen is in the show), `room_of_screen(dep, screen)` and `room_modes_path(dep, room)`.
 
-Status (10 Nov 2026): no shipped deployment sets either key. `"show": false` works in show_service and
+Status (23 Dec 2026): finsbury's Lab has `"own_modes"`; no shipped deployment sets `"show": false`. `"show": false` works in show_service and
 stream_service (room_service's status passes it on in `rooms[]`). `"own_modes"` works in room_service and in
 Flask's callers (Alexa, the scheduler, the events bridge, the art director, the hints), the Room page, Settings and
 the e-ink tags.

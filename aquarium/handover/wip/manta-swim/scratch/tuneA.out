@@ -1,0 +1,6 @@
+ 0: best 14.75 middle 16.94 {"far": 3.48, "far90": 5.84, "never": 5.0, "dy": 1.55, "err": 2.67, "slip": 0.16, "slow": 2.68, "busy": 0.3}
+ 3: best 11.12 middle 12.43 {"far": 3.16, "far90": 4.91, "never": 1.0, "dy": 1.54, "err": 2.7, "slip": 0.18, "slow": 0.63, "busy": 0.39}
+ 6: best 10.95 middle 11.82 {"far": 2.82, "far90": 4.6, "never": 1.0, "dy": 1.58, "err": 2.89, "slip": 0.19, "slow": 0.78, "busy": 0.5}
+ 9: best 10.92 middle 12.19 {"far": 2.96, "far90": 5.55, "never": 1.0, "dy": 1.19, "err": 2.73, "slip": 0.17, "slow": 0.43, "busy": 0.35}
+12: best 10.43 middle 11.30 {"far": 3.47, "far90": 5.05, "never": 0.0, "dy": 1.31, "err": 2.67, "slip": 0.16, "slow": 0.96, "busy": 0.32}
+Terminated

@@ -16,10 +16,7 @@
   "pinspots.flash",
   "pinspots.level",
   "pinspots.main",
-  "plug.gigbar-ne",
-  "plug.gigbar-se",
-  "plug.smart-plug-a-xmas-lights",
-  "plug.smart-plug-hazer"
+  "plug.smart-plug-a-xmas-lights"
  ],
  "drawing-room:hue": [
   "hue.ne",
@@ -58,10 +55,7 @@
   "pinspots.main"
  ],
  "drawing-room:plug": [
-  "plug.gigbar-ne",
-  "plug.gigbar-se",
-  "plug.smart-plug-a-xmas-lights",
-  "plug.smart-plug-hazer"
+  "plug.smart-plug-a-xmas-lights"
  ],
  "drawing-room:screens": [
   "screens.north-screen",
@@ -77,13 +71,7 @@
   "tv.north-screen",
   "tv.south-screen"
  ],
- "lab:diag": [
-  "diag.devtest"
- ],
- "lab:page": [
-  "page.devtest.timed_reload"
- ],
- "lab:screens": [
-  "screens.devtest"
- ]
+ "lab:diag": [],
+ "lab:page": [],
+ "lab:screens": []
 }

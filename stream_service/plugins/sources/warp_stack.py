@@ -24,6 +24,7 @@ from ...gpu import raw_module
 from ...palettes import NAMES as PALETTE_NAMES
 from ...palettes import cosine
 from .._cuda import HELPERS, launch_2d
+from .._lib.upsample import SHARP
 from ..base import Source
 
 FIELDS = ("fbm", "plasma", "rings", "cells", "stripes")
@@ -31,7 +32,7 @@ WARPS = ("none", "domain", "swirl", "kaleido", "tunnel", "ripple", "rotozoom")
 FB_MODES = ("mix", "lighten", "screen")
 MIN_LINES = 720
 
-_SRC = HELPERS + r"""
+_SRC = HELPERS + SHARP + r"""
 __device__ __forceinline__ float2 rot2(float2 p, float a) {
     const float c = cosf(a), s = sinf(a);
     return make_float2(c * p.x - s * p.y, s * p.x + c * p.y);
@@ -180,7 +181,7 @@ void upsample(const uchar4* __restrict__ src, uchar4* __restrict__ dst, const in
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= W || y >= H) return;
-    dst[y * W + x] = pack(bilin(src, (x + 0.5f) * w / W, (y + 0.5f) * h / H, w, h));
+    dst[y * W + x] = pack(sharp_up(src, x, y, w, h, W, H));
 }
 """
 

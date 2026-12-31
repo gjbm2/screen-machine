@@ -633,6 +633,8 @@ async def main(port: int, host: str) -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("dot_service")          # it may reach the house (smconfig/devices.py)
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--host", default="127.0.0.1")

@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import io
+import subprocess
+import sys
 
+import pytest
 import pytest_asyncio
+from PIL import Image
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
@@ -30,6 +36,8 @@ class LiveFake(FakeStreamService):
         super().__init__(token)
         self.n_catalog = 0
         self.n_thumb = 0
+        self.n_media = 0
+        self.media: bytes = b""             # init + one whole frame; the split is at "moof"
         self.looks: dict[str, dict] = {}
 
     async def start(self, port: int | None = None) -> str:
@@ -49,6 +57,7 @@ class LiveFake(FakeStreamService):
         r.add_put("/api/sessions/{id}/fx", self._fx)
         r.add_get("/api/sessions/{id}/inputs", self._inputs)
         r.add_get("/api/state", self._state)
+        r.add_get("/media/{id}", self._media)
         r.add_get("/api/events", self._events)
         r.add_get("/dev/library", self._library)
         r.add_get("/dev/thumb/{name}.png", self._thumb)
@@ -105,6 +114,21 @@ class LiveFake(FakeStreamService):
 
     async def _library(self, request: web.Request) -> web.Response:
         return web.json_response({"items": [{"name": "fractal_zoom", "thumb": "/dev/thumb/fractal_zoom.png?v=17"}]})
+
+    async def _media(self, request: web.Request) -> web.WebSocketResponse:
+        """stream_service/media.py's messages: config, [1][init], a frame that isn't whole, then a whole one."""
+        assert request.query.get("k") == "key"
+        self.n_media += 1
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        cut = self.media.index(b"moof") - 4 if self.media else 0
+        await ws.send_str("{}")
+        if cut:
+            await ws.send_bytes(b"\x01" + self.media[:cut])
+            await ws.send_bytes(b"\x02\x00" + bytes(4) + b"not whole")
+            await ws.send_bytes(b"\x02\x01" + bytes(4) + self.media[cut:])
+        await ws.close()
+        return ws
 
     async def _thumb(self, request: web.Request) -> web.Response:
         if request.match_info["name"] != "fractal_zoom":
@@ -198,6 +222,22 @@ async def test_auto_scene_change_is_followed(h: Harness):
     assert h.screen().session["live"] == h.screen().desired["live"]
 
 
+async def test_a_pick_during_a_switch_is_recorded_after_it(h: Harness):
+    """23 Dec: the director's first pick 0.3 s into Fireside -> Karaoke left the switch waiting 40 s for a screen that
+    would never read as asked."""
+    await h.go_live()
+    co, sid = h.svc.coordinator, sid_of(h)
+    was = h.screen().desired["live"]["scene"]
+    co._belief("screens.devtest")["inflight"] = {"value": "x", "from": None, "earlier": [], "earlier_until": 0,
+                                                 "until": co.now() + 60}
+    h.stream.emit({"type": "session.transition", "session": sid, "screen": "devtest", "kind": "scene",
+                   "phase": "started", "cause": "auto", "scene": "other-scene", "transition": "xfade"})
+    await asyncio.sleep(0.5)
+    assert h.screen().desired["live"]["scene"] == was
+    co._belief("screens.devtest").pop("inflight", None)
+    await h.wait(lambda: h.screen().desired["live"]["scene"] == "other-scene", 2.0, "recorded once it had arrived")
+
+
 async def test_thumb_names_and_lru(h: Harness):
     for bad in ("a.b", "-x", "x" * 81, "a%20b"):
         st, res = await h.api("GET", f"/api/v1/thumb/{bad}.png", token=None)
@@ -216,7 +256,7 @@ async def test_thumb_names_and_lru(h: Harness):
 async def test_library_and_catalog_caches_drop_on_catalog_changed(h: Harness):
     st, lib = await h.api("GET", "/api/v1/library", token=None)
     assert st == 200
-    assert [s["name"] for s in lib["scenes"]] == ["fractal-zoom", "other-scene"]
+    assert [s["name"] for s in lib["scenes"]] == ["fractal-zoom", "other-scene", "the-reef"]
     assert lib["scenes"][0]["basic"] == {"zoom_rate": 0.25}
     assert lib["scenes"][0]["thumb"] == "/api/v1/thumb/fractal_zoom.png?v=17"
     assert {t["name"] for t in lib["transitions"]} == {"xfade", "crossfade-3s"} and lib["effects"][0]["stage"] == "light"
@@ -252,3 +292,32 @@ async def test_look_source_rides_on_the_event_not_to_the_renderer(h: Harness, mo
     assert st == 200 and [d for k, d in seen if k == "screen.look"][-1]["source"] == "web"
     st, res = await h.api("PATCH", "/api/v1/screens/devtest/look", {"palette": "ice", "source": 5}, token=None)
     assert st == 400 and res["error"] == "bad_source"
+
+
+@pytest.mark.parametrize("by", ["opencv", "ffmpeg"])
+async def test_a_live_screen_has_a_small_picture_of_what_it_shows(h: Harness, monkeypatch, by):
+    if by == "opencv":
+        pytest.importorskip("cv2")
+    else:
+        monkeypatch.setitem(sys.modules, "cv2", None)          # as where it isn't installed
+    url = f"{h.url}/api/v1/screens/devtest/still.jpg"
+    async with h.http.get(url) as r:
+        assert r.status == 409                                 # art: the card has the art's own picture
+    await h.go_live()
+    async with h.http.get(url) as r:
+        assert r.status == 502 and (await r.json())["error"] == "no_still"      # the stream gave nothing
+    h.stream.media = subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=1280x720:r=30", "-frames:v", "1", "-c:v", "libx264",
+         "-pix_fmt", "yuv420p", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"],
+        capture_output=True, check=True).stdout
+    before = h.stream.n_media
+
+    async def one() -> bytes:
+        async with h.http.get(url) as r:
+            assert r.status == 200 and r.content_type == "image/jpeg" and r.headers["Cache-Control"] == "no-store", await r.text()
+            return await r.read()
+    got = await asyncio.gather(one(), one(), one())
+    assert h.stream.n_media == before + 1 and len(set(got)) == 1                # one picture serves everyone looking
+    im = Image.open(io.BytesIO(got[0])).convert("RGB")
+    red, green, blue = im.getpixel((240, 135))
+    assert im.size == (480, 270) and red > 200 and green < 60 and blue < 60

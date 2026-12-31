@@ -1,0 +1,6 @@
+total 5680
+drwxr-xr-x  2 gjbm2 gjbm2    4096 Dec 24 18:55 .
+drwx------ 47 gjbm2 gjbm2   12288 Dec 24 19:18 ..
+-rw-r--r--  1 gjbm2 gjbm2 2554751 Dec 24 18:55 bigtank_blacktip_colour.png
+-rw-r--r--  1 gjbm2 gjbm2 2366094 Dec 24 18:55 bigtank_blacktip_normal.png
+-rw-r--r--  1 gjbm2 gjbm2  873533 Dec 24 18:55 bigtank_blacktip_surf.png

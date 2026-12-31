@@ -1,0 +1,70 @@
+[
+ {
+  "id": "24-152423-big-tank",
+  "scene": "big-tank",
+  "who": "big tank grouper",
+  "minutes": 25.0,
+  "steps": [
+   "bigtank_still --steps bring --only grouper",
+   "bigtank_still --steps materials --only grouper",
+   "bigtank_still --steps live",
+   "bigtank_still --steps level,still --pose grouper_side --name bigtank_grouper_side",
+   "bigtank_still --steps level,still --pose grouper_head --name bigtank_grouper_head",
+   "bigtank_still --steps level,still --pose grouper_yawn --name bigtank_grouper_yawn",
+   "bigtank_still --steps level,still --pose grouper_swim --name bigtank_grouper_swim",
+   "bigtank_still --steps live"
+  ],
+  "asked": 1798125863.6482983
+ },
+ {
+  "id": "24-153343-big-tank",
+  "scene": "big-tank",
+  "who": "big tank turtle look",
+  "minutes": 16.0,
+  "steps": [
+   "bigtank_still --steps bring --only turtle",
+   "bigtank_still --steps materials --only turtle",
+   "bigtank_still --steps live",
+   "bigtank_still --steps level,still --pose turtle_quarter --name t5_quarter --size 1920x1080 --percent 100",
+   "bigtank_still --steps level,still --pose turtle_side --name t5_side --size 1920x1080 --percent 100",
+   "bigtank_still --steps level,still --pose turtle_above --name t5_above --size 1920x1080 --percent 100",
+   "bigtank_still --steps level,still --pose turtle_below --name t5_below --size 1920x1080 --percent 100",
+   "bigtank_still --steps level,still --pose turtle_five --name t5_five --size 1920x1080 --percent 100",
+   "bigtank_still --steps live"
+  ],
+  "asked": 1798126423.230575
+ },
+ {
+  "id": "24-153503-big-tank",
+  "scene": "big-tank",
+  "who": "big tank new rocks, live",
+  "minutes": 30.0,
+  "steps": [
+   "bigtank_still --steps bring --only rockwork",
+   "bigtank_still --steps materials --only crag",
+   "bigtank_still --steps live",
+   "bigtank_still --steps level,still --pose none --size 2560x1440 --percent 100 --warmup 3 --name rock2_first",
+   "bigtank_still --steps level,still --pose back6~6.5~-1.2+far~15~1.5+sandtiger_far~9~-4.4+blacktip_five~8~0.6+turtle_beat~3.6~-2.9+jack_s00~9.57~0.18+jack_s01~10.04~-4.02+jack_s02~9.86~-0.80+jack_s03~10.00~-0.91+jack_s04~10.43~-0.16+jack_s05~9.56~-3.06+jack_s06~9.29~-1.43+jack_s07~8.22~0.84+jack_s08~10.21~1.18+jack_s09~9.83~-2.70+jack_s10~9.67~-2.14+jack_s11~9.86~-3.43+jack_s12~10.24~1.02+jack_s13~9.45~-1.98+jack_s14~8.17~0.53+jack_s15~8.34~1.15+jack_s16~9.03~-2.07+jack_s17~8.10~-1.99+jack_s18~10.38~0.48+jack_s19~8.04~1.21+jack_s20~10.67~2.04+jack_s21~8.00~-0.81+jack_s22~8.98~1.48+jack_s23~10.73~1.48+jack_s24~10.20~-3.15+jack_s25~10.80~1.78+jack_s26~8.22~-2.25+jack_s27~8.90~-1.27+jack_s28~9.99~1.98+jack_s29~8.39~-0.45+jack_s30~9.87~-2.23+jack_s31~9.11~1.72+jack_s32~10.59~-4.11+jack_s33~10.62~1.07+jack_s34~10.01~1.56+jack_s35~9.31~1.29+jack_s36~10.42~-0.64+jack_s37~9.27~-2.16+jack_s38~8.86~0.05+jack_s39~9.80~1.91 --size 2560x1440 --percent 100 --name rock2_left",
+   "bigtank_still --steps level,still --screen north-screen --pose back6~10~5.2+sandtiger_five~5.5~2.9+blacktip_far~12~-0.5+turtle_five~8~0.6+jack_s00~11.07~2.66+jack_s01~11.54~-1.54+jack_s02~11.36~1.68+jack_s03~11.50~1.57+jack_s04~11.93~2.32+jack_s05~11.06~-0.58+jack_s06~10.79~1.05+jack_s07~9.72~3.32+jack_s08~11.71~3.66+jack_s09~11.33~-0.22+jack_s10~11.17~0.34+jack_s11~11.36~-0.95+jack_s12~11.74~3.50+jack_s13~10.95~0.50+jack_s14~9.67~3.01+jack_s15~9.84~3.63+jack_s16~10.53~0.41+jack_s17~9.60~0.49+jack_s18~11.88~2.96+jack_s19~9.54~3.69+jack_s20~12.17~4.52+jack_s21~9.50~1.67+jack_s22~10.48~3.96+jack_s23~12.23~3.96+jack_s24~11.70~-0.67+jack_s25~12.30~4.26+jack_s26~9.72~0.23+jack_s27~10.40~1.21+jack_s28~11.49~4.46+jack_s29~9.89~2.03+jack_s30~11.37~0.25+jack_s31~10.61~4.20+jack_s32~12.09~-1.63+jack_s33~12.12~3.55+jack_s34~11.51~4.04+jack_s35~10.81~3.77+jack_s36~11.92~1.84+jack_s37~10.77~0.32+jack_s38~10.36~2.53+jack_s39~11.30~4.39 --size 2560x1440 --percent 100 --name rock2_right",
+   "bigtank_still --steps level,still --screen north-screen --pose none --size 2560x1440 --percent 100 --name rock2_right_empty",
+   "bigtank_still --steps live"
+  ],
+  "asked": 1798126503.9624357
+ },
+ {
+  "id": "24-154939-big-tank",
+  "scene": "big-tank",
+  "who": "big tank trevally",
+  "minutes": 32.0,
+  "steps": [
+   "bigtank_still --steps bring --only jack",
+   "bigtank_still --steps materials --only jack",
+   "bigtank_still --steps live",
+   "bigtank_still --steps level,still --pose jack_near+jack_near2 --size 3840x2160 --percent 100 --name r10_jack_near",
+   "bigtank_still --steps level,still --pose jack_a+jack_b+jack_c+jack_hard+jack_turn --size 2560x1440 --percent 100 --name r10_jack_one",
+   "bigtank_still --steps level,still --pose jack_s00+jack_s01+jack_s02+jack_s03+jack_s04+jack_s05+jack_s06+jack_s07+jack_s08+jack_s09+jack_s10+jack_s11+jack_s12+jack_s13+jack_s14+jack_s15+jack_s16+jack_s17+jack_s18+jack_s19+jack_s20+jack_s21+jack_s22+jack_s23+jack_s24+jack_s25+jack_s26+jack_s27+jack_s28+jack_s29+jack_s30+jack_s31+jack_s32+jack_s33+jack_s34+jack_s35+jack_s36+jack_s37+jack_s38+jack_s39 --size 2560x1440 --name r10_jack_school",
+   "bigtank_still --steps live"
+  ],
+  "asked": 1798127379.2399113
+ }
+]

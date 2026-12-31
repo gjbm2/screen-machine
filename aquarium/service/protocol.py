@@ -13,7 +13,7 @@ MAGIC = 0x51414D53            # b"SMAQ" little-endian
 VERSION = 1
 HEADER = struct.Struct("<IBBHIIdHHI")
 HEADER_BYTES = 32
-STATE, ROSTER, VIDEO = 1, 2, 3
+STATE, ROSTER, VIDEO, SHAPE = 1, 2, 3, 4  # SHAPE: shapes.py
 KEY, DISCONTINUITY = 1, 2                 # VIDEO flags
 HIDDEN, TELEPORT = 1, 2                   # REC flags
 MAX_PAYLOAD = 16 << 20
@@ -21,10 +21,20 @@ MAX_PAYLOAD = 16 << 20
 SURGE = struct.Struct("<8f")              # dir x, dir z, amplitude, wavenumber, angular frequency, phase, current x, current z
 GROUP = struct.Struct("<HHIII")           # species, stride, count, first slot, flags
 REC = np.dtype([("p", "<f4", 3), ("q", "<i2", 4), ("phase", "<u2"), ("pect", "<u2"), ("amp", "u1"), ("pamp", "u1"),
-                ("bend", "i1"), ("flags", "u1"), ("speed", "<u2"), ("spare", "<u2")])
+                ("bend", "i1"), ("flags", "u1"), ("k", "i1", 3), ("spare", "u1")])
 ROST = np.dtype([("slot", "<u4"), ("species", "<u2"), ("variant", "<u2"), ("scale", "<f4"), ("tint", "u1", 4),
                  ("seed", "<u4")])
+MAX_EXTRA = 64                            # the most numbers of its own that a species can have after its REC
+FULL_K = 7.0                              # curvature that fills a byte, per body length
 assert HEADER.size == HEADER_BYTES and SURGE.size == 32 and GROUP.size == 16 and REC.itemsize == 32 and ROST.itemsize == 20
+
+
+def rec_with(extra: int) -> np.dtype:
+    """REC, and after it ``extra`` numbers of the species' own (field ``x``; 127 is 1.0). Its control_list row says ``"extra": n``."""
+    if not 0 <= extra <= MAX_EXTRA:
+        raise ValueError(f"{extra} numbers: {MAX_EXTRA} at most")
+    return np.dtype(REC.descr + [("x", "i1", (extra,))]) if extra else REC
+
 
 # world (x right, y up, view along -z, metres) -> Unreal (X = -z, Y = x, Z = y, centimetres)
 C = np.array([[0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
@@ -55,7 +65,7 @@ def unpack_header(b: bytes) -> Header:
     if len(b) != HEADER_BYTES:
         raise ProtocolError(f"header of {len(b)} bytes")
     magic, ver, type_, flags, size, seq, time, index, _, epoch = HEADER.unpack(b)
-    if magic != MAGIC or ver != VERSION or type_ not in (STATE, ROSTER, VIDEO) or size > MAX_PAYLOAD:
+    if magic != MAGIC or ver != VERSION or type_ not in (STATE, ROSTER, VIDEO, SHAPE) or size > MAX_PAYLOAD:
         raise ProtocolError(f"bad header: magic {magic:#x} version {ver} type {type_} size {size}")
     return Header(type_, flags, size, seq, time, index, epoch)
 
@@ -82,8 +92,8 @@ def heading(yaw: np.ndarray, pitch: np.ndarray) -> np.ndarray:
     return np.stack([np.sin(yaw) * cp, np.sin(pitch), -np.cos(yaw) * cp], -1)
 
 
-def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, speed_mps, flags) -> np.ndarray:
-    """Pack the world's arrays (world frame, SI, radians, phases in turns) into REC."""
+def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, spine, flags) -> np.ndarray:
+    """Pack the world's arrays (world frame, SI, radians, phases in turns) into REC. ``spine`` (n, 3): curvature per body length."""
     r = np.zeros(len(pos_m), REC)
     r["p"] = unreal_pos(pos_m)
     r["q"] = np.rint(unreal_quat(yaw, pitch, roll) * 32767)
@@ -92,16 +102,16 @@ def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, speed_mps, fl
     r["amp"] = np.rint(np.clip(amp, 0, 1) * 255)
     r["pamp"] = np.rint(np.clip(pamp, 0, 1) * 255)
     r["bend"] = np.rint(np.clip(bend, -1, 1) * 127)
-    r["speed"] = np.rint(np.clip(speed_mps, 0, 65.0) * 1000)
+    r["k"] = np.rint(np.clip(np.asarray(spine) / FULL_K, -1, 1) * 127)
     r["flags"] = flags
     return r
 
 
 def pack_state(groups: list[tuple[int, int, np.ndarray]], surge: tuple, *, seq: int, time: float, epoch: int) -> bytes:
-    """groups: (species, first slot, REC array)."""
+    """groups: (species, first slot, array of REC or rec_with(n))."""
     parts = [SURGE.pack(*surge)]
     for species, first, rec in groups:
-        parts += [GROUP.pack(species, REC.itemsize, len(rec), first, 0), rec.tobytes()]
+        parts += [GROUP.pack(species, rec.dtype.itemsize, len(rec), first, 0), rec.tobytes()]
     body = b"".join(parts)
     return pack_header(STATE, len(body), seq=seq, time=time, index=len(groups), epoch=epoch) + body
 
@@ -111,9 +121,9 @@ def unpack_state(h: Header, body: bytes) -> tuple[tuple, list[tuple[int, int, np
     for _ in range(h.index):
         species, stride, count, first, _f = GROUP.unpack_from(body, at)
         at += GROUP.size
-        if stride != REC.itemsize or at + count * stride > len(body):
+        if not REC.itemsize <= stride <= REC.itemsize + MAX_EXTRA or at + count * stride > len(body):
             raise ProtocolError(f"group of {count} x {stride} bytes")
-        out.append((species, first, np.frombuffer(body, REC, count, at)))
+        out.append((species, first, np.frombuffer(body, rec_with(stride - REC.itemsize), count, at)))
         at += count * stride
     if at != len(body):
         raise ProtocolError(f"{len(body) - at} bytes left over")

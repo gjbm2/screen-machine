@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -31,7 +32,7 @@ def call(code: str, wait: float = 60.0, timeout: int = 600) -> dict:
     cmd_file = workspace() / "unreal" / "push_cmd.py"
     cmd_file.write_text(code, encoding="utf-8")
     eng_py = host_tool("unreal_engine") / "Engine" / "Plugins" / "Experimental" / "PythonScriptPlugin" / "Content" / "Python"
-    p = subprocess.run([str(host_tool("windows_python")), win(proj / "Python" / "rc_client.py"), win(eng_py),
+    p = subprocess.run([str(host_tool("unreal_python")), win(proj / "Python" / "rc_client.py"), win(eng_py),
                         win(cmd_file), str(wait)], capture_output=True, text=True, timeout=timeout, errors="replace")
     line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("{")), "")
     if not line:
@@ -55,7 +56,7 @@ def running(wait: float = 3.0) -> bool:
     return alive() and bool(call("pass", wait=120).get("success"))       # compiling shaders, or loading a map
 
 
-def start(timeout: int = 420) -> None:
+def start(timeout: int = 420, spare: int = 0, adapter: int | None = None) -> None:
     """Start the session: no window (off-screen, unattended, so nothing can wait on a dialog), shader model 6 or it stops."""
     proj = ur.sync_project()
     if running():
@@ -64,7 +65,9 @@ def start(timeout: int = 420) -> None:
     log = workspace() / "unreal" / "session.log"
     log.unlink(missing_ok=True)
     args = ",".join(f"'{a}'" for a in (win(proj / "Aquarium.uproject"), "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended",
-                    "-nosplash", "-NoSound", "-NoP4", "-NoLiveCoding", "-NoVerifyGC", f"-abslog={win(log.parent)}\\session.log"))
+                    "-nosplash", "-NoSound", "-NoP4", "-NoLiveCoding", "-NoVerifyGC", f"-abslog={win(log.parent)}\\session.log",
+                    *(["-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=" + str(spare)] if spare else []),
+                    *([f"-graphicsadapter={adapter}"] if adapter is not None else [])))
     p = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
                         f"(Start-Process -FilePath '{win(ur.engine(False))}' -ArgumentList {args} -WindowStyle Hidden -PassThru).Id"],
                        check=True, capture_output=True, text=True)
@@ -104,8 +107,8 @@ def session(body: str, timeout: int = 3600) -> bool:
     """Run Python in the session with the aquarium's build scripts freshly loaded."""
     head = f"""import sys, importlib, traceback
 sys.path.insert(0, r'{win(ur.proj_dir() / "Python")}') if r'{win(ur.proj_dir() / "Python")}' not in sys.path else None
-import aq_lib, aq_waves, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render
-for m in (aq_lib, aq_waves, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render): importlib.reload(m)
+import aq_lib, aq_waves, aq_sea, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render
+for m in (aq_lib, aq_waves, aq_sea, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render): importlib.reload(m)
 from aq_lib import log
 sc = aq_lib.scene()
 try:
@@ -119,8 +122,9 @@ try:
         lines = f.read().splitlines()
     bad: dict[str, list[str]] = {}
     for i, l in enumerate(lines):
-        if "Failed to compile Material for" in l:
-            bad[l.split("[AssetLog]")[-1].split(":")[0].strip()] = [x.strip() for x in lines[i + 1:i + 6] if x.startswith("\t") or "error" in x]
+        if "Failed to compile Material" in l:                   # "... Material for X" or "... Material /Game/... for platform X"
+            name = next((w for w in l.split("Failed to compile Material")[1].split() if w.startswith("/")), l.split("[AssetLog]")[-1].split(":")[0].strip())
+            bad[name] = [x.strip() for x in lines[i + 1:i + 14] if "error" in x]
     for name, why in bad.items():
         ok = False
         print("   DID NOT COMPILE", name, *(f"\n      {w[:300]}" for w in why))
@@ -161,7 +165,7 @@ def film(frames: Path, out: Path, fps: int = 60) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["start", "stop", "status", "import", "materials", "level", "push", "render", "py"])
-    ap.add_argument("code", nargs="?", default="", help="py: the code; materials: which, comma separated (water sun reef soft fish instances)")
+    ap.add_argument("code", nargs="?", default="", help="py: the code; materials: which, comma separated (water wash sun reef soft fish boat anemone moray treeworm watchman instances)")
     ap.add_argument("--name", default="still")
     ap.add_argument("--frames", type=int, default=1)
     ap.add_argument("--warmup", type=int, default=60)
@@ -172,10 +176,13 @@ def main() -> None:
     ap.add_argument("--no-fish", action="store_true")
     ap.add_argument("--t", type=float, default=40, help="how long the animals have been swimming, seconds")
     ap.add_argument("--event", action="append", default=[], help="send for a visitor 12 s before the picture (shark, eagle_ray, trevally, fusiliers ...)")
+    ap.add_argument("--timeout", type=int, default=420, help="start: how long to wait for it, seconds")
+    ap.add_argument("--spare", type=int, default=0, help="start: processor threads that the shader compilers leave free (0: as in DefaultEngine.ini)")
+    ap.add_argument("--adapter", type=int, default=None, help="start: which graphics card, by its number in Unreal's log (not the one that draws the live picture)")
     ap.add_argument("--mp4", help="render: also make a film of the frames, named so in renders/clips")
     a = ap.parse_args()
     if a.cmd == "start":
-        return start()
+        return start(a.timeout, a.spare, a.adapter)
     if a.cmd == "status":
         return print("running" if running() else "there, but not answering" if alive() else "not running")
     if a.cmd == "stop":
@@ -193,6 +200,10 @@ def main() -> None:
         for s in steps:
             if not session(s):
                 sys.exit(1)
+        if a.cmd in ("level", "push"):                          # publish.py puts these live with the level that was built from them
+            (ur.proj_dir() / "scene").mkdir(exist_ok=True)
+            for f in ("reef.json", "reef_sdf.npz"):
+                shutil.copyfile(ur.workspace() / ur.draft("scene") / f, ur.proj_dir() / "scene" / f)
     if a.cmd in ("push", "render"):
         fish = not a.no_fish and any((ur.assets() / "fish").glob("*/*.glb"))
         if fish:

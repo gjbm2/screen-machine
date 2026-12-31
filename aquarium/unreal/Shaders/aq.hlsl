@@ -45,8 +45,8 @@ struct AQ {
 		float e = dir.z;
 		float3 c = lerp(float3(@VEIL_LOW@), float3(@VEIL_MID@), smoothstep(-0.12, 0.12, e));
 		c = lerp(c, float3(@VEIL_TOP@), smoothstep(0.08, 0.50, e));
-		float2 s = normalize(to_sun().xy);
-		return c * sky.rgb * sky.w * (1 + 0.22 * dot(normalize(dir.xy + 1e-4), s));
+		// the lower the sun, the more one side of the water outshines the other; none when it is overhead
+		return c * sky.rgb * sky.w * (1 + 0.44 * dot(normalize(dir.xy + 1e-4), to_sun().xy));
 	}
 
 	// ---- small helpers

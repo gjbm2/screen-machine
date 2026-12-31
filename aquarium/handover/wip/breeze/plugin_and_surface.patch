@@ -1,0 +1,101 @@
+diff --git a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSea.usf b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSea.usf
+index e8ac3c2fb..edb615ea9 100644
+--- a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSea.usf
++++ b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSea.usf
+@@ -194,6 +194,7 @@ void FftCS(uint3 Group : SV_GroupID, uint Col : SV_GroupIndex)
+ float Chop;
+ float GustStrength;
+ float SwellAmplitude;
++float Rough;
+ float FoamKeep;
+ float4 GustAt;		// how far the two layers of gusts have travelled, m; each wrapped at its tile
+ RWTexture2DArray<float4> OutMove;
+@@ -230,7 +231,7 @@ void UnpackCS(uint3 Id : SV_DispatchThreadID)
+ 	const float XX = B.y * Chop, YY = B.z * Chop, XY = B.w * Chop;
+ 
+ 	const float2 UV = float2(Id.xy) / MapSize;
+-	float Extra = SwellAmplitude;
++	float Extra = Id.x == 1 ? Rough : SwellAmplitude;		// read by SMSeaSwell and SMSeaRough
+ 	if (Id.z == 0)
+ 	{
+ 		Extra = 1 + 0.60 * GustStrength * Noise(UV - GustAt.xy / SM_SEA_TILE.x, 5, 1);
+diff --git a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSeaSample.ush b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSeaSample.ush
+index a9e6024a4..bba24ed87 100644
+--- a/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSeaSample.ush
++++ b/aquarium/unreal/Plugins/SMAquarium/Shaders/Private/SMSeaSample.ush
+@@ -61,6 +61,12 @@ float3 SMSeaSwell(Texture2DArray Move, float2 P, float4 Surge0, float Phase)
+ 	return Amplitude * float3(S, K * Surge0.xy * C);
+ }
+ 
++/** How steep the waves are now: the mean square of their slope, 1 = in a wind of 7 m/s, near 0 in a calm. */
++float SMSeaRough(Texture2DArray Move)
++{
++	return Move.Load(int4(1, 0, 2, 0)).a;
++}
++
+ FSMSeaPoint SMSeaJoin(float4 A, float4 B, float4 C, float Gust)
+ {
+ 	FSMSeaPoint Out;
+diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp
+index 7b14198d0..cbec0a552 100644
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp
+@@ -153,6 +153,7 @@ class FSMSeaUnpackCS : public FSeaShader
+ 		SHADER_PARAMETER(float, Chop)
+ 		SHADER_PARAMETER(float, GustStrength)
+ 		SHADER_PARAMETER(float, SwellAmplitude)
++		SHADER_PARAMETER(float, Rough)
+ 		SHADER_PARAMETER(float, FoamKeep)
+ 		SHADER_PARAMETER(FVector4f, GustAt)
+ 		SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<float4>, Field)
+@@ -347,6 +348,14 @@ static void AddMips(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, std::initiali
+ 	}
+ }
+ 
++/** How much energy the wind gives its waves, beyond what the spectrum says: next to none in a calm, and at sea's own rate above 7 m/s, where it is 1.
++ *  After the slopes that Cox and Munk measured from the sun's glitter: https://doi.org/10.1364/JOSA.44.000838 */
++static float Roused(float Wind)
++{
++	const auto Slope2 = [](float U) { return 0.003f + 0.00512f * U; };
++	return Slope2(Wind) / Slope2(7.f) / FMath::Pow(Wind / 7.f, 0.44f) * FMath::SmoothStep(0.f, 3.f, Wind);
++}
++
+ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState& S, FRDGTextureRef Move, FRDGTextureRef Slope)
+ {
+ 	RDG_EVENT_SCOPE_STAT(Graph, SMSeaWaves, "Waves");
+@@ -370,7 +379,7 @@ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState
+ 		Pass->WindAngle = S.Angle;
+ 		// Source: https://wikiwaves.org/Ocean-Wave_Spectra#JONSWAP_Spectrum
+ 		constexpr float G = 9.81f;
+-		Pass->Alpha = 0.076f * FMath::Pow(S.Wind * S.Wind / (S.Fetch * G), 0.22f);
++		Pass->Alpha = 0.076f * FMath::Pow(S.Wind * S.Wind / (S.Fetch * G), 0.22f) * Roused(S.Wind);
+ 		Pass->Peak = 22.f * FMath::Pow(G * G / (S.Wind * S.Fetch), 1.f / 3.f);
+ 		Pass->Spread = 0.2f;
+ 		Pass->Elongation = 0.45f;
+@@ -406,6 +415,7 @@ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState
+ 		Pass->Chop = S.Chop;
+ 		Pass->GustStrength = S.Gust;
+ 		Pass->SwellAmplitude = S.SwellAmplitude;
++		Pass->Rough = Roused(S.Wind) * FMath::Pow(S.Wind / 7.f, 0.44f);
+ 		Pass->FoamKeep = S.bJump ? 0.f : FMath::Exp(-S.Dt / 0.8f);
+ 		Pass->GustAt = S.GustAt;
+ 		Pass->Field = FieldUAV;
+--- a/aquarium/unreal/Shaders/surface.hlsl
++++ b/aquarium/unreal/Shaders/surface.hlsl
+@@ -13,7 +13,8 @@
+ float reach = max(length(dx), length(dy)), across = min(length(dx), length(dy));
+ float f = max(reach / 8.0, across);                            // what the 8-fold anisotropic filter leaves blurred, m
+ float3 lost = 1 - exp(-f * f * float3(6.0, 90.0, 1400.0));
+-float sigma = sqrt(dot(lost, float3(0.0054, 0.0046, 0.0058)) * @STEEP@ * @STEEP@ + @GLINT_SOFT@ * @GLINT_SOFT@);
++float rough = SMSeaRough(SeaMove);                           // near 0 in a calm: a clear mirror with the reef in it, and a sharp window
++float sigma = sqrt(dot(lost, float3(0.0054, 0.0046, 0.0058)) * @STEEP@ * @STEEP@ * rough + @GLINT_SOFT@ * @GLINT_SOFT@ * lerp(0.15, 1.0, min(rough, 1.0)));
+ float ci = max(dot(dir, n), 0.0);
+ float side = max(length(dir - ci * n), 1e-3);
+ float3 along = (dir - ci * n) / side;
+@@ -45,4 +46,6 @@
+ float3 above = float3(0.62, 0.85, 1.0) * lerp(1.0, SunColor.rgb, 0.7) * @SKY@ * Sky.rgb * Sky.w * lerp(0.22, 1.9, smoothstep(0.05, 0.85, ct));
+ float3 disc = SunColor.rgb * @SKY@ * Sun.w * (0.8 * mu * mu * mu + 3.0 * pow(mu, 24.0) + 18.0 * pow(mu, 400.0));
+ float3 col = lerp(mirror, above + disc, inside * through);
++// foam on the crests that fold over, only in a lively wind: light comes through it from everywhere, and no mirror
++col = lerp(col, above * 0.45, 0.7 * smoothstep(0.25, 0.9, s.Foam));
+ return col * exp(-(float3(@SIGMA@) - @SIGMA_FOG@) * path);

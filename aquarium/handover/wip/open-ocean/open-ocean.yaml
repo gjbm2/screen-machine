@@ -1,0 +1,18 @@
+# A school of sardines and three sharks in the open sea, under the bright broken surface (aquarium/handover/open-ocean.md).
+# Its world reads the repo's own scene file, so it has no files of its own in the slot.
+map: /Game/Aquarium/OpenOcean/OpenOcean
+label: the open ocean
+world: aquarium.service.world.open_ocean:World
+cast: aquarium.service.world.open_ocean:Cast
+events: aquarium.service.world.open_ocean:EVENTS
+scale: 1.0
+# As in aquarium/scene/open-ocean.json's `eye`: near the glass and low, so that the school stands above you against the surface. Not 0: the two screens look
+# a little apart, and both hold the school most of the time.
+eye_back: 1.1
+eye_drop: 0.3
+eye_strength: 0.15
+# Fish pass before fish everywhere here, and at half the height the newly uncovered ones broke up into specks: so more of the picture is drawn, and the
+# upscaler takes more care (24 Dec, engine.md). Anti-aliasing 2, not 1: fewer specks deep in the crowd, for 1.2 ms a window
+# (read on a shared machine, on the P4000).
+lines: 864
+render: {sg.AntiAliasingQuality: 2}

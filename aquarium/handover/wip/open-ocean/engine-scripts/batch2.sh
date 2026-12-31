@@ -1,0 +1,10 @@
+A="'sg.AntiAliasingQuality': 2"
+t() { bash /tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/try.sh "$@"; }
+t ov2_lod1 60 "$A, 'r.ForceLOD': 1"
+t ov2_lod0 60 "$A, 'r.ForceLOD': 0"
+t ov2_fxaa100 100 "$A, 'r.AntiAliasingMethod': 1"
+t ov2_taa100 100 "$A, 'r.AntiAliasingMethod': 2"
+t ov2_tsr100 100 "$A"
+t ov2_none140 140 "$A, 'r.AntiAliasingMethod': 0"
+t ov2_fxaa140 140 "$A, 'r.AntiAliasingMethod': 1"
+t ov2_base3 60 "$A"

@@ -1,0 +1,18 @@
+..F.......                                                               [100%]
+=================================== FAILURES ===================================
+____________ test_nothing_through_the_glass_the_sand_or_each_other _____________
+
+run = (<aquarium.service.world.bigtank.World object at 0x7f9b1801e690>, np.float64(-0.14912363636593828), np.float64(-1.6701... 'manta', 215.8)), {'blacktip_lap', 'blacktip_pass', 'manta_bank', 'manta_climb', 'manta_lap', 'manta_sweep', ...}, [])
+
+    def test_nothing_through_the_glass_the_sand_or_each_other(run):
+        w, glass, low, touch, _, _ = run
+        assert glass < -.02, f"an animal reached {glass:.2f} m past the glass"
+        assert low > w.tank["floor"] - .01, f"an animal went {w.tank['floor'] - low:.2f} m into the sand"
+>       assert touch[0] > .03, f"two animals touched: {touch}"
+E       AssertionError: two animals touched: (np.float64(0.0108330307294056), ('manta', 'manta', 215.8))
+E       assert np.float64(0.0108330307294056) > 0.03
+
+aquarium/service/tests/test_bigtank.py:61: AssertionError
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_bigtank.py::test_nothing_through_the_glass_the_sand_or_each_other
+1 failed, 9 passed in 143.49s (0:02:23)

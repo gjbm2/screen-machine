@@ -1,0 +1,6 @@
+n --night --at 5.2,-1.05,-3.6 --frames 2
+nn --night --at 5.2,-1.05,-3.6 --frames 2 --none
+s1 --sun 70 --at 5.2,-1.05,-3.6 --frames 60 --school 300 --percent 60
+s0 --sun 70 --at 5.2,-1.05,-3.6 --frames 60 --school 300 --percent 60 --off
+s1c --sun 70 --at 5.2,-1.05,-3.6 --frames 60 --school 300 --percent 60 --cvar r.Shadow.Virtual.MarkCoarsePagesDirectional=1
+st --sun 70 --at 5.2,-1.05,-3.6 --frames 60 --school 300 --percent 60 --turn --cvar r.Shadow.RadiusThreshold=0.003

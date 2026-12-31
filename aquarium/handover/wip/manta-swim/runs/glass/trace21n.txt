@@ -1,0 +1,16 @@
+ 4.00 lap   at  -5.1 +1.6  -5.8 head +180 u 0.65 pitch  +4 bank  -17 roll  -17 | asks turn +15.4 climb   +0 room 0.99 | hz 0.34 amp 0.80 push -0.02 trim +0.02 | walled 1.0 | other 4.0 m
+ 4.50 lap   at  -4.9 +1.5  -5.6 head +174 u 0.62 pitch  +2 bank  -10 roll  -10 | asks turn +16.0 climb   +0 room 1.00 | hz 0.35 amp 0.80 push -0.02 trim -0.01 | walled 1.0 | other 3.5 m
+ 5.00 lap   at  -4.7 +1.5  -5.5 head +167 u 0.59 pitch  -0 bank   -0 roll   -0 | asks turn +16.0 climb   +0 room 1.00 | hz 0.35 amp 0.80 push -0.01 trim -0.02 | walled 1.0 | other 2.9 m
+ 5.50 lap   at  -4.6 +1.5  -5.2 head +160 u 0.57 pitch  -1 bank  +16 roll  +16 | asks turn +16.0 climb   +0 room 1.00 | hz 0.36 amp 0.80 push +0.00 trim -0.02 | walled 1.0 | other 2.5 m
+ 6.00 lap   at  -4.4 +1.4  -5.0 head +155 u 0.57 pitch  -1 bank  +22 roll  +22 | asks turn  +9.2 climb   +0 room 0.63 | hz 0.37 amp 0.76 push +0.01 trim -0.00 | walled 1.0 | other 2.1 m
+ 6.50 lap   at  -4.2 +1.4  -4.7 head +153 u 0.58 pitch  -2 bank  +25 roll  +25 | asks turn -14.4 climb   +0 room 0.50 | hz 0.38 amp 0.60 push +0.02 trim -0.00 | walled 1.0 | other 1.8 m
+ 7.00 lap   at  -4.1 +1.4  -4.5 head +152 u 0.56 pitch  -2 bank  +16 roll  +16 | asks turn -16.0 climb   -0 room 0.46 | hz 0.38 amp 0.50 push +0.04 trim -0.02 | walled 1.0 | other 1.7 m
+ 7.50 lap   at  -4.3 +1.3  -4.3 head +151 u 0.43 pitch  -2 bank   +8 roll   +8 | asks turn -16.0 climb   -0 room 0.69 | hz 0.39 amp 0.51 push +0.05 trim -0.00 | walled 1.0 | other 1.9 m
+ 8.00 lap   at  -4.6 +1.3  -4.2 head +151 u 0.29 pitch  -1 bank   +9 roll   +9 | asks turn -16.0 climb   -0 room 1.00 | hz 0.39 amp 0.74 push +0.08 trim -0.00 | walled 1.0 | other 2.2 m
+ 8.50 lap   at  -4.8 +1.3  -4.1 head +153 u 0.25 pitch  -0 bank  +15 roll  +15 | asks turn -16.0 climb   -0 room 1.00 | hz 0.37 amp 0.89 push +0.12 trim -0.00 | walled 1.0 | other 2.5 m
+ 9.00 lap   at  -4.9 +1.3  -3.9 head +154 u 0.23 pitch  -0 bank  +14 roll  +14 | asks turn -16.0 climb   -0 room 1.00 | hz 0.36 amp 0.92 push +0.16 trim -0.00 | walled 1.0 | other 2.8 m
+ 9.50 lap   at  -5.0 +1.2  -3.7 head +156 u 0.26 pitch  +0 bank   +6 roll   +6 | asks turn -16.0 climb   -0 room 1.00 | hz 0.35 amp 0.93 push +0.20 trim -0.00 | walled 1.0 | other 3.1 m
+10.00 lap   at  -5.0 +1.2  -3.5 head +159 u 0.30 pitch  +1 bank   -2 roll   -2 | asks turn -16.0 climb   -0 room 1.00 | hz 0.35 amp 0.93 push +0.23 trim -0.00 | walled 1.0 | other 3.4 m
+10.50 lap   at  -5.1 +1.2  -3.3 head +162 u 0.34 pitch  +2 bank   -3 roll   -3 | asks turn -16.0 climb   -0 room 1.00 | hz 0.35 amp 0.92 push +0.27 trim -0.00 | walled 1.0 | other 3.8 m
+11.00 lap   at  -5.1 +1.3  -3.1 head +167 u 0.39 pitch  +4 bank   -2 roll   -2 | asks turn -16.0 climb   -0 room 1.00 | hz 0.35 amp 0.86 push +0.30 trim -0.00 | walled 1.0 | other 4.3 m
+11.50 lap   at  -5.2 +1.4  -2.9 head +172 u 0.42 pitch  +6 bank   -7 roll   -7 | asks turn -16.0 climb   -0 room 1.00 | hz 0.36 amp 0.82 push +0.32 trim -0.00 | walled 1.0 | other 4.8 m

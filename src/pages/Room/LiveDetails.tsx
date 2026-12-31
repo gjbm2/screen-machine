@@ -3,6 +3,9 @@
 //   * DetailsSwitch: first under the screen card's More, outside Technical details (owner 18 Oct: under More →
 //     Technical details it wasn't findable): the diag.<screen> room target, written through PUT
 //     /api/v1/room/targets, and where it stands.  Never disabled.
+//   * FpsButton: the frame rate alone, on or off, on the face of every live screen's card (owner, 23 Dec: "the fps
+//     controls should be integrated into the screens panels ... a generally relevant diagnostic for all live views").
+//     The same target.
 //   * LiveDetails (under More → Technical details): the same lines as text, read once a second while that section
 //     is open, so they work with the TV panel off too (the per-viewer view).
 //   * TransitionDetails (under Technical details): the chosen transitions with their parameters; the pickers show
@@ -12,6 +15,7 @@
 
 import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { explainError, type RoomApi } from "./api";
 import { transitionSpecKey, type TransitionChoice } from "./catalog";
 import type { ScreenStatus, TransitionSpec } from "./types";
@@ -27,22 +31,9 @@ interface HudView {
 const STALE_MS = 3000;
 
 type Hud = boolean | "fps"; // off, all the details, or the frame rate alone
-const HUDS = [
-  { value: "fps", label: "Frame rate on the screen", off: "New pictures a second, large, in the corner" },
-  { value: true, label: "Details on the screen", off: "Scene, effects, tempo, inputs and frame rate, drawn on the screen" },
-] as const;
 
-export function DetailsSwitch({
-  api,
-  screenId,
-  screen,
-  className = "",
-}: {
-  api: RoomApi;
-  screenId: string;
-  screen: ScreenStatus;
-  className?: string;
-}) {
+/** What is drawn over a screen's picture (diag.<screen>): what is wanted, a tap not yet in the status included. */
+function useHud(api: RoomApi, screenId: string, screen: ScreenStatus, onError?: (e: unknown) => void) {
   const hud = screen.hud;
   const [want, setWant] = useState<Hud | null>(null); // a tap not yet reflected in status
   const [err, setErr] = useState<string | null>(null);
@@ -57,22 +48,64 @@ export function DetailsSwitch({
     api.setTargets({ [`diag.${screenId}`]: on }).catch((e) => {
       setWant(null);
       setErr(`That didn't go through: ${explainError(e)}`);
+      onError?.(e);
     });
   };
+  return { hud, wanted, toggle, err };
+}
 
+export function FpsButton({
+  api,
+  screenId,
+  screen,
+  name,
+  onError,
+}: {
+  api: RoomApi;
+  screenId: string;
+  screen: ScreenStatus;
+  name: string;
+  onError: (e: unknown) => void;
+}) {
+  const { hud, wanted, toggle, err } = useHud(api, screenId, screen, onError);
+  const on = wanted === "fps";
+  const failed = err ?? (on ? hud?.failed : null);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={`Show the frame rate on ${name}`}
+      title={failed || (on ? "Its frame rate is drawn on the screen. Tap to take it off" : "Draw its frame rate on the screen")}
+      data-testid={`fps-${screenId}`}
+      onClick={() => toggle(on ? false : "fps")}
+      // (the finger's area is bigger than the button)
+      className={cn(
+        "relative h-7 shrink-0 rounded-lg border px-2 text-xs font-semibold before:absolute before:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        on ? "border-teal-700 bg-teal-700 text-white" : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50",
+        failed && "border-rose-400 bg-white text-rose-700",
+      )}
+    >
+      FPS
+    </button>
+  );
+}
+
+const DETAILS = { label: "Details on the screen", off: "Scene, effects, tempo, inputs and frame rate, drawn on the screen" };
+
+export function DetailsSwitch({ api, screenId, screen, className = "" }: { api: RoomApi; screenId: string; screen: ScreenStatus; className?: string }) {
+  const { hud, wanted, toggle, err } = useHud(api, screenId, screen);
   return (
     <div className={`space-y-2 ${className}`} data-testid={`details-switch-${screenId}`}>
-      {HUDS.map(({ value, label, off }) => (
-        <label key={label} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3 py-1.5">
-          <span className="min-w-0">
-            <span className="block text-[15px] font-medium">{label}</span>
-            <span className="block text-sm leading-snug text-muted-foreground">
-              {wanted !== value ? off : hud?.applied ? "On the screen now" : "Shows when it goes live"}
-            </span>
+      <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3 py-1.5">
+        <span className="min-w-0">
+          <span className="block text-[15px] font-medium">{DETAILS.label}</span>
+          <span className="block text-sm leading-snug text-muted-foreground">
+            {wanted !== true ? DETAILS.off : hud?.applied ? "On the screen now" : "Shows when it goes live"}
           </span>
-          <Switch aria-label={label} checked={wanted === value} onCheckedChange={(on) => toggle(on ? value : false)} />
-        </label>
-      ))}
+        </span>
+        <Switch aria-label={DETAILS.label} checked={wanted === true} onCheckedChange={toggle} />
+      </label>
       {err && <p className="mt-1 text-sm text-rose-700">{err}</p>}
     </div>
   );

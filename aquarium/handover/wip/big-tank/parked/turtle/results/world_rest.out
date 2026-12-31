@@ -1,0 +1,34 @@
+turtle: SwimTurtle waters 1 floor -1.67 surface 3.35
+default world waters: 0 Turtle
+     0.0 s  cruise 0   at (-3.53, 0.09, -7.80) speed 0.09 pitch -0
+     0.0 s  cruise 0   at (-3.53, 0.09, -7.80) speed 0.09 pitch -0 yaw +75 beating True air +0.00 down False
+  asked turtle_rest -> True
+     5.0 s  rest 0   at (-1.65, -0.05, -7.97) speed 0.37 pitch -6
+    10.0 s  rest 0   at (0.20, -0.37, -8.31) speed 0.38 pitch -4 yaw +98 beating True air +0.00 down False
+    17.9 s  rest 1   at (2.89, -0.89, -7.48) speed 0.35 pitch -3
+    20.0 s  rest 1   at (3.48, -1.00, -7.21) speed 0.31 pitch -3 yaw +127 beating False air +0.35 down False
+    30.0 s  rest 1   at (4.65, -1.52, -6.21) speed 0.07 pitch -6 yaw +175 beating False air +0.35 down False
+    32.2 s  rest 2   at (4.73, -1.53, -6.11) speed 0.05 pitch +1
+    40.0 s  rest 2   at (4.86, -1.53, -5.95) speed 0.01 pitch -5 yaw -171 beating False air +0.35 down True
+    50.0 s  rest 2   at (4.90, -1.53, -5.91) speed 0.00 pitch -3 yaw -163 beating False air +0.35 down True
+    60.0 s  rest 2   at (4.91, -1.53, -5.91) speed 0.00 pitch -1 yaw -160 beating False air +0.35 down True
+    67.6 s  rest 3   at (4.91, -1.53, -5.91) speed 0.00 pitch -1
+    70.0 s  rest 3   at (4.83, -1.08, -5.66) speed 0.22 pitch +15 yaw -161 beating True air -0.46 down False
+    70.6 s  cruise 3   at (4.72, -0.75, -5.38) speed 0.38 pitch +22
+    71.0 s  breathe 0   at (4.65, -0.61, -5.20) speed 0.43 pitch +20
+    80.0 s  breathe 0   at (2.03, 0.49, -2.73) speed 0.40 pitch +3 yaw -67 beating True air +0.00 down False
+    90.0 s  breathe 0   at (-1.68, 1.94, -4.31) speed 0.43 pitch +6 yaw -97 beating True air +0.00 down False
+    95.5 s  breathe 1   at (-3.87, 2.80, -4.53) speed 0.40 pitch +12
+   100.0 s  breathe 1   at (-5.12, 3.19, -5.90) speed 0.41 pitch -1 yaw -1 beating True air -0.34 down False
+   102.5 s  breathe 2   at (-5.17, 3.17, -6.56) speed 0.23 pitch +5
+   110.0 s  breathe 2   at (-4.26, 2.79, -8.52) speed 0.35 pitch -8 yaw +26 beating True air +0.00 down False
+   120.0 s  breathe 2   at (-1.93, 2.02, -9.73) speed 0.30 pitch -11 yaw +90 beating True air +0.00 down False
+   130.0 s  breathe 2   at (0.83, 1.36, -9.48) speed 0.28 pitch -1 yaw +110 beating True air +0.00 down False
+   139.1 s  cruise 2   at (3.28, 0.90, -8.68) speed 0.29 pitch -3
+   140.0 s  cruise 2   at (3.49, 0.81, -8.61) speed 0.28 pitch -9 yaw +121 beating True air +0.00 down False
+   150.0 s  cruise 2   at (5.46, -0.05, -6.29) speed 0.29 pitch +2 yaw -171 beating True air +0.00 down False
+   151.0 s  breathe 0   at (5.46, -0.15, -6.03) speed 0.26 pitch -0
+   160.0 s  breathe 0   at (2.88, 1.14, -4.87) speed 0.40 pitch +20 yaw -64 beating True air +0.00 down False
+   169.4 s  breathe 1   at (-0.90, 2.81, -4.20) speed 0.45 pitch +16
+highest 3.19 (surface 3.35), lowest -1.53 (floor -1.67), nearest the glass z -2.68, hardest wall push 673 N; processor 9.0 ms a world step
+ hardest wall push 324 N; processor 9.3 ms a world step

@@ -340,8 +340,8 @@ def test_golden_finsburys_screens_are_all_in_the_show():
     the rooms are what rooms.json says today. Step 8 (the Lab's own modes) leaves this as it is: the Lab stays in."""
     import smconfig
     m = rooms.RoomMap(smconfig.load("finsbury").path("rooms.json"))
-    assert {s: m.room_of(s) for s in ("north-screen", "south-screen", "devtest")} == \
-        {"north-screen": "drawing-room", "south-screen": "drawing-room", "devtest": "lab"}
+    assert {s: m.room_of(s) for s in ("north-screen", "south-screen", "devtest-l")} == \
+        {"north-screen": "drawing-room", "south-screen": "drawing-room", "devtest-l": "lab"}
     in_show = getattr(m, "in_show", None)
     for s in ("north-screen", "south-screen", "devtest", "no-such-screen"):
         assert in_show is None or in_show(s) is True, s

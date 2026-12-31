@@ -38,6 +38,7 @@ class NvencPipeline:
                  profile: Optional[str] = None,
                  vbv_frames: Optional[float] = None, fix_reorder: bool = True, slices: Optional[int] = None,
                  extra_args: Sequence[str] = (), delay: int = 0, name: str = "", id_base: int = 0,
+                 pix_fmt: str = "nv12",
                  clock: Callable[[], float],
                  on_config: Callable[[StreamConfig], None],
                  on_frame: Callable[[int, bool, bytes, float], None],
@@ -48,10 +49,10 @@ class NvencPipeline:
         self.clock = clock
         self.on_config, self.on_frame, self.on_exit = on_config, on_frame, on_exit
         self.fixer = SampleFixer(codec, width, height, fix_reorder=fix_reorder)
-        self.frame_bytes = width * height * 3 // 2
+        self.frame_bytes = width * height * 3 // 2 * (2 if pix_fmt == "p010le" else 1)
         gop = max(1, round(gop_seconds * fps))
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostdin",
-               "-f", "rawvideo", "-pix_fmt", "nv12", "-s", f"{width}x{height}", "-r", str(fps),
+               "-f", "rawvideo", "-pix_fmt", pix_fmt, "-s", f"{width}x{height}", "-r", str(fps),
                "-i", "pipe:0",
                "-c:v", ENCODERS[codec], "-gpu", str(gpu), "-preset", preset, "-tune", "ull",
                "-zerolatency", "1", "-delay", str(int(delay)), "-rc", "cbr", "-b:v", bitrate, "-maxrate", bitrate,

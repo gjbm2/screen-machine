@@ -43,6 +43,8 @@
       "gpu": 1,
       "profile": "hevc-2160p30",
       "mask_push": true,
+      "hdr": true,
+      "beside_size": "2560x1440",
       "auto": {
         "enabled": true,
         "fx": {
@@ -85,6 +87,7 @@
       "gpu": 0,
       "profile": "hevc-2160p30",
       "mask_push": true,
+      "hdr": true,
       "auto": {
         "enabled": true,
         "fx": {
@@ -108,21 +111,49 @@
     ]
   },
   {
-    "id": "devtest",
-    "name": "Dev test screen",
+    "id": "devtest-l",
+    "name": "Dev test left",
     "icon": "Presentation",
     "type": "output_file",
     "has_bucket": true,
     "maxwidth": 3840,
     "maxheight": 2160,
     "reframe": "auto",
-    "description": "Dev test screen",
+    "description": "The Lab's left screen",
     "alexavisible": true,
     "alexaclosest": "amzn1.ask.device.AMAXRXZJDDGCFLHUPIJIYJXLHSLCDWGU3ITHZWSNKQ6EEZUUCH7GROIWC7VQJR46VUFVXBEYBDLWUFP6OHXEHFSI57E4KU2DDWUTTYXEUOGSFC76SYDQVO6Y4HKCMY5SGZDEW5VI4UPUFZKRE27Z5TP4QICSW2E7HAELV2LVCLPA6SFJHIXW7UNLHDDNM3T4BAUJ2",
     "groups": [
       "drawing-room",
       "home"
     ],
+    "live": {
+      "enabled": true,
+      "fixture": "screen.south",
+      "gpu": 0,
+      "profile": "hevc-2160p30",
+      "mask_push": true,
+      "auto": {
+        "enabled": true,
+        "fx": {
+          "enabled": true,
+          "max": 2,
+          "pool": "all"
+        }
+      }
+    }
+  },
+  {
+    "id": "devtest-r",
+    "name": "Dev test right",
+    "icon": "Presentation",
+    "type": "output_file",
+    "has_bucket": true,
+    "maxwidth": 3840,
+    "maxheight": 2160,
+    "reframe": "auto",
+    "description": "The Lab's right screen: two windows onto one world (owner, 23 Dec)",
+    "alexavisible": false,
+    "groups": [],
     "live": {
       "enabled": true,
       "fixture": "screen.north",

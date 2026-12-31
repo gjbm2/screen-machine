@@ -3,8 +3,8 @@
 kinda like karaoke: there's a machinery that does sound generation; you need something similar for fire, but it must
 be TIED to the scene control").
 
-**What makes a sound.** A scene (SOUNDS: scene -> its sound's generator). Today: ``log-fire`` -> ``fire``
-(smsound/fire.py).
+**What makes a sound.** A scene's plug-in (SOUNDS: plug-in -> its sound's generator). Today: ``log_fire`` -> ``fire``
+(smsound/fire.py), so every fireplace has it: each is a scene of its own, drawn by that plug-in.
 
 **What starts and ends it.** Screen control (screens.py), which alone decides what each screen shows. Whenever a
 screen's controller changes (its ``changed`` signal: a session started, replaced, patched, dropped, the screen back to
@@ -30,8 +30,8 @@ from smsound.fire import FireState
 
 log = logging.getLogger("room_service.scene_sound")
 
-#: scene -> the sound it makes
-SOUNDS = {"log-fire": "fire"}
+#: the plug-in that draws the scene -> the sound it makes
+SOUNDS = {"log_fire": "fire"}
 FOLLOW_S = 1.0
 SETTLE_S = 0.15
 EVENTS = ("session.transition", "session.state", "session.ready", "session.ended", "session.error", "session.held")
@@ -57,8 +57,11 @@ def fire_state(s: dict) -> FireState:
 
 class SceneSounds:
     def __init__(self, controllers: dict[str, Any], list_sessions: Callable[[], Awaitable[list[dict]]],
-                 on_change: Callable[[dict[str, dict]], Awaitable[None]]) -> None:
+                 on_change: Callable[[dict[str, dict]], Awaitable[None]],
+                 plugin_of: Callable[[Any], Any] = lambda scene: scene) -> None:
+        """plugin_of: a scene's name -> the plug-in that draws it (a bare source is its own)."""
         self.controllers = controllers
+        self.plugin_of = plugin_of
         self.list_sessions = list_sessions
         self.on_change = on_change
         self.live: dict[str, dict] = {}          # session id -> {"screen", "sound", "state": FireState}
@@ -148,7 +151,7 @@ class SceneSounds:
             else:
                 for s in sessions:
                     sid = str(s.get("session") or "")
-                    sound = SOUNDS.get(s.get("current_scene") or s.get("scene"))
+                    sound = SOUNDS.get(self.plugin_of(s.get("current_scene") or s.get("scene")))
                     if sid in shown and sound and s.get("state") not in ("ended", "failed"):
                         want[sid] = {"screen": shown[sid], "sound": sound, "state": fire_state(s)}
         changed = {k: (v["screen"], v["sound"]) for k, v in want.items()} != \
@@ -163,6 +166,11 @@ class SceneSounds:
 def make(svc: Any, on_change: Callable[[dict[str, dict]], Awaitable[None]]) -> SceneSounds:
     async def sessions() -> list[dict]:
         got = await svc.stream.list_sessions()
+        await svc.screens.refresh_catalog()              # (cached: what draws each scene, for plugin_of)
         return got if isinstance(got, list) else []
-    return SceneSounds(svc.screens.controllers, sessions, on_change)
+
+    def plugin_of(scene: Any) -> Any:
+        presets = ((svc.stream.cached_catalog() or {}).get("presets") or {}).get("scenes") or {}
+        return (presets.get(scene) or {}).get("source") or scene if isinstance(scene, str) else None
+    return SceneSounds(svc.screens.controllers, sessions, on_change, plugin_of)
 

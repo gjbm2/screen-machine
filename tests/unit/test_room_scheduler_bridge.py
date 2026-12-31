@@ -48,7 +48,8 @@ def test_unknowns_are_not_invented():
     assert keys(ev) == [("south-screen", "_screen_layer")]
 
 
-def test_mode_names_resolve_by_key_or_label():
+def test_mode_names_resolve_by_key_or_label(monkeypatch):
+    monkeypatch.setattr(room_client, "_get", lambda *a, **k: None)           # room_service isn't asked
     r = lambda n: room_client.resolve_mode(n, LABELS)  # noqa: E731
     assert [r("Normal"), r("normal"), r("party"), r("Live test"), r("live-test"), r("LIGHTS ONLY"), r("nope"), r("")] == \
         ["gallery", "gallery", "party", "live-test", "live-test", "lights-only", None, None]

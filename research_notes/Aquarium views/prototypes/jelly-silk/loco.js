@@ -1,0 +1,12 @@
+// do they get anywhere? node loco.js PAGE SECONDS WHO,WHO [water 0|1] : way made along the bell's own axis each beat, in bell widths
+const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];const WHO=process.argv[4].split(',').map(Number);
+for(const q of (process.env.SWIMK||'').split(',').filter(Boolean)){const[a,b]=q.split('=');(globalThis.SWIMK=globalThis.SWIMK||{})[a]=+b}
+new Function('A','WHO',s+`;if(globalThis.SWIMK)Object.assign(SWIM,globalThis.SWIMK);const asp=16/9,F=Math.max(.78,1.386/asp*.78);if(typeof place==='function'){TANK.x=.97*EYE/(2*F);TANK.z=TANK.x/asp;START=place()}const wat=A[5]===undefined?1:+A[5];const k={power:1,rest:1,water:wat,limp:1},E=eddies(Rng(5));let T=0;const J=WHO.map(i=>new Jelly(50+i,...START[i],E,k));
+const w=j=>{let a=0;for(let m=0;m<NM;m++){const o=bid(m,8)*3;let x=j.X[o]-j.c[0],y=j.X[o+1]-j.c[1],z=j.X[o+2]-j.c[2];const d=x*j.ax[0]+y*j.ax[1]+z*j.ax[2];a+=Math.hypot(x-d*j.ax[0],y-d*j.ax[1],z-d*j.ax[2])}return a/NM};
+const st=J.map(j=>({p:j.c.slice(),p0:null,b0:null,beats:[],al:0,path:0,wmax:0,wmin:9,t:0,run:0,n:0}));const WARM=6*HZ;
+for(let n=0;n<+A[3]*HZ;n++){J.forEach((j,i)=>{j.step(1/HZ,T,SUBS,J.map(q=>[...q.c.map(x=>x*q.size),q.size]),i);const q=st[i];const d=j.c.map((x,k)=>x-q.p[k]);q.p=j.c.slice();if(n<WARM)return;if(!q.p0)q.p0=j.c.slice();
+  q.al+=d[0]*j.ax[0]+d[1]*j.ax[1]+d[2]*j.ax[2];q.path+=Math.hypot(...d);const ww=w(j);q.wmax=Math.max(q.wmax,ww);q.wmin=Math.min(q.wmin,ww);q.n++;q.run+=j.run?1:0;
+  if(j.t0!==q.b0){if(q.b0!==null)q.beats.push([q.al,T-q.t,q.wmax,q.wmin,j.run?1:0]);q.b0=j.t0;q.al=0;q.t=T;q.wmax=0;q.wmin=9}});T+=1/HZ}
+J.forEach((j,i)=>{const q=st[i],B=q.beats.slice(1),sec=q.n/HZ,net=Math.hypot(...j.c.map((x,k)=>x-q.p0[k]));const W=2*Math.max(...B.map(b=>b[2]),.5);
+ const per=B.map(b=>b[0]/W),mean=per.reduce((a,x)=>a+x,0)/Math.max(1,per.length),bt=B.reduce((a,b)=>a+b[1],0)/Math.max(1,B.length);
+ console.log('animal',String(WHO[i]).padStart(2),'size',j.size.toFixed(2),'beats',B.length,'every',bt.toFixed(1)+' s','narrows',Math.round(100*(1-Math.min(...B.map(b=>b[3]))/Math.max(...B.map(b=>b[2]))))+'%','| forward a beat, bell widths: mean',mean.toFixed(2),'each',per.map(x=>x.toFixed(2)).join(' '),'| speed',(q.path/W/sec).toFixed(3),'widths/s, net',(net/W).toFixed(1),'widths in',sec.toFixed(0)+' s','in a burst',Math.round(100*q.run/q.n)+'%')})`)(process.argv,WHO);

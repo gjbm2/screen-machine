@@ -40,11 +40,10 @@ def test_finsbury_screens_keep_their_fixtures():
     assert inputs.default_fixture("not-a-screen") is None           # never another screen's
 
 
-def test_finsbury_devtest_follows_the_north_fixture():
-    dev = next(d for d in smconfig.destinations() if d["id"] == "devtest")
-    if "fixture" not in dev.get("live", {}):
-        pytest.skip("deployments/finsbury/publish-destinations.json: devtest's live.fixture is not set yet")
-    assert inputs.default_fixture("devtest") == "screen.north"
+def test_a_screen_with_no_tv_of_its_own_follows_the_fixture_it_names():
+    named = {d["id"]: d["live"]["fixture"] for d in smconfig.destinations() if (d.get("live") or {}).get("fixture")}
+    assert named                                                     # the Lab's
+    assert {s: inputs.default_fixture(s) for s in named} == named
 
 
 def test_fixture_order_live_block_then_patch_then_none(site):
@@ -168,7 +167,7 @@ def test_no_gpu_process_starts_and_serves_healthz(tmp_path):
 
 def test_dev_art_screens_are_the_deployments_live_screens(monkeypatch):
     monkeypatch.setattr(server, "DEV_ART_SCREENS", None)
-    assert server.dev_art_screens() == ("north-screen", "south-screen", "devtest") == tuple(smconfig.live_screens())
+    assert server.dev_art_screens() == tuple(smconfig.live_screens()) and "north-screen" in server.dev_art_screens()
     monkeypatch.setattr(server, "DEV_ART_SCREENS", ("a",))
     assert server.dev_art_screens() == ("a",)
 
@@ -196,6 +195,7 @@ def test_gallery_screens_from_the_deployment_and_its_override(monkeypatch, tmp_p
 
 def test_room_proc_music_bus_env_still_wins(monkeypatch):
     monkeypatch.setenv("SM_MUSIC_BUS", "ws://127.0.0.1:1/v1/show")
+    monkeypatch.setattr(score_room.RemoteRoom, "_run", lambda self: None)     # or it starts a real room process
     assert score_room.RemoteRoom("k").music_bus == "ws://127.0.0.1:1/v1/show"
 
 

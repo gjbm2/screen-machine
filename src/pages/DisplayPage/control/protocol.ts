@@ -68,6 +68,17 @@ export interface Ambience {
   path?: string;
 }
 
+/** `sound.panel`: the picture before a scene begins to move at stream time `pts`; play room_service's `path`. */
+export interface PanelCue {
+  session: string;
+  way: "up" | "down";
+  pts: number;
+  seconds: number;
+  /** 0..100 */
+  volume: number;
+  path: string;
+}
+
 export interface ArtFlags {
   nomask: boolean;
   nocolour: boolean;
@@ -88,6 +99,8 @@ export interface Caps {
   mse_hevc: boolean;
   mse_h264: boolean;
   mse_av1: boolean;
+  /** This page can show an HDR stream now: its screen is in HDR, and it decodes HEVC Main10. */
+  hdr?: boolean;
 }
 
 export interface Hello {
@@ -99,6 +112,22 @@ export interface Hello {
   flags: ArtFlags;
   /** Per-screen control key from the kiosk URL's `&ctlkey=` (LIVE_V1 §3, machine channels). Never logged. */
   key?: string;
+}
+
+/** `art.loading`: a live scene loads while the art stays on the screen. */
+export interface ArtLoading {
+  label: string;
+  /** 0..1 */
+  done?: number | null;
+  left_s?: number | null;
+  /** loaded: the ring goes on to `done` over this many seconds, while the switch itself is made */
+  over_s?: number | null;
+}
+
+/** ... and its end (`label` null): at once, or with the frame of `session` at stream time `pts` (the painting begins to move). */
+export interface ArtLoaded {
+  session: string;
+  pts: number;
 }
 
 export type ArtVisibleReason = "exit" | "exit-timeout" | "stall" | "abort" | "error";

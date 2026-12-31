@@ -1,0 +1,28 @@
+rate
+   1.0
+   seed 3 2.02 cm (31.1, 'breathe', 2, 3.8, -14)
+   seed 4 2.25 cm (38.8, 'breathe', 2, 3.9, -15)
+   seed 5 2.18 cm (30.6, 'breathe', 2, 3.9, -15)
+   seed 6 2.24 cm (32.5, 'breathe', 2, 4.0, -16)
+   seed 7 2.10 cm (31.4, 'breathe', 2, 3.9, -15)
+   seed 8 2.10 cm (37.5, 'breathe', 2, 4.2, -18)
+rate
+   1.1
+   seed 3 2.12 cm (30.8, 'breathe', 2, 3.7, -11)
+   seed 4 2.42 cm (38.4, 'breathe', 2, 3.6, -9)
+   seed 5 2.29 cm (30.3, 'breathe', 2, 3.6, -10)
+   seed 6 2.40 cm (32.1, 'breathe', 2, 3.6, -10)
+   seed 7 2.24 cm (31.1, 'breathe', 2, 3.6, -10)
+   seed 8 2.45 cm (37.1, 'breathe', 2, 3.8, -14)
+slides
+seed 2 32.5 s slide +0.22 cruise0 y +1.30 z -0.9 x 9.5 pitch -5 lean -34 v 0.49 turn +0.49 eff 0.95 0.49 fold 0.08 look +0.12 +0.12 pressed 641 pl 0
+seed 2 188.9 s slide -0.21 glass0 y +1.39 z -0.8 x -9.3 pitch -0 lean +37 v 0.45 turn -0.49 eff 0.41 0.65 fold 0.36 look +0.01 +0.48 pressed 210 pl 0
+seed 2 189.2 s slide -0.21 glass0 y +1.37 z -0.8 x -9.2 pitch +1 lean +44 v 0.40 turn -0.49 eff 0.31 0.59 fold 0.43 look +0.23 +0.49 pressed 0 pl 0
+seed 3 4.8 s slide +0.22 cruise0 y +0.11 z -0.7 x 8.0 pitch +5 lean -16 v 0.41 turn +0.48 eff 0.77 0.62 fold 0.34 look +0.37 +0.03 pressed 414 pl 0
+seed 3 5.1 s slide +0.38 cruise0 y +0.09 z -0.8 x 7.9 pitch +6 lean -17 v 0.30 turn +0.49 eff 0.68 0.50 fold 0.41 look +0.12 +0.22 pressed 0 pl 0
+seed 3 5.3 s slide +0.30 cruise0 y +0.06 z -0.9 x 7.9 pitch +7 lean -16 v 0.19 turn +0.49 eff 0.63 0.37 fold 0.41 look +0.01 +0.34 pressed 0 pl 0
+seed 3 5.6 s slide +0.23 cruise0 y +0.03 z -1.1 x 7.9 pitch +7 lean -12 v 0.09 turn +0.49 eff 0.64 0.27 fold 0.33 look +0.05 +0.35 pressed 0 pl 0
+seed 3 5.9 s slide +0.23 cruise0 y +0.01 z -1.2 x 7.9 pitch +6 lean -10 v 0.01 turn +0.47 eff 0.70 0.18 fold 0.23 look +0.10 +0.08 pressed 0 pl 0
+seed 3 6.6 s slide +0.20 cruise0 y +0.01 z -1.4 x 7.8 pitch +7 lean -43 v 0.00 turn +0.40 eff 0.88 0.06 fold 0.09 look -0.40 -0.38 pressed 0 pl 0
+seed 3 7.1 s slide +0.20 cruise0 y -0.05 z -1.5 x 7.7 pitch +5 lean -26 v 0.00 turn +0.37 eff 0.94 0.03 fold 0.05 look -0.04 -0.20 pressed 0 pl 0
+done

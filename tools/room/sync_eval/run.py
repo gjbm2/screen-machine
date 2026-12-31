@@ -34,6 +34,9 @@ import sys
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+import smconfig  # noqa: E402,F401  (imported first, so that this can't play in the real room: smconfig/devices.py)
+
 FLASK = "http://localhost:5000"
 HOME = os.path.expanduser("~/.local/state/screen-machine")
 COINCIDE_S = 2.0
@@ -55,7 +58,6 @@ def watch(dur: float) -> dict:
     share of time each light group is on a scene that shows the beat (the catalogue's ``on_beat``), how far the first
     par's brightness swings (p90 - p10 of its intensity), and how fast the heads travel (mean deg/s over pan and
     tilt)."""
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
     from show_service import light_scenes
     cat = light_scenes.shared()
     cat.poll(force=True)
@@ -151,7 +153,6 @@ def looks(d: dict) -> dict:
     over it; how much of a section's look comes back when it comes round again (the share of light groups on the
     scene they showed for that letter last time); and how many groups show the beat at once in each look (one
     carrier is the aim: the strobe zones and the laser aren't counted, they are accents)."""
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
     from show_service import light_scenes
     cat = light_scenes.shared()
     cat.poll(force=True)

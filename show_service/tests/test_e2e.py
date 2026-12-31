@@ -51,9 +51,11 @@ import numpy as np
 import pytest
 import yaml
 
+import smconfig
 from show_service import __main__ as main_mod
 from show_service import artnet_out, config, contract
 from show_service import clock as clockmod
+from show_service import director as dmod
 from show_service.tests.synth_sender import BPM, MID_FILE, SynthSender, drum_and_bass_loop, midi_events
 
 SECONDS = 30.0
@@ -95,6 +97,22 @@ class ArtnetSink:
         self._stop.set()
         self._t.join(2.0)
         self.sock.close()
+
+
+@pytest.fixture(autouse=True)
+def _no_flask(monkeypatch):
+    """The karaoke and sound feeds poll Flask once a second: here at an address nobody answers, never the live one."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        dead = f"http://127.0.0.1:{s.getsockname()[1]}"
+    url = smconfig.url
+    monkeypatch.setattr(smconfig, "url", lambda service, *a: dead if service == "flask" else url(service, *a))
+
+
+def _director(real: dict) -> dict:
+    """show.yaml's director with its art read from the (fake) room only: the shipped sources start with Flask's."""
+    d = real.get("director") or {}
+    return {**d, "art": {**(d.get("art") or {}), "sources": list(dmod.ART_PATHS)}}
 
 
 async def listen(url: str, sender: SynthSender, deadline: float) -> list[tuple[float, dict]]:
@@ -488,7 +506,7 @@ def test_brain_end_to_end(tmp_path, monkeypatch):
                                          "window_s": 6, "min_notes": 6, "min_span_s": 2, "min_pitches": 3},
                                "music": {"stream": "test-audio", "dsp_min_gate": 0.3},
                                "quiet": {"stream": "test-audio", "gate_below": 0.05}},
-                "lamps": real.get("lamps"), "director": real.get("director"),
+                "lamps": real.get("lamps"), "director": _director(real),
                 "listener": {"music_gate": "dsp"},
                 "ml": {"enabled": False},                    # Stage 4's worker: test_stage4_end_to_end runs it
                 "rig": {"enabled": False}}                   # the real fixtures.yaml's dmx-a is live: never the room's lights
@@ -761,7 +779,7 @@ def test_stage4_end_to_end(tmp_path, monkeypatch):
                                "quiet": {**real["situations"]["quiet"], "stream": "test-audio"},
                                "talking": {**real["situations"]["talking"], "stream": "test-audio"},
                                "midi": real["situations"]["midi"]},
-                "lamps": real["lamps"], "director": real["director"], "listener": real["listener"], "ml": ml,
+                "lamps": real["lamps"], "director": _director(real), "listener": real["listener"], "ml": ml,
                 "genre_map": real["genre_map"], "structure": real["structure"],
                 "rig": {"enabled": False}}                   # the real fixtures.yaml's dmx-a is live: never the room's lights
     show_file = tmp_path / "show.yaml"
@@ -1186,7 +1204,7 @@ def test_stage5_end_to_end(tmp_path, monkeypatch):
                 "room": {"url": room.room.url},
                 "situations": {"music": {"stream": "test-audio", "dsp_min_gate": 0.3},
                                "quiet": {"stream": "test-audio", "gate_below": 0.05}},
-                "lamps": real.get("lamps"), "director": real.get("director"), "rig": real.get("rig"),
+                "lamps": real.get("lamps"), "director": _director(real), "rig": real.get("rig"),
                 "looks": real.get("looks"), "listener": {"music_gate": "dsp"}, "ml": {"enabled": False}}
     show_file = tmp_path / "show.yaml"
     show_file.write_text(yaml.safe_dump(settings, sort_keys=False))

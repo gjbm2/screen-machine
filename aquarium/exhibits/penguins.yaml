@@ -1,0 +1,27 @@
+# BETA (owner, 25 Dec 20:40: "publish them as BETA while you're actively working on them"). Still being built: wip/penguins/.
+# Humboldt penguins in their pool, seen through a round window in each TV (aquarium/handover/penguins.md). The screen is the window's wall;
+# each TV looks through its own porthole into the one shared pool. Its world reads the repo's own scene file (aquarium/scene/penguins.json),
+# so it has no files of its own in the slot.
+#
+# Published, exactly (publish --only, by the lead): Content/Aquarium/Penguins
+#   (one folder: the level Penguins.umap, the birds' and the set's meshes, maps and materials, the water's and the bubbles' materials made
+#   for this scene by aq_open_water / aq_bubbles). It also refers to shared parts outside that folder: Content/Aquarium/Bubbles
+#   (SM_Bubbles_Haze, SM_Bubbles_Q256), Mesh (SM_Sea, SM_Snow), Tex (T_SeaCaustic, T_SeaMove, T_SeaMoveBefore, T_SeaSlope), MPC_Aquarium and Reef;
+#   all were in the live slot on 25 Dec 20:50 (Bubbles published with it by the lead). Check: grep -rhaoE "/Game/[A-Za-z0-9_/]+" Content/Aquarium/Penguins | sort -u.
+#   Checked in Unreal by the engine stage (25 Dec, wip/penguins/engine.md): bring, materials, both TVs' levels and stills. The level's own poses
+#   ('hero', 'moment', 'strip') are for stills only; live, the plug-in moves the world's birds. The water block carries its own exposure (-0.25), so no `render`
+#   line is needed; the level keeps its tone curve, so `hdr` stays as the default (its headroom: engine.md). `lines` left to the default (half): not yet seen moving.
+map: /Game/Aquarium/Penguins/Penguins
+label: the penguins
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
+world: aquarium.service.world.penguins:World
+cast: aquarium.service.world.penguins:Cast
+events: aquarium.service.world.penguins:EVENTS
+scale: 1.0
+# As in aquarium/scene/penguins.json's `eye` (27 Dec): the ENGINE's camera, 40 cm in front of each TV, so its picture takes in all the bubble bends the view to;
+# the window's pass (penguins_bubble.hlsl) draws from it what a person standing 1.5 m in front of each screen sees (owner 24 Dec, 09:35; `window.stand`).
+eye_back: 1.5                            # 28 Dec: the curved panel; the lens (penguins_lens.hlsl) draws from the standing viewer's own eye, 1.5 m back
+eye_drop: 0.065
+eye_strength: 0.0
+# TAA, not TSR (27 Dec): 2.4-2.7 ms less on the P4000 in the live view and as sharp, since the bubble pass shrinks the picture about 2x anyway (penguins_engine_cost.py)
+render: {r.AntiAliasingMethod: 2}

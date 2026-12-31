@@ -42,7 +42,7 @@ def colr_box(colr: Colr) -> bytes:
     return box(b"colr", b"nclx", struct.pack(">HHHB", primaries, transfer, matrix, 0x80 if full else 0))
 
 
-def _visual_sample_entry(cfg: StreamConfig, colr: Optional[Colr] = None) -> bytes:
+def _visual_sample_entry(cfg: StreamConfig, colr: Optional[Colr] = None, more: bytes = b"") -> bytes:
     compressor = b"sm-stream-service"[:31]
     compressor = bytes([len(compressor)]) + compressor + b"\0" * (31 - len(compressor))
     body = (
@@ -56,11 +56,13 @@ def _visual_sample_entry(cfg: StreamConfig, colr: Optional[Colr] = None) -> byte
         + struct.pack(">Hh", 0x0018, -1)            # depth, pre_defined
         + box(cfg.config_box.encode(), cfg.record)
         + (colr_box(colr) if colr is not None else b"")
+        + more
     )
     return box(cfg.sample_entry.encode(), body)
 
 
-def init_segment(cfg: StreamConfig, colr: Optional[Colr] = None) -> bytes:
+def init_segment(cfg: StreamConfig, colr: Optional[Colr] = None, more: bytes = b"") -> bytes:
+    """``more``: boxes that go after 'colr' in the sample entry (an HDR stream's light, encode/hdr.py)."""
     brands = [b"isom", b"iso6", b"iso2", b"mp41"] + (
         [b"avc1"] if cfg.codec == "h264" else [b"av01"] if cfg.codec == "av1" else [])
     ftyp = box(b"ftyp", b"isom", struct.pack(">I", 0x200), *brands)
@@ -79,7 +81,7 @@ def init_segment(cfg: StreamConfig, colr: Optional[Colr] = None) -> bytes:
     vmhd = full_box(b"vmhd", 0, 1, b"\0" * 8)
     dinf = box(b"dinf", full_box(b"dref", 0, 0, struct.pack(">I", 1), full_box(b"url ", 0, 1)))
     stbl = box(b"stbl",
-               full_box(b"stsd", 0, 0, struct.pack(">I", 1), _visual_sample_entry(cfg, colr)),
+               full_box(b"stsd", 0, 0, struct.pack(">I", 1), _visual_sample_entry(cfg, colr, more)),
                full_box(b"stts", 0, 0, struct.pack(">I", 0)),
                full_box(b"stsc", 0, 0, struct.pack(">I", 0)),
                full_box(b"stsz", 0, 0, struct.pack(">II", 0, 0)),

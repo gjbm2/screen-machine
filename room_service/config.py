@@ -2,7 +2,7 @@
 
 Screens are defined once, in the deployment's publish-destinations.json (Flask's display config): every
 destination with a "live" block is a room screen, with its name, size (maxwidth x maxheight) and live
-settings ({"enabled", "gpu", "profile", "mask_push", "timed_reload"?}). A live block that names no profile gets one
+settings ({"enabled", "gpu", "profile", "mask_push", "timed_reload"?, "hdr"?}). A live block that names no profile gets one
 by the screen's size at 30 fps (default_profile). A `screens:` block in the YAML overrides per screen and per field,
 and may add screens (tests, dev configs). Every other destination is known by id and name (known_screens), so a
 mode naming an art-only screen names nothing rather than failing.
@@ -78,6 +78,7 @@ class ScreenConfig:
     live_enabled: bool = False
     mask_push: bool = False
     timed_reload: bool = True         # LIVE_V1 §3.1: the page policy's default; modes can change it
+    hdr: bool = False                 # it shows HDR: a scene's own HDR video may go to it as it is (docs/AQUARIUM.md, "HDR")
     profile: str = "hevc-2160p30"     # used when a live spec names no profile (config_from_dict: by the screen's size)
     name: str = ""                    # the destination's name ("North screen")
     width: int | None = None          # the display's size (maxwidth x maxheight): render and snapshot size
@@ -113,6 +114,8 @@ class Timeouts:
                                        # on as normal) and the entry carries on behind it, cutting to live unmatched
                                        # when the renderer is ready; at twice this a try not yet on glass is ended
                                        # (page on art) and retried on the backoff
+    load_in_art_s: float = 90.0        # a scene that has to load first does so while the art stays on the screen, for at
+                                       # most this long; then it goes live and says itself that it is still loading
     entry_freeze_wait_s: float = 2.0   # entry: wait at most this (and freeze_ack_s) for ack frozen, then go on without
                                        # it (the last anchor still, else black: an unmatched cut)
     freeze_ack_s: float = 5.0          # freeze -> ack frozen (page settle cap 4.5 s: a picture
@@ -274,7 +277,7 @@ def screens_from_destinations(path: Path) -> dict[str, dict]:
             continue
         sc: dict[str, Any] = {"name": str(d.get("name") or ""), "width": _size(d.get("maxwidth")),
                               "height": _size(d.get("maxheight")), "live_enabled": bool(live.get("enabled", False))}
-        for k in ("gpu", "profile", "mask_push", "timed_reload"):
+        for k in ("gpu", "profile", "mask_push", "timed_reload", "hdr"):
             if k in live:
                 sc[k] = live[k]
         if not sc.get("profile"):                 # never silently the 4K60 encode (RS-10): by size, at 30 fps

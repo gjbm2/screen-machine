@@ -1,10 +1,14 @@
 // The panel under the mode tiles, drawn from data only (panelData.ts): for each room showing a scene a mode holds, its
-// siblings to choose among and that scene's own settings; then what the mode itself lists ("panel" in modes.json):
+// siblings to choose among, whether they take turns by themselves (the mode's own settings), and that scene's own
+// settings; then what the mode itself lists ("panel" in modes.json):
 // room targets, or a purpose-built block. Nothing to show: nothing drawn. A new mode, scene or setting needs no code
 // here; only a new block does (BLOCKS).
 
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
-import { RotateCcw } from "lucide-react";
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Check, ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { explainError, type RoomApi } from "./api";
 import { Notice, Spinner } from "./bits";
@@ -12,9 +16,9 @@ import { panelItems, type PanelItem, type PanelRoom } from "./panelData";
 import { ParamForm } from "./ParamForm";
 import { eachOf } from "./roomFx";
 import { editable, Folded, inWords, ValueControl, type Schema } from "./SchemaControls";
-import { CARD_CLASS } from "./theme";
+import { CARD_CLASS, THEME_CLASS } from "./theme";
 import { Thumb } from "./Thumb";
-import type { Catalog, ModeDef, RoomDescribe, RoomStatus, SchemaProperty, ZoneStatus } from "./types";
+import type { Catalog, LibraryScene, ModeDef, Params, RoomDescribe, RoomStatus, SchemaProperty, ZoneStatus } from "./types";
 import { useDescribe } from "./useDescribe";
 import type { NewLogEntry } from "./useRoomConnection";
 import { useSceneSettings } from "./useSceneSettings";
@@ -40,6 +44,18 @@ interface Shared {
   reportError: (e: unknown) => void;
 }
 
+/** The mode the page's room is in, with its own settings and what was changed of them. */
+interface CurrentMode {
+  name: string;
+  /** The room, when it has its own modes. */
+  room: string | null;
+  settings: Record<string, SchemaProperty>;
+  stored: Params | undefined;
+}
+
+const FOOT_CLASS =
+  "flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground hover:bg-stone-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+
 const card = (...more: string[]) => cn(CARD_CLASS, "mt-3 px-3 py-2.5 empty:hidden sm:px-3.5", ...more);
 
 function Caption({ children }: { children: ReactNode }) {
@@ -48,8 +64,23 @@ function Caption({ children }: { children: ReactNode }) {
 
 // ── A room's scene ───────────────────────────────────────────────────────────
 
-/** The sibling scenes as picture tiles in one sideways-scrolling row; the one on is ringed. */
-function SceneStrip({
+/** The scene's own picture; null while it has none and would borrow its plug-in's, which shows another scene. */
+const ownThumb = (s: LibraryScene) => (s.thumb?.includes(`/${s.name}.png`) ? s.thumb : null);
+
+/** A scene in the drop-down: its picture and name. With no picture of its own, the name alone. */
+export function SceneLine({ scene, label, api, busy }: { scene: LibraryScene | undefined; label: string; api: RoomApi; busy?: boolean }) {
+  const thumb = scene && ownThumb(scene);
+  return (
+    <>
+      {thumb && <Thumb src={api.thumbUrl(thumb)} className="aspect-video w-16 shrink-0 rounded-md" />}
+      <span className="min-w-0 flex-1 text-[15px] font-medium leading-snug">{label}</span>
+      {busy && <Spinner />}
+    </>
+  );
+}
+
+/** The sibling scenes to choose among, as a drop-down (owner, 23 Dec: a row that scrolled sideways hid half of them). */
+function SceneSelect({
   room,
   api,
   pending,
@@ -62,66 +93,70 @@ function SceneStrip({
   disabled: boolean;
   onPick: (scene: string, label: string) => void;
 }) {
-  const row = useRef<HTMLDivElement>(null);
-  const lead = pending ?? room.on[0];
-  useEffect(() => {
-    // the one on in view, moving the row only, never the page
-    const el = row.current?.querySelector<HTMLElement>(`[data-scene="${CSS.escape(lead)}"]`);
-    if (el && row.current) row.current.scrollLeft = el.offsetLeft - (row.current.clientWidth - el.offsetWidth) / 2;
-  }, [lead]);
-  const onKeyDown = (e: KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const tiles = [...(row.current?.querySelectorAll<HTMLElement>("[role=radio]") ?? [])];
-    const at = tiles.indexOf(document.activeElement as HTMLElement);
-    tiles[(at + step + tiles.length) % tiles.length]?.focus();
-  };
+  const shown = pending ?? (room.on.length === 1 ? room.on[0] : null);
+  const now = room.strip.find((s) => s.name === shown);
+  const label = now?.label ?? "Each screen its own scene";
   return (
-    <div
-      ref={row}
-      role="radiogroup"
-      aria-label={`${room.name}: scene`}
-      onKeyDown={onKeyDown}
-      className="relative -mx-3 flex gap-2 overflow-x-auto overscroll-x-contain px-3 py-1 [scrollbar-width:none] sm:-mx-3.5 sm:px-3.5"
-    >
-      {room.strip.map((s) => {
-        const on = room.on.includes(s.name);
-        const coming = pending === s.name;
-        return (
-          <button
-            key={s.name}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            aria-busy={coming || undefined}
-            tabIndex={s.name === lead ? 0 : -1}
-            data-scene={s.name}
-            disabled={disabled}
-            onClick={() => onPick(s.name, s.label)}
-            className={cn(
-              "w-[7.25rem] shrink-0 rounded-xl p-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
-              coming ? "bg-amber-50 ring-2 ring-amber-400" : on ? "bg-teal-50 ring-2 ring-teal-600" : "hover:bg-stone-100",
-            )}
-          >
-            <span className="relative block">
-              <Thumb src={api.thumbUrl(s.thumb)} className="aspect-video w-full rounded-lg" />
-              {coming && (
-                <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/30 text-white">
-                  <Spinner />
-                </span>
-              )}
-            </span>
-            <span className="mt-1 line-clamp-2 px-0.5 text-[13px] font-medium leading-tight">{s.label}</span>
-          </button>
-        );
-      })}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        data-testid="scene-select"
+        data-scene-on={pending === null ? shown ?? undefined : undefined}
+        aria-label={`${room.name}: scene, ${label}. Change scene`}
+        aria-busy={pending !== null || undefined}
+        className="flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-stone-300 bg-white px-2 py-1.5 text-left hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+      >
+        <SceneLine scene={now} label={label} api={api} busy={pending !== null} />
+        <ChevronDown className="h-5 w-5 shrink-0 text-stone-500" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className={cn(THEME_CLASS, "max-h-[var(--radix-dropdown-menu-content-available-height)] w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-2xl p-1.5")}
+      >
+        {room.strip.map((s) => {
+          const on = room.on.includes(s.name);
+          return (
+            <DropdownMenuItem
+              key={s.name}
+              data-scene={s.name}
+              aria-current={on || undefined}
+              onSelect={() => onPick(s.name, s.label)}
+              className={cn("min-h-11 gap-2.5 rounded-lg px-2 py-1", on && "bg-teal-50")}
+            >
+              <SceneLine scene={s} label={s.label} api={api} />
+              {on && <Check className="h-4 w-4 shrink-0 text-teal-700" aria-label="on now" />}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The mode's own settings, under its scenes: whether they take turns by themselves, and how often. */
+function ModeSettings({ id, mode, api, connected, addLog, reportError }: Shared & { id: string; mode: CurrentMode }) {
+  const ms = useSceneSettings({ api: api.forRoom(mode.room), of: "mode", scene: mode.name, settings: mode.settings, stored: mode.stored, addLog, reportError });
+  return (
+    <div data-testid="mode-settings">
+      <ParamForm
+        compact
+        idPrefix={`ms-${id}`}
+        schema={{ properties: mode.settings }}
+        values={ms.values}
+        overridden={NO_NAMES}
+        onChange={ms.change}
+        onReset={ms.back}
+        disabled={!connected}
+        emptyText={null}
+      />
+      {ms.error && <Notice tone="bad">{ms.error}</Notice>}
     </div>
   );
 }
 
 function RoomScene({
   room,
+  mode,
   named,
   settings,
   refresh,
@@ -132,6 +167,8 @@ function RoomScene({
   reportError,
 }: Shared & {
   room: PanelRoom;
+  /** The mode it is in, when that has settings of its own. */
+  mode: CurrentMode | null;
   named: boolean;
   settings: Record<string, SchemaProperty> | undefined;
   /** Read the room's live screens again. */
@@ -178,7 +215,10 @@ function RoomScene({
   return (
     <div className={card("space-y-2")} data-testid={`modepanel-${room.id}`}>
       {named && <Caption>{room.name}</Caption>}
-      {room.strip.length > 0 && <SceneStrip room={room} api={api} pending={pending} disabled={!connected} onPick={pick} />}
+      {room.strip.length > 0 && <SceneSelect room={room} api={api} pending={pending} disabled={!connected} onPick={pick} />}
+      {room.strip.length > 0 && mode && (
+        <ModeSettings key={`${mode.room ?? ""}/${mode.name}`} id={room.id} mode={mode} {...{ api, status, connected, addLog, reportError }} />
+      )}
       {rows && (
         <ParamForm
           key={room.scene}
@@ -194,15 +234,17 @@ function RoomScene({
         />
       )}
       {error && <Notice tone="bad">{error}</Notice>}
-      {rows && ss.differs.size > 0 && (
-        <button
-          type="button"
-          onClick={ss.reset}
-          disabled={!connected || pending !== null}
-          className="-mb-1 ml-auto flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground hover:bg-stone-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset
-        </button>
+      {room.scene && (
+        <div className="-mx-2 -mb-1 flex items-center justify-between">
+          <a href={api.sceneSettingsUrl(room.members.map((m) => m.id))} target="_blank" rel="noopener" data-testid="all-settings" className={FOOT_CLASS}>
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /> All settings
+          </a>
+          {rows && ss.differs.size > 0 && (
+            <button type="button" onClick={ss.reset} disabled={!connected || pending !== null} className={FOOT_CLASS}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -299,6 +341,15 @@ export function ModePanel({
   /** Each mode zone with its current mode. */
   zones: { zone: ZoneStatus; mode: ModeDef | undefined }[];
 }) {
+  const z = zones[0];
+  const def = z ? z.mode : mode;
+  const name = z ? z.zone.mode.current : shared.status.mode?.current;
+  // (no mode_settings in the status: this room_service keeps none)
+  const kept = z ? z.zone.mode_settings : shared.status.mode_settings;
+  const own: CurrentMode | null =
+    name && kept && def?.settings && Object.keys(def.settings).length > 0
+      ? { name, room: z?.zone.room ?? null, settings: def.settings, stored: kept[name] }
+      : null;
   const items = panelItems(mode?.panel, describe?.targets, BLOCKS);
   const zoned = zones.filter((z) => Array.isArray(z.mode?.panel) && z.mode.panel.length > 0);
   if (!rooms.length && !items.length && !zoned.length) return null;
@@ -308,6 +359,7 @@ export function ModePanel({
         <RoomScene
           key={r.id}
           room={r}
+          mode={own}
           named={rooms.length > 1}
           // (no scene_settings in the status: this room_service has nowhere to keep them)
           settings={r.scene && shared.status.scene_settings ? catalog?.presets?.scenes?.[r.scene]?.settings : undefined}

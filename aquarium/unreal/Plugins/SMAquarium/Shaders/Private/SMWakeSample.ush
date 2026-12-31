@@ -1,0 +1,200 @@
+#pragma once
+
+// The boat's own waves, as materials and the plug-in's passes read them. Include SMSeaSample.ush first. A file of its own, so that a change
+// here does not make every material of the reef compile again. Metres in Unreal's axes; heights are over the calm surface.
+
+#define SM_WAKE_M 25.6					// the wave map's side. It wraps round, fixed to the world, and holds what is near Mid
+#define SM_WASH_FROM float2(-9.0, 0.35)	// m along the trail from where the engine started, and up: the near top corner of the wash's picture
+#define SM_WASH_M float2(28.672, 2.688)
+#define SM_BOAT_SHAFT float2(-2.68, -0.37)	// the propeller: along the boat, up
+
+struct FSMBoat
+{
+	float2 At, Ahead;			// its middle; unit vector to the bow
+	float Heave, Pitch, Roll;	// m, rad: what the waves do with it. Pitch: bow up; roll: right side up
+	float Turn, Rps;			// the propeller, radians and turns a second
+	float On;					// 1: there are waves of a boat, whether or not it is still there
+	float Here;					// 1: the boat is there
+	float2 Mid;					// of the square of sea that the map holds
+	float2 TrailAt, TrailAhead;	// the upright plane that the wash hangs in
+};
+
+FSMBoat SMWakeBoat(Texture2DArray Wake)
+{
+	const float4 A = Wake.Load(int4(0, 0, 2, 0)), B = Wake.Load(int4(1, 0, 2, 0)), C = Wake.Load(int4(2, 0, 2, 0));
+	const float4 D = Wake.Load(int4(3, 0, 2, 0)), E = Wake.Load(int4(4, 0, 2, 0));
+	FSMBoat Out;
+	Out.At = float2(A.x + A.y, A.z + A.w);		// each in two halves: one alone is a centimetre out
+	Out.Ahead = B.xy;
+	Out.Heave = B.z;
+	Out.Pitch = B.w;
+	Out.Roll = C.x;
+	Out.Turn = C.y;
+	Out.Rps = C.z;
+	Out.Here = C.w;
+	Out.Mid = D.xy;
+	Out.On = D.z;
+	Out.TrailAt = E.xy;
+	Out.TrailAhead = E.zw;
+	return Out;
+}
+
+/** World to boat: along, to the right. */
+float2 SMWakeLocal(FSMBoat B, float2 P)
+{
+	const float2 Q = P - B.At;
+	return float2(dot(Q, B.Ahead), dot(Q, float2(-B.Ahead.y, B.Ahead.x)));
+}
+
+/** How far the boat's own waterplane stands over the calm surface there. */
+float SMWakeDeck(FSMBoat B, float2 S)
+{
+	return B.Heave + B.Pitch * S.x + B.Roll * S.y;
+}
+
+bool SMWakeHolds(FSMBoat B, float2 P)
+{
+	const float2 Q = abs(P - B.Mid);
+	return B.On > 0 && max(Q.x, Q.y) < 0.5 * SM_WAKE_M - 0.2;
+}
+
+/** x: height, yz: slope, w: how smooth the hull's lee and the wash have made the water (0 to 1). P is where the surface is seen, not
+ *  where it was before the waves moved it. */
+float4 SMWakeAt(Texture2DArray Wake, SamplerState WakeSampler, FSMBoat B, float2 P, float2 DX, float2 DY)
+{
+	return SMWakeHolds(B, P) ? Wake.SampleGrad(WakeSampler, float3(P / SM_WAKE_M, 0), DX / SM_WAKE_M, DY / SM_WAKE_M) : 0;
+}
+
+/** x: how the surface curves (its slopes' divergence, 1/m), y: how smooth it is, z: how much of the wash's bubbles hangs under it (an optical
+ *  depth). For the light that it bends, and that they keep. */
+float3 SMWakeLens(Texture2DArray Wake, SamplerState WakeSampler, float2 P, float Lod)
+{
+	const FSMBoat B = SMWakeBoat(Wake);
+	return SMWakeHolds(B, P) ? Wake.SampleLevel(WakeSampler, float3(P / SM_WAKE_M, 1), Lod).xyz : 0;
+}
+
+/** SMSeaMove, with the short waves flattened where the water is smooth. */
+float3 SMWakeSeaMove(Texture2DArray Move, SamplerState MoveSampler, float2 P, float Spacing, float Calm)
+{
+	float Width, Height, Slices;
+	Move.GetDimensions(Width, Height, Slices);
+	const float3 Lod = max(log2(Spacing * Width / SM_SEA_TILE), 0);
+	const float4 A = Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 0), 0), Lod.x);
+	const float4 B = Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 1), 1), Lod.y);
+	const float4 C = Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 2), 2), Lod.z);
+	const float Q = 1 - Calm;
+	return A.xyz + (B.xyz * (0.35 + 0.65 * Q) + C.xyz * Q) * A.a * B.a;
+}
+
+/** SMSeaSlope, likewise. */
+FSMSeaPoint SMWakeSeaSlope(Texture2DArray Slope, SamplerState SlopeSampler, Texture2DArray Move, SamplerState MoveSampler, float2 P, float2 DX, float2 DY, float Calm)
+{
+	const float Q = 1 - Calm;
+	const float4 Flat = float4(0, 0, 1, 0);
+	return SMSeaJoin(
+		Slope.SampleGrad(SlopeSampler, float3(SMSeaUV(P, 0), 0), SMSeaUV(DX, 0), SMSeaUV(DY, 0)),
+		lerp(Flat, Slope.SampleGrad(SlopeSampler, float3(SMSeaUV(P, 1), 1), SMSeaUV(DX, 1), SMSeaUV(DY, 1)), 0.35 + 0.65 * Q),
+		lerp(Flat, Slope.SampleGrad(SlopeSampler, float3(SMSeaUV(P, 2), 2), SMSeaUV(DX, 2), SMSeaUV(DY, 2)), Q),
+		SMSeaGust(Move, MoveSampler, P));
+}
+
+// ---------------------------------------------------------------- the hull as a formula (wip/boat/hull.py; the mesh is built on the same lines)
+
+float SMHullBeam(float S)
+{
+	const float U = (S + 2.8) / 5.6;
+	if (U < 0 || U >= 1)
+	{
+		return 0;
+	}
+	return U < 0.42 ? 0.93 * (1 - 0.36 * Square((0.42 - U) / 0.42)) : 0.93 * (1 - pow((U - 0.42) / 0.58, 2.1));
+}
+
+float SMHullDraught(float S)
+{
+	const float U = (S + 2.8) / 5.6;
+	if (U < 0 || U >= 1)
+	{
+		return 0;
+	}
+	return U < 0.45 ? 0.09 + 0.25 * (1 - Square((0.45 - U) / 0.45)) : 0.34 * pow(max(1 - pow((U - 0.45) / 0.55, 3), 0), 0.6);
+}
+
+/** How deep the skin lies under the boat's waterline at S (along, to the right); 0 outside it. */
+float SMHullBottom(float2 S)
+{
+	const float Beam = SMHullBeam(S.x), Q = abs(S.y) / max(Beam, 1e-3);
+	return Beam <= 1e-3 || Q >= 1 ? 0 : SMHullDraught(S.x) * pow(max(1 - pow(Q, 2.3), 0), 0.62);
+}
+
+/** What a ray sees of the boat. From, Way: in the boat's axes (along, right, up). Soft: how much the picture spreads for each metre, by the
+ *  waves too fine to draw. x: how much of it the hull covers, 0..1; y: metres to it. For the torn double in the surface.
+ *  Keel and rudder are thinner than any step along the ray would be, so they are plates in the middle plane, met exactly. */
+float2 SMHullSeen(float3 From, float3 Way, float Soft)
+{
+	float2 Out = 0;
+	const float T = -From.y / (abs(Way.y) > 1e-4 ? Way.y : 1e-4);
+	if (T > 0 && T < 12)
+	{
+		const float3 P = From + Way * T;
+		const float B = 0.5 / (0.012 + Soft * T);			// one over twice the width of an edge
+		const float2 Keel = saturate(0.5 + B * float2(min(P.x + 2.85, 2.3 - P.x), P.z + 0.30 + 0.30 * (2.3 - P.x) / 4.85));
+		const float2 Rudder = saturate(0.5 + B * float2(min(P.x + 3.12, -2.76 - P.x), P.z + 0.60));
+		Out = float2(max(Keel.x * Keel.y, Rudder.x * Rudder.y) * saturate(0.5 - B * (P.z - 0.30)), T);
+	}
+	// the hull's body: how deep the ray gets into it, at the deepest
+	const float3 Lo = float3(-2.8, -0.95, -0.36), Hi = float3(2.8, 0.95, 0.30);
+	const float3 In = 1 / select(abs(Way) > 1e-5, Way, 1e-5);
+	const float3 A = (Lo - From) * In, C = (Hi - From) * In;
+	const float T0 = max(max(min(A.x, C.x), max(min(A.y, C.y), min(A.z, C.z))), 0), T1 = min(max(A.x, C.x), min(max(A.y, C.y), max(A.z, C.z)));
+	if (T1 > T0)
+	{
+		float Deep = -1, At = T1;
+		for (int I = 0; I < 14; ++I)
+		{
+			const float S = lerp(T0, T1, (I + 0.5) / 14);
+			const float3 P = From + Way * S;
+			const float In2 = min(SMHullBottom(P.xy) + P.z, 0.95 - abs(P.y));
+			At = Deep <= 0 && In2 > 0 ? S : At;
+			Deep = max(Deep, SMHullBottom(P.xy) > 0 ? In2 : -1);
+		}
+		const float B = 0.5 / (0.012 + Soft * At), End = From.x + Way.x * At;
+		const float Body = saturate(0.5 + B * Deep) * saturate(B * min(End + 2.8, 2.8 - End));
+		Out = Body > Out.x ? float2(Body, At) : Out;
+	}
+	return Out;
+}
+
+/** The share of the daylight from above that the boat keeps off a point in the water: half of it the sun, half the sky's window.
+ *  A fit to wip/boat/draw.py shade_table (0.04 off on average). S along and to the right, Depth under the surface, m. */
+float SMHullShade(float2 S, float Depth)
+{
+	const float Z = max(Depth, 0), X = abs(S.x + 0.15), R = abs(S.y);
+	const float2 Along = 0.05 + float2(0.171, 0.541) * Z, Across = 0.05 + float2(0.149, 0.550) * Z;
+	const float2 Q = (0.5 + 0.5 * tanh((float2(2.674, 1.832) - X) / Along)) * (0.5 + 0.5 * tanh((float2(0.767, 1.064) - R) / Across));
+	return saturate(0.638 * Q.x / (1 + 0.056 * Z * Z) + 0.401 * Q.y);
+}
+
+// ---------------------------------------------------------------- the wash
+
+/** The wash's bubbles at a point of its plane (along the trail and up, m). x: how much they cover, 0..1; y, z: that times how much of the sun's
+ *  and of the sky's light gets to them through the others. */
+float3 SMWashAt(Texture2DArray Wash, SamplerState WashSampler, float2 At, float Lod)
+{
+	const float2 UV = float2(At.x - SM_WASH_FROM.x, SM_WASH_FROM.y - At.y) / SM_WASH_M;
+	return any(UV != saturate(UV)) ? 0 : Wash.SampleLevel(WashSampler, float3(UV, 0), Lod).rgb;
+}
+
+/** Their light: white bubbles, the sun's part and the sky's. */
+float3 SMWashLight(float3 Wash, float3 Sun, float3 Sky)
+{
+	return (Wash.y * float3(0.74, 0.99, 1.09) * Sun + Wash.z * float3(0.08, 0.21, 0.26) * Sky) / max(Wash.x, 1e-4);
+}
+
+/** Level, across the trail, to the side it is seen from (the windows look along +X). */
+float2 SMWashNear(FSMBoat B)
+{
+	const float2 Right = float2(-B.TrailAhead.y, B.TrailAhead.x);
+	return Right.x > 0 ? -Right : Right;
+}
+#define SM_WASH_FORE 0.25				// m: the sheet hangs this much nearer than the shaft, so that the cloud hides the blades it comes from

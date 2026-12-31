@@ -1,0 +1,4 @@
+builder_cpu: paused, the machine is needed (slot x4)
+
+36 urges, 0 starts, 0 lay over; in the front 4.8 m 15% of the time; a manta lies over 0.0 times in ten minutes if it always wants to
+all of it: lean over 25 deg 15%, resting 19%, wall rule 2.8%, pressed 0.00%

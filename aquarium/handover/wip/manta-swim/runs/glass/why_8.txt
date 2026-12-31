@@ -1,0 +1,12 @@
+t 15.42 at [ -8.    1.5 -14.1] yaw -37 w +0.02 pitch -1 speed 0.58 short 0.00 0.95 side -1 -> (-1.0, 0.0) | others 5 rocks 12 sand -1.67 air 3.35 | other manta 9.1 m
+    no others     -> side -1 climb +0.00
+    no rocks      -> side -1 climb +0.00
+    no sand/air   -> side -1 climb +0.09
+    w=0           -> side -1 climb +0.00
+    none of them  -> side -1 climb +0.09
+t 15.88 at [ -7.7   1.5 -14.5] yaw +22 w +0.03 pitch -4 speed 0.81 short 0.00 0.00 side +1 -> (-1.0, 0.0) | others 5 rocks 11 sand -1.67 air 3.35 | other manta 8.7 m
+    no others     -> side +1 climb +0.00
+    no rocks      -> side -1 climb +0.00
+    no sand/air   -> side -1 climb +0.18
+    w=0           -> side -1 climb +0.00
+    none of them  -> side +1 climb +0.09

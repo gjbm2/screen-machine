@@ -123,16 +123,19 @@ export function useScreenControls({ screenId, screen, catalog, api, sceneSetting
     if (live) setForm(formFromLive(live));
   }, [desiredKey, syncRetry]);
 
+  /** How a scene opens from the art, and closes, when nobody picks: its own way (the aquarium's rising painting), else the first preset. */
+  const entranceOf = useCallback((key: string | null) => scenes.find((s) => s.key === key)?.entrance, [scenes]);
+
   // Fill gaps with catalog defaults once it arrives: the first preset of each kind.
   useEffect(() => {
     setForm((f) => {
       let next = f;
       if (!f.sceneKey && scenes.length) next = { ...next, sceneKey: scenes[0].key };
-      if (!f.inSpec && transitions.length) next = { ...next, inSpec: transitions[0].key };
-      if (!f.outSpec && transitions.length) next = { ...next, outSpec: transitions[0].key };
+      if (!f.inSpec && transitions.length) next = { ...next, inSpec: entranceOf(next.sceneKey) ?? transitions[0].key };
+      if (!f.outSpec && transitions.length) next = { ...next, outSpec: entranceOf(next.sceneKey) ?? transitions[0].key };
       return next;
     });
-  }, [scenes, transitions]);
+  }, [scenes, transitions, entranceOf]);
 
   const choice = scenes.find((c) => c.key === form.sceneKey);
   const base = useMemo(() => baseValues(choice), [choice]);
@@ -237,7 +240,12 @@ export function useScreenControls({ screenId, screen, catalog, api, sceneSetting
   /** Choose the scene to go live with (an art screen). A new scene starts from its preset values. */
   const setScene = (key: string) => {
     touch();
-    setForm((f) => ({ ...f, sceneKey: key, overrides: {} }));
+    setForm((f) => {
+      const own = entranceOf(key);
+      const was = entranceOf(f.sceneKey);
+      const way = (now: TransitionSpec | null) => own ?? (was && now === was ? (transitions[0]?.key ?? null) : now);
+      return { ...f, sceneKey: key, overrides: {}, inSpec: way(f.inSpec), outSpec: way(f.outSpec) };
+    });
   };
   const setInSpec = (spec: TransitionSpec) => {
     touch();

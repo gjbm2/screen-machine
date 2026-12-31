@@ -21,7 +21,7 @@ from aquarium.service.world.window import DEFAULT_VIEW
 
 COLOUR = {0: (255, 122, 40), 1: (120, 225, 200), 2: (240, 240, 240), 3: (90, 160, 255), 4: (60, 110, 255), 5: (250, 240, 130),
           6: (255, 190, 40), 7: (240, 215, 110), 8: (60, 200, 150), 9: (90, 220, 90), 10: (225, 215, 190), 11: (205, 215, 225),
-          12: (120, 80, 70), 13: (120, 190, 255), 14: (255, 90, 20), 15: (150, 160, 170), 16: (70, 80, 110)}
+          12: (120, 80, 70), 13: (120, 190, 255), 14: (255, 90, 20), 15: (150, 160, 170), 16: (70, 80, 110), 17: (255, 205, 0), 18: (235, 70, 60)}
 # along the body, snout to tail tip: half depth and half width in body lengths
 S = np.array([0.0, 0.07, 0.2, 0.36, 0.55, 0.72, 0.84, 0.9, 1.0])
 DEEP = np.array([0.0, 0.07, 0.14, 0.165, 0.13, 0.065, 0.03, 0.045, 0.13])
@@ -80,8 +80,8 @@ def unpack(message: bytes, scale: np.ndarray) -> dict:
     """A STATE message as Unreal would read it, back in the world's frame."""
     h = P.unpack_header(message[:32])
     surge, groups = P.unpack_state(h, message[32:])
-    r = np.concatenate([g[2] for g in groups])
-    sp = np.concatenate([np.full(len(g[2]), g[0]) for g in groups])
+    r = np.concatenate([g[2] for g in groups])[:len(scale)]                         # the animals; anemones come after them
+    sp = np.concatenate([np.full(len(g[2]), g[0]) for g in groups])[:len(scale)]
     p = r["p"].astype(float) / 100
     q = r["q"].astype(float) / 32767
     x, y, z, w = q.T
@@ -90,7 +90,7 @@ def unpack(message: bytes, scale: np.ndarray) -> dict:
                      2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)], -1).reshape(-1, 3, 3)
     return dict(time=h.time, sp=sp, L=scale, pos=np.stack([p[:, 1], p[:, 2], -p[:, 0]], -1), axes=axes @ P.C,
                 phase=r["phase"] / 65536, pect=r["pect"] / 65536, amp=r["amp"] / 255, pamp=r["pamp"] / 255,
-                bend=r["bend"] / 127, flags=r["flags"], speed=r["speed"] / 1000, surge=surge)
+                bend=r["bend"] / 127, flags=r["flags"], surge=surge)
 
 
 def outlines(s: dict, k: np.ndarray, sample=S) -> tuple[np.ndarray, np.ndarray]:

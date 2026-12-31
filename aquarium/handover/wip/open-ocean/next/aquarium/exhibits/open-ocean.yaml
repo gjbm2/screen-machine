@@ -1,0 +1,23 @@
+# A school of sardines and three sharks in the open sea, under the bright broken surface (aquarium/handover/open-ocean.md).
+# Its world reads the repo's own scene file, so it has no files of its own in the slot.
+map: /Game/Aquarium/OpenOcean/OpenOcean
+label: the open ocean
+size: 3840x2160                         # 28 Dec: the RTX 4060 holds 60 a second with it; a card that cannot goes back to --size and remembers (service/fit.py)
+world: aquarium.service.world.open_ocean:World
+cast: aquarium.service.world.open_ocean:Cast
+events: aquarium.service.world.open_ocean:EVENTS
+scale: 1.0
+# Its hours and its weather (owner, 27 Dec: time of day and wind as the reef has them): aquarium/scene/open-ocean-day.yaml.
+day: open-ocean-day.yaml
+# As in aquarium/scene/open-ocean.json's `eye`: near the glass and low, so that the school stands above you against the surface. Not 0: the two screens look
+# a little apart, and both hold the school most of the time.
+eye_back: 1.1
+eye_drop: 0.3
+eye_strength: 0.0
+# Both screens look at the one school, from two sides, 90 degrees apart (owner, 25 Dec): not windows on one wall here. `at` is the middle of the school's water
+# (school.water in the scene file).
+around: {at: [0.0, 0.0, -6.0], turn: 90}
+# Fish pass before fish everywhere here, and an upscaler has nothing earlier to go by where one has just come clear of another: its edges broke up. So every
+# point is drawn, with the engine's simplest smoother (1: FXAA). Nearer the truth than TSR from 60 %, and it flickers less (24 Dec, engine.md).
+lines: 1440
+render: {r.AntiAliasingMethod: 1, r.Tonemapper.Sharpen: 0.6}   # FXAA softens; the engine's own sharpen, last thing before the picture goes out

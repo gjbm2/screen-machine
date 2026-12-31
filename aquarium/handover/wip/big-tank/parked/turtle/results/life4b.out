@@ -1,0 +1,16 @@
+builder_cpu: paused, the machine is needed (slot 6)
+room -16,16,-19, 15 min a seed, habits as in the file. breaths, rests, glass, close passes: in ten minutes
+seed  breaths    rests    glass  resting   window      gap    close    front  nearest      out      air head_out    right  turning    speed     slip slip_max beat_acc ease_acc  acc_max    depth       ms      p99
+   1     3.33     1.33     2.00    17.36    60.48    86.55     2.00    24.23     1.03    -0.71    28.73     0.97    56.95     3.52     0.38     0.49     0.12     6.31     5.69    12.86     1.32     1.45     2.68
+   2     2.67     0.67     1.33    12.02    34.36   187.73     1.33    35.46     0.96    -0.93    16.90     1.49    53.29     4.07     0.38     0.61     0.12     6.55     5.49    13.92     1.25     0.23     0.82
+   3     2.67     0.67     1.33    11.72    50.96   131.85     0.67    21.85     0.63    -0.87    19.46     1.47    51.86     4.13     0.37     0.65     0.14     6.73     5.01    12.39     1.33     0.31     4.18
+   4     2.67     1.33     0.67     9.18    58.52    76.05     1.33    24.56     1.16    -1.00    19.53     1.52    60.83     3.83     0.38     0.62     0.12     6.21     5.68    15.74     1.19     0.31     4.10
+
+           minutes      m/s  beats/min  nose up off level  L a beat  slip%
+straight      12.4     0.40       10.7      1.0      6.9      2.24    0.0
+wander        31.9     0.39       11.9      1.0      6.8      1.98    1.0
+turning        5.4     0.37       16.0      2.6      6.6      1.39    5.8
+glass          7.3     0.38        9.3     -0.5      4.3      2.46    0.2
+  close        1.8     0.25        7.7     -0.5      4.3      1.93    0.0
+breathe        8.1     0.39       13.4     10.9     13.2      1.77    0.3
+mean     2.83     1.00     1.33    12.57    51.08   120.55     1.33    26.52     0.94    -0.88    21.15     1.36    55.73     3.89     0.38     0.59     0.13     6.45     5.47    13.73     1.27     0.57     2.95

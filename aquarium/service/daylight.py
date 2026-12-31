@@ -6,8 +6,10 @@
     sets = day.step(now)                        # {path: value} to send with a ramp of RAMP_S, often {}
     day.night                                   # 0 the animals' day .. 1 their night
 
-A jump runs through the hours between in a few seconds. The clock's own changes go out in steps too small to see: the
-sun's direction in particular only now and then, because every shadow is drawn again while it moves.
+A jump runs through the hours between in a few seconds. Where that would swing the sun's pattern across the sand, the sun
+goes out first, as behind a cloud, turns while nobody can see it, and comes back in its new place. The clock's own changes
+go out in steps too small to see: the sun's direction in particular only now and then, because every shadow is drawn
+again while it moves.
 """
 from __future__ import annotations
 
@@ -21,12 +23,22 @@ RAMP_S = 2.0
 MOST_H = 4.0                            # hours the reef's clock runs in one round, at most
 LOWEST = 42.0                           # degrees above level: no sunlight comes in lower than this under water
 NOON = 12.0
+DEPTH_M = 3.1                           # from the surface to the sand: how far a turn of the sun carries its pattern
+MOST_SLIDE = 0.5                        # metres the pattern may travel in one round in full view (0.25 m/s)
+CLOUD = {"sun.intensity": 0.06, "mpc.Caustics": 0.0, "mpc.Rays": 0.0}       # the sun while it turns, times the level's own
+# the engine's path -> the key in day.yaml that moves it, and the digits sent. A scene's day has the keys and the paths (`built`) it needs
+PATHS = {"sun.intensity": ("sun", 4), "sun.shafts": ("shafts", 3), "sun.color": ("color", 4), "sky.intensity": ("sky", 4), "sky.color": ("sky_color", 4),
+         "water.color": ("water", 4), "exposure.bias": ("exposure", 3), "mpc.Caustics": ("caustics", 3), "mpc.Rays": ("rays", 3)}
+LATER = ("sun.shafts", "sky.color", "water.color")
 # a change worth telling, in the path's own units
-STEP = {"sun.intensity": 0.3, "sun.color": 0.012, "sun.dir": 0.007, "sky.intensity": 0.008, "exposure.bias": 0.02,
+STEP = {"sun.intensity": 0.3, "sun.shafts": 0.05, "sun.color": 0.012, "sun.dir": 0.007, "sky.intensity": 0.008,
+        "sky.color": 0.012, "water.color": 0.012, "exposure.bias": 0.02,
         "mpc.Caustics": 0.02, "mpc.Rays": 0.02}
 
 
 class Day:
+    takes = "daylight"                      # the viewer's setting that follow() gets
+
     def __init__(self, spec: dict, location: dict | None = None, now=lambda: datetime.now().astimezone()):
         self.spec, self.location, self.now = spec, location or {}, now
         keys = sorted(spec["keys"], key=lambda k: k["hour"])
@@ -35,7 +47,8 @@ class Day:
         self.follows: float | str = 0.7
         self.hour = self.goal()
         self.next = 0.0
-        self.engine({})
+        self.turning = False
+        self.engine(spec["built"])
 
     def follow(self, value) -> None:
         if value != "auto":
@@ -45,7 +58,9 @@ class Day:
         self.follows = value
 
     def engine(self, built: dict) -> None:
+        """built: what it says of its own light. A plug-in from before Dec 2026 says nothing, and does not know the paths in LATER."""
         self.built = {**self.spec["built"], **built}
+        self.later = all(p in built for p in LATER if p in self.spec["built"])
         self.sent = dict(self.built)
 
     def goal(self) -> float:
@@ -62,12 +77,31 @@ class Day:
         there = at_once or abs(way) <= MOST_H
         self.hour = (self.hour + (way if there else math.copysign(MOST_H, way))) % 24
         exact = there and self.follows != "auto"
-        out = {p: v for p, v in self.light(self.hour).items() if v != self.sent[p]
+        light = self.light(self.hour)
+        self._turn(light, at_once)
+        out = {p: v for p, v in light.items() if v != self.sent[p]
                and (exact or np.abs(np.subtract(v, self.sent[p])).max() >= STEP[p])}
         self.sent.update(out)
         if out:
             self.next = now + EVERY_S
         return out
+
+    def _turn(self, light: dict, at_once: bool) -> None:
+        """A big turn of the sun, in ``light``: one round to dim it, one to turn it to where it is going in the end, then up."""
+        if at_once or "across" not in self.keys:
+            return
+        was, goal = self.sent["sun.dir"], self._sun(self.goal())
+        if not (self.turning or _slide(was, light["sun.dir"]) > MOST_SLIDE):
+            return
+        self.turning = True
+        cloud = {p: round(self.built[p] * v, 4) for p, v in CLOUD.items() if p in self.built}
+        if _slide(was, goal) <= MOST_SLIDE:                         # it is there: up again, whatever the hour is meanwhile
+            light["sun.dir"] = goal
+            self.turning = self.hour != self.goal() and self.follows != "auto"
+            return
+        dim = all(self.sent[p] <= v + STEP[p] for p, v in cloud.items())
+        light.update({p: min(light[p], v) for p, v in cloud.items()})
+        light["sun.dir"] = goal if dim else was
 
     @property
     def night(self) -> float:
@@ -85,25 +119,38 @@ class Day:
         return float(np.interp(hour, self.hours, v, period=24))
 
     def light(self, hour: float) -> dict:
-        """Every path's value. At noon exactly the level's own."""
-        b = self.built
-        if hour == NOON:
-            return dict(b)
-        return {"sun.intensity": round(b["sun.intensity"] * self._at("sun", hour), 4),
-                "sun.color": [round(float(v), 4) for v in np.minimum(b["sun.color"] * self._at("color", hour), 1)],
-                "sun.dir": self._sun(hour),
-                "sky.intensity": round(b["sky.intensity"] * self._at("sky", hour), 4),
-                "exposure.bias": round(b["exposure.bias"] + self._at("exposure", hour), 3),
-                "mpc.Caustics": round(b["mpc.Caustics"] * self._at("caustics", hour), 3),
-                "mpc.Rays": round(b["mpc.Rays"] * self._at("rays", hour), 3)}
+        """Every path's value, as far as the engine and this scene's day know them."""
+        light = self._light(hour)
+        if not self.later:                                  # one light for the water and the reef: half way between what each should have
+            level = np.sqrt(np.prod([self._at(k, hour)[1] for k in ("water", "sky_color") if k in self.keys]))
+            light = {p: v for p, v in light.items() if p not in LATER}
+            if "sky.intensity" in light:
+                light["sky.intensity"] = round(light["sky.intensity"] * level, 4)
+        return light
+
+    def _light(self, hour: float) -> dict:
+        """The level's own, times what the day has for each path. At noon exactly the level's own, but for where the sun stands."""
+        out = dict(self.built)
+        if "across" in self.keys:
+            out["sun.dir"] = self._sun(hour)
+        for path, (key, digits) in PATHS.items() if hour != NOON else ():
+            if path not in out or key not in self.keys:
+                continue
+            if path == "exposure.bias":
+                out[path] = round(out[path] + self._at(key, hour), digits)
+            elif isinstance(out[path], (int, float)):
+                out[path] = round(out[path] * self._at(key, hour), digits)
+            else:
+                v = out[path] * self._at(key, hour)
+                out[path] = [round(float(c), digits) for c in (v if path == "water.color" else np.minimum(v, 1))]    # a lamp's colour goes to 1
+        return out
 
     def _sun(self, hour: float) -> list[float]:
         """Towards the sun or the moon as it stands under water, world frame."""
-        x, y, z = self.built["sun.dir"]
-        round_, up = math.degrees(math.atan2(x, -z)), math.degrees(math.atan2(y, math.hypot(x, z)))
-        a = math.radians(round_ + self._at("turn", hour))
-        e = math.radians(min(max(up + self._at("lift", hour), LOWEST), 88.0))
-        return [round(v, 5) for v in (math.cos(e) * math.sin(a), math.sin(e), -math.cos(e) * math.cos(a))]
+        x, z = (math.tan(math.radians(self._at(n, hour))) for n in ("across", "ahead"))      # so it can pass overhead
+        k = min(1.0, 1 / (math.tan(math.radians(LOWEST)) * max(math.hypot(x, z), 1e-6)))
+        v = k * x, 1.0, -k * z
+        return [round(c / math.hypot(*v), 5) for c in v]
 
     # ---- the clock on the wall -> hour
 
@@ -123,6 +170,11 @@ class Day:
                                   (self.spec["clock"]["sunrise"], self.spec["clock"]["sunset"])):
             out.append(c["usual"] + c["season"] * (real - usual))
         return out[0], out[1]
+
+
+def _slide(a, b) -> float:
+    """How far the light's pattern travels over the sand when the sun goes from one direction to the other, metres."""
+    return DEPTH_M * math.hypot(a[0] / a[1] - b[0] / b[1], a[2] / a[1] - b[2] / b[1])
 
 
 def sun_outside(now: datetime, lat: float, lon: float) -> tuple[float, float]:

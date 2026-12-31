@@ -1,0 +1,9 @@
+diff --git a/aquarium/unreal/Python/aq_quality.py b/aquarium/unreal/Python/aq_quality.py
+--- a/aquarium/unreal/Python/aq_quality.py
++++ b/aquarium/unreal/Python/aq_quality.py
+@@ -5,2 +5,5 @@
+     "sg.AntiAliasingQuality": 1, "sg.PostProcessQuality": 2, "sg.TextureQuality": 2, "sg.EffectsQuality": 2, "sg.ShadingQuality": 2,
++    # Unreal asks the card, for each window, which of the pieces that are not Nanite are hidden, and its render thread waits for the
++    # answer to the last frame's question. Nearly everything here is Nanite, which does its own culling.
++    "r.AllowOcclusionQueries": 0,
+     "r.VolumetricFog": 1, "r.VolumetricFog.HistoryWeight": 0.8, "r.VolumetricFog.Filtering.Quality": 1,

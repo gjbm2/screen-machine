@@ -847,6 +847,22 @@ __device__ __forceinline__ float sp_bilin1(const float* __restrict__ img, int x0
     return (1.f - ty) * ((1.f - tx) * img[y0 * W + x0] + tx * img[y0 * W + x1])
            + ty * ((1.f - tx) * img[y1 * W + x0] + tx * img[y1 * W + x1]);
 }
+__device__ __forceinline__ float sp_cubic(float x) {
+    x = fabsf(x);
+    return x < 1.f ? (1.5f * x - 2.5f) * x * x + 1.f : x < 2.f ? ((-0.5f * x + 2.5f) * x - 4.f) * x + 2.f : 0.f;
+}
+// The same, sharp: Catmull-Rom, held between the four pixels around (light past them would ring dark about a bright point).
+__device__ __forceinline__ float sp_cubic1(const float* __restrict__ img, const int* cx, const int* cy, const int W,
+                                           const float* ax, const float* ay) {
+    float s = 0.f, lo = 3e38f, hi = 0.f;
+    for (int j = 0; j < 4; ++j) {
+        const float* row = img + (size_t)cy[j] * W;
+        const float a = row[cx[0]], b = row[cx[1]], c = row[cx[2]], d = row[cx[3]];
+        s += ay[j] * (ax[0] * a + ax[1] * b + ax[2] * c + ax[3] * d);
+        if (j == 1 || j == 2) { lo = fminf(lo, fminf(b, c)); hi = fmaxf(hi, fmaxf(b, c)); }
+    }
+    return fminf(fmaxf(s, lo), hi);
+}
 extern "C" __global__ void sp_resolve(uchar4* __restrict__ out, const int Wo, const int Ho,
                                       const float* __restrict__ acc, const float4* __restrict__ g1,
                                       const float4* __restrict__ g2, const uchar4* __restrict__ bg, const SpResolve r)
@@ -866,8 +882,14 @@ extern "C" __global__ void sp_resolve(uchar4* __restrict__ out, const int Wo, co
         const float tx = fx - flx, ty = fy - fly;
         const int x0 = min(max((int)flx, 0), r.W - 1), x1 = min(max((int)flx + 1, 0), r.W - 1);
         const int y0 = min(max((int)fly, 0), r.H - 1), y1 = min(max((int)fly + 1, 0), r.H - 1);
-        c = make_float3(sp_bilin1(acc, x0, x1, y0, y1, r.W, tx, ty), sp_bilin1(acc + plane, x0, x1, y0, y1, r.W, tx, ty),
-                        sp_bilin1(acc + 2 * plane, x0, x1, y0, y1, r.W, tx, ty));
+        int cx[4], cy[4];
+        float ax[4], ay[4];
+        for (int i = 0; i < 4; ++i) {
+            cx[i] = min(max((int)flx - 1 + i, 0), r.W - 1); cy[i] = min(max((int)fly - 1 + i, 0), r.H - 1);
+            ax[i] = sp_cubic(i - 1 - tx); ay[i] = sp_cubic(i - 1 - ty);
+        }
+        c = make_float3(sp_cubic1(acc, cx, cy, r.W, ax, ay), sp_cubic1(acc + plane, cx, cy, r.W, ax, ay),
+                        sp_cubic1(acc + 2 * plane, cx, cy, r.W, ax, ay));
         if (r.C == 4) cov = sp_bilin1(acc + 3 * plane, x0, x1, y0, y1, r.W, tx, ty);
     }
     if (r.glow1 > 0.f) {                                          // pre-combined bloom + wide halo (quarter res)

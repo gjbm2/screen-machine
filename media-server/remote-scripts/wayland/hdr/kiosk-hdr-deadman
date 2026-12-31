@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# kiosk-hdr-deadman.service: both of the prefix's Chromes must answer on their DevTools ports with a page within 90 s
+# of the start of kiosk-hdr.service; otherwise back to kiosk.service (which stops that one). The version is checked
+# because for a moment after a switch the old Chromes can still be answering on the same ports.
+want=$(sed -n 's/^Google Chrome //p' /opt/kiosk-hdr/VERSIONS)
+end=$((SECONDS + ${1:-90}))
+ok() {
+    curl -fsS -m 2 "http://127.0.0.1:$1/json/version" 2>/dev/null | grep -q "Chrome/$want\"" \
+        && curl -fsS -m 2 "http://127.0.0.1:$1/json/list" 2>/dev/null | grep -q '"type": "page"'
+}
+while ((SECONDS < end)); do
+    # it failed or was stopped: kiosk.service is already coming back (OnFailure), and a later start has its own 90 s
+    case $(systemctl is-active kiosk-hdr.service) in active|activating) ;; *) echo "kiosk-hdr isn't running; nothing to do"; exit 0 ;; esac
+    if ok 9222 && ok 9223; then echo "both Chromes answer: the HDR kiosk stays"; exit 0; fi
+    sleep 2
+done
+echo "no answer from both Chromes in time: back to kiosk.service"
+echo "$(date '+%F %T')  kiosk-hdr dead-man: no answer from both Chromes in time, back to kiosk.service" >> /var/log/kiosk.log
+exec systemctl start --no-block kiosk.service

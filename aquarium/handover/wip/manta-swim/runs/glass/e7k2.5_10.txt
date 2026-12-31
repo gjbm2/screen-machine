@@ -1,0 +1,4 @@
+builder_cpu: paused, the machine is needed (slot x4)
+builder_cpu: paused, the machine is needed (slot 1)
+seed 10, 240 s: clean | nearest wall 0.49 1.13 | past the glass at most -0.389 | nearest skins (0.042, 'manta1', 'lap', 'manta0', 'lap', 221.4) | nearest ledge (0.048, 'manta1', 'lap', 'ledge 6', 21.6) | wall rule 22.1 %, lean over 25 48 % | sweeps (manta, s, m) [] | never begun []
+  seconds (both mantas): {'near': 7, 'along': 3, 'slow': 0, 'low': 0, 'walled': 3, 'urge': 203}

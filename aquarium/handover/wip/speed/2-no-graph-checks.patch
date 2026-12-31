@@ -1,0 +1,7 @@
+diff --git a/aquarium/unreal/Python/aq_quality.py b/aquarium/unreal/Python/aq_quality.py
+--- a/aquarium/unreal/Python/aq_quality.py
++++ b/aquarium/unreal/Python/aq_quality.py
+@@ -9,2 +9,3 @@
+     "r.Lumen.Reflections.Allow": 0,                    # water on wet flesh hardly reflects, and the surface makes its own mirror
++    "r.RDG.Validation": 0,                              # the development build's checks on its own frame graph: render thread time only
+ }

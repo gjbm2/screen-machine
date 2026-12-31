@@ -952,4 +952,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("hue_cal")          # it measures the real lamps (smconfig/devices.py)
     main()

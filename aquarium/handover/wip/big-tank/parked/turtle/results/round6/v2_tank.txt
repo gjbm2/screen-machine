@@ -1,0 +1,20 @@
+.......F..                                                               [100%]
+=================================== FAILURES ===================================
+________________ test_school_stays_a_school_and_its_fish_apart _________________
+
+schooled = (<aquarium.service.world.bigtank.World object at 0x7f2a9a57b980>, [namespace(name='trevally', at=6, sc=<aquarium.servi...at64(1.0314068014669275), np.float64(0.9244327698016991), np.float64(0.7009678939933134)], body=0.023352590069326662)])
+
+    def test_school_stays_a_school_and_its_fish_apart(schooled):
+        for o in schooled[1]:
+            spread, alone = np.array(o.spread), np.array(o.alone)
+>           assert spread.max() < 6.0 and np.median(spread) > 1.0, \
+                f"{o.name}: the school's fish lie {np.median(spread):.1f} m from its middle as a rule, {spread.max():.1f} at most"
+E           AssertionError: trevally: the school's fish lie 2.6 m from its middle as a rule, 6.5 at most
+E           assert (np.float64(6.535954268662588) < 6.0)
+E            +  where np.float64(6.535954268662588) = <built-in method max of numpy.ndarray object at 0x7f2a96003390>()
+E            +    where <built-in method max of numpy.ndarray object at 0x7f2a96003390> = array([2.10958547, 2.03721761, 1.91123225, 1.74939144, 1.59932374,\n       1.48307498, 1.39932634, 1.34692936, 1.320710...71, 2.24622795, 2.26170409, 2.26782541, 2.28628109,\n       2.43374442, 2.60681527, 2.76690505, 2.93109084, 3.08803837]).max
+
+aquarium/service/tests/test_bigtank.py:165: AssertionError
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_bigtank.py::test_school_stays_a_school_and_its_fish_apart
+1 failed, 9 passed in 514.11s (0:08:34)

@@ -1,0 +1,9 @@
+gains | span asked start | 90 deg after s, reach m, rate rad/s, lean, slide p95, level change, slowest
+{}                               | 3.0 0.18 cruise        |  12.8 s  6.48 m 0.144   37  0.13  +0.14  0.71
+{}                               | 3.0 0.18 slow, nose up |  17.5 s  9.33 m 0.125   45  0.16  +0.02  0.51
+{}                               | 3.0 0.28 cruise        |   5.3 s  2.71 m 0.336   45  0.03  +0.09  0.64
+{}                               | 3.0 0.28 slow, nose up |   9.2 s  4.82 m 0.355   49  0.18  +0.87  0.51
+{}                               | 2.4 0.18 cruise        |  11.2 s  5.26 m 0.161   36  0.10  -0.33  0.69
+{}                               | 2.4 0.18 slow, nose up |  17.2 s  8.77 m 0.100   39  0.12  -0.51  0.50
+{}                               | 2.4 0.28 cruise        |   5.3 s  2.11 m 0.209   44  0.13  -0.04  0.56
+{}                               | 2.4 0.28 slow, nose up |   8.6 s  3.94 m 0.349   45  0.10  +0.06  0.51

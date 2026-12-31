@@ -42,18 +42,21 @@ OUTPUT_DELAY = 3     # frames PyNvVideoCodec holds its output back (measured on 
 class _CAI:
     __slots__ = ("__cuda_array_interface__",)
 
-    def __init__(self, shape: tuple, strides: tuple, ptr: int):
+    def __init__(self, shape: tuple, strides: tuple, ptr: int, typestr: str = "|u1"):
         self.__cuda_array_interface__ = {"shape": shape, "strides": strides, "data": (int(ptr), False),
-                                         "typestr": "|u1", "version": 3}
+                                         "typestr": typestr, "version": 3}
 
 
 class Surface:
-    """An NV12 device buffer (pitch = width) as PyNvVideoCodec takes it: ``cuda()`` -> [luma, interleaved chroma]."""
+    """An NV12 (or P010: 16 bits a value) device buffer (pitch = width) as PyNvVideoCodec takes it: ``cuda()`` -> [luma, interleaved chroma]."""
     __slots__ = ("arr", "_planes")
 
     def __init__(self, arr: Any, w: int, h: int):
         ptr = arr.data.ptr
         self.arr = arr
+        if arr.dtype.itemsize == 2:
+            self._planes = [_CAI((h, w, 1), (2 * w, 2, 1), ptr, "|u2"), _CAI((h // 2, w // 2, 2), (2 * w, 2, 1), ptr + 2 * w * h, "|u2")]
+            return
         self._planes = [_CAI((h, w, 1), (w, 1, 1), ptr), _CAI((h // 2, w // 2, 2), (w, 2, 1), ptr + w * h)]
 
     def cuda(self) -> list:
@@ -63,7 +66,7 @@ class Surface:
 class GpuEncoder:
     def __init__(self, codec: str, width: int, height: int, fps: int, *, cp: Any, stream: Any, bitrate: str,
                  gop_seconds: float = 1.0, colr: Optional[tuple[int, int, int, bool]] = None, name: str = "",
-                 vbv_s: Optional[float] = None, level: Optional[str] = None,
+                 vbv_s: Optional[float] = None, level: Optional[str] = None, hdr: bool = False, preset: str = PRESET,
                  clock: Callable[[], float],
                  on_config: Callable[[StreamConfig], None],
                  on_frame: Callable[[int, bool, bytes, float], None]):
@@ -77,12 +80,14 @@ class GpuEncoder:
         self.delay_frames = OUTPUT_DELAY
         bits = _parse_rate(bitrate)
         self.gop = max(1, round(gop_seconds * fps))
-        self.opts = {"codec": "hevc", "preset": PRESET, "tuning_info": TUNING, "rc": "cbr", "fps": str(fps),
+        self.opts = {"codec": "hevc", "preset": preset, "tuning_info": TUNING, "rc": "cbr", "fps": str(fps),
                      "gop": str(self.gop), "idrperiod": str(self.gop), "bf": "0", "bitrate": str(bits),
                      "maxbitrate": str(bits), "vbvbufsize": str(int((vbv_s or 2.0) * bits)), "repeatspspps": "1",
                      "aq": AQ}
         if level:
             self.opts.update(level=str(level), tier="main")
+        if hdr:                                     # P010 in, Main10 out; `colr` says PQ and BT.2020
+            self.opts["profile"] = "main10"
         self.fps_now = fps
         self.reconfigures = 0
         self._ids: collections.deque[int] = collections.deque()    # frame ids in, in order: packets out map back
@@ -91,7 +96,7 @@ class GpuEncoder:
             raise RuntimeError("no current CUDA context")
         self._dev = cp.cuda.Device()
         # gpu_id: the context's device (PCI order), else PyNvVideoCodec assumes 0 and refuses a GPU 1 context
-        self.enc = nvc.CreateEncoder(width, height, "NV12", False, cudacontext=ctx, cudastream=int(stream.ptr),
+        self.enc = nvc.CreateEncoder(width, height, "P010" if hdr else "NV12", False, cudacontext=ctx, cudastream=int(stream.ptr),
                                      gpu_id=str(self._dev.id), **self.opts)
         if self.enc.GetNumBFrames():
             raise RuntimeError(f"encoder has {self.enc.GetNumBFrames()} B-frames")
@@ -117,7 +122,7 @@ class GpuEncoder:
         if enc is None:
             raise RuntimeError("encoder closed")
         pp = self.nvc.NV_ENC_PIC_PARAMS()
-        pp.inputTimeStamp = frame_id
+        pp.inputTimeStamp = max(frame_id, 0)        # (unsigned; -1 is a frame that no player gets: `_ids` knows which)
         if idr:
             pp.encodePicFlags = self._idr
             self.idrs_forced += 1
@@ -131,6 +136,10 @@ class GpuEncoder:
             self.frames_out += 1
             self.on_frame(ids.popleft() if ids else int(p["timestamp"]), key, sample, t)
         return t
+
+    def holding(self) -> bool:
+        """A frame that players are to get has gone in and not come out."""
+        return any(i >= 0 for i in self._ids)
 
     def set_fps(self, fps: int) -> float:
         """Reconfigure() to this frame rate (the encode thread, between two Encode() calls; no IDR).  -> ms.  Raises

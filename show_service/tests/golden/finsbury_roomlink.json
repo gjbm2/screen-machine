@@ -14,6 +14,12 @@
  },
  "last_transition_id": "t-<id>",
  "members": {
+  "ambience.fire": {
+   "age_s": null,
+   "believed": null,
+   "confidence": "unknown",
+   "sent_age_s": null
+  },
   "autopilot.main": {
    "age_s": null,
    "believed": null,
@@ -98,6 +104,12 @@
    "confidence": "unknown",
    "sent_age_s": null
   },
+  "brightness.lab.screens": {
+   "age_s": null,
+   "believed": null,
+   "confidence": "unknown",
+   "sent_age_s": null
+  },
   "brightness.lamps": {
    "age_s": null,
    "believed": null,
@@ -110,7 +122,13 @@
    "confidence": "unknown",
    "sent_age_s": null
   },
-  "diag.devtest": {
+  "diag.devtest-l": {
+   "age_s": null,
+   "believed": null,
+   "confidence": "unknown",
+   "sent_age_s": null
+  },
+  "diag.devtest-r": {
    "age_s": null,
    "believed": null,
    "confidence": "unknown",
@@ -141,6 +159,12 @@
    "sent_age_s": null
   },
   "director.pinspots": {
+   "age_s": null,
+   "believed": null,
+   "confidence": "unknown",
+   "sent_age_s": null
+  },
+  "director.xmas-lights": {
    "age_s": null,
    "believed": null,
    "confidence": "unknown",
@@ -200,7 +224,13 @@
    "confidence": "unknown",
    "sent_age_s": null
   },
-  "page.devtest.timed_reload": {
+  "page.devtest-l.timed_reload": {
+   "age_s": null,
+   "believed": true,
+   "confidence": "confirmed",
+   "sent_age_s": null
+  },
+  "page.devtest-r.timed_reload": {
    "age_s": null,
    "believed": true,
    "confidence": "confirmed",
@@ -242,7 +272,19 @@
    "confidence": "unknown",
    "sent_age_s": null
   },
-  "screens.devtest": {
+  "plug.smart-plug-a-xmas-lights": {
+   "age_s": null,
+   "believed": "on",
+   "confidence": "confirmed",
+   "sent_age_s": null
+  },
+  "screens.devtest-l": {
+   "age_s": null,
+   "believed": "art",
+   "confidence": "confirmed",
+   "sent_age_s": null
+  },
+  "screens.devtest-r": {
    "age_s": null,
    "believed": "art",
    "confidence": "confirmed",
@@ -260,6 +302,12 @@
    "confidence": "confirmed",
    "sent_age_s": null
   },
+  "sensor_mask.lab": {
+   "age_s": null,
+   "believed": "follow",
+   "confidence": "confirmed",
+   "sent_age_s": null
+  },
   "sensor_mask.main": {
    "age_s": null,
    "believed": "follow",
@@ -267,6 +315,18 @@
    "sent_age_s": null
   },
   "show.ai": {
+   "age_s": null,
+   "believed": null,
+   "confidence": "unknown",
+   "sent_age_s": null
+  },
+  "show.lab.ai": {
+   "age_s": null,
+   "believed": null,
+   "confidence": "unknown",
+   "sent_age_s": null
+  },
+  "show.lab.mic": {
    "age_s": null,
    "believed": null,
    "confidence": "unknown",
@@ -318,9 +378,14 @@
  "modes": {},
  "order": [],
  "reachable": true,
- "revision": "f4e21ac198b1",
+ "revision": "49fafdb87f08",
  "screens": {
-  "devtest": {
+  "devtest-l": {
+   "cutting": false,
+   "layer": "art",
+   "phase": "idle"
+  },
+  "devtest-r": {
    "cutting": false,
    "layer": "art",
    "phase": "idle"

@@ -522,7 +522,7 @@ function onBatch(b) {
 const roomBase = /\/show$/.test(base) ? base.replace(/\/show$/, "") : `${location.protocol}//${location.hostname}:8700`;
 const RCV_KEYS = ["energy", "activity", "activity_slow", "drive", "punch", "tempo", "beat", "beat_phase", "bar_phase", "phrase_phase", "downbeat", "motion"];
 const RCV_SPAN = 30000, RCV_GAP = 3000;   // the detail chart and the verdict: the last 30 s of the 1 Hz inputs samples
-let screen = new URLSearchParams(location.search).get("screen") || "devtest";
+let screen = new URLSearchParams(location.search).get("screen") || "devtest-l";
 let rcv = null;                    // the latest inputs answer, with _at
 const rcvSeries = [];              // [client ms, the DSP's energy | null, the screen's signals {name: value | null}]
 let sess = null;                   // the screen's live renderer session

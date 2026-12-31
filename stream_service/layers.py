@@ -33,6 +33,11 @@ effect) is bracketed by GPU timing events; a plug-in that stays over budget is t
 a source goes black like a failing one (the session cues a recovery), a transition finishes as a cut, an effect
 is dropped.  ``StillLayer`` shows a frozen frame (an exit that must not render a slow scene).
 
+Two heavy scenes are never drawn at once (owner, 24 Dec: a crossfade between two fires stuttered): the old one goes
+behind a cover and is closed (``BlackoutLayer``), the new one runs unseen until it has loaded and settled, then the cover
+goes (``DarkSwitchLayer``).  The cover is black, or the screen's art on a panel that comes down and goes up again (owner,
+26 Dec: ``Cover``); going live from the art is its second half, and going back to it the first.  Which scenes are heavy is the session's to say (sessions.py ``_dips``).
+
 Scene frame rate under GPU load (owner, 15 Oct 2026): a scene source whose measured GPU cost per render is over
 ``RATE_TARGET`` of a frame period renders only every 2nd, 3rd, ... up to 8th frame (``rate_div``) and shows its last frame
 in between, so a struggling GPU drops the scene's frame rate (e.g. 15 fps in a 30 fps stream) instead of falling
@@ -63,8 +68,12 @@ RATE_TARGET = 0.7      # a scene may cost this share of a frame period per outpu
 # ... or more when the rest of the frame is not using its part (owner, 23 Dec: the log fire alone at 10.5 ms of a
 # 16.7 ms frame on the P4000 was one slow pair of renders from 30 fps, with a third of the frame idle).  What the
 # frame's other GPU work (another scene in a crossfade, a transition, effects) leaves of RATE_FRAME, up to RATE_ALONE.
-RATE_ALONE = 0.8       # the most a scene may cost, alone in its frame
-RATE_FRAME = 0.85      # the whole frame's GPU work (renderer.RENDER_BOUND: dearer than this is render-bound)
+# The two were 0.8 and 0.85 until the evening of 23 Dec (owner: "we should be opportunistic about frame rate.  Anything
+# that limits it is probably the wrong engineering approach"): work that fits its frame is drawn every frame, and what
+# in fact makes the stream late is degrade.py's to see.
+RATE_ALONE = 0.92      # the most a scene may cost, alone in its frame
+RATE_FRAME = 0.95      # the whole frame's GPU work
+RATE_FIT = 0.8         # what a scene that fits itself is told to aim at (allow_ms): under the line, not on it
 RATE_MAX_DIV = 8       # render at most this many frames apart (3.75 fps in a 30 fps stream): degrade, never refuse
 # A scene is slowed when its cost has stayed over the line for RATE_DOWN_S, or at once when it is far over it
 # (the last pair's lesser render RATE_FAR x the line).  It was slowed the moment the smoothed cost touched the line: the log fire at 180 physics
@@ -75,10 +84,14 @@ RATE_DOWN_S = 1.0
 RATE_FAR = 1.4
 RATE_UP_S = 3.0        # stream seconds the cost must stay low (with a 20% margin) before the rate comes back up
 RATE_EMA = 0.3
+RATE_SAMPLES = 24           # a scene's cost is the lower quartile of its last so many renders: a busy computer's
+#                             stalls between the scene's launches only ever add to a span, and slowing the scene does
+#                             not cure them (24 Dec: a bonfire of 12 ms of GPU work was held at 30, then 15 fps, for
+#                             the one render in twenty that read 20 ms with the processor at 100%)
 # A slowed scene tries one step faster by itself (owner, 22 Dec: "if 2 frames fail then it sticks at 30 seems idiotic").
 # The cost that brings a rate back (RATE_UP_S) is measured at the slower rate, and a scene that steps its own
 # physics covers twice the time in each render there: its cost goes up, not down, and it never came back.
-RATE_PROBE_S = 10.0        # stream seconds at a slower rate before it tries the next faster one ...
+RATE_PROBE_S = 5.0         # stream seconds at a slower rate before it tries the next faster one ...
 RATE_PROBE_MAX_S = 160.0   # ... and twice as long after each try that fails, up to this
 RATE_PROBE_OK_S = 5.0      # a try that lasts this long has worked
 RATE_PROBE_SKIP = 3        # samples left out after a try: they were measured at the slower rate
@@ -127,6 +140,8 @@ class FrameCtx:
     div: int = 1
     step: int = 1           # frame ids per output slot (2: the degradation controller's fps step, 60 -> 30)
     rate_floor: int = 1     # the degradation controller's floor under every scene's rate_div (2: every 2nd slot)
+    unseen: bool = False    # this render is not shown (DarkSwitchLayer, settling): its cost is not judged
+    through: Any = None     # the scene (layer) a cover was drawn over in this frame, its share of each pixel in the alpha (scene_alpha)
     mono: Optional[float] = None   # this frame's time on CLOCK_MONOTONIC (s; the engine's frame_mono): room clocks
 
     @property
@@ -177,7 +192,7 @@ class SourceLayer(Layer):
         self.hold: Any = None
         self.n_rendered: Optional[int] = None
         self.cost_ema: Optional[float] = None
-        self._prev_ms: Optional[float] = None       # the sample before: one spike alone never demotes
+        self._costs: list = []                      # the last RATE_SAMPLES renders' costs
         self._samples_seen = 0
         self._low_since: Optional[float] = None
         self.div_now = 1                            # what it renders at: rate_div or the controller's floor
@@ -199,24 +214,25 @@ class SourceLayer(Layer):
         if st is None or st.samples == self._samples_seen:
             return
         self._samples_seen = st.samples
-        if getattr(self.source, "long_frames", 0) > 0 or getattr(self.source, "fitting", False):
+        if getattr(self.source, "long_frames", 0) > 0 or getattr(self.source, "fitting", False) \
+                or getattr(fc, "unseen", False):
             # the scene said it is making itself again (a change of fireplace: one long frame, then some dear
             # ones while its picture is traced; guard.py takes the long one): none of that is its running cost.
             # 23 Dec: each change of the fire's zoom left the scene at 20 fps and the stream at 30.
             # (or it is measuring itself: log_fire's first renders at a rate above the one it will keep, to learn
             # what a physics step costs on this card; 23 Dec, night: they put a fresh fire at 30 fps for 10 s)
-            self._prev_ms = None
+            self._costs = []
             return
         if self._skip > 0:
             self._skip -= 1
             return
         cost = max(float(getattr(st, "cpu_ms", 0.0) or 0.0), float(getattr(st, "gpu_bound_ms", 0.0) or 0.0))
-        if self._prev_ms is None:                   # a first sample (a scene's, a try's) decides nothing by itself
-            self._prev_ms = cost
+        self._costs = [*self._costs[-(RATE_SAMPLES - 1):], cost]
+        if len(self._costs) < RATE_SAMPLES // 2:    # a scene's or a try's first few cannot be told from a held-up PC
             return
-        ms, self._prev_ms = min(cost, self._prev_ms), cost
-        # the lesser of two in a row (a lone spike is a busy host, not the scene), smoothed both ways: a scene
-        # is slowed when its cost stays over the line, not by one pair of slow renders (it was up at once)
+        ms = sorted(self._costs)[(len(self._costs) - 1) // 4]
+        # the lower quartile of the last renders smoothed: a scene is slowed when
+        # its cost stays over the line, not by some slow renders (it was up at once)
         self.cost_ema = ms if self.cost_ema is None else self.cost_ema + RATE_EMA * (ms - self.cost_ema)
         period = 1000.0 * max(1, getattr(fc, "step", 1)) / fc.fps               # an output slot
         per = RATE_TARGET * period
@@ -229,7 +245,9 @@ class SourceLayer(Layer):
             self._others = oth if self._others is None else self._others + RATE_EMA * (oth - self._others)
             per = min(max(RATE_FRAME * period - self._others, per), RATE_ALONE * period)
         try:                                        # the scene may fit itself to these (log_fire: its physics steps)
-            self.source.allow_ms, self.source.cost_ms = per, self.cost_ema
+            # (of the stream's full-rate frame, whatever it is shown at now: told of the double period at 30 fps, the
+            # log fire filled it with physics steps and could not get back to 60; 24 Dec)
+            self.source.allow_ms, self.source.cost_ms = min(per, RATE_FIT * 1000.0 / fc.fps), self.cost_ema
         except Exception:
             pass
         want = min(RATE_MAX_DIV, max(1, math.ceil(self.cost_ema / per)))
@@ -265,7 +283,7 @@ class SourceLayer(Layer):
                     # the try: one step faster, judged on renders made at that rate alone
                     self._set_rate(self.rate_div - 1, fc, why="trying a faster rate")
                     self._probe_at = self._held_since = fc.t
-                    self.cost_ema = self._prev_ms = None
+                    self.cost_ema, self._costs = None, []
                     self._skip = RATE_PROBE_SKIP
 
     def _set_rate(self, div: int, fc: FrameCtx, why: str = "") -> None:
@@ -289,18 +307,7 @@ class SourceLayer(Layer):
             fc.held += 1
             fc.div = max(fc.div, div)
             return
-        mod = getattr(self.source, "modulation", None)
-        mono = getattr(fc, "mono", None)
-        if self.t0_mono is not None and mono is not None:
-            t_local, dt = self._room_clock(mono, mod)
-        else:
-            t_local = fc.t - self.t0
-            dt = 0.0 if self.last_t is None else max(0.0, t_local - self.last_t)
-            self.last_t = t_local
-            if mod is not None:
-                dt = mod.scale_dt(dt)
-                self.scene_t += dt
-                t_local = self.scene_t
+        t_local, dt = self._times(fc)
         if self.failed:
             fc.ops.fill(out, (0, 0, 0))
             return
@@ -328,6 +335,27 @@ class SourceLayer(Layer):
         fc.div = max(fc.div, div)
         if dst is not out:
             fc.ops.copy(dst, out)
+
+    def _times(self, fc: FrameCtx) -> tuple[float, float]:
+        """(t_local, dt) of the scene at this frame: its clock moves on."""
+        mod = getattr(self.source, "modulation", None)
+        mono = getattr(fc, "mono", None)
+        if self.t0_mono is not None and mono is not None:
+            return self._room_clock(mono, mod)
+        t_local = fc.t - self.t0
+        dt = 0.0 if self.last_t is None else max(0.0, t_local - self.last_t)
+        self.last_t = t_local
+        if mod is not None:
+            dt = mod.scale_dt(dt)
+            self.scene_t += dt
+            t_local = self.scene_t
+        return t_local, dt
+
+    def advance(self, fc: FrameCtx) -> int:
+        """This frame of a scene whose own video is being sent on (direct.py): everything but the drawing. -> the number
+        of the picture that is due."""
+        self.n_rendered = fc.n
+        return self.source.advance(self._times(fc)[1])
 
     def _room_clock(self, mono: float, mod: Any) -> tuple[float, float]:
         """(t_local, dt) on the room's scene clock at this frame (``mono``): the time since the room's moment, back by
@@ -443,7 +471,12 @@ class TransitionLayer(Layer):
             else:
                 tok = fc.timer.begin(self, "transition", self.transition) if fc.timer is not None else None
                 try:
-                    self.transition.render(pe, buf_a, buf_b, out)
+                    if self.kind == "out" and getattr(self.transition, "covers", False):
+                        self.transition.render(1.0 - pe, buf_b, buf_a, out)      # the picture comes back over the scene
+                    else:
+                        self.transition.render(pe, buf_a, buf_b, out)
+                    if getattr(self.transition, "scene_alpha", False):
+                        fc.through = self.a if self.kind == "out" else self.b
                 except Exception as e:     # C.1: a failing transition becomes a crossfade
                     self.failed = True
                     fc.ops.crossfade(buf_a, buf_b, out, pe)
@@ -501,6 +534,240 @@ class TransitionLayer(Layer):
     def describe(self) -> Any:
         return {"transition": getattr(self.transition, "name", "?"), "kind": self.kind, "tid": self.tid,
                 "a": self.a.describe(), "b": self.b.describe()}
+
+
+DIP_OUT_S = 0.6             # the old scene's fade to black
+DIP_UP_S = 1.2              # the new scene's fade up
+DIP_SETTLE_S = (0.25, 1.5)  # the new scene runs unseen at least / at most this long before it fades up
+LOAD_HOLD_S = 90.0          # ... after it has loaded, for at most this long: then it shows its own loading state
+COVER_DOWN, COVER_UP = 0.6, 0.7      # between two scenes a cover is quick: these shares of its transition's duration
+
+
+class Black:
+    """What stands before a scene while the next one is made ready behind it: black, and a fade there and back."""
+    down_s, up_s = DIP_OUT_S, DIP_UP_S
+
+    def draw(self, fc: FrameCtx, scene: Optional[Layer], out: Any, p: float) -> None:
+        """``p``: 0 = all cover, 1 = all scene."""
+        if scene is None or p <= 0.0:
+            fc.ops.fill(out, (0, 0, 0))
+        else:
+            _from_black(fc, scene, out, p)
+
+    def moves(self, fc: FrameCtx, way: str) -> None:
+        """It begins to come "down" over a scene or go "up" from it on this frame."""
+
+    def close(self, fc: FrameCtx) -> None:
+        pass
+
+
+class Cover(Black):
+    """The same with a picture in place of black (the screen's art) and a transition that ``covers`` (plugins/base.py): played
+    forwards it takes the picture away from the scene, backwards it puts it there."""
+
+    def __init__(self, picture: Layer, transition: Any, down: float = 1.0, up: float = 1.0, own: bool = True,
+                 say: Optional[Callable[[str, float, float, Any], None]] = None):
+        self.picture, self.transition, self.own = picture, transition, own
+        self.say = say                      # (way, pts, seconds, transition): told as it begins to move
+        self.down_s, self.up_s = down * float(transition.duration_s), up * float(transition.duration_s)
+        self.failed = False
+
+    def moves(self, fc: FrameCtx, way: str) -> None:
+        if self.say is not None:
+            self.say(way, fc.t, self.down_s if way == "down" else self.up_s, self.transition)
+
+    def draw(self, fc: FrameCtx, scene: Optional[Layer], out: Any, p: float) -> None:
+        if scene is None or p <= 0.0:
+            self.picture.render(fc, out)
+            return
+        art, buf = fc.pool.acquire(), fc.pool.acquire()
+        try:
+            self.picture.render(fc, art)
+            scene.render(fc, buf)
+            pe = ease(self.transition.easing, p)
+            if not self.failed:
+                try:
+                    self.transition.render(pe, art, buf, out)
+                    if getattr(self.transition, "scene_alpha", False):
+                        fc.through = scene
+                    return
+                except Exception as e:                       # noqa: BLE001 - C.1: a failing transition becomes a crossfade
+                    self.failed = True
+                    fc.failed("transition", self.transition, e, "crossfade")
+            fc.ops.crossfade(art, buf, out, pe)
+        finally:
+            fc.pool.release(art)
+            fc.pool.release(buf)
+
+    def close(self, fc: FrameCtx) -> None:
+        self.picture.close(fc)
+        if self.own:
+            fc.retire(self.transition)
+
+
+class BlackoutLayer(Layer):
+    """``a`` going behind the cover (to black, or its ``Cover``); once it is all hidden (``dark``) ``a`` is closed (its GPU
+    memory goes back) and the cover stays."""
+    switching = True        # (a scene switch is under way: the degradation controller waits)
+
+    def __init__(self, a: Optional[Layer], n_start: int, fade_s: Optional[float] = None, cover: Optional[Black] = None):
+        self.a: Optional[Layer] = a
+        self.cover = cover or Black()
+        self.n_start = n_start
+        self.fade_s = self.cover.down_s if fade_s is None else fade_s
+        self.dark = False
+        self.moving = False
+
+    def give_cover(self) -> Black:
+        """The cover, for the switch that follows (it closes it)."""
+        c, self.cover = self.cover, Black()
+        return c
+
+    def render(self, fc: FrameCtx, out: Any) -> None:
+        frames = self.fade_s * fc.fps
+        p = 1.0 if frames <= 0 else (fc.n - self.n_start) / frames
+        if self.a is None or self.dark or p >= 1.0:
+            self.dark = True
+            self.cover.draw(fc, None, out, 0.0)
+        elif p <= 0.0:
+            self.a.render(fc, out)
+        else:
+            if not self.moving:
+                self.moving = True
+                self.cover.moves(fc, "down")
+            self.cover.draw(fc, self.a, out, 1.0 - p)
+
+    def collapse(self, fc: FrameCtx) -> Layer:
+        if self.a is not None:
+            if self.dark:
+                a, self.a = self.a, None
+                a.close(fc)
+            else:
+                self.a = self.a.collapse(fc)
+        return self
+
+    def close(self, fc: FrameCtx) -> None:
+        a, self.a = self.a, None
+        if a is not None:
+            a.close(fc)
+        self.give_cover().close(fc)
+
+    def walk(self) -> Iterator[Layer]:
+        yield self
+        if self.a is not None:
+            yield from self.a.walk()
+
+    def describe(self) -> Any:
+        name = "cover" if isinstance(self.cover, Cover) else "black"
+        return name if self.a is None else {f"to {name}": self.a.describe()}
+
+
+def _from_black(fc: FrameCtx, layer: Layer, out: Any, p: float) -> None:
+    """``layer`` at ``p`` (0 black, 1 itself)."""
+    black, buf = fc.pool.acquire(), fc.pool.acquire()
+    try:
+        layer.render(fc, buf)
+        fc.ops.fill(black, (0, 0, 0))
+        fc.ops.crossfade(black, buf, out, p)
+    finally:
+        fc.pool.release(black)
+        fc.pool.release(buf)
+
+
+def hide(a: Layer, n_start: int, cover: Optional[Black] = None) -> BlackoutLayer:
+    """``a`` going behind ``cover``; one that is hidden already stays behind its own."""
+    if getattr(a, "dark", False):
+        return BlackoutLayer(a, n_start, 0.0, a.give_cover() if hasattr(a, "give_cover") else None)
+    return BlackoutLayer(a, n_start, None, cover)
+
+
+class DarkSwitchLayer(TransitionLayer):
+    """From one heavy scene to another behind a cover (black, or a picture: ``Cover``): ``a`` is hidden and closed, ``b`` runs
+    unseen until it has loaded and settled, then the cover goes.  The two are never rendered in the same frame.
+    (``transition`` is not played.)"""
+
+    def __init__(self, a: Layer, b: Layer, transition: Any, n_start: int, *, kind: str, tid: int, notify: Notify):
+        if not isinstance(a, BlackoutLayer):
+            a = hide(a, n_start)
+        super().__init__(a, b, transition, n_start, kind=kind, tid=tid, notify=notify)
+        self.n_dark: Optional[int] = None           # b's first (unseen) frame
+        self.n_loaded: Optional[int] = None         # ... and the first one it had loaded in
+        self.n_up: Optional[int] = None             # where the cover begins to go
+
+    @property
+    def switching(self) -> bool:
+        return not self.done
+
+    @property
+    def dark(self) -> bool:
+        return self.a.dark and self.n_up is None
+
+    def give_cover(self) -> Black:
+        return self.a.give_cover()
+
+    def _cover(self, on: bool) -> None:
+        for layer in self.b.walk():
+            if (src := getattr(layer, "source", None)) is not None:
+                src.covered = on
+
+    def _loading(self) -> Any:
+        """The scene behind the cover that is still loading (it says so itself), if one is."""
+        return next((src for layer in self.b.walk() if (src := getattr(layer, "source", None)) is not None
+                     and not getattr(layer, "failed", False) and getattr(src, "loading_now", False)), None)
+
+    def _settled(self) -> bool:
+        for layer in self.b.walk():
+            src = getattr(layer, "source", None)
+            if src is not None and not getattr(layer, "failed", False) \
+                    and (getattr(src, "long_frames", 0) > 0 or getattr(src, "fitting", False)):
+                return False
+        return True
+
+    def render(self, fc: FrameCtx, out: Any) -> None:
+        if not self.started:
+            self.started = True
+            self.notify(self.kind, "started", fc.t, self.tid, False)
+        if self.done:
+            self.b.render(fc, out)
+            return
+        if not self.a.dark:
+            self.a.render(fc, out)
+            return
+        if self.n_up is None:
+            if self.n_dark is None:
+                self.n_dark = fc.n
+            buf = fc.pool.acquire()
+            self._cover(True)
+            fc.unseen = True
+            try:
+                self.b.render(fc, buf)
+            finally:
+                fc.unseen = False
+                fc.pool.release(buf)
+            self.a.cover.draw(fc, None, out, 0.0)
+            ran, src = (fc.n - self.n_dark) / fc.fps, self._loading()
+            if src is not None and ran < LOAD_HOLD_S:
+                self.n_loaded = None
+                try:
+                    src.loading_sign(out)
+                except Exception:                            # noqa: BLE001 - a sign, no more
+                    log.exception("the loading sign could not be drawn")
+                return
+            self.n_loaded = fc.n if self.n_loaded is None else self.n_loaded
+            ran = (fc.n - self.n_loaded) / fc.fps
+            if ran >= DIP_SETTLE_S[1] or (ran >= DIP_SETTLE_S[0] and self._settled()):
+                self.n_up = fc.n
+                self._cover(False)
+                self.a.cover.moves(fc, "up")
+            return
+        p = (fc.n - self.n_up) / max(1.0, self.a.cover.up_s * fc.fps)
+        if p < 1.0:
+            self.a.cover.draw(fc, self.b, out, p)
+            return
+        self.b.render(fc, out)
+        self.done = True
+        self.done_pts = fc.t
+        self.notify(self.kind, "done", fc.t, self.tid, False)
 
 
 class StillLayer(Layer):

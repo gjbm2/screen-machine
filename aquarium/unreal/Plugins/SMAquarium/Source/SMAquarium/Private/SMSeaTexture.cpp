@@ -7,7 +7,7 @@
 class FSMSeaTextureResource : public FTextureResource
 {
 public:
-	FSMSeaTextureResource(const USMSeaTexture& Owner) : Reference(Owner.TextureReference.TextureReferenceRHI), Map(Owner.Map)
+	FSMSeaTextureResource(const USMSeaTexture& Owner) : Map(Owner.Map)
 	{
 		bSRGB = false;
 		bIgnoreGammaConversions = true;
@@ -18,7 +18,11 @@ public:
 		TextureRHI = SMSea::GetMap(Map);
 		// the surface is seen almost edge on
 		SamplerStateRHI = GetOrCreateSamplerState(FSamplerStateInitializerRHI(SF_AnisotropicLinear, AM_Wrap, AM_Wrap, AM_Wrap, 0, 8));
-		RHICmdList.UpdateTextureReference(Reference, TextureRHI);
+		// what materials read. UTexture::UpdateResource hands it over just before this; when the resource is made it is not there yet
+		if (ensure(TextureReferenceRHI.IsValid()))
+		{
+			RHICmdList.UpdateTextureReference(TextureReferenceRHI, TextureRHI);
+		}
 		SMSea::CountUsers(1);
 		bCounted = true;
 	}
@@ -30,14 +34,17 @@ public:
 			SMSea::CountUsers(-1);
 			bCounted = false;
 		}
+		if (TextureReferenceRHI.IsValid())
+		{
+			RHIClearTextureReference(TextureReferenceRHI);
+		}
 		FTextureResource::ReleaseRHI();
 	}
 
 	virtual uint32 GetSizeX() const override { return TextureRHI ? TextureRHI->GetSizeX() : 1; }
-	virtual uint32 GetSizeY() const override { return GetSizeX(); }
+	virtual uint32 GetSizeY() const override { return TextureRHI ? TextureRHI->GetSizeY() : 1; }
 
 private:
-	FTextureReferenceRHIRef Reference;
 	ESMSeaMap Map;
 	bool bCounted = false;
 };
@@ -59,6 +66,11 @@ FTextureResource* USMSeaTexture::CreateResource()
 float USMSeaTexture::GetSurfaceWidth() const
 {
 	return float(SMSea::GetSize(Map).X);
+}
+
+float USMSeaTexture::GetSurfaceHeight() const
+{
+	return float(SMSea::GetHeight(Map));
 }
 
 uint32 USMSeaTexture::GetSurfaceArraySize() const

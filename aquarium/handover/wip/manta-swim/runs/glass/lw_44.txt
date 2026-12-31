@@ -1,0 +1,4 @@
+seed 44, 240 s: clean | nearest wall 0.38 1.15 | past the glass at most -0.105 | nearest skins (0.364, 'manta1', 'lap', 'manta0', 'lap', 164.8) | nearest ledge (0.299, 'manta1', 'climb', 'ledge 0', 219.2) | wall rule 0.0 %, lean over 25 27 % | sweeps (manta, s, m) [] | never begun []
+  seconds (both mantas): {}
+  stops near the glass, seconds: {}
+  wishes: refused by the world {'bank': 8, 'sweep': 10, 'climb': 1} | 

@@ -1,0 +1,3 @@
+1 0:cruise0(z-9) 1:glass0(z-9) 58:cruise0(z-1) 83:breathe0(z-2) 98:breathe1(z-9) 100:breathe2(z-10) 105:cruise0(z-14) 164:rest0(z-4) 183:rest1(z-8) 195:rest2(z-8)
+2 0:cruise0(z-10) 123:breathe0(z-3) 128:breathe1(z-5) 130:breathe2(z-6) 135:cruise0(z-10) 137:glass0(z-11) 206:cruise0(z-1)
+3 0:cruise0(z-2) 18:breathe0(z-5) 27:breathe1(z-11) 30:breathe2(z-12) 35:cruise0(z-16) 71:glass0(z-4) 132:cruise0(z-12) 195:breathe0(z-7) 212:breathe1(z-10) 214:breathe2(z-12) 220:cruise0(z-16) 220:rest0(z-16)

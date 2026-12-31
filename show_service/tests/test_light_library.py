@@ -154,7 +154,8 @@ def test_the_draws_take_the_stars_and_a_plain_catalogue_takes_none(tmp_path):
     assert name == fav and "your 5 stars; " in why
     only = {**group, "scenes_for": ["laser"], "caps": ["colour", "macro", "shutter"]}
     rest = [n for n in c.pool_for(only, rest=True)]
-    r2 = ls.Catalogue(ratings=_rated(tmp_path, {f"light/{n}": {"reject": True} for n in rest}))
+    (tmp_path / "rest").mkdir()                              # its own file: c looks at its stars again after a second
+    r2 = ls.Catalogue(ratings=_rated(tmp_path / "rest", {f"light/{n}": {"reject": True} for n in rest}))
     r2.poll()
     assert r2.pick_for(only, None, None, _Rng(), rest=True)[0] in rest             # ...unless nothing else fits
     for i in range(40):                                                            # effects and transitions too

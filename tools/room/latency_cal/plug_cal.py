@@ -570,4 +570,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("plug_cal")          # it measures a real plug (smconfig/devices.py)
     main()

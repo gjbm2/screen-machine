@@ -9,6 +9,8 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
+   "settings": {},
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -47,6 +49,8 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
+   "settings": {},
    "state": {
     "page": {
      "vj.timed_reload": true

@@ -46,7 +46,7 @@ capabilities:
   live: true
   show: true
   dot: true
-  aquarium: false
+  aquarium: true     # docs/AQUARIUM.md
   dmx: true
   hue: true
   rf: true
@@ -74,6 +74,7 @@ kiosk:
 host:
   fonts_dir: /mnt/c/Windows/Fonts
   windows_python: /mnt/c/Windows/py.exe
+  unreal_python: /mnt/c/Windows/py.exe   # aquarium/tools: talks to the running Unreal session
   karaoke_python: ~/.venvs/sm-karaoke/bin/python   # torch (cu128) + audio-separator + yt-dlp: docs/KARAOKE.md
   # The careful pass over lyrics has a lane on each of these GPUs, at 70% of it (owner, 3 Dec: "throttle it to 70% of
   # gpu and spread it over the two gpus"): GPU 1 (the Quadro P4000, north's renderer) and GPU 0 (the RTX 4060: south's
@@ -83,4 +84,9 @@ host:
   karaoke_careful_gpu: [1, 0]
   karaoke_careful_python: ~/.venvs/sm-karaoke-cu126/bin/python
   karaoke_js_runtime: node:/home/gjbm2/.nvm/versions/node/v22.21.0/bin/node   # yt-dlp's YouTube JS runtime
+  # The aquarium (docs/AQUARIUM.md, aquarium/README.md): the Windows-side working copy (built assets, renders, the
+  # Unreal project; outside git), its Python, and the Unreal engine install (5.9.0).
+  aquarium_workspace: /mnt/c/Users/Greg/sm-aquarium
+  aquarium_python: ~/.venvs/sm-aquarium/bin/python
+  unreal_engine: /mnt/c/Users/Greg/sm-aquarium/engines/UE_5.9   # copied from the laptop, 23 Dec
   piano_audition_dir: "/mnt/c/Users/Greg/Music/Piano audition"

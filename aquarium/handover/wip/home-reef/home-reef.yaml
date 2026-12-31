@@ -1,0 +1,38 @@
+# BETA (owner, 25 Dec 20:40: "publish them as BETA while you're actively working on them"). Still being built: wip/home-reef/.
+#
+# Published, exactly (publish --only, by the lead): Content/Aquarium/HomeReef Content/Aquarium/TankShell
+#   Content/Aquarium/HomeReef: the level HomeReef.umap (last built 25 Dec about 21:12, a build takes 27 s; the level the service opens, south-screen, no animals), every mesh
+#   (37 + the fish's far levels), map, material and instance below it, T_HomeReef_Points, Seq_HomeReef, and Shell/ (the tanks' instances of the shell's
+#   materials). Content/Aquarium/TankShell: the shell's shared parent materials and MPC_TankShell (rebuilt 25 Dec 20:23 by the shell's job 25-202303).
+#   The plug-in's SMPointsTexture (the jellies' day build) must be in the slot's Plugins: materials() refused to build without it, and it built.
+#   Repo files the service runs from the working tree (no publish): aquarium/service/world/home_reef.py, home_reef_core.py, home_reef_crown.py, aquarium/scene/home-reef.json.
+#   Checked in Unreal by run 7 (25 Dec, wip/home-reef/engine.md): bring (all 37 meshes, stones cut to 25-40k), materials, both TVs' levels and stills, live ("ready").
+#   Looked at for breakage only. Chooser: <workspace>/review/home-reef-v1/chooser.jpg (south).
+#
+# A first record of the home reef for the scene switch (aquarium/exhibits/README.md). NOT in aquarium/exhibits/ yet: it goes there, unchanged, when the
+# reef's lead publishes the view (run 5's brief). Two home tanks (aquarium/handover/home-reef.md): each TV the front glass of its own tank, seen by
+# somebody standing in front of it. Its world reads only the repo's own scene file (aquarium/scene/home-reef.json), so it has no files of its own in the slot.
+#
+# What the view needs published (each path from the repo's root; the workspace is aquarium.tools.common.workspace):
+#   the world, run by the service:
+#     aquarium/service/world/home_reef.py, home_reef_core.py, home_reef_crown.py        (and the shared ones they import: base, life, fins, swim, solids, flow, tanks, tank_shell)
+#     aquarium/scene/home-reef.json
+#   the engine (aquarium/tools/scene_still.py copies these into the project by itself):
+#     aquarium/unreal/Python/aq_home_reef.py                                            (on aq_scene, aq_scene_fish, aq_tank_shell, aq_level, aq_lib)
+#     aquarium/unreal/Shaders/home_reef_fingers_move.hlsl, home_reef_seahorse_move.hlsl, home_reef_shrimp_move.hlsl
+#     aquarium/unreal/Shaders/fins_move.hlsl, fish_skin.hlsl, fins_tank_water.hlsl, tank_shell*.hlsl   (shared)
+#   the assets, <workspace>/assets/home-reef/ (home_reef_shapes export, home_reef_engine shell and moment):
+#     home-reef.json (the import rows and numbers), tank_shell.json, home-reef-shapes.json, home-reef-anemone-fingers.json,
+#     SM_HomeReef_*.glb (43 files, 37 meshes and the fish's 6 far levels: rocks A-I, rubble A-F, fans A-D, weed A-C, Hammer, Polyps, Stagshorn, Torch, AnemoneA/B, AnemoneFoot(_v1),
+#       Clown/Tang/Mandarin with _L1/_L2, Shrimp, Seahorse(_v1, _v2)),
+#     T_HomeReef_Anemone_BC.png, T_HomeReef_Clown/Tang/Mandarin_BC/_N/_ORM.png, T_HomeReef_PointsStill.exr (stills only), moment.json (stills only)
+#   in the Unreal project, made by materials(): /Game/Aquarium/HomeReef/ (its materials, T_HomeReef_Points, the level HomeReef)
+map: /Game/Aquarium/HomeReef/HomeReef
+label: the home reef tanks
+world: aquarium.service.world.home_reef:World
+cast: aquarium.service.world.home_reef:Cast
+events: aquarium.service.world.home_reef:EVENTS
+scale: 1.0
+eye_back: 1.5
+eye_drop: 0.065
+eye_strength: 0.0

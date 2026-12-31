@@ -13,6 +13,85 @@ left as written: where the two disagree, the PC22 section is right.** The job is
 judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
 about it, is the first section below.)
 
+## PC22, 24 Dec: the frame rate, and switching between heavy scenes (state at the PC's restart, 19:20)
+
+Done, pushed and live; nothing half finished.
+- **Switching heavy scenes** goes through black: fade out, build the new one alone, fade up (e117a2b6a). A scene is heavy
+  if it says so (`heavy = True`) or takes over half a frame on its card. The next fire's logs are laid beforehand
+  (6fdc8ccb5).
+- **60 fps on the P4000.** The bonfire was at 15-30 because two controllers (`layers.py` the scene's own rate,
+  `degrade.py` the stream's) each took the busy PC's stalls for the scene's cost. Both now go by what a frame typically
+  takes. Bonfire 20 -> 58.7 new frames a second; victorian, palace, stove and hanging 58-59; two bonfires at once, one a
+  card, 57-60 for a minute.
+- `guard.py`: one frame the PC itself held up (swapping: 4.6-9.6 s) no longer stops the fire; two in a row do. Tested in
+  pytest, not yet seen live.
+
+Known limit: the fire takes about 14 of the 16.7 ms on the P4000, so another program on that card (Unreal, 15-31 % in
+bursts) puts it to 30 until it stops.
+
+Next, if picked up: the hearth (`log-fire`) has no reading by itself (56.5 seen beside a bonfire on the other card);
+then the fire's cost on the P4000, for some room to spare (64 kernel launches and about 3 ms of Python a frame).
+Measuring tools: `~/.local/state/screen-machine/log-fire-wip/tools-24dec/` (`fpswatch.py <screen> <seconds>`,
+`watch2.py`, `seeds.py`, `kab.py`).
+
+## PC22, 23-24 Dec, midnight: flames that sank in the first minutes
+
+The owner: "devtest-r is dipping down rather tha lot... weird". It was neither the card nor the physics rate (120 and
+240 steps give the same fires): how the logs lie decides it.
+- **A wall of logs.** The Victorian, stove and great hall were laid with every log square across the front. The gas was
+  there, but the flames got out thin at the ends and the room went dark. Their top tier is now criss-cross and the small
+  grates' front log slimmer. New logs go on at an angle, the other way from the last (`_new_log_pose`); before, one that
+  did not fit straight across was turned square, which made the wall again (`fp_fit`).
+- **The governor goes by the wood's gas** (`GOV_GAS`), from lighting on. It went by the flames' height, learnt over the
+  first ten minutes: nothing helped a fire in that time, and one tall thin tongue passed for a full fire.
+- **The push sets how fast the wood burns, not the gas drawn into the flames** (`DRAW_*`). The flames' share of the
+  picture goes as about the 2.7th power of the gas, so pushing both made a flare of every log that caught.
+- **A log sooner:** a log that will not catch keeps the next off for 5.5 minutes, not 15, when the fire is short of gas
+  (`COLD_LOG_S`); a pile may stand 2.9 logs high, not 2.2 (`TALL`); a log is asked for at a third of the wood.
+- **The gate** also burns the first five minutes of four more starts (`openings.py`), and takes in the stove and hanging.
+  Two runs of one seed differ (the logs land differently), so a single pass or fail says little: look at the pictures too.
+
+## PC22, 23 Dec, evening: the surround lit live, and photographed surfaces
+
+The owner, 23 Dec: "It's like the fire is real and everytthing else is from a video game 10 years ago"; "generally
+shadow mapping doesn't map physical sense"; "great hall walls ... lit too evenly"; "grouting in palace too smooth";
+"floor of hearth is also completely flat". Where this and the sections below disagree, this one is right.
+
+- **What is built round the fire is lit live, pixel by pixel.** The pre-pass keeps how each pixel's surface faces, its
+  roughness, polish, depth and what its own relief lets in (`g6`, `pk6`). `lf_comp` sums the live flame sources over it,
+  matt and polished (GGX), times what `lf_lv1` found is seen of them. The baked light of the flames' places is used by
+  the logs, the meter and the 4K detail layer only. (The "spot light" up the palace's front was a baked source.)
+- **Bounce light** is traced, not guessed: `lf_gi0` (256 rays a cell, a few a frame after set-up), `lf_gi1` (smoothed),
+  `lf_gi2` (each frame, by the flames' left, middle and right). It replaced the second whole pre-pass (`lv_gi`).
+- **The embers are three lights**, each with its own shadows, weighted as the flames over them move: the stripes a
+  grate throws on the floor shift.
+- **Scans.** Brick, firebrick, dressed stone, flags, plaster, burnt ground, the ring's stones, travertine and walnut
+  are scans from Poly Haven and ambientCG (both CC0) in `stream_service/plugins/sources/log_fire_scans/`: colour, normals, height, roughness. Their own relief
+  shades them towards the fire. `SCAN_USE` says which goes where, its tint, offset and size; changing it needs no
+  kernel compile. `stream_service/tools/fire/make_scans.py` packs them from the downloads. Iron, marble, tiles,
+  other wood and slate are still worked out by formula.
+- **The exposure** no longer squeezes near against far (`SURR_KNEE` 1.6, was 0.30); the brick hearth's toe is 0.10.
+- **Rims.** A pixel half on one built surface and half on another takes each one's colour by the light it has.
+- **The hanging fireplace's room** (owner, 23 Dec: "backdrop of hanging fireplace is a featureless nothingburger";
+  "don't include a visible window"; "a corner of a nicely decorated luxury room, with attractive high end finish
+  surfaces, NOT flat"): fluted travertine behind the fire, walnut slats on the wall beside it, brass let into the
+  stone. The flutes and slats are real depth (`rib`, `rib_vis`: the eye's ray is followed into them, and they shade
+  themselves). A brass lamp on the slats throws light up and down; two ceiling spots wash the stone. `lamps` in the
+  fireplace's entry says where each is, how bright and how wide its beam, and needs no kernel compile. A room with
+  lamps has warm room light (d4[2] below 0 tells `lf_comp`). The wall beside the corner is `of_right`.
+- **The stove and the great hall** (owner, 23 Dec: "the stove surround is a bit dark and the stone surround of the great
+  hall is a bit cave-like"; the rest "ok"): a ceiling light stands before the stove, and its `room` has a `brightest` of
+  its own; the hall is sawn limestone in courses (`floor_tiles_02`, its joints cut deeper: `DEEPER` in make_scans.py).
+- **Two screens in one room are a pair** (owner, 23 Dec: "the fireplaces probably need to be h-flipped ... one of them"):
+  the left one (`mirrored`: by the Room map, else rooms.json's order) is written out mirrored by the last kernel, at no
+  cost (`_mirror_src`: a small module of its own, so the big kernels stay the same ones).
+- **A slice of gas or smoke thins out over its last 2 cm to the ground** (it was cut off there: a hard pale line under
+  the front log). `lf_comp` is 3.2 ms on an idle P4000; reading its lights once a block, or leaving out the faint ones,
+  made it slower.
+- **Judge a still settled.** The exposure takes 20 s (`SURR_ADAPT_S`) to come up; a picture two seconds in is too dark.
+- **Loading.** A fireplace loads only the scans it shows (`_scans_for`; 45 MB each on the GPU), four at a time. All of
+  them one after another took 6 s in the render loop, whose limit is 10 s.
+
 ## PC22, 23 Dec, night: live shadows, hearth brick, the budget at 180, the stove and the hanging fireplace
 
 The owner left the console at about 01:00 and asked for the shadows, real brick and the budget ("go at it hammer and
@@ -391,8 +470,10 @@ Then finsbury's mode is yours to make right. What is known about the one in git:
    do not know about a fireplace's cheeks, canopy or bars. A new log arrives straight down with nothing carrying
    it (the owner: an animation "if needed later"). Heat between logs reaches 4 cm; the ember bed's reaches further
    (`F_BEDR`). The `embers` setting does nothing in the two grates. A thin blue line can show along log edges.
-   Log edges are stepped at less than full render scale. True HDR or wide gamut would be a change to the encoder
-   and the page, not the scene.
+   Log edges are stepped at less than full render scale. (HDR: done 27 Dec. `lf_comp`
+   writes beside the SDR picture a map of how much more light each pixel has (`plugins/_lib/hdr_light.py`), and
+   `stream_service/hdr_out.py` puts the two together in the renderer's own HDR stream: flames and embers up to about
+   1,000 nits, also under the FPS badge. A change to `lf_comp` or the map compiles for 75 to 100 s for each fireplace on each card.)
 7. Laptop timings after 19:09:31 on 21 Dec are worthless: from then its GPU was under the laptop's own power cap
    (12 to 20 W, 180 to 500 MHz; 50 W and 2700 MHz before), with its battery at 9%. That is the laptop, not the
    fire: the fire then alternated between 10 ms a render and 300 to 480 ms, and the renderer between 30 and

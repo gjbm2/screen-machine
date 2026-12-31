@@ -1,0 +1,47 @@
+builder_cpu: paused, the machine is needed (slot 7)
+  pressed:  5 at  63 s, lap near 0 x +11.0 z -6.9 in  -18 bank -40 walled 1.0 u 0.62
+  pressed:  5 at  66 s, lap near 1 x +11.1 z -9.1 in  -48 bank -59 walled 1.0 u 0.59
+  pressed:  5 at  73 s, lap near 1 x +11.2 z -12.9 in  -67 bank -37 walled 1.0 u 0.57
+  pressed:  7 at  76 s, sweep near 0 x +7.7 z -0.8 in  +42 bank -51 walled 1.0 u 0.63
+  pressed:  5 at  78 s, lap near 1 x +11.0 z -13.6 in  -45 bank -20 walled 1.0 u 0.19
+  pressed:  5 at  80 s, lap near 1 x +10.9 z -13.4 in  -13 bank -36 walled 1.0 u 0.05
+  pressed:  5 at  83 s, lap near 1 x +11.0 z -13.5 in   +5 bank -42 walled 1.0 u 0.08
+  pressed:  5 at  90 s, lap near 1 x +11.1 z -13.6 in  -26 bank +24 walled 1.0 u 0.18
+  pressed:  5 at  93 s, lap near 1 x +11.0 z -13.9 in  -40 bank +40 walled 1.0 u 0.17
+  pressed:  5 at  95 s, lap near 1 x +10.8 z -14.4 in  -45 bank +18 walled 1.0 u 0.08
+  pressed:  5 at 103 s, lap near 1 x +10.5 z -15.6 in  -50 bank -17 walled 1.0 u 0.22
+  pressed:  5 at 105 s, lap near 1 x +10.5 z -16.5 in  -67 bank -23 walled 1.0 u 0.39
+ 2 2.4m from   8 s: x -4.5 z -2.3 in +32 |  5.0 s | LAY OVER 49 deg, belly 1.73 m off, at x -7.6 | nearest skin 0.74 m (bank +49, x -7.6) | wall 1.0
+ 7 2.4m from   9 s: x +2.1 z -2.5 in +29 |  5.0 s | LAY OVER 51 deg, belly 2.54 m off, at x +5.2 | nearest skin 1.30 m (bank -18, x +2.1) | wall 0.0
+10 2.4m from  10 s: x -2.1 z -1.5 in +34 |  5.0 s | LAY OVER 56 deg, belly 1.38 m off, at x -2.4 | nearest skin 0.64 m (bank +47, x -2.1) | wall 1.0
+ 0 3.0m from  11 s: x +1.6 z -2.4 in +34 |  5.0 s | LAY OVER 55 deg, belly 4.01 m off, at x -2.5 | nearest skin 1.13 m (bank +50, x +1.6) | wall 0.4
+ 8 3.0m from  13 s: x +2.0 z -2.9 in +34 |  5.0 s | LAY OVER 52 deg, belly 4.80 m off, at x -1.1 | nearest skin 1.83 m (bank +38, x +1.2) | wall 0.0
+ 9 3.0m from  14 s: x -3.7 z -2.2 in +34 |  5.0 s | LAY OVER 53 deg, belly 2.10 m off, at x -3.7 | nearest skin 1.10 m (bank -53, x -3.7) | wall 0.0
+ 1 3.0m from  15 s: x -3.7 z -2.9 in +34 |  5.0 s | LAY OVER 60 deg, belly 2.76 m off, at x -3.7 | nearest skin 2.14 m (bank -59, x -3.7) | wall 0.0
+11 2.4m from  25 s: x -3.7 z -2.5 in +34 |  5.0 s | LAY OVER 53 deg, belly 3.01 m off, at x -0.4 | nearest skin 1.47 m (bank -50, x -3.6) | wall 0.0
+ 6 2.4m from  38 s: x +0.7 z -2.6 in +30 |  5.0 s | LAY OVER 72 deg, belly 0.97 m off, at x -1.9 | nearest skin 0.52 m (bank +57, x -2.8) | wall 1.0
+11 2.4m from  38 s: x +4.7 z -1.8 in +34 |  5.0 s | LAY OVER 47 deg, belly 1.70 m off, at x +4.7 | nearest skin 0.64 m (bank -37, x +5.2) | wall 1.0
+ 3 2.4m from  45 s: x -0.0 z -2.1 in +34 |  5.0 s | LAY OVER 51 deg, belly 2.34 m off, at x +2.4 | nearest skin 1.06 m (bank -39, x +0.6) | wall 0.8
+ 6 2.4m from  49 s: x -6.6 z -2.6 in  -6 |  5.0 s | LAY OVER 57 deg, belly 2.56 m off, at x -9.0 | nearest skin 1.12 m (bank +42, x -8.3) | wall 1.0
+ 4 3.0m from  60 s: x -6.5 z -1.8 in +34 |  5.0 s | LAY OVER 67 deg, belly 1.63 m off, at x -6.6 | nearest skin 0.83 m (bank +61, x -7.5) | wall 1.0
+ 2 2.4m from  64 s: x -4.5 z -2.2 in +34 |  5.0 s | LAY OVER 54 deg, belly 2.39 m off, at x -7.3 | nearest skin 1.10 m (bank +31, x -5.1) | wall 1.0
+ 7 2.4m from  71 s: x +5.0 z -2.3 in +34 |  5.0 s | LAY OVER 56 deg, belly 0.72 m off, at x +7.8 | nearest skin 0.08 m (bank -54, x +7.7) | wall 1.0
+ 9 3.0m from  80 s: x +4.0 z -1.4 in +34 |  5.0 s | LAY OVER 59 deg, belly 0.95 m off, at x +4.9 | nearest skin 0.12 m (bank -53, x +5.6) | wall 1.0
+ 1 3.0m from  82 s: x -3.0 z -2.2 in +34 |  5.0 s | LAY OVER 52 deg, belly 2.13 m off, at x -3.2 | nearest skin 0.93 m (bank +52, x -3.3) | wall 0.9
+ 6 2.4m from  91 s: x +2.5 z -2.5 in +34 |  5.0 s | LAY OVER 51 deg, belly 3.63 m off, at x +4.9 | nearest skin 1.70 m (bank -40, x +3.1) | wall 0.0
+ 3 2.4m from  99 s: x +0.1 z -2.4 in +34 |  5.0 s | LAY OVER 55 deg, belly 2.27 m off, at x +0.1 | nearest skin 1.64 m (bank -38, x +0.9) | wall 0.0
+ 2 2.4m from 107 s: x +0.6 z -2.4 in +34 |  5.0 s | LAY OVER 54 deg, belly 2.28 m off, at x +0.6 | nearest skin 1.48 m (bank -54, x +0.6) | wall 0.0
+ 7 2.4m from 116 s: x -5.9 z -2.3 in +34 |  5.0 s | LAY OVER 49 deg, belly 3.92 m off, at x -8.8 | nearest skin 1.33 m (bank +47, x -6.1) | wall 1.0
+ 1 3.0m from 127 s: x +1.0 z -2.7 in +34 |  5.0 s | LAY OVER 50 deg, belly 3.65 m off, at x -1.4 | nearest skin 1.42 m (bank +41, x +0.7) | wall 0.0
+11 2.4m from 139 s: x -5.8 z -2.2 in +34 |  5.0 s | LAY OVER 56 deg, belly 4.26 m off, at x -9.2 | nearest skin 1.43 m (bank +48, x -5.8) | wall 1.0
+ 7 2.4m from 154 s: x +1.5 z -2.4 in +34 |  5.0 s | LAY OVER 53 deg, belly 2.34 m off, at x +1.7 | nearest skin 1.47 m (bank -52, x +1.9) | wall 0.0
+11 2.4m from 181 s: x +4.3 z -2.3 in +34 |  5.0 s | LAY OVER 52 deg, belly 3.71 m off, at x +6.6 | nearest skin 1.57 m (bank -42, x +4.9) | wall 1.0
+ 6 2.4m from 184 s: x -5.4 z -2.3 in +34 |  5.0 s | LAY OVER 53 deg, belly 2.29 m off, at x -5.6 | nearest skin 1.63 m (bank +51, x -5.4) | wall 1.0
+10 2.4m from 187 s: x +2.5 z -2.5 in +34 |  5.0 s | LAY OVER 53 deg, belly 2.37 m off, at x +2.5 | nearest skin 1.87 m (bank -32, x +3.1) | wall 0.0
+ 9 3.0m from 213 s: x +2.1 z -2.4 in +34 |  5.0 s | LAY OVER 57 deg, belly 2.29 m off, at x +2.1 | nearest skin 1.31 m (bank +57, x +2.1) | wall 0.0
+ 0 3.0m from 222 s: x +0.8 z -2.5 in +34 |  5.0 s | LAY OVER 53 deg, belly 2.54 m off, at x +0.5 | nearest skin 1.83 m (bank +41, x -0.2) | wall 0.0
+11 2.4m from 224 s: x -2.7 z -2.3 in +34 |  5.0 s | LAY OVER 51 deg, belly 2.23 m off, at x -2.7 | nearest skin 1.36 m (bank +51, x -2.7) | wall 0.2
+ 6 2.4m from 228 s: x +2.0 z -2.5 in +34 |  5.0 s | LAY OVER 51 deg, belly 2.57 m off, at x +2.3 | nearest skin 1.59 m (bank -51, x +2.3) | wall 1.0
+ 8 3.0m from 232 s: x +6.7 z -1.5 in +33 |  5.0 s | LAY OVER 54 deg, belly 2.82 m off, at x +9.3 | nearest skin 0.26 m (bank -34, x +6.8) | wall 1.0
+56 urges, 32 starts, 32 lay over; in the front 4.8 m 21% of the time; a manta lies over 6.7 times in ten minutes if it always wants to
+all of it: lean over 25 deg 28%, resting 13%, wall rule 18.4%, pressed 0.54%

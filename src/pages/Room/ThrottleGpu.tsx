@@ -1,5 +1,6 @@
 // "Throttle GPU" (owner, 4 Dec: "a user-controllable toggle ... leave it off for now, but then I can flip on
-// 'throttle gpu' if I need to on the night"): the first row of the Room page's Screens fold, and only there. On = the
+// 'throttle gpu' if I need to on the night"): with the director's controls in the Room page's Look fold, as it only
+// changes what the director picks (owner, 23 Dec: "it should be within the a.d. control panel"). On = the
 // screens' own picks take the scenes and effects that are heavy on the room's slowest GPU far less often (the
 // renderer's throttle.py; ones rated well in the Scene library are left alone, nothing is banned, a person can still
 // pick anything). It changes the picks that follow; what is on a screen now stays. Read every 15 s while the page is
@@ -71,26 +72,6 @@ export function useThrottleGpu(api: RoomApi, enabled: boolean): ThrottleGpu {
   return { view, on: want ?? !!view?.on, err, set };
 }
 
-const count = (n: number | undefined, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : null);
-
-function howOften(weight: number | undefined): string {
-  if (!weight || weight >= 1) return "less often";
-  if (Math.abs(weight - 0.1) < 0.005) return "a tenth as often";
-  if (Math.abs(weight - 0.5) < 0.005) return "half as often";
-  return `${Math.round(weight * 100)}% as often`;
-}
-
-/** What the switch does, in one line, from the renderer's own numbers. */
-export function throttleWords(t: ThrottleGpu): string {
-  const v = t.view;
-  const heavy = [count(v?.turned_down?.scenes, "scene"), count(v?.turned_down?.effects, "effect")].filter(Boolean).join(" and ");
-  const what = heavy ? `the ${heavy} that are heaviest on the graphics cards` : "the heaviest scenes and effects";
-  const stars = v?.spare_stars && v.spare_stars <= 5 ? ` Ones rated ${v.spare_stars}★ or more are left alone.` : "";
-  return t.on
-    ? `On · the screens pick ${what} ${howOften(v?.weight)}, to keep the picture smooth.${stars}`
-    : `Off · turn it on if the screens stutter: they then pick ${what} ${howOften(v?.weight)}.${stars}`;
-}
-
 export function ThrottleGpuSwitch({ t, className }: { t: ThrottleGpu; className?: string }) {
   if (!t.view) return null;
   return (
@@ -99,7 +80,7 @@ export function ThrottleGpuSwitch({ t, className }: { t: ThrottleGpu; className?
         <span className="min-w-0">
           <span className="block text-[15px] font-medium">Throttle GPU</span>
           <span className="block text-sm leading-snug text-muted-foreground" data-testid="throttle-gpu-line">
-            {throttleWords(t)}
+            Picks heavy scenes less often, to stop stutter.
           </span>
         </span>
         <Switch aria-label="Throttle GPU" data-testid="throttle-gpu-switch" checked={t.on} onCheckedChange={t.set} />

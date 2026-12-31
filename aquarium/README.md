@@ -2,7 +2,8 @@
 
 `docs/AQUARIUM.md` is the contract (frames, wire formats, ports); this file is how the picture is made, looked at and timed.
 Notes and measured targets: `research_notes/Aquarium build/`.
-**Development moved to PC22 on 23 Dec 2026: where everything stands is in `aquarium/handover/README.md`.**
+Where the reef stands: `aquarium/handover/README.md`. Starting another scene: `docs/AQUARIUM_NEW_SCENE.md`. The commands below build **the reef**, in the one build session that everybody shares:
+`aquarium/handover/WORKING_ON_PC22.md` has the lock and the order. Only the lead publishes.
 
 ## What is where
 
@@ -44,22 +45,26 @@ $PY.bench --size 2560x1440 --percent 60                 # the map in a live run 
 Renders land in `<workspace>/renders/unreal/<name>/`. A push fails loudly: a material that does not compile, a mesh that is missing or a
 map that could not be saved are printed and end the command. All GPU use goes through `/tmp/aquarium-gpu.lock`.
 
+Changing where things stand is another loop, with a sketch that needs no Unreal and a draft folder (`AQ_DRAFT`) that leaves the live reef alone: `aquarium/handover/look.md`.
+
 ## How the picture is made
 
 - **One light.** The material collection `MPC_Aquarium` holds `Sun` (direction, level) and `Sky` (colour, level); caustics, shafts, water
   colour, surface glitter and specks all read them. `Surge0`/`Surge1` move soft coral and specks; `Water` can carry the clock.
-- **One sea.** `aq_waves.py` makes 20 travelling waves whose frequencies are whole turns in 600 s. The surface's slope, the caustics and the rays
-  are all computed from them (`Shaders/aq.hlsl`), so they agree and evolve instead of sliding. The caustic is the density of refracted light, from
-  the waves' own curvature, three times with slightly different bends for the coloured fringes.
+- **One sea.** The plug-in draws an FFT ocean once a frame, whatever the number of windows: how the surface moves, its slope, and the sunlight it focuses at three depths
+  (`SMSea.cpp`). The ceiling, the caustics and the beams all read those maps, so they agree. How it works, and what another scene would change: `handover/sea.md`.
 - **The water** is a volume material in the engine's volumetric fog, with one extinction for all colours; the rest of each colour's loss is put
   into what the fog scatters and what the surfaces reflect, which makes three-colour extinction exact. The path starts at the near plane, which is the
   glass. Beyond the fog's reach a sphere shows the colour of endless water.
-- **The surface** is an unlit plane: outside Snell's window a facet mirrors the water and reef below, inside it shows sky and sun. No reflection
-  pass (Lumen reflections there cost 9 ms).
+- **The surface** is an unlit mesh, finest near the glass, moved by the sea. Outside Snell's window a facet mirrors the water and reef below, inside it shows sky and sun; waves too fine for a
+  pixel soften the edge between the two. No reflection pass (Lumen reflections there cost 9 ms). Its height is the scene's `surface_y`.
 - **Sun shafts** are the light function in the fog. The engine evaluates that copy on a plane tens of metres down, which is how `sun_light.hlsl`
   tells it from the caustics.
 - **Fish**: one material. Twelve floats an instance (contract, section 3) drive the body wave, bend, fins and ray wings; the flank's guanine is a thin
   film whose colour turns with the angle.
+- **Corals**: colour belongs to the colony, not to the scan. Each instance carries its tissue colour, its tips' colour and its dead share (`colours` in `reef.yaml`,
+  dealt out by `layout.py`); each scan brings one map of relief and detail (`tools/coral_maps.py`), not the scraps of its own texture, which bled into square blocks from a distance.
+  `coral.hlsl` adds polyps, pale tips and light through thin flesh. Rock and sand use the 2 m tiles of `make_environment.py` (`live_rock_*`, `reef_sand_*`).
 - **Numbers** are in `LOOK` (`aq_materials.py`), `CORAL` (`unreal_run.py`) and `QUALITY` (`aq_quality.py`).
 
 ## Things that cost time

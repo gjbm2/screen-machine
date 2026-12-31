@@ -166,6 +166,7 @@ class WorkerConn:
         self.exit_asked: Optional[float] = None
         self.stats: Optional[dict] = None
         self.spawn_s: Optional[float] = None
+        self.ahead: Optional[str] = None            # the screen whose next scene is loading here (load_ahead)
         self.expect: Any = None                     # a warm hint's profile: its encoder is made at the hello
         self.code = code_stamp()                    # the code on disk when it was spawned
 
@@ -354,16 +355,20 @@ class WorkerPool:
     # -- sessions (loop thread) ------------------------------------------------------------------------------
     def engine(self, *, profile: Any, gpu: int, post: Callable, listener: Any, name: str) -> "EngineProxy":
         self.last_gpu[getattr(listener, "screen", "")] = gpu
-        self.last_profile[getattr(listener, "screen", "")] = profile
+        if not getattr(profile, "quick", False):        # that one is for the scene it was made for
+            self.last_profile[getattr(listener, "screen", "")] = profile
         return EngineProxy(profile=profile, gpu=gpu, post=post, listener=listener, name=name, pool=self)
 
     def acquire(self, gpu: int, proxy: "EngineProxy") -> Optional[WorkerConn]:
         now = time.monotonic()
         free = self._current([c for c in self.conns if c.gpu == gpu and not c.dead and c.exit_asked is None
                               and c.life.free()])
-        free.sort(key=lambda c: (not c.ready.is_set(), c.life.state != LINGERING))   # ready first, warm first
+        screen = getattr(getattr(proxy, "listener", None), "screen", None)
+        free.sort(key=lambda c: (c.ahead is None or c.ahead != screen, c.ahead is not None,    # where its scene is loading, else
+                                 not c.ready.is_set(), c.life.state != LINGERING))             # where no other's is; ready, warm
         for c in free:
             if c.life.claim(now):
+                c.ahead = None
                 c.proxy = proxy
                 return c
         c = self._spawn(gpu)
@@ -407,7 +412,7 @@ class WorkerPool:
         if not conn.dead:
             conn.life.release(time.monotonic())
 
-    def hint(self, screen: str, gpu: Optional[int] = None) -> dict:
+    def hint(self, screen: str, gpu: Optional[int] = None, profile: Any = None) -> dict:
         """POST /api/workers/warm: a worker for this screen's next session, spawned now (additive; room may send it at
         the start of an entry, so the spawn overlaps the freeze and the snapshot), on the GPU asked, else the screen's
         last, else its configured one; with that session's likely encoder made ahead."""
@@ -422,9 +427,10 @@ class WorkerPool:
             gpu = g if isinstance(g, int) and not isinstance(g, bool) and g >= 0 else None
         if gpu is None:
             return {"screen": screen, "workers": mode, "spawned": False, "why": "no GPU known for this screen: pass gpu"}
-        expect = self._expect(screen)
+        expect = self._expect(screen, profile)
         have = self._current([c for c in self.conns if c.gpu == gpu and not c.dead and c.exit_asked is None
                               and c.life.state in (SPAWNING, IDLE, LINGERING) and c.proxy is None])
+        have = [c for c in have if c.ahead == screen] or [c for c in have if c.ahead is None]
         if have:
             c = have[0]
             if c.life.state in (IDLE, LINGERING):
@@ -439,14 +445,37 @@ class WorkerPool:
         return {"screen": screen, "gpu": gpu, "workers": mode, "spawned": c is not None,
                 **({"worker": c.n} if c is not None else {"why": "spawn failed"})}
 
-    def _expect(self, screen: str) -> Any:
-        """The profile this screen's next session most likely has (its last, else its configured one, at its switches'
+    async def load_ahead(self, screen: str, gpu: Optional[int], ask: dict, profile: Any = None) -> dict:
+        """A scene begins to load in the worker that will draw it, while its screen is still on its art (``Source.load``);
+        asked again and again, it says how far it is, and it is let go when nobody asks any more."""
+        got = self.hint(screen, gpu, profile)
+        conn = next((c for c in self.conns if c.n == got.get("worker")), None)
+        if conn is None:
+            return {**got, "loads": False}
+        conn.ahead = screen
+        if not conn.ready.is_set():
+            return {**got, "ready": False}
+        try:
+            return {**got, **await asyncio.get_running_loop().run_in_executor(None, conn.call, "load", ask, 1.5)}
+        except WorkerError as e:
+            if type(e) is WorkerError and not conn.dead:         # no answer yet: its first ask imports the scene
+                return {**got, "ready": False}
+            log.warning("%s: its scene could not be loaded ahead: %s", screen, e)
+            return {**got, "loads": False}
+
+    def _expect(self, screen: str, profile: Any = None) -> Any:
+        """The profile this screen's next session most likely has (``profile`` where its scene is known, its last, else its configured one, at its switches'
         fps), or None on the ffmpeg encoder: nothing to make ahead."""
         sw = getattr(self.mgr, "switches", None)
         if sw is None or sw.encoder(screen) != "nvenc":
             return None
+        if profile is not None:
+            return profile
         from .profiles import PROFILES, at_fps
-        p = self.last_profile.get(screen) or PROFILES.get(str(screen_live(screen).get("profile")))
+        block = screen_live(screen)
+        p = self.last_profile.get(screen) or PROFILES.get(str(block.get("profile")))
+        if p is not None and block.get("hdr") is True:
+            p = p.in_hdr()
         return at_fps(p, sw.fps(screen)) if p is not None else None
 
     def _hello(self, conn: WorkerConn) -> None:
@@ -673,6 +702,7 @@ class EngineProxy:
         self.t_created = time.monotonic()
         self.t_ready: Optional[float] = None
         self.room_degrade: Optional[list] = None     # [steps, why]: the room's degrade floor (set_room_degrade)
+        self.direct_ok: Optional[bool] = None        # the scene's own HDR video may be sent on (Engine.direct_ok)
         self.conn = pool.acquire(gpu, self)
         self.worker: dict = {"mode": "proc", "n": None if self.conn is None else self.conn.n}
 
@@ -712,6 +742,8 @@ class EngineProxy:
                                 name=self.name)
         local.encoder = self.encoder
         local.degrade_mode = self.degrade_mode
+        if self.direct_ok is not None:
+            local.direct_ok = bool(self.direct_ok)
         local.sound = self.sound
         local.frame_hook = self.frame_hook
         if getattr(local, "bus", None) is not None:
@@ -864,7 +896,7 @@ class EngineProxy:
         if self._local is not None:
             return self._local.submit(cmd)
         from .effects import FxUpdate
-        from .renderer import Retire, StartTransition, UpdateParams
+        from .renderer import Dip, Retire, StartTransition, UpdateParams
         if self._stopped or self.conn is None:
             return
         if isinstance(cmd, StartTransition):
@@ -875,8 +907,17 @@ class EngineProxy:
                 return
             msg = ("st", cmd.kind, cmd.tid, src, trans, cmd.at_mono)
             clock = getattr(cmd, "clock", None)
-            if clock is not None:                    # a room's scene clock (docs/ENSEMBLE.md §8.9): only when set,
+            dip = bool(getattr(cmd, "dip", False))
+            if dip:
+                msg = msg + (clock, True)
+            elif clock is not None:                  # a room's scene clock (docs/ENSEMBLE.md §8.9): only when set,
                 msg = msg + (clock,)                 # so a cue without one reads as before
+        elif isinstance(cmd, Dip):
+            msg = ("dip", cmd.fade_s)
+            if cmd.picture is not None:
+                pic, trans = self._ref(cmd.picture), self._trans_ref(cmd.transition)
+                if pic is not None and trans is not None:
+                    msg = msg + (pic, trans)
         elif isinstance(cmd, UpdateParams):
             hid = self._hid(cmd.source)
             if hid is None:
@@ -1028,6 +1069,8 @@ class EngineProxy:
                "follow": sp.follow}
         if self.room_degrade is not None:            # (never set outside a room: the sync is as before)
             cur["room_degrade"] = self.room_degrade
+        if self.direct_ok is not None:               # (never set on a screen without hdr: the sync is as before)
+            cur["direct_ok"] = self.direct_ok
         diff = {k: v for k, v in cur.items() if self._synced.get(k, self) != v}
         if diff:
             self._synced.update(diff)

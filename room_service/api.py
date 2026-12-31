@@ -34,6 +34,7 @@ from . import __version__, room_api
 from .mask_source import handle_ingest
 from .roomstate.coordinator import Refused
 from .roomstate.model import ConfigError
+from .scene_settings import SettingsError
 from .screens import normalize_desired
 from .stream_client import StreamError, StreamUnreachable
 
@@ -52,6 +53,17 @@ MAX_FOR_S = 24 * 3600                       # PUT /screens/{id} {desired, for_s}
 
 def err(status: int, code: str, detail: str = "") -> web.Response:
     return web.json_response({"error": code, "detail": detail}, status=status)
+
+
+def starting_on(state: dict[str, Any], scene: str) -> dict[str, Any]:
+    """A mode's live screens started on this scene: {target: its own value with the scene in it}. The rest of the value
+    stands (the director's pool and steer, transitions, profile); `params` were the mode's own scene's."""
+    out = {}
+    for t, e in state.items():
+        if t.startswith("screens.") and e.sets and isinstance(e.set, dict) and e.set.get("live"):
+            live = normalize_desired(e.set)["live"]             # (a mode may write the short form)
+            out[t] = {"live": {**{k: v for k, v in live.items() if k != "params"}, "scene": scene}}
+    return out
 
 
 class SafeAccessLogger(AbstractAccessLogger):
@@ -187,9 +199,19 @@ def build_app(svc: "RoomService") -> web.Application:
                 expect is not None and not isinstance(expect, dict)):
             return err(400, "bad_request", 'skip is a list of selectors or {selector: {"from": value}}; '
                                            "expect is {current?, last_transition_id?}")
+        instead, scene = None, body.get("scene")
+        if scene is not None:                      # the mode, started on this scene (a hold on its tile)
+            if not isinstance(scene, str) or not scene:
+                return err(400, "bad_request", "scene is a scene preset's name")
+            known = ((svc.stream.cached_catalog() or {}).get("presets") or {}).get("scenes")
+            if known and scene not in known:
+                return err(404, "unknown_scene", scene)
+            m = zone.coordinator.cfg.modes.get(name)
+            instead = starting_on(m.state, scene) if m is not None else None
         try:
             tid = await zone.coordinator.request_mode(name, source=str(body.get("source", "web")),
-                                                      reason=body.get("reason"), expect=expect, skip=skip)
+                                                      reason=body.get("reason"), expect=expect, skip=skip,
+                                                      instead=instead)
         except ConfigError:
             return err(404, "unknown_mode", name)
         except ValueError as e:
@@ -250,14 +272,47 @@ def build_app(svc: "RoomService") -> web.Application:
             return err(400, "bad_request", f"body may contain only {sorted(LIVE_PATCH_KEYS)}")
         try:
             res = await c.patch_live(body)
+        except SettingsError as e:
+            return err(e.status, e.code, e.detail)
         except StreamError as e:
-            if e.code == "not_live":
-                return err(409, "not_live", e.detail)
-            if isinstance(e, StreamUnreachable):
-                return err(502, "stream_unreachable", e.detail)
-            return err(e.status if e.status and 400 <= e.status < 500 else 502, e.code, e.detail)
+            return stream_err(e)
         svc.events.mark_dirty()                    # reconcile reads the new spec back; drift under respect
         return web.json_response({"screen": c.id, "desired": c.desired, "result": res})
+
+    def stream_err(e: StreamError) -> web.Response:
+        if e.code == "not_live":
+            return err(409, "not_live", e.detail)
+        if isinstance(e, StreamUnreachable):
+            return err(502, "stream_unreachable", e.detail)
+        return err(e.status if e.status and 400 <= e.status < 500 else 502, e.code, e.detail)
+
+    async def patch_scene_settings(request: web.Request) -> web.Response:
+        # A scene's own settings (scene_settings.py): kept for the whole site, set at once on every screen showing it.
+        scene, body = request.match_info["scene"], await read_json(request)
+        if not isinstance(body, dict) or not (set(body) == {"set"} or body == {"reset": True}):
+            return err(400, "bad_request", "body must be {set: {setting: value}} or {reset: true}")
+        try:
+            values = await svc.screens.change_settings(scene, body["set"] if "set" in body else None)
+        except SettingsError as e:
+            return err(e.status, e.code, e.detail)
+        except StreamError as e:                   # a button that reached no screen; values are kept regardless
+            return stream_err(e)
+        return web.json_response({"scene": scene, "values": values})
+
+    async def patch_mode_settings(request: web.Request) -> web.Response:
+        # A mode's own settings (scene_cycle.py): its scenes taking turns. ?room=: a room with its own modes.
+        mode, body = request.match_info["mode"], await read_json(request)
+        if not isinstance(body, dict) or not (set(body) == {"set"} or body == {"reset": True}):
+            return err(400, "bad_request", "body must be {set: {setting: value}} or {reset: true}")
+        try:
+            zone = svc.zones.for_room(request.query.get("room"))
+        except KeyError:
+            return err(404, "unknown_room", str(request.query.get("room")))
+        try:
+            values = svc.scene_cycle.set(zone, mode, body["set"] if "set" in body else None)
+        except SettingsError as e:
+            return err(e.status, e.code, e.detail)
+        return web.json_response({"mode": mode, "values": values})
 
     async def catalog(request: web.Request) -> web.Response:
         try:
@@ -308,6 +363,8 @@ def build_app(svc: "RoomService") -> web.Application:
     app.router.add_put("/api/v1/mode", put_mode)
     app.router.add_put("/api/v1/screens/{id}", put_screen)
     app.router.add_patch("/api/v1/screens/{id}/live", patch_live)
+    app.router.add_patch("/api/v1/scenes/{scene}/settings", patch_scene_settings)
+    app.router.add_patch("/api/v1/modes/{mode}/settings", patch_mode_settings)
     app.router.add_post("/api/v1/screens/{id}/art-state", art_state)
     app.router.add_post("/api/v1/screens/{id}/art-play", art_play)
     app.router.add_get("/api/v1/catalog", catalog)

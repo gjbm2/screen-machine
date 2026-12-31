@@ -1,0 +1,5 @@
+ 2 2.4m from  10 s: x -5.0 z -2.3 in +31 |  5.0 s | LAY OVER 51 deg, belly 2.72 m off, at x -7.5 | nearest skin 1.13 m (bank +25, x -5.9) | wall 0.0
+ 7 2.4m from  11 s: x +2.7 z -2.1 in +34 |  5.0 s | LAY OVER 53 deg, belly 2.48 m off, at x +4.6 | nearest skin 1.04 m (bank -44, x +3.1) | wall 0.9
+10 2.4m from 136 s: x +3.9 z -2.6 in +22 |  5.0 s | LAY OVER 50 deg, belly 3.12 m off, at x +0.9 | nearest skin 1.54 m (bank +39, x +2.8) | wall 0.0
+39 urges, 3 starts, 3 lay over; in the front 4.8 m 13% of the time; a manta lies over 1.0 times in ten minutes if it always wants to
+all of it: lean over 25 deg 16%, resting 17%, wall rule 5.0%, pressed 0.00%

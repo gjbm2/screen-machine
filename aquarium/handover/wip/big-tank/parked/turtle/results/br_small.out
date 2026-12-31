@@ -1,0 +1,21 @@
+seed 3
+      0.0 cruise0 z -2.44 x 8.1 yaw  167 speed 0.00 slide -0.00 w -0.00 want 0.01 veer 1 side 1 bank -0 fold 0.00
+      2.5 cruise0 z -1.69 x 8.3 yaw -180 speed 0.26 slide -0.07 w 0.25 want 0.39 veer 1 side 1 bank 4 fold 0.00
+      5.0 cruise0 z -0.90 x 8.0 yaw -134 speed 0.34 slide -0.14 w 0.56 want 0.48 veer 1 side -1 bank 1 fold 0.08
+      5.7 cruise0 z -0.76 x 7.9 yaw -115 speed 0.32 slide 0.30 w 0.28 want 0.49 veer 1 side -1 bank 1 fold 0.36
+seed 3 done; seconds from the air down: [8.3, 8.4, 8.5, 9.7, 9.8, 9.4] nearest the glass -0.66
+seed 5
+   1108.2 glass0 z -1.16 x 1.7 yaw   43 speed 0.16 slide 0.02 w -0.29 want 0.27 veer 0 side 1 bank -21 fold 0.00
+   1110.7 glass0 z -1.32 x 2.2 yaw   90 speed 0.14 slide 0.03 w 0.34 want -0.02 veer 0 side 1 bank 18 fold 0.00
+   1113.2 glass0 z -1.28 x 2.5 yaw  134 speed 0.12 slide -0.10 w 0.11 want -0.28 veer -1 side 1 bank -7 fold 0.00
+   1115.7 breathe0 z -1.11 x 2.9 yaw  150 speed 0.15 slide -0.04 w -0.03 want -0.46 veer -1 side 1 bank -8 fold 0.00
+   1118.2 breathe0 z -0.82 x 3.2 yaw  125 speed 0.17 slide -0.28 w -0.03 want -0.49 veer -1 side 1 bank -26 fold 0.43
+seed 5 done; seconds from the air down: [8.4, 8.7, 9.8, 9.0, 10.3, 9.9] nearest the glass -0.67
+seed 1 done; seconds from the air down: [8.2, 8.2, 8.2, 9.5, 10.8, 8.3] nearest the glass -1.08
+seed 2
+    177.1 glass0 z -3.12 x 8.7 yaw  164 speed 0.47 slide -0.09 w 0.27 want 0.28 veer 1 side -1 bank 16 fold 0.00
+    179.6 glass0 z -2.18 x 8.7 yaw -155 speed 0.41 slide -0.09 w 0.40 want 0.29 veer 1 side -1 bank 10 fold 0.00
+    182.1 glass0 z -1.54 x 8.1 yaw -109 speed 0.32 slide -0.06 w 0.13 want 0.12 veer 1 side -1 bank 15 fold 0.00
+    184.6 glass0 z -1.29 x 7.2 yaw  -90 speed 0.32 slide -0.08 w -0.23 want -0.05 veer 0 side -1 bank 4 fold 0.00
+    187.0 glass0 z -0.97 x 6.3 yaw -111 speed 0.39 slide 0.26 w 1.06 want 0.46 veer 1 side -1 bank 2 fold 0.09
+seed 2 done; seconds from the air down: [9.5, 9.0, 9.9, 9.6, 9.1] nearest the glass -0.70

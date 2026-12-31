@@ -1,0 +1,81 @@
+--- a/aquarium/tools/bigtank_jack_skin.py
++++ b/aquarium/tools/bigtank_jack_skin.py
+@@ -23,7 +23,7 @@
+ from aquarium.tools.bigtank_shark_skin import _line, _mix, cells, fbm
+ 
+ LOOKS = ("bigeye", "golden")
+-BACK = {"bigeye": np.array([.014, .038, .041]), "golden": np.array([.250, .220, .070])}
++BACK = {"bigeye": np.array([.016, .031, .034]), "golden": np.array([.250, .220, .070])}
+ FLANK = {"bigeye": np.array([.500, .530, .530]), "golden": np.array([.600, .500, .170])}
+ UNDER = {"bigeye": np.array([.720, .725, .700]), "golden": np.array([.720, .670, .400])}
+ FIN = {"bigeye": np.array([.105, .120, .118]), "golden": np.array([.760, .540, .050])}
+@@ -79,7 +79,7 @@
+     # the head has no scales: its silver is thin skin over bone, dented like foil, and it breaks the light up in small bright creases
+     foil = step(.006, -.012, d) * step(.012, .04, s) * step(1.25, 1.7, np.hypot(s - k.eye[0], y - k.eye[1]) / k.eye[2])
+     relief = relief + foil * (.0024 * fbm(p * [22, 34, 30], 2, 7) + .0019 * fbm(np.stack([p[..., 0] * 30, (y + .55 * s) * 95, (s - .55 * y) * 26], -1), 3, 11) * (.35 + .65 * step(.012, -.030, y - form.lips(s))))
+-    mirror = mirror * (1 - foil * np.clip(.14 + .40 * fbm(p * [30, 60, 48], 3, 9), 0, .45))                  # and is dull and bright by turns, a finger wide
++    mirror = mirror * (1 - foil * np.clip(.10 + .24 * fbm(p * [30, 60, 48], 3, 9), 0, .30))                  # and is dull and bright by turns, a finger wide
+     c = c * (1 - .30 * step(1.2, .5, np.hypot((s - k_root(form)[0]) / .012, (y - k_root(form)[1]) / .018)) * (np.abs(x) > .5 * form.wide(s)))[..., None]     # the side fin's root
+     if gold:
+         # dark bars down the flank, broad and narrow by turns, fading towards the belly: faint on a grown fish
+--- a/aquarium/tools/bigtank_export_jack.py
++++ b/aquarium/tools/bigtank_export_jack.py
+@@ -48,7 +48,11 @@
+     """What the sharks' stroke and the trevally's own skin are filled in with, beside bigtank_export.numbers()."""
+     px, k = SHEET["bigeye"], S.KINDS["bigeye"]
+     o, e = sheet_uv(np.array([[0., 0.], [.1, S.LENGTH]]), np.zeros(2), px)            # where a place on the flank is on the sheet: along 0 and LENGTH, up 0 and .1
+-    return {"BT_JK_FLANK": [round(float(v), 6) for v in (o[0], (e[0] - o[0]) / S.LENGTH, o[1], (e[1] - o[1]) / .1)],
++    form = S.Form("bigeye")                                              # how the flank behind the side fin leans: its normal's tip up, a straight line through it
++    s, y = (v.ravel() for v in np.meshgrid(np.linspace(.29, .48, 12), np.linspace(-.06, .01, 15)))
++    tip = -(form.out(y + 1e-3, s) - form.out(y - 1e-3, s)) / 2e-3
++    k1, k0 = np.polyfit(y, tip, 1)
++    return {"BT_JK_LEAN": [round(float(k0), 4), round(float(k1), 4)], "BT_JK_FLANK": [round(float(v), 6) for v in (o[0], (e[0] - o[0]) / S.LENGTH, o[1], (e[1] - o[1]) / .1)],
+             "BT_JK_EYE": list(k.eye), "BT_JK_PUPIL": list(k.pupil),
+             "BT_SK_A0": S.AMP[0], "BT_SK_A1": S.AMP[1], "BT_SK_A2": S.AMP[2], "BT_SK_PIVOT": S.PIVOT, "BT_SK_BEND": BEND, "BT_SK_GRAIN": [GRAIN, GRAIN],
+             "BT_SK_SHEET": (px - 2 * bands(px)[1]) / px}
+@@ -131,7 +135,7 @@
+     t0, px = time.time(), SHEET[kind]
+     per = px / S.LENGTH                                                 # texels to a body length: the relief is in body lengths
+     for look in K.LOOKS:
+-        m = kept(f"jack6-{look}-{px}", lambda: dict(zip(("maps", "relief", "mirror"), K.maps(look, px))), K.__file__, S.__file__)
++        m = kept(f"jack7-{look}-{px}", lambda: dict(zip(("maps", "relief", "mirror"), K.maps(look, px))), K.__file__, S.__file__)
+         colour, relief = m["maps"], m["relief"]
+         save(linear_to_srgb(sheet(colour, px)), "bigtank_jack_colour.png" if look == "bigeye" else f"bigtank_jack_{look}_colour.png")
+         if look != "bigeye":                                            # the relief is the body's, whatever its colours
+@@ -206,7 +210,7 @@
+             "mesh": "SM_BigTankJack", "material": "M_BigTankJack", "looks": looks, "poses": poses,
+             # the look (bigtank_jack_skin.hlsl, whose head says what each number is): under water the skin's own shine is small and the eye's
+             # front is wet; the flank is a mirror whose plates stand upright in the fish's own frame
+-            "skin": (1.0, 0.05, 0.45, 1.0), "wet": (0.06, 0.20, 0.16, 0.0), "sheen": (0.90, 0.22, 1.0, 0.90), "mirror": (0.94, 2.5, 1.9, 3.2),
++            "skin": (1.0, 0.05, 0.45, 1.0), "wet": (0.06, 0.20, 0.16, 0.0), "sheen": (0.90, 0.22, 1.0, 0.90), "mirror": (0.94, 3.1, 1.9, 4.1),
+             "fin": (0.60, 0.0, 0.6, 0.0), "eye": (*K.IRIS["bigeye"], 0.10)}
+     print(f"trevally: movement limit {kind['wpo_cm']} cm at {k.metres} m (at the record's hardest turn; {reach(bend=0) * k.metres * 100:.0f} cm swimming straight); "
+           f"{k.hertz:.2f} beats a second at {k.speed} m/s", flush=True)
+--- a/aquarium/unreal/Shaders/bigtank_jack_skin.hlsl
++++ b/aquarium/unreal/Shaders/bigtank_jack_skin.hlsl
+@@ -85,9 +85,14 @@
+ float2 slope = -ts.xy / max(ts.z, 0.2) * Skin.x - gr.xy * Skin.y * saturate(1.5 - path / 3.0);
+ slope *= 1.0 - ink;
+ float3 back = V2 / metres;
+-float3 n = normalize(V0 - back * slope.x - V1 * slope.y) * Parameters.TwoSidedSign;
++// a side fin shows the flank behind it, so it is lit as that flank is, which leans down there (the fin's own plane stands upright: it returned
++// brighter water and was a pale leaf on the fish). BT_JK_LEAN: how far the flank's normal tips up, at the middle line and for each body length above it
++float3 upAxis = normalize(Up);
++float2 leaning = float2(@BT_JK_LEAN@);
++float3 N0 = normalize(lerp(V0, V0 - upAxis * dot(V0, upAxis) + upAxis * (leaning.x + leaning.y * pb.y), side * (1.0 - ink)));
++float3 n = normalize(N0 - back * slope.x - V1 * slope.y) * Parameters.TwoSidedSign;
+ float2 plate = (slope + gr.xy * Skin.y * saturate(1.5 - path / 3.0)) * (1.0 - ink);              // the mirror's own: the relief without the grain (with it, the flank was salt and pepper)
+-float3 nm = normalize(V0 - back * plate.x - V1 * plate.y) * Parameters.TwoSidedSign;
++float3 nm = normalize(N0 - back * plate.x - V1 * plate.y) * Parameters.TwoSidedSign;
+ float3 loss = bt.tint(path);
+ float mirror = surf.b * (1.0 - ink) * (1.0 - 0.22 * side);
+ // the eye: e towards the tail and up, 1 at the iris's rim
+@@ -150,7 +155,7 @@
+ // The flank from above to below: the plates lean a little with the body's curve, so along the shoulder they find the lit water and the lamps,
+ // under the scutes the dim water below. (With the plates bolt upright all over, the side was one flat grey.) And the lit water is not even:
+ // waves break it into patches a hand wide that lie across the fish, and rows of scales return it unequally.
+-float high = smoothstep(-0.105, 0.085, pb.y + 0.045 * dot(V0, up));
++float high = smoothstep(-0.105, 0.085, pb.y + 0.045 * dot(N0, up));
+ float patches = smoothstep(0.30, 0.80, jk.n3(float3(WP.x * 0.055, WP.y * 0.055 + WP.z * 0.02, 5.0 + pm.y * 5.0))) - 0.42;
+ float rowsOf = jk.n3(float3(pm.z * 34.0, pm.y * 150.0, 8.1)) - 0.5;
+ room *= lerp(0.44, 1.50, high) * (1.0 + 1.0 * patches * high + 0.03 * rowsOf);

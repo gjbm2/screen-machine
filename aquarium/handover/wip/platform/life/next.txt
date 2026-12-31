@@ -1,0 +1,5 @@
+python aquarium/handover/wip/platform/life/shark.py 2>&1 | tail
+python -m pytest -q aquarium/service/tests/test_life.py 2>&1 | tail -5
+python aquarium/handover/wip/platform/life/circles.py goldfish:1 goldfish:2 goldfish:3 cichlid:1 cichlid:2 2>&1 | tail -50
+python aquarium/handover/wip/platform/life/study.py 3 4 goldfish cichlid 2>&1
+python aquarium/handover/wip/platform/life/home.py 5 1,2,3,4 2>&1 | tail -8

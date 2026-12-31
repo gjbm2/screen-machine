@@ -56,6 +56,8 @@ export interface CatalogSource {
   label?: string;
   description?: string;
   internal?: boolean;
+  /** The transition preset it opens and closes with, unless another is asked for. */
+  entrance?: string;
   schema?: ParamSchema;
 }
 
@@ -166,6 +168,7 @@ export interface ModeStatus {
 
 export type Phase =
   | "idle"
+  | "loading"
   | "freezing"
   | "snapshot"
   | "starting"
@@ -427,6 +430,7 @@ export interface ZoneStatus {
   mode: ModeStatus & { via?: string | null; since_age_s?: number | null };
   config?: { revision?: string; error?: string | null; warnings?: unknown[] };
   stored?: unknown;
+  mode_settings?: Record<string, Params>;
 }
 
 export interface RoomStatus {
@@ -436,6 +440,8 @@ export interface RoomStatus {
   screens?: Record<string, ScreenStatus>;
   /** Each scene's settings that differ from its own defaults (PATCH /scenes/{scene}/settings), for the whole site. */
   scene_settings?: Record<string, Params>;
+  /** Each mode's settings that differ from its own (PATCH /modes/{mode}/settings); a mode zone's are in its entry. */
+  mode_settings?: Record<string, Params>;
   /** The site's rooms; absent from an older room_service (the page then shows one flat list). */
   rooms?: SiteRoom[];
   stream_service?: { reachable?: boolean; url?: string };
@@ -534,6 +540,8 @@ export interface ModeDef {
   sequence?: unknown;
   /** What the mode adds to the panel under the tiles: room targets by id, and {"block": <name>}. */
   panel?: Array<string | { block: string }>;
+  /** The mode's own settings, as a scene's are: its scenes taking turns by themselves. Empty: it has none. */
+  settings?: Record<string, SchemaProperty>;
 }
 
 // ── §3 events ──────────────────────────────────────────────────────────────

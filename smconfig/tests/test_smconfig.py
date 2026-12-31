@@ -265,18 +265,17 @@ def test_room_helpers(fake_deployments, monkeypatch):
 
 
 @pytest.mark.parametrize("dep_id", smconfig.available())
-def test_shipped_deployments_set_neither_key(dep_id):
+def test_only_finsburys_lab_has_its_own_modes(dep_id):
     dep = smconfig.load(dep_id)
-    assert smconfig.own_mode_rooms(dep) == {} and smconfig.out_of_show_rooms(dep) == []
+    lab = {"lab"} if dep_id == "finsbury" else set()                  # since 23 Dec
+    assert set(smconfig.own_mode_rooms(dep)) == lab and smconfig.out_of_show_rooms(dep) == []
     assert smconfig.show_screens(dep) is None
-    assert all("own_modes" not in r and "show" not in r for r in smcheck.dump(dep)["rooms"].values())
+    rooms = smcheck.dump(dep)["rooms"]
+    assert {r for r, v in rooms.items() if "own_modes" in v} == lab and all("show" not in v for v in rooms.values())
 
 
-def test_finsbury_gets_only_the_shared_modes_note():
-    _, notes = smcheck.check(smconfig.load("finsbury"))
-    assert [n for n in notes if "rooms.json" in n] == [
-        'rooms.json: drawing-room and lab share the site\'s modes; give one "own_modes": true to switch it alone']
-    for d in ("laptop", "example"):
+def test_no_shipped_deployment_gets_a_note_about_its_rooms():
+    for d in ("finsbury", "laptop", "example"):
         assert not [n for n in smcheck.check(smconfig.load(d))[1] if "rooms.json" in n]
 
 

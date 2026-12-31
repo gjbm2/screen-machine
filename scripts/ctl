@@ -276,7 +276,7 @@ case "$cmd" in
     printf '%-8s %-6s %s\n' service port scope stream "$P_stream" "LAN (TV media sockets); never WAN" \
       "room" "$P_room" "LAN; its own service (sm-room) or inside Flask" "show-bus" "$P_show_bus" "localhost; with room" \
       "show" "$P_show" "localhost (bus + API; pages via :$P_room/show/*)" "show-vban" "6980/udp" "WSL socket; receiver-initiated" \
-      "aquarium" "$P_aquarium" "localhost (API + the scene's video)" "aq-link" "$P_aquarium_link" "localhost; Unreal connects from Windows"
+      "aquarium" "$P_aquarium" "localhost (API + the scene's video)" "aq-link" "$P_aquarium_link" "this Linux's own address, Windows only; Unreal connects"
     echo "Register: docs/PORTS.md" ;;
   help|-h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) echo "ctl: unknown command '$cmd' (try: scripts/ctl help)" >&2; exit 64 ;;

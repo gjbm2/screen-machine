@@ -1,5 +1,14 @@
 """routes/art_tags tests: a temp output/ tree, never the live one; no network, no alerts. Run from the repo root:
     .venv/bin/python -m pytest routes/art_tags/tests -p no:cacheprovider"""
+
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))
+from smconfig import isolate as _isolate  # noqa: E402  cut off from the house, first (smconfig/isolate.py)
+
+_isolate.isolate()
+
 import json
 import os
 

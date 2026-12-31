@@ -1,0 +1,6 @@
+cross every - | straight (under .04 rad/s) % | turning over .10 % | changes of side /10 min | rounds one way /10 min | how far across it goes: x, z spread | in a window % | within 3 m of the glass % | nearest a wall
+0.00 50 0 |   4 |  25 |  0.0 | 8.3 | 6.3 6.1 |  72 |   4 | 0.36
+0.17 45 0 |   5 |  64 |  0.7 | 9.5 | 5.5 5.4 |  84 |   4 | 0.36
+0.17 25 0 |   5 |  70 |  0.8 | 8.9 | 5.3 5.1 |  84 |   4 | 0.54
+0.22 45 0 |  11 |  61 |  6.3 | 2.4 | 5.8 5.6 |  79 |   8 | 0.11
+0.22 25 0 |  10 |  67 |  7.7 | 4.1 | 5.5 5.3 |  83 |   7 | -0.07

@@ -284,4 +284,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("session_tape")      # it fetches from the recording box (smconfig/devices.py)
     sys.exit(main())

@@ -11,6 +11,8 @@ import React from "react";
 import { useJobProgress } from "@/shared/jobs/estimate";
 import { useJobs } from "@/shared/jobs/store";
 import { STAGE_WORDS, stageLabel } from "@/shared/jobs/words";
+import type { DisplayController } from "./control/DisplayController";
+import type { ArtLoading } from "./control/protocol";
 import { useScreenJobs } from "./hooks/useScreenJobs";
 
 // The ring eases between the ~500 ms ticks; while a GPU is getting ready its small held slice breathes slowly.
@@ -40,7 +42,7 @@ const pillStyle: React.CSSProperties = {
   animation: "smJobIn 400ms ease",
 };
 
-function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boolean }) {
+function Ring({ fraction, waiting = false, overS = 0.6 }: { fraction: number; waiting?: boolean; overS?: number }) {
   const p = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0)) * 100;
   return (
     <svg viewBox="0 0 36 36" style={{ flex: "none", width: "1.5em", height: "1.5em" }}>
@@ -49,11 +51,62 @@ function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boole
         cx="18" cy="18" r="16" fill="none" stroke="white" strokeWidth="4" pathLength={100}
         strokeDasharray="100" strokeDashoffset={100 - p} strokeLinecap="round" transform="rotate(-90 18 18)"
         style={{
-          transition: "stroke-dashoffset 600ms linear",
+          transition: `stroke-dashoffset ${overS}s linear`,
           animation: waiting ? "smJobBreathe 3s ease-in-out infinite" : undefined,
         }}
       />
     </svg>
+  );
+}
+
+const LOADING_STALE_MS = 25_000; // room_service says it twice a second, then at each step of the switch (up to ~10 s apart)
+const LOADED_WAIT_MS = 4000;
+
+/** The same pill while a live scene loads behind the art (owner, 26 Dec), until the art begins to move (27 Dec: it went away
+ *  part way): over the art, then over the live picture that still shows that art. */
+export function LoadingIndicator({ controller }: { controller: DisplayController }) {
+  const [loading, setLoading] = React.useState<ArtLoading | null>(null);
+  React.useEffect(() => {
+    let timer = 0;
+    const off = controller.onArtLoading((l, end) => {
+      window.clearTimeout(timer);
+      if (l || !end) return setLoading(l);
+      const until = performance.now() + LOADED_WAIT_MS;
+      const look = () => {
+        const at = controller.shownAt(end.session, end.pts);
+        const now = performance.now();
+        if ((at !== null && now >= at) || now > until) setLoading(null);
+        else timer = window.setTimeout(look, at === null ? 30 : Math.min(100, Math.max(4, at - now)));
+      };
+      look();
+    });
+    return () => {
+      window.clearTimeout(timer);
+      off();
+    };
+  }, [controller]);
+  React.useEffect(() => {
+    if (!loading) return;
+    const t = window.setTimeout(() => setLoading(null), LOADING_STALE_MS);
+    return () => window.clearTimeout(t);
+  }, [loading]);
+  // drawn from empty first, so that a scene that was loaded already has a ring to fill
+  const done = loading ? (loading.done ?? 0) : null;
+  const [drawn, setDrawn] = React.useState(0);
+  React.useEffect(() => {
+    if (done === null) return setDrawn(0);
+    const t = window.setTimeout(() => setDrawn(done), 50);
+    return () => window.clearTimeout(t);
+  }, [done]);
+  if (!loading) return null;
+  return (
+    <div data-sm-loading style={{ position: "fixed", inset: 0, zIndex: 3, pointerEvents: "none" }}>
+      <style>{KEYFRAMES}</style>
+      <div style={pillStyle}>
+        <Ring fraction={drawn} waiting={!loading.done} overS={loading.over_s ?? undefined} />
+        <div>{loading.label}</div>
+      </div>
+    </div>
   );
 }
 

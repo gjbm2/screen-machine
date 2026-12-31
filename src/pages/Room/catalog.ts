@@ -29,6 +29,8 @@ export interface SceneChoice {
   /** The scene's own settings, kept per scene by the room (scene_settings); absent for a scene without them. */
   settings?: Record<string, SchemaProperty>;
   description?: string;
+  /** The transition it opens and closes with, unless another is picked. */
+  entrance?: string;
 }
 
 export interface TransitionChoice {
@@ -57,6 +59,7 @@ export function sceneChoices(catalog: Catalog | null): SceneChoice[] {
       schema: withSettings(src?.schema, p.settings),
       settings: p.settings,
       description: src?.description,
+      entrance: src?.entrance,
     });
   }
   for (const s of sources) {
@@ -70,6 +73,7 @@ export function sceneChoices(catalog: Catalog | null): SceneChoice[] {
       presetParams: {},
       schema: s.schema,
       description: s.description,
+      entrance: s.entrance,
     });
   }
   return out;
@@ -179,6 +183,30 @@ export function shownProperties(schema: ParamSchema | undefined, values: Params)
   return visibleProperties(schema).filter(([, p]) =>
     Object.entries(p["x-ui"]?.when ?? {}).every(([other, v]) => valuesEqual(values[other], v)),
   );
+}
+
+/** One row of a form. `auto`: the switch that hands this value to the scene, drawn as an Auto button on the same row. */
+export interface SettingRow {
+  key: string;
+  prop: SchemaProperty;
+  auto?: { key: string; prop: SchemaProperty; on: unknown; off: unknown };
+}
+
+/** The rows to show. A setting that waits only for a sibling switch to be off shares its row and is always there. */
+export function settingRows(schema: ParamSchema | undefined, values: Params): SettingRow[] {
+  const all = visibleProperties(schema);
+  const pairs = new Map<string, NonNullable<SettingRow["auto"]>>();
+  for (const [key, p] of all) {
+    const when = Object.entries(p["x-ui"]?.when ?? {});
+    const other = when.length === 1 ? all.find(([k]) => k === when[0][0]) : undefined;
+    const sw = other?.[1]["x-ui"]?.switch;
+    if (!other || !sw || !valuesEqual(sw.off, when[0][1])) continue;
+    if (all.filter(([, q]) => other[0] in (q["x-ui"]?.when ?? {})).length > 1) continue; // one switch over several
+    pairs.set(key, { key: other[0], prop: other[1], ...sw });
+  }
+  const taken = new Set([...pairs.values()].map((a) => a.key));
+  const shown = new Set(shownProperties(schema, values).map(([k]) => k));
+  return all.filter(([k]) => !taken.has(k) && (pairs.has(k) || shown.has(k))).map(([key, prop]) => ({ key, prop, auto: pairs.get(key) }));
 }
 
 export function valuesEqual(a: unknown, b: unknown): boolean {

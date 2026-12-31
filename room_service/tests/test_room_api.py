@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..screens import normalize_desired
 from .conftest import Harness
 
 
@@ -54,6 +55,31 @@ async def test_targets_by_hand_and_refusals(harness: Harness):
     await h.wait(lambda: not any(not t.done() for t in h.svc.coordinator._rtasks), 3, "hand set finished")
     st, body = await h.api("DELETE", "/api/v1/room/stored/pre_live")
     assert st == 200
+
+
+async def test_a_mode_starts_on_the_scene_asked_for(harness: Harness):
+    h = harness
+    st, body = await h.api("PUT", "/api/v1/mode", {"mode": "live-test", "scene": 3})
+    assert st == 400
+    await h.svc.stream.catalog()
+    st, body = await h.api("PUT", "/api/v1/mode", {"mode": "live-test", "scene": "no-such-scene"})
+    assert st == 404 and body["error"] == "unknown_scene"
+    co = h.svc.coordinator
+    own = {t: normalize_desired(e.set)["live"] for t, e in co.cfg.modes["live-test"].state.items()
+           if t.startswith("screens.") and e.set != "art"}
+    other = next(n for n in h.svc.stream.cached_catalog()["presets"]["scenes"] if all(v.get("scene") != n for v in own.values()))
+    st, body = await h.api("PUT", "/api/v1/mode", {"mode": "live-test", "scene": other})
+    assert st == 202 and own
+    await co.wait_idle()
+    for t, was in own.items():
+        want = co.s["desired"][t]["value"]["live"]
+        assert want["scene"] == other
+        assert {k: v for k, v in want.items() if k != "scene"} == {k: v for k, v in was.items() if k not in ("scene", "params")}
+    st, body = await h.api("PUT", "/api/v1/mode", {"mode": "live-test"})         # a plain tap: the mode's own again
+    await co.wait_idle()
+    assert {t: normalize_desired(co.s["desired"][t]["value"])["live"] for t in own} == own
+    st, body = await h.api("PUT", "/api/v1/mode", {"mode": "gallery", "scene": other})      # nothing live: the scene has no say
+    assert st == 202
 
 
 async def test_put_mode_autopilot_fields(harness: Harness):

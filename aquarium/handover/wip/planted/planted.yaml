@@ -1,0 +1,37 @@
+# Two planted tanks, one behind each TV (aquarium/handover/planted.md). The screen is the front glass; each TV looks into its own tank: left (south) seven wild
+# discus among roots, leaf litter and Anubias; right (north) a green planted tank with a shoal of neons and one of cardinals.
+# Its world reads the repo's own scene file (aquarium/scene/planted.json), so it has no files of its own in the slot.
+# FIRST VERSION, READY AS BETA (25 Dec, 20:44): the level is built for both TVs and `live` said ready; the lead copies this file to aquarium/exhibits/planted.yaml.
+#
+# Published, exactly (publish --only, by the lead): Content/Aquarium/Planted Content/Aquarium/TankShell
+#   Content/Aquarium/Planted: Planted.umap, the 22 meshes, 28 maps, M_/MI_Planted_* and Shell/ (both tanks' shell instances and lamps), 94 MB.
+#   Content/Aquarium/TankShell: the shell's shared materials and MPC_TankShell, which Planted/Shell stands on. Needed: the live slot (Live_b) has no
+#   M_TankShellBed (made 25 Dec 20:24) and both planted tanks use "a bed in heaps". It is shared with goldfish (and terrarium): publishing it moves them
+#   to the tank shell as built at 20:23 (job 25-202303-tank-shell) too. Nothing else outside Planted/ is used but /Game/Aquarium/Tex/T_Sky (already live).
+#
+# What it is built from (the exact list):
+#   the service side (the repo, as it stands at the commit):
+#     aquarium/service/world/planted.py, planted_tetra.py, planted_leaf.py; aquarium/scene/planted.json
+#     (and the shared ones they stand on: base.py, fins.py, life.py, solids.py, swim.py, flow.py, tank_shell.py)
+#   the Unreal side (the project's Python and Shaders folders):
+#     aquarium/unreal/Python/aq_planted.py (with aq_scene.py, aq_scene_fish.py, aq_tank_shell.py, aq_level.py, aq_lib.py)
+#     aquarium/unreal/Shaders/planted_set.hlsl, planted_discus_move.hlsl, planted_discus_skin.hlsl, planted_tetra_skin.hlsl
+#     (and fins_move.hlsl, fish_skin.hlsl, fins_tank_water.hlsl, the tank shell's tank_shell_*.hlsl)
+#   the assets, <workspace>/assets/planted/ (planted_export.py, then planted_engine.py record):
+#     planted.json, tank_shell.json, shapes.json, moments.json;
+#     SM_Planted_Discus.glb (+ made/SM_Planted_Discus_v1..v3.glb), SM_Planted_Cardinal.glb (+ _v1), SM_Planted_Neon.glb (+ _v1),
+#     SM_Planted_Wood.glb, SM_Planted_Leaves.glb, SM_Planted_Twigs.glb, SM_Planted_Sand.glb, SM_Planted_DiscusAnubias.glb,
+#     SM_Planted_GreenBed.glb, SM_Planted_GreenCarpet.glb, SM_Planted_GreenStones.glb, SM_Planted_GreenWood.glb, SM_Planted_GreenMoss.glb,
+#     SM_Planted_GreenBushes.glb, SM_Planted_GreenStems.glb, SM_Planted_GreenFern.glb, SM_Planted_FallingLeaf.glb,
+#     T_Planted_{Wood,Leaf,Sand}_{BC,N,ORM}.png and the fish maps scene_fish.write names in planted.json ("textures")
+#   the level /Game/Aquarium/Planted/Planted and everything under /Game/Aquarium/Planted/, made by the engine jobs.
+map: /Game/Aquarium/Planted/Planted
+label: the planted tanks
+world: aquarium.service.world.planted:World
+cast: aquarium.service.world.planted:Cast
+events: aquarium.service.world.planted:EVENTS
+scale: 1.0
+# Somebody standing in front of each TV (the owner, 24 Dec 09:35): the same for both TVs, so both end walls show alike.
+eye_back: 1.5
+eye_drop: 0.065
+eye_strength: 0.0

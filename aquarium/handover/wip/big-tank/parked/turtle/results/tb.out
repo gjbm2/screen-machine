@@ -1,0 +1,10 @@
+.......F..                                                               [100%]
+=================================== FAILURES ===================================
+E   AssertionError: a fish that is no pilot was more than 4 m from any other 12% of the time, 6.7 m at most
+    assert (np.float64(0.12) < 0.1)
+     +  where np.float64(0.12) = <built-in method mean of numpy.ndarray object at 0x7fd0d7076970>()
+     +    where <built-in method mean of numpy.ndarray object at 0x7fd0d7076970> = array([1.50700208, 1.53117927, 1.48693213, 1.26283527, 1.02622126,\n       0.83536765, 0.72061712, 0.7029921 , 0.686637...1 , 1.10093025, 1.14054316, 1.17345041, 1.24765597,\n       1.30652271, 1.31189713, 1.27991672, 1.52037332, 1.58374798]) > 4.0.mean
+/home/gjbm2/dev/screen-machine/aquarium/service/tests/test_bigtank.py:153: AssertionError: a fish that is no pilot was more than 4 m from any other 12% of the time, 6.7 m at most
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_bigtank.py::test_school_stays_a_school_and_its_fish_apart
+1 failed, 9 passed in 202.39s (0:03:22)

@@ -1,0 +1,29 @@
+16 mantas, 240 s, seed 1: FAULTS 1 (at a wall over 5 s: 0; ever slower than .25 m/s: 1); furthest past the glass -0.024 m, nearest median 1.30
+forecast when the rule began to act, against the least water there was: 148 times; it came nearer than said by: median -0.76 m, 90% +1.42, worst +5.13; skin within .1 m of a wall 1 times
+wall rule 25.3%, pressed 0.79%, getting off a wall 1.49%, lean over 25: 42%
+manta 9 (3.0 m): at a wall 4.3 s, slow 27.4 s
+   168 s at  +3.3 -0.0 -19.1 head  -31 u 0.95 pitch  +2 bank -29 gap +2.39 asks -0.18 +0.06 walled 0.0 off 0 way +0 left +0.4 right -7.6
+   169 s at  +2.4 -0.3 -19.2 head  -44 u 0.93 pitch  -2 bank -27 gap +2.11 asks -0.18 +0.35 walled 0.0 off 0 way +0 left +0.7 right -6.8
+   170 s at  +1.7 -0.5 -19.4 head  -51 u 0.86 pitch  -0 bank -13 gap +2.38 asks -0.19 +0.45 walled 0.0 off 0 way +0 left +0.4 right -6.2
+   171 s at  +1.0 -0.1 -19.6 head  -57 u 0.84 pitch  +9 bank -20 gap +1.54 asks -0.22 +0.07 walled 0.0 off 0 way +0 left +0.5 right -6.5
+   172 s at  +0.5 0.3 -20.0 head  -58 u 0.76 pitch +14 bank  -8 gap +1.82 asks -0.22 -0.13 walled 1.0 off 0 way -1 left -0.1 right -6.0
+   173 s at  +0.1 0.4 -20.4 head  -44 u 0.64 pitch +17 bank -10 gap +1.33 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -2.1 right -5.7
+   174 s at  -0.3 0.5 -21.0 head  -34 u 0.66 pitch +17 bank -21 gap +0.75 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -2.4 right -7.1
+   175 s at  -1.0 0.7 -21.6 head  -39 u 0.82 pitch +17 bank -51 gap +0.32 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -1.8 right -4.6
+   176 s at  -1.5 0.6 -21.7 head  -50 u 0.66 pitch +14 bank -73 gap +0.34 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.9 right -0.9
+   177 s at  -2.0 0.4 -21.9 head  -55 u 0.59 pitch +14 bank -53 gap +0.11 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.9 right -1.0
+   178 s at  -2.8 0.4 -21.9 head  -61 u 0.60 pitch +21 bank -83 gap +0.35 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.6 right -1.9
+   179 s at  -3.5 0.8 -22.1 head  -63 u 0.66 pitch +30 bank -51 gap +0.07 asks -0.28 -0.05 walled 1.0 off 0 way -1 left -0.8 right -2.5
+   180 s at  -3.9 1.2 -22.0 head  -64 u 0.61 pitch +45 bank -58 gap +0.01 asks -0.28 -0.23 walled 1.0 off 0 way -1 left -0.6 right -2.6
+   181 s at  -4.0 1.6 -22.0 head  -58 u 0.49 pitch +54 bank -44 gap +0.06 asks -0.28 -0.30 walled 1.0 off 0 way -1 left -1.0 right -5.0
+   182 s at  -4.2 1.7 -22.0 head  -54 u 0.35 pitch +51 bank -55 gap +0.03 asks -0.28 -0.30 walled 1.0 off 0 way -1 left -0.9 right -1.7
+   183 s at  -4.5 1.6 -22.0 head  -50 u 0.23 pitch +47 bank -55 gap +0.03 asks -0.28 -0.08 walled 1.0 off 14 way -1 left -0.9 right -1.0
+   184 s at  -4.8 1.6 -22.0 head  -51 u 0.19 pitch +46 bank -51 gap +0.05 asks -0.28 +0.50 walled 1.0 off 14 way -1 left -1.0 right -1.1
+its hardest turn, by seconds since it asked it: rate | bank uq bend pitch slip due twist pull size hz climb-pitch | times
+   0- 1 s: 0.115 (10% -0.009) |  25 0.73 0.235  +2 0.09 0.172 0.42 0.30 0.86 0.39 -0.02 | 180
+   1- 2 s: 0.179 (10% 0.046) |  38 0.72 0.253  +2 0.08 0.221 0.37 0.47 0.87 0.38 -0.02 | 110
+   2- 3 s: 0.202 (10% 0.119) |  42 0.69 0.254  +2 0.08 0.246 0.30 0.47 0.87 0.38 -0.02 | 72
+   3- 5 s: 0.218 (10% 0.109) |  45 0.65 0.250  +3 0.08 0.263 0.26 0.47 0.87 0.39 -0.01 | 90
+   5- 8 s: 0.218 (10% 0.081) |  46 0.64 0.227  +5 0.10 0.276 0.24 0.44 0.88 0.40 -0.05 | 56
+   8-12 s: 0.227 (10% 0.126) |  46 0.61 0.214 +12 0.11 0.279 0.28 0.50 0.84 0.44 -0.15 | 19
+  12-30 s: 0.183 (10% 0.143) |  43 0.06 0.164 +44 0.14 0.280 0.36 0.53 0.97 0.33 -0.28 | 14

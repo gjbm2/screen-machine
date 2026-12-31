@@ -738,3 +738,66 @@ def test_a_full_gpu_at_prepare_releases_the_pools_cache_and_tries_once_more(monk
     assert len(tried) == 1 and released == ["cp"]
     for s in socks:
         s.close()
+
+
+# -- a scene loading ahead of its session (owner, 26 Dec: behind the art) --------------------------------------------
+def test_a_scene_loads_in_the_worker_its_session_then_gets(monkeypatch):
+    from stream_service import workers as W
+    sw = types.SimpleNamespace(workers=lambda s: "proc", encoder=lambda s: "ffmpeg", fps=lambda s: 30)
+    pool = W.WorkerPool(types.SimpleNamespace(switches=sw, post=lambda fn, *a: fn(*a)))
+
+    def spawn(gpu):
+        c = W.WorkerConn(pool, gpu)
+        c.send = lambda msg: None
+        c.life.hello(0.0)
+        c.ready.set()
+        c.call = lambda op, d, timeout: {"ready": d["screen"] == "north"}
+        pool.conns.append(c)
+        return c
+    monkeypatch.setattr(pool, "_spawn", spawn)
+    idle = spawn(0)
+    a = asyncio.run(pool.load_ahead("south", 0, {"screen": "south"}))
+    b = asyncio.run(pool.load_ahead("north", 0, {"screen": "north"}))          # another screen's: a worker of its own
+    assert a["worker"] == idle.n != b["worker"] and a["ready"] is False and b["ready"] is True
+    assert asyncio.run(pool.load_ahead("south", 0, {"screen": "south"}))["worker"] == idle.n
+    px = types.SimpleNamespace(name="s", listener=types.SimpleNamespace(screen="north"))
+    got = pool.acquire(0, px)
+    assert got.n == b["worker"] and got.ahead is None
+
+    def slow(*_):
+        raise W.WorkerError("no answer")
+    idle.call = slow
+    assert asyncio.run(pool.load_ahead("south", 0, {}))["ready"] is False       # still importing
+    idle.call = lambda *_: (_ for _ in ()).throw(W.remote_error({"type": "ValueError", "msg": "x"}))
+    assert asyncio.run(pool.load_ahead("south", 0, {}))["loads"] is False       # it cannot: an entry like any other
+
+
+def test_the_worker_holds_what_it_loads_until_nobody_asks(monkeypatch):
+    from stream_service import worker as WK
+    w, _ = _worker()
+    made = []
+
+    class Obj:
+        closed = False
+
+        def status(self):
+            return {"ready": False, "done": 0.5, "left_s": 3.0}
+
+        def close(self):
+            self.closed = True
+
+    class Scene:
+        @classmethod
+        def load(cls, **k):
+            made.append((k, Obj()))
+            return made[-1][1]
+    monkeypatch.setattr(w, "_cls", lambda ref: Scene)
+    ask = {"cls": ("m", "Q", "n", "source", 1), "screen": "south", "width": 64, "height": 36, "fps": 30, "params": {"exhibit": "reef"}}
+    assert w._load(ask) == {"ready": False, "done": 0.5, "left_s": 3.0} and w._load(ask)["done"] == 0.5 and len(made) == 1
+    w._load({**ask, "params": {"exhibit": "kelp"}})
+    assert len(made) == 2 and made[0][1].closed and not made[1][1].closed
+    w._ahead_over()
+    assert not made[1][1].closed
+    w._ahead["asked"] -= WK.AHEAD_S + 1
+    w._ahead_over()
+    assert made[1][1].closed and w._ahead is None

@@ -1,0 +1,25 @@
+propel: shark,turtle | waters: ['Water/bigtank_shark_swim', 'Water/bigtank_turtle_swim'] | animals: [('manta', 'Manta'), ('manta', 'Manta'), ('sandtiger', 'SwimShark'), ('blacktip', 'SwimShark'), ('blacktip', 'SwimShark'), ('turtle', 'SwimTurtle')]
+     83 s asked turtle_glass
+    202 s asked turtle_rest
+     0.0 s turtle cruise 0 at (-4.90, 0.08, -3.86) speed 0.08
+     2.0 s turtle breathe 0 at (-5.44, 0.07, -4.17) speed 0.25
+    23.2 s turtle breathe 1 at (-0.50, 2.80, -7.75) speed 0.50
+    26.8 s turtle breathe 2 at (0.96, 3.14, -7.57) speed 0.41
+    82.2 s turtle cruise 2 at (-0.36, -0.20, -3.33) speed 0.30
+    83.0 s turtle glass 0 at (-0.61, -0.27, -3.35) speed 0.30
+    83.0 s turtle glass 1 at (-0.61, -0.27, -3.35) speed 0.29
+    92.7 s turtle glass 2 at (-2.78, -0.13, -2.19) speed 0.31
+   111.6 s turtle glass 3 at (4.39, -0.08, -1.08) speed 0.47
+   117.3 s turtle cruise 3 at (5.97, -0.40, -2.61) speed 0.39
+   117.5 s turtle breathe 0 at (5.97, -0.39, -2.69) speed 0.40
+   139.2 s turtle breathe 1 at (-1.20, 2.81, -4.04) speed 0.50
+   143.0 s turtle breathe 2 at (-2.71, 3.13, -4.19) speed 0.38
+   201.4 s turtle cruise 2 at (4.02, -0.08, -6.81) speed 0.31
+   202.0 s turtle rest 0 at (4.14, -0.13, -6.68) speed 0.32
+   217.0 s turtle rest 1 at (1.01, -0.91, -3.98) speed 0.34
+   231.1 s turtle rest 2 at (-0.93, -1.52, -2.65) speed 0.05
+240 s, seed 5: outlines checked 4 times a second: past the glass 0, into the sand 0, out of the water 4 (the turtle's breath apart)
+out of the water: {'manta lap': (12.5, 0.061)}
+nearest two skins: 0.169 m ('manta', 'blacktip', 213.3); nearest to the turtle: 0.259 m ('manta', 'turtle', 11.8)
+turtle: began {'cruise': 4, 'breathe': 2, 'glass': 1, 'rest': 1}; nostrils out 2.5 s; on the sand 14.2 s; nearest the glass on its pass z -0.96; ends rest 2 at y -1.52
+a world step: median 2.73 ms, 99th centile 17.22 ms, worst 95.17 ms (on a shared, niced core)

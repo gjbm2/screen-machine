@@ -176,8 +176,18 @@ class FakeNvc(types.ModuleType):
             FORCEIDR, OUTPUT_SPSPPS = Flag(4), Flag(8)
 
         class PicParams:
-            inputTimeStamp = 0
             encodePicFlags = 0
+            _at = 0
+
+            @property
+            def inputTimeStamp(self):
+                return self._at
+
+            @inputTimeStamp.setter
+            def inputTimeStamp(self, v):
+                if v < 0:
+                    raise TypeError("incompatible function arguments")      # the real one is unsigned
+                self._at = v
 
         class Enc:
             def __init__(self, kw):
@@ -283,6 +293,9 @@ def test_gpu_encoder_options_frames_and_forced_idr(monkeypatch):
         assert enc.submit(object(), i, idr=(i == 5)) == 5.0
     assert [g[0] for g in got] == list(range(9)) and got[0][1] and not got[1][1]
     assert dict(nvc.made[0].flags)[5] == 4 | 8 and dict(nvc.made[0].flags)[4] == 0
+    while enc.holding():                        # the last ones pushed out by frames that no player gets
+        enc.submit(object(), -1)
+    assert [g[0] for g in got] == list(range(12))
     enc.close()
     enc.close()
     with pytest.raises(RuntimeError):

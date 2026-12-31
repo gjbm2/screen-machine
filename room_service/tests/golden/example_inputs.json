@@ -3,6 +3,7 @@
  "lights/patch.yaml": null,
  "publish-destinations.json": "9753ed9505954b708d7e1a053067c18ae3ea8a65",
  "room/modes.json": "8ca612693f8ccf97a27be6da9503d547e272a21d",
+ "room/plugs.json": null,
  "room/room.yaml": "e7a4463772c6fbb992e68da40987b47e72071aba",
  "room/sonos.json": null,
  "room/tv.json": null,

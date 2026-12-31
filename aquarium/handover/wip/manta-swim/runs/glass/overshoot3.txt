@@ -1,0 +1,6 @@
+smooth | asked: settled turn (rad/s, 40-50 s) | most in one beat, and how much past the settled | after it is let go: most the other way | 63 % there after | bank
+{'due_lag': 3.5}
+  +0.06: 0.047 | 0.053   +11 % ( -12 % of the asked) | -0.003 |  2.5 s |   8
+  +0.14: 0.098 | 0.110   +12 % ( -22 % of the asked) | +0.000 |  2.7 s |  18
+  +0.22: 0.175 | 0.211   +20 % (  -4 % of the asked) | -0.038 |  1.9 s |  44
+  +0.28: 0.329 | 0.384   +17 % ( +37 % of the asked) | -0.009 |  1.9 s |  42

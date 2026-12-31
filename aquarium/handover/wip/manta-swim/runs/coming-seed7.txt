@@ -1,0 +1,16 @@
+seed 7, shark,manta, 2 min. A step of the whole world: median 5.88 ms, 95% 17.15, 99% 30.16, worst 56.67 (at 39 s); over 10 ms: 1715 steps
+out of the tank (looked at every 6th step; steps, cm through the glass, cm under the sand): nothing
+slip (sideways over 0.10 m/s, share of the time; most): manta0 24.8% 0.33, manta1 15.9% 0.30
+nearest skins: manta1-turtle5 54 cm at 105 s, manta0-turtle5 63 cm at 130 s, blacktip3-blacktip4 73 cm at 131 s, manta0-sandtiger2 74 cm at 100 s, manta1-sandtiger2 80 cm at 146 s, manta0-blacktip4 85 cm at 133 s, blacktip4-turtle5 99 cm at 12 s, sandtiger2-blacktip3 123 cm at 4 s
+manta 0 (3.0 m): speed 0.76 (0.59 to 1.11) | pitch -10 to 13 | off its level, lapping: 0.34 m (beating level 0.24, gliding 0.22, banked over 25 deg 0.56; shares 58 11 33%); in all 0.34 | glides 11% | nearest the glass its middle came 4.70 m
+   walls: pressed at all in 0.00% of steps, over 100 N in 0.00%; hardest 0 N at 10 s | did: lap@0
+manta 1 (2.4 m): speed 0.69 (0.51 to 0.89) | pitch -15 to 12 | off its level, lapping: 0.28 m (beating level 0.29, gliding 0.28, banked over 25 deg 0.25; shares 63 14 9%); in all 0.28 | glides 14% | nearest the glass its middle came 2.03 m
+   walls: pressed at all in 0.00% of steps, over 100 N in 0.00%; hardest 0 N at 10 s | did: lap@0 bank@30 lap@36 sweep@87 lap@101
+manta 0: pressed 0.00% of steps, longest 0.0 s, most 0 N | slide p95 0.18 most 0.33 | slower than .3 m/s for at most 0.0 s | along the glass (some part within 1 m of it, for over 2 m): 0 times, 0 s in all, nearest skin 3.24 m
+manta 1: pressed 0.00% of steps, longest 0.0 s, most 0 N | slide p95 0.17 most 0.30 | slower than .3 m/s for at most 0.0 s | along the glass (some part within 1 m of it, for over 2 m): 0 times, 0 s in all, nearest skin 1.07 m
+in step: within a tenth of a stroke of each other 24% of the time (by chance 20%), longest 6 s
+tank (-11.75, 11.75, -22.5): a manta in a window 100% of the time, longest gap 0 s, close passes 4.0 in ten minutes
+   sweep by manta 1 from 87 s: window at -2.0: bank 21, belly 4.00 m off the glass, height +0.89
+sweeps: 1, of which 0 passed a window banked over 50 degrees with the belly within 1 m
+history: [(13.5, 'sandtiger_pass', 2), (25.5, 'manta_bank', 1), (36.5, 'turtle_glass', 5), (75.5, 'manta_sweep', 1), (102.5, 'sandtiger_pass', 2), (108.5, 'blacktip_pass', 4), (109.0, 'manta_sweep', 0), (133.0, 'turtle_glass', 5), (142.0, 'blacktip_pass', 3)]
+wall rule acting 0.9% of the time; banked over 25 deg 25%; resting 12%

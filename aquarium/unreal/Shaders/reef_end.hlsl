@@ -2,7 +2,7 @@
 #if !defined(LUMEN_CARD_CAPTURE)
 if (path < 9.0) {
 	float depth = max(@SURFACE_M@ - p.z, 0.3);
-	float3 c = aq.caustic(aq.sun_foot(p), depth, Time, aq.soft(depth, path), 0.30);
+	float3 c = SMSeaCaustic(SeaCaustic, SeaCausticSampler, aq.sun_foot(p), depth, path * 0.0007);
 	float3 fringe = c / max(dot(c, 1.0 / 3.0), 1e-3);
 	base *= lerp(1.0, fringe, Fringe * saturate(dot(nrm, to_sun) * 2) * saturate((9.0 - path) / 3.0));
 }

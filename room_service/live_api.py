@@ -6,6 +6,7 @@ api.py's Host / Origin / CORS middlewares apply to them as to every route on the
 
   GET   /api/v1/library                 UI-ready catalog summary (scenes, transitions, effects, palettes, vocab)
   GET   /api/v1/thumb/{name}.png        a plug-in's thumbnail (stream_service /dev/thumb), small LRU, max-age 300
+  GET   /api/v1/screens/{id}/still.jpg  a small picture of what the live screen shows now (live_still.py)
   GET   /api/v1/screens/{id}/look       the live session's look: scene, auto, direction, palette, fx, cue
   PATCH /api/v1/screens/{id}/look       {auto?, direction?, palette?, palette_transition_s?, direction_ease_s?,
                                          beat_follow?} -> PATCH /api/sessions/{sid}; `direction` is merged over the
@@ -38,6 +39,8 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 from aiohttp import web
 
+from .scene_settings import canonical_scene
+from .live_still import NoStill, Stills
 from .screens import spec_name
 from .stream_client import StreamError, StreamUnreachable
 
@@ -151,7 +154,8 @@ def _hears(cls: dict, params: Any) -> list[str]:
 
 
 def build_library(cat: dict, thumbs: dict[str, str] | None) -> dict:
-    """The catalog, cut down to what a phone picker needs. `thumbs`: plug-in -> room thumb URL (None: guess)."""
+    """The catalog, cut down to what a phone picker needs. `thumbs`: plug-in -> room thumb URL, and "preset:<name>" ->
+    that of a scene with a picture of its own (None: guess)."""
     def thumb(plugin: Any) -> str | None:
         if not isinstance(plugin, str) or not THUMB_NAME_RE.match(plugin):
             return None
@@ -186,7 +190,8 @@ def build_library(cat: dict, thumbs: dict[str, str] | None) -> dict:
         scenes.append({"name": name, "label": p.get("label") or name, "source": src,
                        "tags": dict(tags),       # every facet (modes incl. the owner's Library tags, moods, ...)
                        "in_auto": bool(tags) and tags.get("auto", True) is not False,   # director.resolve_pool
-                       "origin": _origin(src), "basic": basic, "thumb": src_out[src]["thumb"]})
+                       "origin": _origin(src), "basic": basic,
+                       "thumb": (thumbs or {}).get(f"preset:{name}") or src_out[src]["thumb"]})
     scenes.sort(key=_sort_key)
 
     trans = []
@@ -301,9 +306,9 @@ def register(app: web.Application, svc: "RoomService") -> None:
         state["task"] = asyncio.get_running_loop().create_task(attach())
 
     async def unhook(app_: web.Application) -> None:
-        t = state.get("task")
-        if t is not None:
-            t.cancel()
+        for t in (state.get("task"), state.get("after")):
+            if t is not None:
+                t.cancel()
 
     app.on_startup.append(hook)
     app.on_cleanup.append(unhook)
@@ -356,8 +361,10 @@ def register(app: web.Application, svc: "RoomService") -> None:
         if getattr(c, "_handshake", None) is not None:
             return False
         live = copy.deepcopy(d["live"])
-        live["scene"] = copy.deepcopy(spec)
+        live["scene"], params = canonical_scene(spec)     # one form, so a mode's row naming it compares equal
         live.pop("params", None)
+        if params := c.mgr.settings.without_buttons(spec, params):
+            live["params"] = params
         if live == d["live"]:
             return False
         c.desired = {"live": live}
@@ -368,6 +375,21 @@ def register(app: web.Application, svc: "RoomService") -> None:
             log.exception("recording %s's scene failed", c.id)
         return True
 
+    # The director's first pick can come before a mode's switch has seen its screen arrive. Recorded then, the screen
+    # would no longer read as what the mode asked for (which names no scene), and the switch would wait out its 40 s.
+    after_switch: dict[str, dict] = {}                  # screen -> its latest scene event
+
+    def being_switched(sid: str) -> bool:
+        zones = getattr(svc, "zones", None)
+        co = zones.for_target(f"screens.{sid}").coordinator if zones is not None else None
+        return co is not None and co.in_flight(f"screens.{sid}")
+
+    async def record_after() -> None:
+        while after_switch:
+            await asyncio.sleep(0.2)
+            for sid in [s for s in after_switch if not being_switched(s)]:
+                follow_scene(after_switch.pop(sid))
+
     def follow_scene(evt: dict) -> None:
         screens = getattr(svc, "screens", None)
         c = screens.get(str(evt.get("screen"))) if screens is not None else None
@@ -377,6 +399,11 @@ def register(app: web.Application, svc: "RoomService") -> None:
         d = c.desired
         if isinstance(d, dict) and isinstance(d.get("live"), dict) and spec_name(d["live"].get("scene")) == name:
             return                                      # already recorded (e.g. by the cue that started it)
+        if being_switched(c.id):                        # the switch is still reading the screen back: afterwards
+            after_switch[c.id] = evt
+            if state.get("after") is None or state["after"].done():
+                state["after"] = asyncio.get_running_loop().create_task(record_after())
+            return
         if record_scene(c, str(evt.get("session")), scene_spec_for(name)):
             log.info("%s: scene on glass is now %s (%s); desired follows", c.id, name, evt.get("cause") or "?")
 
@@ -394,18 +421,25 @@ def register(app: web.Application, svc: "RoomService") -> None:
 
     # -- library ------------------------------------------------------------------------------
     async def thumb_index() -> dict[str, str] | None:
-        """plug-in -> /api/v1/thumb/<name>.png?v=<mtime> from stream_service's dev library; None if it has none."""
+        """plug-in -> /api/v1/thumb/<name>.png?v=<mtime> from stream_service's dev library, and "preset:<name>" -> the
+        same for each scene it gives a thumbnail (a fire's own picture, or its plug-in's); None if it has none."""
         try:
             lib = await svc.stream._req("GET", "/dev/library", timeout=10.0)
         except StreamError as e:
             log.info("no /dev/library from stream_service (%s); thumbnails are guessed", e)
             return None
         out: dict[str, str] = {}
-        for it in (lib or {}).get("items") or []:
-            name, t = it.get("name"), it.get("thumb")
+
+        def add(key: Any, name: Any, t: Any) -> None:
             if isinstance(name, str) and isinstance(t, str) and THUMB_NAME_RE.match(name):
                 v = t.split("?v=", 1)[1] if "?v=" in t else ""
-                out[name] = f"/api/v1/thumb/{name}.png" + (f"?v={v}" if v.isdigit() else "")
+                out[key] = f"/api/v1/thumb/{name}.png" + (f"?v={v}" if v.isdigit() else "")
+        for it in (lib or {}).get("items") or []:
+            add(it.get("name"), it.get("name"), it.get("thumb"))
+            for p in it.get("presets") or []:
+                t = p.get("thumb") if isinstance(p, dict) else None
+                if isinstance(t, str):            # /dev/thumb/<whose picture it is>.png?v=...
+                    add(f"preset:{p.get('name')}", t.rsplit("/", 1)[-1].split(".png", 1)[0], t)
         return out
 
     @handler
@@ -471,6 +505,19 @@ def register(app: web.Application, svc: "RoomService") -> None:
         return data, ctype
 
     # -- the live session ---------------------------------------------------------------------
+    stills = Stills(lambda: svc.stream.http, lambda: svc.stream.url,
+                    getattr(getattr(getattr(svc, "cfg", None), "snapshot", None), "ffmpeg", None) or "ffmpeg")
+
+    @handler
+    async def get_still(request: web.Request) -> web.StreamResponse:
+        c = controller(request)
+        live_session(c, strict=False)
+        try:
+            jpg = await stills.get(c.id, c.session)
+        except (NoStill, aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+            raise _Fail(502, "no_still", str(e)[:160] or type(e).__name__) from None
+        return web.Response(body=jpg, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     @handler
     async def get_look(request: web.Request) -> web.StreamResponse:
         c = controller(request)
@@ -527,7 +574,10 @@ def register(app: web.Application, svc: "RoomService") -> None:
         if not (isinstance(to, str) and to) and not isinstance(to, dict):
             raise _Fail(400, "bad_to", "to is a scene preset name, a scene spec or \"auto\"")
         sid = live_session(c)
-        out: dict[str, Any] = {"to": to, "source": "panel"}
+        if to != "auto" and c.change_by_art(to, body.get("transition")):
+            return web.json_response({"screen": c.id, "recorded": True}, status=202)
+        # its kept settings go with it, under any params given here, and no press (scene_settings.py)
+        out: dict[str, Any] = {"to": to if to == "auto" else c.mgr.settings.fold(to), "source": "panel"}
         tr = body.get("transition")
         if tr not in (None, "", "default"):
             out["via"] = tr
@@ -564,6 +614,7 @@ def register(app: web.Application, svc: "RoomService") -> None:
     r = app.router
     r.add_get("/api/v1/library", library)
     r.add_get("/api/v1/thumb/{name}.png", thumb)
+    r.add_get("/api/v1/screens/{id}/still.jpg", get_still)
     r.add_get("/api/v1/screens/{id}/look", get_look)
     r.add_patch("/api/v1/screens/{id}/look", patch_look)
     r.add_post("/api/v1/screens/{id}/cue", cue)

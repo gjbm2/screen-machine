@@ -1,0 +1,16 @@
+top 52 low -14                     | beating: u 0.55 13.7/min 2.39 L/b nose +2.1 sd 4.5 lean  -0.0 yaw -0.0 side +0.00 flipperL up -2.6 
+                                   | turn .2: u 0.40 13.8/min 1.76 L/b nose +0.6 sd 5.3 lean  +6.8 yaw +10.5 side -0.07 flipperL up +1.5 
+                                   | turn .1: u 0.44 10.6/min 2.52 L/b nose +2.2 sd 4.3 lean  +2.8 yaw +6.2 side -0.05 flipperL up -0.2
+top 52 low -22                     | beating: u 0.53 13.7/min 2.32 L/b nose +0.7 sd 4.2 lean  +0.0 yaw -0.0 side +0.00 flipperL up -0.9 
+                                   | turn .2: u 0.43 13.8/min 1.85 L/b nose +1.1 sd 4.3 lean +14.5 yaw +9.1 side -0.06 flipperL up +3.4 
+                                   | turn .1: u 0.45 12.3/min 2.20 L/b nose +1.5 sd 4.8 lean  +4.4 yaw +5.8 side -0.05 flipperL up +0.8
+top 52 low -30                     | beating: u 0.50 13.7/min 2.17 L/b nose +2.2 sd 3.8 lean  +0.0 yaw -0.0 side +0.00 flipperL up +0.9 
+                                   | turn .2: u 0.42 13.8/min 1.82 L/b nose +3.6 sd 3.6 lean +17.9 yaw +7.4 side -0.05 flipperL up +4.8 
+                                   | turn .1: u 0.46 13.8/min 1.99 L/b nose +2.5 sd 3.9 lean  +8.7 yaw +4.9 side -0.04 flipperL up +3.0
+top 52 low -22 metacentre x.4      | beating: u 0.53 13.7/min 2.32 L/b nose +1.0 sd 4.3 lean  -0.0 yaw +0.0 side -0.00 flipperL up -1.0 
+                                   | turn .2: u 0.47 13.8/min 2.04 L/b nose +3.2 sd 3.2 lean +29.1 yaw +7.8 side -0.04 flipperL up +2.8 
+                                   | turn .1: u 0.45 10.2/min 2.64 L/b nose +1.9 sd 4.5 lean  +9.5 yaw +4.9 side -0.04 flipperL up +0.5
+top 52 low -22 mc x.4 trimA .7     | beating: u 0.53 13.7/min 2.32 L/b nose +1.0 sd 4.3 lean  +0.0 yaw -0.0 side +0.00 flipperL up -1.0 
+                                   | turn .2: u 0.45 12.4/min 2.16 L/b nose +2.6 sd 3.8 lean +32.0 yaw +6.8 side -0.04 flipperL up +2.6 
+                                   | turn .1: u 0.45 10.2/min 2.64 L/b nose +1.6 sd 4.4 lean +13.5 yaw +4.6 side -0.04 flipperL up +0.8
+done

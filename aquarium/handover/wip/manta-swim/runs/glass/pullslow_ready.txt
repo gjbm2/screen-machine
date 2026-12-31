@@ -1,0 +1,12 @@
+cruise        at t0: pitch  -3.7 speed -0.52 | pull -0.80: nose   -1.5 deg/s; pitch 3 s on   +8.7; speed then 0.00; widest section 180 deg
+cruise        at t0: pitch  -4.0 speed 0.65 | pull -0.60: nose   -7.9 deg/s; pitch 3 s on  -23.5; speed then 0.24; widest section 121 deg
+cruise        at t0: pitch  -3.9 speed 1.43 | pull -0.40: nose   -2.3 deg/s; pitch 3 s on  -22.6; speed then 0.71; widest section  63 deg
+cruise        at t0: pitch  -3.6 speed 1.86 | pull -0.20: nose   -0.6 deg/s; pitch 3 s on  -11.0; speed then 0.79; widest section  40 deg
+cruise        at t0: pitch  -2.9 speed 1.62 | pull +0.00: nose   +0.6 deg/s; pitch 3 s on   +3.3; speed then 0.76; widest section  28 deg
+cruise        at t0: pitch  -1.4 speed 0.40 | pull +0.20: nose   +9.7 deg/s; pitch 3 s on  +43.1; speed then 1.06; widest section  43 deg
+slow nose up  at t0: pitch +37.9 speed -0.83 | pull -0.80: nose  -10.8 deg/s; pitch 3 s on   +2.4; speed then -0.02; widest section 179 deg
+slow nose up  at t0: pitch +38.2 speed -0.24 | pull -0.60: nose  -10.9 deg/s; pitch 3 s on   -1.7; speed then 0.11; widest section 180 deg
+slow nose up  at t0: pitch +38.7 speed 0.50 | pull -0.40: nose   -6.3 deg/s; pitch 3 s on  +17.6; speed then 0.47; widest section  77 deg
+slow nose up  at t0: pitch +39.4 speed 0.92 | pull -0.20: nose   -2.8 deg/s; pitch 3 s on  +32.8; speed then 0.54; widest section  53 deg
+slow nose up  at t0: pitch +40.1 speed 0.92 | pull +0.00: nose   +0.6 deg/s; pitch 3 s on  +43.5; speed then 0.57; widest section  39 deg
+slow nose up  at t0: pitch +40.9 speed 0.56 | pull +0.20: nose   +2.5 deg/s; pitch 3 s on  +51.9; speed then 0.56; widest section  54 deg

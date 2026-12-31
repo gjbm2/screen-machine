@@ -39,4 +39,4 @@ host:
   aquarium_python: ~/.venvs/sm-aquarium/bin/python   # numpy, scipy, pillow, trimesh, pyyaml
   godot: /mnt/c/Users/Greg/sm-aquarium/engines/godot-4.8/Godot_v4.8-stable_win64_console.exe
   unreal_engine: /mnt/c/Program Files/Epic Games/UE_5.9
-  windows_python: /mnt/c/Users/Greg/AppData/Local/Programs/Python/Python312/python.exe   # talks to the running Unreal session
+  unreal_python: /mnt/c/Users/Greg/AppData/Local/Programs/Python/Python312/python.exe   # talks to the running Unreal session

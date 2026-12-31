@@ -1,0 +1,356 @@
+{
+ "about": "The big tank's cast (aquarium/handover/big-tank.md). One row a species, as scene/species.json. Nothing here schedules anything: these are each animal's habits and urges, and what is seen at the glass follows from them (aquarium/tools/bigtank_encounters.py measures it; tune the numbers here, never the outcome). `make`: which of the world's builders makes it (aquarium/service/world/bigtank.py). `length`: metres to one unit of its mesh, which the roster's scale carries (a manta's mesh is one body length long and 1.89 across; a shark's is its whole length; a turtle's is its shell). `variants`: its skins. `sense`: which way round the tank each one goes, for life. `level`: the height it starts at. `wander`: the limits its habits drift between, every `tau_s` seconds or so: where its rounds lie (`shift` along the glass, `back` away from it, metres), their size (`ring`) and the height it favours (`level`). `levels`: the heights it may take to keep clear of another. `rank`: who gives way: the lower to the higher, and everything to one that is committed to a manoeuvre. `act`: its urges: how long between them (`gap_s`) and what it then does, by weight. No animal knows where the TVs are: if they are empty too long, raise a `count` or add a species. `tank.glass`: the stretch of the wall that is glass, metres along it.",
+ "tank": {
+  "about": "metres; x along the glass from the middle of the TVs, z into the water (negative), y from the TVs' middle. The floor is the room's own floor, from the room's record.",
+  "surface": 3.35,
+  "glass": [-6.0, 6.0],
+  "propel": "shark,trevally",
+  "propel_about": "the kinds that move only by what their own bodies do to the water (aquarium/service/world/swim.py), by name with commas, or \"body\" for every kind that can. The others still follow their paths.",
+  "room": {
+   "x": [-10.5, 10.5],
+   "z": -15.0
+  },
+  "roomiest": {
+   "x": [-13.0, 13.0],
+   "z": -30.0
+  },
+  "size": 0.5,
+  "size_about": "how deep the tank is, 0 to 1 between `room` and `roomiest`: 0.5 is 22.5 m from the glass (owner, 24 Dec: deeper, away from the viewer)",
+  "rocks_about": "the rocks in the level, as boxes [x0, x1, y0, y1, z0, z1]: what the animals see and go round (from the level's own rocks.json; they change together)",
+  "rocks": [
+   [-0.75, 1.61, -1.67, -0.85, -11.78, -8.7],
+   [-2.15, 0.44, -1.67, -0.83, -12.91, -11.08],
+   [1.18, 1.95, -1.67, -1.21, -9.52, -8.65],
+   [-1.13, -0.76, -1.67, -1.44, -9.5, -9.08],
+   [0.65, 0.84, -1.67, -1.54, -8.64, -8.37],
+   [-6.83, -4.2, -1.67, -0.8, -8.56, -6.65],
+   [-7.52, -6.03, -1.67, -0.92, -9.26, -7.93],
+   [-4.66, -4.14, -1.67, -1.39, -6.92, -6.48],
+   [-4.04, -3.84, -1.67, -1.55, -7.38, -7.21],
+   [5.53, 7.6, -1.67, -1.02, -9.59, -7.38],
+   [4.75, 5.45, -1.67, -1.32, -7.94, -7.37],
+   [4.47, 4.78, -1.67, -1.51, -8.42, -8.2],
+   [-7.51, -4.18, -1.67, -0.7, -16.7, -13.79],
+   [-9.97, -7.31, -1.67, -0.92, -17.79, -15.95],
+   [-5.0, -2.98, -1.67, -0.98, -15.17, -13.72],
+   [4.94, 7.8, -1.67, -0.69, -19.04, -15.31],
+   [7.72, 9.41, -1.67, -0.78, -17.35, -14.31],
+   [4.28, 5.33, -1.67, -1.07, -16.47, -15.2]
+  ]
+ },
+ "species": [
+  {
+   "id": 0,
+   "name": "manta",
+   "latin": "Mobula alfredi, M. birostris",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankManta",
+   "capacity": 4,
+   "count": 2,
+   "make": "manta",
+   "length": [1.59, 1.27],
+   "variants": [
+    "reef",
+    "oceanic"
+   ],
+   "variant": [0, 1],
+   "wpo_cm": 173,
+   "speed": [0.78, 0.7],
+   "level": [0.35, 0.75],
+   "sense": [1, -1],
+   "rank": [4.0, 3.9],
+   "levels": [-0.6, 1.8],
+   "wander": {
+    "shift": [-1.5, 1.5],
+    "back": [-0.4, 2.5],
+    "ring": [0.75, 1.05],
+    "level": [-0.2, 1.2],
+    "tau_s": 80
+   },
+   "act": {
+    "gap_s": [35, 90],
+    "do": {
+     "sweep": 0.45,
+     "bank": 0.3,
+     "climb": 0.25
+    }
+   }
+  },
+  {
+   "id": 1,
+   "name": "sandtiger",
+   "latin": "Carcharias taurus",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankSandtiger",
+   "capacity": 2,
+   "count": 1,
+   "make": "shark",
+   "length": [
+    2.3
+   ],
+   "variants": [
+    "sandtiger"
+   ],
+   "variant": [
+    0
+   ],
+   "wpo_cm": 93,
+   "level": [
+    -0.6
+   ],
+   "sense": [
+    -1
+   ],
+   "ring": [
+    1.0
+   ],
+   "rank": [
+    2.0
+   ],
+   "levels": [-1.15, 0.6],
+   "wander": {
+    "shift": [-1.0, 1.0],
+    "back": [-0.2, 2.0],
+    "ring": [0.8, 1.05],
+    "level": [-1.0, -0.2],
+    "tau_s": 120
+   },
+   "act": {
+    "gap_s": [50, 120],
+    "do": {
+     "pass": 1.0
+    },
+    "pass_height": [-0.3, -0.12]
+   }
+  },
+  {
+   "id": 2,
+   "name": "blacktip",
+   "latin": "Carcharhinus melanopterus",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankBlacktip",
+   "capacity": 4,
+   "count": 2,
+   "make": "shark",
+   "length": [1.4, 1.4],
+   "variants": [
+    "blacktip"
+   ],
+   "variant": [0, 0],
+   "wpo_cm": 58,
+   "level": [0.55, 0.85],
+   "sense": [1, 1],
+   "ring": [0.92, 0.84],
+   "rank": [1.0, 0.9],
+   "levels": [-0.9, 2.9],
+   "wander": {
+    "shift": [-1.5, 1.5],
+    "back": [-0.3, 2.5],
+    "ring": [0.7, 1.0],
+    "level": [-0.3, 1.6],
+    "tau_s": 60
+   },
+   "act": {
+    "gap_s": [60, 150],
+    "do": {
+     "pass": 1.0
+    },
+    "pass_height": [0.12, 0.25]
+   }
+  },
+  {
+   "id": 3,
+   "name": "turtle",
+   "latin": "Chelonia mydas",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankTurtle",
+   "capacity": 2,
+   "count": 1,
+   "make": "turtle",
+   "length": [
+    1.0
+   ],
+   "variants": [
+    "green"
+   ],
+   "variant": [
+    0
+   ],
+   "wpo_cm": 89,
+   "level": [
+    0.1
+   ],
+   "sense": [
+    1
+   ],
+   "rank": [
+    3.0
+   ],
+   "levels": [-0.9, 2.2],
+   "wander": {
+    "shift": [-2.0, 2.0],
+    "back": [-0.5, 2.0],
+    "ring": [0.6, 1.1],
+    "level": [-0.8, 1.5],
+    "tau_s": 90
+   },
+   "act": {
+    "gap_s": [45, 120],
+    "do": {
+     "breathe": 0.45,
+     "glass": 0.35,
+     "rest": 0.2
+    },
+    "rest": {
+     "x": [-5.0, 5.0],
+     "z": [-7.0, -2.6],
+     "seconds": [15, 40]
+    }
+   }
+  },
+  {
+   "id": 4,
+   "name": "trevally",
+   "latin": "Caranx sexfasciatus, Gnathanodon speciosus",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankJack",
+   "capacity": 160,
+   "count": 48,
+   "make": "school",
+   "length": [0.46, 0.6],
+   "variants": [
+    "bigeye",
+    "golden"
+   ],
+   "golden": 0.1,
+   "wpo_cm": 23,
+   "sense": 1,
+   "speed": [0.45, 0.62],
+   "burst": 1.8,
+   "turn": 2.2,
+   "quick": 3.0,
+   "pitch": 0.6,
+   "neighbours": 6,
+   "apart": 1.4,
+   "reach": 3.5,
+   "see": 9.0,
+   "weights": {
+    "round": 0.9,
+    "align": 2.0,
+    "together": 0.5,
+    "apart": 1.0,
+    "stray": 0.15,
+    "level": 0.5,
+    "berth": 4.0
+   },
+   "berth": {
+    "touch": 0.3,
+    "stop": 0.15,
+    "lead_s": 1.5,
+    "sandtiger": 1.8,
+    "blacktip": 1.5,
+    "manta": 1.5,
+    "turtle": 1.0,
+    "other": 1.2,
+    "fusilier": 0.5
+   },
+   "fear": {
+    "sandtiger": 1.0,
+    "blacktip": 0.8,
+    "manta": 0.15,
+    "turtle": 0.1,
+    "other": 0.3,
+    "fusilier": 0.0
+   },
+   "walls": {
+    "x": [-9.5, 9.5],
+    "z": [-12.5, -0.5],
+    "turn_m": 1.3,
+    "sand": 0.5,
+    "top": 0.35,
+    "glass": 0.1
+   },
+   "ring": [0.0, -5.2, 7.0, 4.2],
+   "ring_scale": [0.5, 1.0],
+   "level": [0.5, 2.3],
+   "tau_s": 40,
+   "pilot": {
+    "variant": 1,
+    "weight": 0.5,
+    "stay_s": [20, 60],
+    "reach": 6.0,
+    "ahead": 0.8,
+    "beside": 0.35,
+    "below": 0.3,
+    "pull": 2.0
+   },
+   "loose_m": 6.0,
+   "rise_m": 2.0,
+   "drawn_swing": 1.4
+  },
+  {
+   "id": 5,
+   "name": "fusilier",
+   "latin": "Caesio xanthonota, Caesio caerulaurea",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankFusilier",
+   "capacity": 300,
+   "count": 120,
+   "make": "school",
+   "length": [0.22, 0.3],
+   "variants": [
+    "yellowback",
+    "bluegold"
+   ],
+   "golden": 0.25,
+   "wpo_cm": 13,
+   "body": [0.114, 0.26],
+   "sense": 1,
+   "speed": [0.6, 0.8],
+   "burst": 2.2,
+   "turn": 3.2,
+   "quick": 4.5,
+   "pitch": 0.6,
+   "neighbours": 7,
+   "apart": 1.6,
+   "reach": 1.6,
+   "see": 6.0,
+   "weights": {
+    "round": 0.8,
+    "align": 1.3,
+    "together": 0.7,
+    "apart": 1.0,
+    "stray": 0.35,
+    "level": 0.5,
+    "berth": 4.0
+   },
+   "berth": {
+    "touch": 0.25,
+    "stop": 0.12,
+    "lead_s": 1.5,
+    "sandtiger": 2.2,
+    "blacktip": 2.0,
+    "manta": 1.3,
+    "turtle": 0.9,
+    "trevally": 0.35,
+    "other": 1.2
+   },
+   "fear": {
+    "sandtiger": 1.0,
+    "blacktip": 1.0,
+    "manta": 0.2,
+    "turtle": 0.1,
+    "trevally": 0.15,
+    "other": 0.4
+   },
+   "walls": {
+    "x": [-9.5, 9.5],
+    "z": [-12.5, -0.5],
+    "turn_m": 1.0,
+    "sand": 1.2,
+    "top": 0.3,
+    "glass": 0.1
+   },
+   "ring": [0.0, -4.2, 3.6, 2.3],
+   "ring_scale": [0.4, 1.0],
+   "level": [0.2, 2.2],
+   "tau_s": 25,
+   "loose_m": 3.5,
+   "rise_m": 1.5
+  }
+ ]
+}

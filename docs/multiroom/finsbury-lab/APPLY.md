@@ -1,12 +1,12 @@
 # Step 8: the Lab gets its own modes (finsbury, PC22)
 
 Config only, and optional. Today the drawing room's modes also move devtest (Normal sends it to art, Disco dims it,
-and so on), and Live test is a site mode. After this, the Lab has its own two modes and the drawing room's modes leave
+and so on), and Live test is a site mode. After this, the Lab has its own modes (Normal, Live test, Fireside, Aquarium) and the drawing room's modes leave
 devtest alone. `apply.py` (this folder) edits PC22's own files in place, so nothing PC22 changed in them is lost:
 
 - `deployments/finsbury/rooms.json`: `lab` gains `"own_modes": true`;
 - `deployments/finsbury/room/modes.json`: the `live-test` mode moves out;
-- `deployments/finsbury/room/modes.lab.json`: added from this folder (the Lab's Normal and Live test).
+- `deployments/finsbury/room/modes.lab.json`: added from this folder (the Lab's Normal, Live test, Fireside and Aquarium).
 
 The Lab's Live test is the plan's: it drops the old entry's `mirror_ball` (the glitterball is the drawing room's, so the
 Lab can't name it), `on_room_page` and `_note`. "Alexa, live test" still resolves: the site has no such mode now, so it
@@ -17,7 +17,7 @@ goes to the one zone that has it.
 1. The wave-2 code is deployed on PC22 and its goldens pass there:
    `.venv/bin/python -m pytest room_service/tests/test_golden.py -q -p no:cacheprovider` (4 passed).
    The frontend build (the Lab strip on the Room page) and the dot_service restart are part of that deploy.
-2. Tell the other sessions that Flask (and so room_service) restarts.
+2. Tell the other sessions that room_service restarts.
 3. Best with the Lab idle: the site not in Live test. If it is, the switch still works. The Lab starts in Live test
    and holds the mic and AI claims; the site's mode line says Normal, and nothing is sent.
 
@@ -30,7 +30,7 @@ cd ~/dev/screen-machine
 SM_GOLDEN_RECORD=1 .venv/bin/python -m pytest room_service/tests/test_golden.py -q -p no:cacheprovider -k finsbury
 .venv/bin/python -m pytest room_service/tests/test_golden.py -q -p no:cacheprovider     # 4 passed (Lab shape)
 git diff --stat room_service/tests/golden/      # finsbury_* only
-curl -s -X POST http://192.168.1.205:4317/api/control/screen-machine-flask/restart
+scripts/ctl restart room
 ```
 
 `smconfig check` must come out clean: no problems, and no "share the site's modes" note. Commit the three deployment
@@ -40,7 +40,7 @@ files and the re-recorded goldens together.
 
 - `curl -s http://127.0.0.1:8700/api/v1/status | jq '[.zones[].room], .mode.rooms_error, .mode.current'` gives `["lab"]`, `null`
   and the drawing room's mode, not `live-test`.
-- The Room page shows a Normal / Live test strip under Lab, and the top switcher is captioned Drawing room.
+- The Room page shows a Normal / Live test / Fireside / Aquarium strip under Lab, and the top switcher is captioned Drawing room.
 - Lab Live test: `curl -s -X PUT http://127.0.0.1:8700/api/v1/mode -H 'content-type: application/json' -d '{"mode":"live-test","room":"lab"}'`.
   devtest goes live, the site's mode is unchanged, and the mic and AI listening come on.
 - While the Lab is live, drawing-room Normal and then Ambient leave devtest live. The director's palette still reaches
@@ -57,7 +57,7 @@ Put the Lab in Normal first. Otherwise its mic claim stays on show_service until
 ```bash
 cd ~/dev/screen-machine
 .venv/bin/python docs/multiroom/finsbury-lab/apply.py --rollback   # restores both files, removes modes.lab.json
-curl -s -X POST http://192.168.1.205:4317/api/control/screen-machine-flask/restart
+scripts/ctl restart room
 ```
 
 Then re-record the finsbury goldens as above, or put `room_service/tests/golden/finsbury_*` back to the committed

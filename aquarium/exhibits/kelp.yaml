@@ -1,0 +1,36 @@
+# BETA, ready to go in (owner, 25 Dec 20:40: "publish them as BETA while you're actively working on them"). Still being built: wip/kelp/.
+# The kelp forest: the window of the house under the sea, on a rock ledge half way up a giant kelp forest (aquarium/handover/kelp.md).
+# Its world reads the repo's own scene file (aquarium/scene/kelp.json, through base.read), so it has no files of its own in the slot.
+#
+# Published, exactly (publish --only, by the lead): Content/Aquarium/Kelp
+#   (one folder: the level Kelp.umap, the plants', rock's and eight animals' meshes, maps and materials, the water's materials made for this scene by
+#   aq_open_water, and MPC_Kelp; nothing of this scene lives anywhere else in the project; MPC_Aquarium is the platform's, already published).
+#   Checked in Unreal (25 Dec, 20:21 to 20:58, wip/kelp/engine.md): bring (18 meshes, 30 maps), materials (none failed), both TVs' levels and stills,
+#   `live`: ready (every species wears its own material, room to move). The saved level is south-screen with no animals, as the service opens it.
+#   The level's poses ('hero', 'strip') are for stills only. No `render` line: the shared look (exposure -0.75). `hdr`, `lines`: the defaults.
+#   Chooser still: <workspace>/review/kelp-v1/chooser.jpg (south TV).
+map: /Game/Aquarium/Kelp/Kelp
+label: the kelp forest
+world: aquarium.service.world.kelp:World
+cast: aquarium.service.world.kelp:Cast
+events: aquarium.service.world.kelp:EVENTS
+scale: 1.0
+# The room's own eye (kelp keeps it: docs/AQUARIUM_VIEWS.md, top), as kelp.json's `eye`: both TVs are windows in one wall onto one place.
+eye_back: 2.5
+eye_drop: 0.065
+#
+# What is in that folder, and the repo files the keeper commits (the service runs the working tree):
+#   the repo
+#     aquarium/service/world/kelp.py               the world (on base, fins, life, solids, flow, swim: the platform's, already published)
+#     aquarium/scene/kelp.json                     every number it reads
+#     aquarium/unreal/Python/aq_kelp.py            the scene script (on aq_scene, aq_open_water, aq_scene_fish, aq_level, aq_quality: the platform's)
+#     aquarium/unreal/Shaders/kelp_plant_move.hlsl kelp_blade.hlsl kelp_plain.hlsl kelp_rock.hlsl
+#     and the platform's shaders it uses: open_water*.hlsl, fins_move.hlsl, fish_skin.hlsl
+#   the project, all under /Game/Aquarium/Kelp/ (made by bring() and materials() from <workspace>/assets/kelp/, kelp.json there lists them)
+#     the level            Kelp
+#     meshes               SM_Kelp_NearBlades SM_Kelp_NearStems SM_Kelp_Far SM_KelpLedge SM_KelpBoulder_{A,B,C}_L{0,1}
+#                          SM_Kelp_{Blacksmith,Surfperch,Senorita,BlueRockfish,Garibaldi,GopherRockfish,LeopardShark,HarbourSeal} (each with _L1, _L2)
+#     maps                 T_KelpBlade_C T_KelpBlade_T T_KelpBlade_N T_KelpRock_C T_KelpRock_N, each animal's T_Kelp_<Kind>_BC _N _ORM, T_Kelp_Ambient if made
+#     materials            M_Kelp_Blade M_Kelp_Plain M_Kelp_Rock M_Kelp_Fish M_Kelp_FishClear and their MI_Kelp_Fish_* / MI_Kelp_FishClear_* instances,
+#                          the water's M_Kelp_WaterVolume M_Kelp_WaterBackdrop M_Kelp_WaterSurface M_Kelp_WaterSpecks L_Kelp_Sun, and MPC_Kelp
+# Nothing outside /Game/Aquarium. No engine plug-in.

@@ -1,0 +1,9 @@
+builder_cpu: paused, the machine is needed (slot 6)
+builder_cpu: paused, the machine is needed (slot 6)
+before:
+/tmp/tmp2_8gjcyw | 3 sharks acf948d6756c29a462b0 | all 6 b0fcd914527c9fb41946 | [[-11.3605, -0.5855, -1.184], [-1.4168, 1.3164, -18.613], [-1.1492, 2.7335, -7.9956]]
+
+working:  
+/home/gjbm2/dev/screen-machine/aquarium/tools | 3 sharks acf948d6756c29a462b0 | all 6 b0fcd914527c9fb41946 | [[-11.3605, -0.5855, -1.184], [-1.4168, 1.3164, -18.613], [-1.1492, 2.7335, -7.9956]]
+
+THE SAME

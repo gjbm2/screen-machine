@@ -1,0 +1,3 @@
+seed 5, 240 s: clean | nearest wall 1.50 0.75 | past the glass at most -0.218 | nearest skins (0.269, 'manta0', 'lap', 'manta1', 'lap', 26.8) | nearest ledge (0.54, 'manta1', 'lap', 'ledge 2', 3.0) | wall rule 8.4 %, lean over 25 42 % | sweeps (manta, s, m) [] | never begun []
+  seconds (both mantas): {'near': 5, 'along': 1, 'slow': 0, 'low': 0, 'walled': 1, 'urge': 150}
+  wishes: refused by the world {'sweep': 6, 'bank': 4, 'climb': 7} | manta1 bank 24-49 s begun (within 6 m 0 s, along 0, another there 0) | manta0 bank 136-175 s begun (within 6 m 1 s, along 0, another there 0) | manta1 climb 135-177 s begun (within 6 m 13 s, along 6, another there 0) | manta0 bank 211-230 s begun (within 6 m 0 s, along 0, another there 0)

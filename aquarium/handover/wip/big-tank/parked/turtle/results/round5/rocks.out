@@ -1,0 +1,4 @@
+seed 1 rests 6 seconds to settle [50, 42, 60, 63, 43, 43] | inside a rock's box 0.3 % of the time, deepest 262 mm ('cruise', 0, 104, [-9.5, -0.7, -17.1])
+seed 2 rests 7 seconds to settle [32, 37, 27, 66, 44, 40, 43] | inside a rock's box 0.0 % of the time, deepest 0 mm None
+seed 3 rests 7 seconds to settle [103, 31, 38, 43, 44, 22, 54] | inside a rock's box 3.1 % of the time, deepest 267 mm ('cruise', 0, 282, [-6.2, -0.4, -15.3])
+seed 4 rests 8 seconds to settle [27, 41, 46, 34, 39, 46, 55, 32] | inside a rock's box 0.0 % of the time, deepest 0 mm None

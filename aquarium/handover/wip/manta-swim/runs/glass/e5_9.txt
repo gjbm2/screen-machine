@@ -1,0 +1,3 @@
+builder_cpu: paused, the machine is needed (slot x3)
+seed 9, 240 s: clean | nearest wall 1.43 1.67 | past the glass at most -0.332 | nearest skins (0.148, 'manta0', 'lap', 'blacktip3', 'roam', 13.6) | nearest ledge (0.314, 'manta1', 'lap', 'ledge 16', 218.7) | wall rule 10.1 %, lean over 25 37 % | sweeps (manta, s, m) [] | never begun ['turtle_breathe', 'turtle_rest']
+  seconds (both mantas): {'near': 0, 'along': 0, 'slow': 0, 'low': 0, 'walled': 0, 'urge': 142}

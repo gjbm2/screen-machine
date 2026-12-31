@@ -7,7 +7,7 @@ import useScreenState from "./hooks/useScreenState";
 import { baseUrl, stillAspect, transitionToPlay, type ScreenState } from "./art/screenState";
 import { MediaDisplay } from "./MediaDisplay";
 import { OverlayContainer } from "./OverlayContainer";
-import { JobIndicator } from "./JobIndicator";
+import { JobIndicator, LoadingIndicator } from "./JobIndicator";
 import useOverlayWebSocket from "./hooks/useOverlayWebSocket";
 import { useMask } from "./hooks/useMask";
 import { useBlackBody } from "./hooks/useBlackBody";
@@ -42,6 +42,7 @@ import type { ArtFlags, Role } from "./control/protocol";
 import type { Overlay } from "./OverlayContainer";
 import { roomSocketBase } from "./secureUrls";
 import { AmbienceSound } from "./AmbienceSound";
+import { PanelSound } from "./PanelSound";
 
 declare global {
   interface Window {
@@ -99,7 +100,7 @@ function roleFromParams(p: URLSearchParams): Role {
 // teardown, before any cut) so nothing else in the app (e.g. a toast) can draw over the video.
 const ART_GUARD_CSS = [
   "[data-sm-art][data-hidden],[data-sm-art][data-hidden] *{visibility:hidden !important}",
-  "html[data-sm-live] body>:not(#root),html[data-sm-live] #root>:not([data-sm-live-layer]):not([data-sm-art]):not([data-sm-karaoke]){visibility:hidden !important}",
+  "html[data-sm-live] body>:not(#root),html[data-sm-live] #root>:not([data-sm-live-layer]):not([data-sm-art]):not([data-sm-karaoke]):not([data-sm-loading]){visibility:hidden !important}",
 ].join("\n");
 
 function DisplayPage() {
@@ -791,6 +792,7 @@ function DisplayPage() {
       {/* The room's ambient sound when it plays on this screen (the fire; docs/SOUND.md) */}
       <LayerBoundary name="ambience">
         <AmbienceSound ctl={ctl} roomBase={searchParams.get("ctl") ?? DEFAULT_CTL} />
+        <PanelSound ctl={ctl} roomBase={searchParams.get("ctl") ?? DEFAULT_CTL} />
       </LayerBoundary>
       {/* Controls Overlay */}
       {showControls && !quiet && (
@@ -949,6 +951,9 @@ function DisplayPage() {
         <LiveLayer containerRef={ctl.attachLiveLayer} />
       </LayerBoundary>
       {artStack}
+      <LayerBoundary name="loading" fallback={null}>
+        <LoadingIndicator controller={ctl} />
+      </LayerBoundary>
       {karaokeLayer}
     </>
   );

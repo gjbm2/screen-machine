@@ -9,6 +9,31 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
+   "settings": {
+    "cycle": {
+     "default": true,
+     "type": "boolean",
+     "x-ui": {
+      "label": "Change scene by itself"
+     }
+    },
+    "every_min": {
+     "default": 30,
+     "maximum": 120,
+     "minimum": 5,
+     "type": "integer",
+     "x-ui": {
+      "label": "Every",
+      "step": 5,
+      "unit": "min",
+      "when": {
+       "cycle": true
+      },
+      "widget": "slider"
+     }
+    }
+   },
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -60,6 +85,31 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
+   "settings": {
+    "cycle": {
+     "default": false,
+     "type": "boolean",
+     "x-ui": {
+      "label": "Change scene by itself"
+     }
+    },
+    "every_min": {
+     "default": 30,
+     "maximum": 120,
+     "minimum": 5,
+     "type": "integer",
+     "x-ui": {
+      "label": "Every",
+      "step": 5,
+      "unit": "min",
+      "when": {
+       "cycle": true
+      },
+      "widget": "slider"
+     }
+    }
+   },
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -111,6 +161,8 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
+   "settings": {},
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -149,6 +201,8 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
+   "settings": {},
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -197,6 +251,12 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [
+    {
+     "block": "karaoke"
+    }
+   ],
+   "settings": {},
    "state": {
     "director": {
      "light_scenes": {
@@ -269,5 +329,5 @@
    "voice": ""
   }
  },
- "revision": "c35ef8b1cb13"
+ "revision": "36c44596a6aa"
 }

@@ -1,0 +1,16 @@
+bank45  turn  +0.7 deg/s radius 65.51 m | bank  43.7 (28..56) | pitch +10.0 (3..18) | height -0.16 m/s | slip +0.46 | speed 0.80 at 0.26 Hz | lean +0.25 pull -0.14 roll twist +0.26 | pitch rate +0.00, most 0.14 rad/s | time to bank 30: 4.7 s
+        bank every 2 s from the ask: +0 +5 +21 +29 +38 +40 +54 +34 +56 +30 +55 +29 +54 +29 +54; height then, mid, end: +0.71 -0.60 -2.53 m
+bank60  turn  +1.1 deg/s radius 41.41 m | bank  55.8 (38..71) | pitch  +5.7 (-3..17) | height -0.31 m/s | slip +0.48 | speed 0.82 at 0.25 Hz | lean +0.27 pull -0.12 roll twist +0.27 | pitch rate +0.01, most 0.13 rad/s | time to bank 30: 4.7 s
+        bank every 2 s from the ask: +0 +5 +21 +29 +38 +43 +59 +48 +71 +44 +70 +43 +66 +48 +58; height then, mid, end: +0.71 -0.68 -4.97 m
+bank75  turn  +0.7 deg/s radius 63.20 m | bank  65.8 (43..85) | pitch  +3.4 (-8..17) | height -0.39 m/s | slip +0.48 | speed 0.82 at 0.24 Hz | lean +0.28 pull -0.10 roll twist +0.28 | pitch rate +0.00, most 0.13 rad/s | time to bank 30: 4.7 s
+        bank every 2 s from the ask: +0 +5 +21 +29 +38 +43 +59 +52 +77 +58 +84 +57 +80 +64 +64; height then, mid, end: +0.71 -0.67 -6.35 m
+bout60  turn  +0.1 deg/s radius 742.63 m | bank  27.4 (-10..71) | pitch  +4.3 (-21..25) | height -0.14 m/s | slip +0.40 | speed 0.77 at 0.27 Hz | lean +0.10 pull -0.26 roll twist +0.11 | pitch rate -0.05, most 0.30 rad/s | time to bank 30: 4.7 s
+        bank every 2 s from the ask: +0 +5 +21 +29 +38 +43 +59 +48 +71 +40 +36 -3 -1 -10 -10; height then, mid, end: +0.71 -0.68 -2.45 m
+both45  turn +12.6 deg/s radius  3.74 m | bank  45.7 (38..59) | pitch -26.5 (-37..-0) | height -0.32 m/s | slip -0.02 | speed 0.82 at 0.22 Hz | lean +0.21 pull +0.33 roll twist +0.17 | pitch rate +0.11, most 0.17 rad/s | time to bank 30: 4.3 s
+        bank every 2 s from the ask: +0 +10 +26 +38 +47 +53 +56 +51 +46 +42 +46 +40 +45 +40 +45; height then, mid, end: +0.71 -1.77 -6.17 m
+turn12  turn  +7.4 deg/s radius  6.19 m | bank  31.4 (24..36) | pitch  +2.3 (-5..9) | height +0.02 m/s | slip -0.01 | speed 0.80 at 0.26 Hz | lean +0.21 pull +0.12 roll twist +0.00 | pitch rate +0.06, most 0.16 rad/s | time to bank 30: 13.4 s
+        bank every 2 s from the ask: +0 +3 -1 +8 +16 +22 +27 +33 +31 +36 +34 +33 +34 +25 +25; height then, mid, end: +0.71 +1.45 +1.70 m
+turn18  turn +17.1 deg/s radius  2.39 m | bank  30.2 (20..39) | pitch  -1.9 (-9..10) | height +0.11 m/s | slip -0.25 | speed 0.71 at 0.33 Hz | lean +0.26 pull +0.35 roll twist +0.00 | pitch rate +0.13, most 0.32 rad/s | time to bank 30: 10.1 s
+        bank every 2 s from the ask: +0 +4 +1 +10 +20 +29 +31 +38 +26 +25 +31 +23 +34 +37 +24; height then, mid, end: +0.71 +1.62 +2.99 m
+clim30  turn  -0.0 deg/s radius 784296.02 m | bank  -0.0 (-0..0) | pitch +29.6 (18..40) | height +0.43 m/s | slip -0.00 | speed 0.78 at 0.29 Hz | lean +0.00 pull +0.00 roll twist +0.00 | pitch rate -0.00, most 0.25 rad/s | time to bank 30: nan s
+        bank every 2 s from the ask: +0 +0 +0 +0 +0 -0 -0 -0 -0 -0 -0 +0 +0 -0 -0; height then, mid, end: +0.70 +4.05 +10.04 m

@@ -282,6 +282,7 @@
    "on_exit": [],
    "on_room_page": "main",
    "order": 0,
+   "panel": [],
    "voice": ""
   },
   "live": {
@@ -334,6 +335,7 @@
    "on_exit": [],
    "on_room_page": "main",
    "order": 1,
+   "panel": [],
    "voice": ""
   }
  },

@@ -18,9 +18,14 @@
 #include "ShaderParameterStruct.h"
 #include "SMProtocol.h"
 #include "SMSubsystem.h"
+#include "SMWake.h"
 #include "UObject/UObjectIterator.h"
 
 DECLARE_GPU_STAT_NAMED(SMSea, TEXT("SMSea"));
+DECLARE_GPU_STAT_NAMED(SMSeaWaves, TEXT("SMSeaWaves"));
+DECLARE_GPU_STAT_NAMED(SMSeaBend, TEXT("SMSeaBend"));
+DECLARE_GPU_STAT_NAMED(SMSeaDraw, TEXT("SMSeaDraw"));
+DECLARE_GPU_STAT_NAMED(SMSeaResolve, TEXT("SMSeaResolve"));
 
 static TAutoConsoleVariable<int32> CVarSea(TEXT("sm.Sea"), 1, TEXT("0: calm water; 1: a sea, when a material reads it; 2: always"));
 static TAutoConsoleVariable<float> CVarWind(TEXT("sm.Sea.Wind"), 7.f, TEXT("Wind, m/s (1 to 14)"));
@@ -30,30 +35,33 @@ static TAutoConsoleVariable<float> CVarChop(TEXT("sm.Sea.Chop"), 1.4f, TEXT("How
 static TAutoConsoleVariable<float> CVarSwell(TEXT("sm.Sea.Swell"), 1.f, TEXT("Height of the swell that goes with the surge, 1 = what the surge's water would make (0 to 3)"));
 static TAutoConsoleVariable<float> CVarGust(TEXT("sm.Sea.Gust"), 1.f, TEXT("Strength of the gusts that cross the surface (0 to 1.3)"));
 static TAutoConsoleVariable<float> CVarWander(TEXT("sm.Sea.Wander"), 1.f, TEXT("How much the wind wanders over the minutes (0 to 2)"));
-static TAutoConsoleVariable<int32> CVarSize(TEXT("sm.Sea.Size"), 256, TEXT("Points a side of each tile, 128 or 256"));
+static TAutoConsoleVariable<int32> CVarSize(TEXT("sm.Sea.Size"), 128, TEXT("Points a side of each tile, 128 or 256"));
+static TAutoConsoleVariable<int32> CVarGrid(TEXT("sm.Sea.Grid"), 288, TEXT("Cells a side of the grid that carries the caustics' light, 128 to 512"));
 static TAutoConsoleVariable<float> CVarTime(TEXT("sm.Sea.Time"), -1.f, TEXT("0 or more: hold the sea at this second; below 0: it runs by the world's clock"));
 static TAutoConsoleVariable<float> CVarFrom(TEXT("sm.Sea.From"), 0.f, TEXT("Seconds added to the world's clock"));
 
 // as in SMSeaSample.ush
 static constexpr int32 Tiles = 3;
-static constexpr int32 CausticDepths = 4;
-static constexpr float CausticTile = 12.f;		// m
-static constexpr int32 CausticSize = 1024;
+static constexpr int32 CausticDepths = 3;
+static constexpr float CausticTile = 8.f;		// m
+static constexpr int32 CausticSize = 640;
 
-static constexpr float WaterDepth = 3.5f;		// m, over the reef
-static constexpr int32 CausticGrid = 512;
-static constexpr int32 SeamPixels = 160, EdgePixels = 8;
+static constexpr float WaterDepth = 2.5f;		// m, over the reef
+static constexpr int32 SeamPixels = 96, EdgePixels = 8;
 static constexpr int32 DrawnSize = CausticSize + SeamPixels + 2 * EdgePixels;
 static constexpr float PixelM = CausticTile / CausticSize;
-// the near left corner of the caustics' tile: the front of the reef, moved along the sunbeams (docs/AQUARIUM.md frames, m)
-static const FVector2f CausticCorner(-1.6f, -4.5f);
+// the near left corner of the caustics' tile on the reef at this depth: its seam runs in front of the glass and down the middle, where two
+// panes side by side have their gap (docs/AQUARIUM.md frames, m)
+static const FVector2f CausticCorner(-1.6f, -0.6f);
+static constexpr float CausticCornerDepth = 2.3f;
 
 namespace
 {
 	/** What one frame's passes need. */
 	struct FState
 	{
-		int32 Size = 256;
+		int32 Size = 128;
+		int32 Grid = 288;
 		bool bOn = false;
 		bool bJump = false;			// nothing to do with the last frame
 		uint32 Frame = 0;
@@ -65,6 +73,7 @@ namespace
 		FVector3f ToSun = FVector3f(0, 0, 1);
 		FVector4f Surge0 = FVector4f(1, 0, 0, 0);
 		float SwellPhase = 0.f;
+		SMWake::FMoment Boat;
 	};
 
 	class FSeaShader : public FGlobalShader
@@ -146,6 +155,7 @@ class FSMSeaUnpackCS : public FSeaShader
 		SHADER_PARAMETER(float, Chop)
 		SHADER_PARAMETER(float, GustStrength)
 		SHADER_PARAMETER(float, SwellAmplitude)
+		SHADER_PARAMETER(float, Rough)
 		SHADER_PARAMETER(float, FoamKeep)
 		SHADER_PARAMETER(FVector4f, GustAt)
 		SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<float4>, Field)
@@ -261,13 +271,29 @@ namespace
 		}
 	};
 	TGlobalResource<FMaps> Maps;
-	std::atomic<int32> SizeNow = 256;
-	const TCHAR* const MapNames[] = {TEXT("SM.Sea.Move"), TEXT("SM.Sea.MoveBefore"), TEXT("SM.Sea.Slope"), TEXT("SM.Sea.Caustic")};
+	std::atomic<int32> SizeNow = 128;
+	const TCHAR* const MapNames[] = {TEXT("SM.Sea.Move"), TEXT("SM.Sea.MoveBefore"), TEXT("SM.Sea.Slope"), TEXT("SM.Sea.Caustic"),
+		TEXT("SM.Wake"), TEXT("SM.WakeBefore"), TEXT("SM.Wash")};
 }
 
 FIntVector SMSea::GetSize(ESMSeaMap Map)
 {
-	return Map == ESMSeaMap::Caustic ? FIntVector(CausticSize, CausticDepths, 8) : FIntVector(SizeNow, Tiles, FMath::FloorLog2(SizeNow) + 1);
+	switch (Map)
+	{
+	case ESMSeaMap::Wake:
+	case ESMSeaMap::WakeBefore:
+		return FIntVector(SMWake::Size, 3, FMath::FloorLog2(SMWake::Size) + 1);
+	case ESMSeaMap::Wash:
+		return FIntVector(SMWake::WashWidth, 1, 5);
+	default:
+		break;
+	}
+	return Map == ESMSeaMap::Caustic ? FIntVector(CausticSize, CausticDepths, 7) : FIntVector(SizeNow, Tiles, FMath::FloorLog2(SizeNow) + 1);
+}
+
+int32 SMSea::GetHeight(ESMSeaMap Map)
+{
+	return Map == ESMSeaMap::Wash ? SMWake::WashHeight : GetSize(Map).X;
 }
 
 FRHITexture* SMSea::GetMap(ESMSeaMap Map)
@@ -294,7 +320,8 @@ static void AddCalm(FRDGBuilder& Graph)
 				FRDGTextureUAVDesc Desc(Texture, uint8(Mip));
 				Desc.FirstArraySlice = uint16(Slice);
 				Desc.NumArraySlices = 1;
-				AddClearUAVPass(Graph, Graph.CreateUAV(Desc), M == int32(ESMSeaMap::Caustic) ? FLinearColor::White : M == int32(ESMSeaMap::Slope) ? Slope : Move);
+				AddClearUAVPass(Graph, Graph.CreateUAV(Desc), M == int32(ESMSeaMap::Caustic) ? FLinearColor::White
+					: M > int32(ESMSeaMap::Caustic) ? FLinearColor(0.f, 0.f, 0.f, 0.f) : M == int32(ESMSeaMap::Slope) ? Slope : Move);
 			}
 		}
 	}
@@ -313,7 +340,7 @@ void SMSea::MakeMaps()
 		for (int32 M = 0; M < int32(ESMSeaMap::Count); ++M)
 		{
 			const FIntVector Shape = GetSize(ESMSeaMap(M));
-			Maps.Map[M] = CreateRenderTarget(RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2DArray(MapNames[M], Shape.X, Shape.X, uint16(Shape.Y), PF_FloatRGBA)
+			Maps.Map[M] = CreateRenderTarget(RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2DArray(MapNames[M], Shape.X, GetHeight(ESMSeaMap(M)), uint16(Shape.Y), PF_FloatRGBA)
 				.SetNumMips(uint8(Shape.Z)).SetFlags(ETextureCreateFlags::ShaderResource | ETextureCreateFlags::UAV).SetInitialState(ERHIAccess::SRVMask)), MapNames[M]);
 		}
 		Maps.Spectrum.SafeRelease();
@@ -323,9 +350,11 @@ void SMSea::MakeMaps()
 	});
 }
 
-static void AddMips(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, FRDGTextureRef Texture)
+/** Of maps of one size, level by level together, so that they wait for each other only once a level. */
+static void AddMips(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, std::initializer_list<FRDGTextureRef> Textures)
 {
-	for (int32 Mip = 1; Mip < Texture->Desc.NumMips; ++Mip)
+	for (int32 Mip = 1; Mip < (*Textures.begin())->Desc.NumMips; ++Mip)
+	for (const FRDGTextureRef Texture : Textures)
 	{
 		const int32 Size = Texture->Desc.Extent.X >> Mip;
 		auto* Pass = Graph.AllocParameters<FSMSeaMipCS::FParameters>();
@@ -338,9 +367,18 @@ static void AddMips(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, FRDGTextureRe
 	}
 }
 
+/** How much energy the wind gives its waves, beyond what the spectrum says: next to none in a calm, and at sea's own rate above 7 m/s, where it is 1.
+ *  After the slopes that Cox and Munk measured from the sun's glitter: https://doi.org/10.1364/JOSA.44.000838 */
+static float Roused(float Wind)
+{
+	const auto Slope2 = [](float U) { return 0.003f + 0.00512f * U; };
+	return Slope2(Wind) / Slope2(7.f) / FMath::Pow(Wind / 7.f, 0.44f) * FMath::SmoothStep(0.f, 3.f, Wind);
+}
+
 static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState& S, FRDGTextureRef Move, FRDGTextureRef Slope)
 {
-	RDG_EVENT_SCOPE(Graph, "Waves");
+	RDG_EVENT_SCOPE_STAT(Graph, SMSeaWaves, "Waves");
+
 	const uint32 N = uint32(S.Size);
 	const int32 Groups = S.Size / 8;
 	const bool bFresh = !Maps.Spectrum.IsValid();
@@ -360,7 +398,7 @@ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState
 		Pass->WindAngle = S.Angle;
 		// Source: https://wikiwaves.org/Ocean-Wave_Spectra#JONSWAP_Spectrum
 		constexpr float G = 9.81f;
-		Pass->Alpha = 0.076f * FMath::Pow(S.Wind * S.Wind / (S.Fetch * G), 0.22f);
+		Pass->Alpha = 0.076f * FMath::Pow(S.Wind * S.Wind / (S.Fetch * G), 0.22f) * Roused(S.Wind);
 		Pass->Peak = 22.f * FMath::Pow(G * G / (S.Wind * S.Fetch), 1.f / 3.f);
 		Pass->Spread = 0.2f;
 		Pass->Elongation = 0.45f;
@@ -396,6 +434,7 @@ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState
 		Pass->Chop = S.Chop;
 		Pass->GustStrength = S.Gust;
 		Pass->SwellAmplitude = S.SwellAmplitude;
+		Pass->Rough = Roused(S.Wind) * FMath::Pow(S.Wind / 7.f, 0.44f);
 		Pass->FoamKeep = S.bJump ? 0.f : FMath::Exp(-S.Dt / 0.8f);
 		Pass->GustAt = S.GustAt;
 		Pass->Field = FieldUAV;
@@ -403,23 +442,25 @@ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState
 		Pass->OutSlope = Graph.CreateUAV(Slope);
 		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Unpack"), TShaderMapRef<FSMSeaUnpackCS>(Shaders), Pass, FIntVector(Groups, Groups, Tiles));
 	}
-	AddMips(Graph, Shaders, Move);
-	AddMips(Graph, Shaders, Slope);
+	AddMips(Graph, Shaders, {Move, Slope});
 }
 
 static void AddCaustics(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState& S, FRDGTextureRef Move, FRDGTextureRef Slope, FRDGTextureRef Caustic)
 {
 	RDG_EVENT_SCOPE(Graph, "Caustics");
 	FSMSeaGrid Grid;
-	Grid.Corner = CausticCorner - FVector2f(EdgePixels * PixelM);
+	// up the sunbeam to the surface, in whole pixels: the seam stays out of sight whatever the sun does, and the pattern does not stir
+	const FVector2f Corner = CausticCorner + FVector2f(S.ToSun.X, S.ToSun.Y) * (CausticCornerDepth / S.ToSun.Z);
+	Grid.Corner = FVector2f(FMath::RoundToFloat(Corner.X / PixelM) - EdgePixels, FMath::RoundToFloat(Corner.Y / PixelM) - EdgePixels) * PixelM;
 	Grid.DrawnM = DrawnSize * PixelM;
-	Grid.GridSize = CausticGrid;
+	Grid.GridSize = uint32(S.Grid);
 	Grid.GridMargin = 0.9f;
 
-	const FIntPoint Points(CausticGrid + 1, CausticGrid + 1);
+	const FIntPoint Points(S.Grid + 1, S.Grid + 1);
 	const FRDGTextureRef Bent = Graph.CreateTexture(FRDGTextureDesc::Create2D(Points, PF_A32B32G32R32F, FClearValueBinding::None, TexCreate_UAV | TexCreate_ShaderResource), TEXT("SM.Sea.Bent"));
 	const FRDGTextureRef Came = Graph.CreateTexture(FRDGTextureDesc::Create2D(Points, PF_G32R32F, FClearValueBinding::None, TexCreate_UAV | TexCreate_ShaderResource), TEXT("SM.Sea.Came"));
 	{
+		RDG_EVENT_SCOPE_STAT(Graph, SMSeaBend, "Bend");
 		auto* Pass = Graph.AllocParameters<FSMSeaBendCS::FParameters>();
 		Pass->Grid = Grid;
 		Pass->Move = Move;
@@ -434,9 +475,10 @@ static void AddCaustics(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FSt
 	}
 	const FRDGTextureRef Drawn = Graph.CreateTexture(FRDGTextureDesc::Create2DArray(FIntPoint(DrawnSize, DrawnSize), PF_FloatR11G11B10, FClearValueBinding::Black,
 		TexCreate_RenderTargetable | TexCreate_ShaderResource | TexCreate_TargetArraySlicesIndependently, CausticDepths), TEXT("SM.Sea.Drawn"));
-	constexpr float Depths[CausticDepths] = {0.8f, 1.6f, 2.8f, 4.2f};
+	constexpr float Depths[CausticDepths] = {1.2f, 2.f, 3.3f};		// SMSeaSample.ush has the same
 	for (int32 D = 0; D < CausticDepths; ++D)
 	{
+		RDG_EVENT_SCOPE_STAT(Graph, SMSeaDraw, "Draw");
 		auto* Pass = Graph.AllocParameters<FSMSeaDraw>();
 		Pass->Grid = Grid;
 		Pass->Bent = Bent;
@@ -447,7 +489,7 @@ static void AddCaustics(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FSt
 		Pass->RenderTargets[0] = FRenderTargetBinding(Drawn, ERenderTargetLoadAction::EClear, 0, int16(D));
 		const TShaderMapRef<FSMSeaDrawVS> Vertex(Shaders);
 		const TShaderMapRef<FSMSeaDrawPS> Pixel(Shaders);
-		Graph.AddPass(RDG_EVENT_NAME("Draw %.1f m", Depths[D]), Pass, ERDGPassFlags::Raster, [Pass, Vertex, Pixel](FRDGAsyncTask, FRHICommandList& RHICmdList)
+		Graph.AddPass(RDG_EVENT_NAME("Draw %.1f m", Depths[D]), Pass, ERDGPassFlags::Raster, [Pass, Vertex, Pixel, Cells = uint32(S.Grid * S.Grid)](FRDGAsyncTask, FRHICommandList& RHICmdList)
 		{
 			RHICmdList.SetViewport(0.f, 0.f, 0.f, float(DrawnSize), float(DrawnSize), 1.f);
 			FGraphicsPipelineStateInitializer Pipeline;
@@ -462,9 +504,10 @@ static void AddCaustics(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FSt
 			SetGraphicsPipelineState(RHICmdList, Pipeline, 0);
 			SetShaderParameters(RHICmdList, Vertex, Vertex.GetVertexShader(), *Pass);
 			SetShaderParameters(RHICmdList, Pixel, Pixel.GetPixelShader(), *Pass);
-			RHICmdList.DrawPrimitive(0, CausticGrid * CausticGrid * 2, 1);
+			RHICmdList.DrawPrimitive(0, Cells * 2, 1);
 		});
 	}
+	RDG_EVENT_SCOPE_STAT(Graph, SMSeaResolve, "Resolve");
 	{
 		auto* Pass = Graph.AllocParameters<FSMSeaResolveCS::FParameters>();
 		Pass->Grid = Grid;
@@ -475,7 +518,7 @@ static void AddCaustics(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FSt
 		Pass->OutCaustic = Graph.CreateUAV(Caustic);
 		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Resolve"), TShaderMapRef<FSMSeaResolveCS>(Shaders), Pass, FIntVector(CausticSize / 8, CausticSize / 8, CausticDepths));
 	}
-	AddMips(Graph, Shaders, Caustic);
+	AddMips(Graph, Shaders, {Caustic});
 }
 
 static void Draw_RenderThread(FRHICommandListImmediate& RHICmdList, const FState& S)
@@ -513,6 +556,7 @@ static void Draw_RenderThread(FRHICommandListImmediate& RHICmdList, const FState
 			{
 				AddCopyTexturePass(Graph, Move, Before, Whole);		// it was always so: nothing moved
 			}
+			SMWake::Draw(Graph, Shaders, S.Boat, Move, S.Surge0, S.SwellPhase, Map[int32(ESMSeaMap::Wake)], Map[int32(ESMSeaMap::WakeBefore)], Map[int32(ESMSeaMap::Wash)]);
 			AddCaustics(Graph, Shaders, S, Move, Slope, Map[int32(ESMSeaMap::Caustic)]);
 		}
 	}
@@ -646,9 +690,12 @@ void FSea::Tick(UWorld* Playing, ELevelTick, float)
 		Time = -1.0;
 	}
 	const float Hold = CVarTime.GetValueOnGameThread();
+	const double Was = Time;
 	Move(Hold >= 0.f ? Hold : (Aquarium ? Aquarium->GetWorldTime() : Playing->GetTimeSeconds()) + FMath::Max(CVarFrom.GetValueOnGameThread(), 0.f));
 	ReadWorld(Playing);
+	State.Boat = SMWake::Move(Was < 0.0 ? 0.f : float(FMath::Clamp(Time - Was, -1.0, 100.0)), State.bJump);
 	State.Size = Size;
+	State.Grid = FMath::Clamp(CVarGrid.GetValueOnGameThread(), 128, 512);
 	State.bOn = Wanted > 0;
 	if (Wanted > 1)
 	{
@@ -663,8 +710,8 @@ void FSea::Tick(UWorld* Playing, ELevelTick, float)
 	});
 }
 
-/** sm.Sea.Dump folder [from s] [step s] [frames] [film]: the maps at those times as raw half floats, for aquarium/tools/sea_check.py.
- *  "film" writes less of each frame. The swell runs at 7.2 s, there being no service. */
+/** sm.Sea.Dump folder [from s] [step s] [frames] [film | last]: the maps at those times as raw half floats, for aquarium/tools/sea_check.py.
+ *  "film" writes less of each frame, "last" only the last one. The swell runs at 7.2 s, there being no service. */
 static void Dump(const TArray<FString>& Args, UWorld* Playing)
 {
 	if (Args.IsEmpty() || !Playing)
@@ -674,7 +721,7 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 	const auto Number = [&Args](int32 I, double Else) { return Args.IsValidIndex(I) ? FCString::Atod(*Args[I]) : Else; };
 	const double From = Number(1, 60.0), Step = Number(2, 1.0 / 60.0);
 	const int32 Frames = FMath::Clamp(int32(Number(3, 1.0)), 1, 2000);
-	const bool bFilm = Args.Contains(TEXT("film"));
+	const bool bFilm = Args.Contains(TEXT("film")), bLast = Args.Contains(TEXT("last"));
 	SMSea::MakeMaps();
 	for (int32 F = 0; F < Frames; ++F)
 	{
@@ -682,14 +729,16 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 		Sea.ReadWorld(Playing);
 		FState S = Sea.State;
 		S.Size = SizeNow;
+		S.Grid = FMath::Clamp(CVarGrid.GetValueOnGameThread(), 128, 512);
 		S.bOn = true;
 		S.SwellPhase = float(FMath::Fmod((From + F * Step) / 7.2, 1.0) * UE_DOUBLE_TWO_PI);
-		ENQUEUE_RENDER_COMMAND(SMSeaDump)([S, F, bFilm, Folder = Args[0]](FRHICommandListImmediate& RHICmdList)
+		S.Boat = SMWake::Move(float(Step), F == 0);			// the one of sm.Wake.Boat
+		ENQUEUE_RENDER_COMMAND(SMSeaDump)([S, F, bFilm, bFiles = !bLast || F + 1 == Frames, bBoat = S.Boat.bOn && F + 1 == Frames, Folder = Args[0]](FRHICommandListImmediate& RHICmdList)
 		{
 			Draw_RenderThread(RHICmdList, S);
 			const TCHAR* const Names[] = {TEXT("move"), TEXT("before"), TEXT("slope"), TEXT("caustic")};
 			const int32 Mip = bFilm ? 1 : 0;
-			for (int32 M = 0; M < int32(ESMSeaMap::Count); ++M)
+			for (int32 M = 0; bFiles && M <= int32(ESMSeaMap::Caustic); ++M)
 			{
 				const FIntVector Shape = SMSea::GetSize(ESMSeaMap(M));
 				TArray<FFloat16Color> All, Slice;
@@ -707,6 +756,20 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 						*FString::Printf(TEXT("%s/%s_%04d.bin"), *Folder, Names[M], F));
 				}
 			}
+			for (int32 M = int32(ESMSeaMap::Wake); bBoat && M < int32(ESMSeaMap::Count); ++M)
+			{
+				const FIntVector Shape = SMSea::GetSize(ESMSeaMap(M));
+				TArray<FFloat16Color> All, Slice;
+				for (int32 D = 0; D < Shape.Y; ++D)
+				{
+					FReadSurfaceDataFlags Flags(RCM_MinMax);
+					Flags.SetArrayIndex(D);
+					RHICmdList.ReadSurfaceFloatData(SMSea::GetMap(ESMSeaMap(M)), FIntRect(0, 0, Shape.X, SMSea::GetHeight(ESMSeaMap(M))), Slice, Flags);
+					All.Append(Slice);
+				}
+				FFileHelper::SaveArrayToFile(TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(All.GetData()), All.NumBytes()),
+					*FString::Printf(TEXT("%s/%s.bin"), *Folder, M == int32(ESMSeaMap::Wake) ? TEXT("wake") : M == int32(ESMSeaMap::Wash) ? TEXT("wash") : TEXT("wake_before")));
+			}
 		});
 		FlushRenderingCommands();
 	}
@@ -714,7 +777,7 @@ static void Dump(const TArray<FString>& Args, UWorld* Playing)
 		Sea.State.Wind, FMath::RadiansToDegrees(Sea.State.Angle), Sea.State.Chop);
 	Sea.Time = -1.0;
 }
-static FAutoConsoleCommandWithWorldAndArgs DumpCommand(TEXT("sm.Sea.Dump"), TEXT("folder [from s] [step s] [frames] [film]: write the sea's maps to files"),
+static FAutoConsoleCommandWithWorldAndArgs DumpCommand(TEXT("sm.Sea.Dump"), TEXT("folder [from s] [step s] [frames] [film | last]: write the sea's maps to files"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Dump));
 
 void SMSea::Start()

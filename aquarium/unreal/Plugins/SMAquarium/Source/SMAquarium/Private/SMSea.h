@@ -15,6 +15,8 @@ namespace SMSea
 
 	/** Any thread. Width, slices, mips. */
 	FIntVector GetSize(ESMSeaMap Map);
+	/** All are square but the wash. */
+	int32 GetHeight(ESMSeaMap Map);
 	/** Game thread: the maps exist, and are calm water until the first frame. */
 	void MakeMaps();
 	/** Render thread. */

@@ -1,0 +1,11 @@
+seed 3, manta, 4 min. A step of the whole world: median 6.23 ms, 95% 14.72, 99% 20.14, worst 51.21 (at 158 s); over 10 ms: 1947 steps
+out of the tank (looked at every 6th step; steps, cm through the glass, cm under the sand): nothing
+nearest skins: manta0-manta1 23 cm at 220 s, sandtiger2-turtle5 35 cm at 195 s, manta1-blacktip4 37 cm at 34 s, manta0-blacktip4 37 cm at 205 s, blacktip3-turtle5 39 cm at 153 s, manta0-blacktip3 44 cm at 226 s, manta1-turtle5 47 cm at 2 s, manta1-blacktip3 48 cm at 166 s
+manta 0 (3.0 m): speed 0.52 (0.08 to 1.06) | pitch -22 to 20 | off its level, lapping: 1.45 m (beating level 1.59, gliding 1.05, banked over 25 deg 1.31; shares 35 10 7%); in all 1.77 | glides 10% | nearest the glass its middle came 0.52 m
+   walls: pressed at all in 1.46% of steps, over 100 N in 0.30%; hardest 6383 N at 235 s | did: lap@0 sweep@33 lap@58 bank@97 lap@159 bank@195 lap@219
+manta 1 (2.4 m): speed 0.67 (0.33 to 1.19) | pitch -32 to 22 | off its level, lapping: 0.50 m (beating level 0.50, gliding 0.31, banked over 25 deg 0.58; shares 46 9 23%); in all 0.52 | glides 10% | nearest the glass its middle came 1.60 m
+   walls: pressed at all in 0.00% of steps, over 100 N in 0.00%; hardest 0 N at 10 s | did: lap@0 sweep@71 lap@96 bank@174 lap@201
+   sweep by manta 0 from 33 s: window at +0.0: bank 19, belly 2.67 m off the glass, height +3.26
+   sweep by manta 1 from 71 s: window at +0.0: bank 23, belly 2.47 m off the glass, height +0.52
+sweeps: 2, of which 0 passed a window banked over 50 degrees with the belly within 1 m
+history: [(33.0, 'manta_sweep', 0), (48.5, 'turtle_breathe', 5), (50.0, 'blacktip_pass', 3), (71.0, 'manta_sweep', 1), (79.5, 'sandtiger_pass', 2), (97.0, 'manta_bank', 0), (102.0, 'blacktip_pass', 4), (125.0, 'turtle_glass', 5), (155.5, 'sandtiger_pass', 2), (166.0, 'blacktip_pass', 3), (174.0, 'manta_bank', 1), (195.5, 'manta_bank', 0), (206.0, 'blacktip_pass', 4), (213.5, 'turtle_breathe', 5), (238.0, 'sandtiger_pass', 2)]

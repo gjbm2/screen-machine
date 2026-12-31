@@ -1,0 +1,39 @@
+diff --git a/stream_service/plugins/sources/aquarium.presets.yaml b/stream_service/plugins/sources/aquarium.presets.yaml
+index c557216..0aebe06 100644
+--- a/stream_service/plugins/sources/aquarium.presets.yaml
++++ b/stream_service/plugins/sources/aquarium.presets.yaml
+@@ -7,6 +7,8 @@ aquarium-reef:
+   settings:                      # what the Room page shows for this view, in order (CONVENTIONS.md)
+     time: {label: Changes by time of day, switch: {on: auto, off: set}}
+     daylight: {when: {time: set}}
++    wind: {label: Breeze changes by itself, switch: {on: auto, off: set}}
++    breeze: {when: {wind: set}}
+   tags:
+     auto: false
+     modes: [aquarium]
+diff --git a/stream_service/plugins/sources/aquarium.py b/stream_service/plugins/sources/aquarium.py
+index 0da3e23..9063212 100644
+--- a/stream_service/plugins/sources/aquarium.py
++++ b/stream_service/plugins/sources/aquarium.py
+@@ -288,6 +288,8 @@ class Aquarium(Source):
+         "exhibit": hidden(enum(["reef"], "reef", "Exhibit")),     # (the scene is the choice)
+         "daylight": num(0.0, 1.0, 0.7, "Daylight", basic=True),
+         "time": enum(["set", "auto"], "set", "Time of day", tier="regional", basic=True),
++        "breeze": num(0.0, 1.0, 0.5, "Breeze", basic=True),
++        "wind": enum(["set", "auto"], "auto", "Wind", tier="regional", basic=True),
+         "window": num(0.0, 1.0, 1.0, "Window edge"),
+     }
+ 
+@@ -334,9 +336,10 @@ class Aquarium(Source):
+             self.feed.set_params(**self._asked(self.easer.target))
+ 
+     def _asked(self, to: dict) -> dict:
+-        """What the service is told: the daylight, and any setting the view's own preset declares (its `settings`)."""
++        """What the service is told: the daylight, the breeze, and any setting the view's own preset declares (its `settings`)."""
+         return {**{k: v for k, v in to.items() if k not in self.params},
+-                "daylight": "auto" if to["time"] == "auto" else float(to["daylight"])}
++                "daylight": "auto" if to["time"] == "auto" else float(to["daylight"]),
++                "breeze": "auto" if to["wind"] == "auto" else float(to["breeze"])}
+ 
+     def _due(self, dt: float) -> bool:
+         """Move to the picture due now, if there is one."""

@@ -1,0 +1,4 @@
+// where one animal is every 6 s, as a share of the picture's half width and height, with its heading and state: node where.js PAGE SECONDS WHO
+if(process.env.TANKS)globalThis.TANKS=+process.env.TANKS;const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];
+new Function('A',s+`;const i=+A[4],k={power:1,rest:1,water:1,limp:1},E=eddies(Rng(5));let T=0;if(globalThis.TANKS){TANK.x*=TANKS;TANK.z*=TANKS;START=place()}const j=new Jelly(50+i,...START[i],E,k),o=[];
+for(let n=0;n<+A[3]*HZ;n++){j.step(1/HZ,T,SUBS);T+=1/HZ;if(n%(HZ*6)===0){const p=j.c.map(x=>x*j.size),hw=p[1]/1.56,hh=hw/(16/9);o.push((p[0]/hw).toFixed(2)+'/'+(p[2]/hh).toFixed(2)+' up'+j.ax[2].toFixed(1)+(j.run?'R':'-')+j.fuel.toFixed(1))}}console.log('animal',i,'x/z, heading up, running, strength:\\n  '+o.join('  '))`)(process.argv);

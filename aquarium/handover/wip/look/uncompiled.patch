@@ -1,0 +1,538 @@
+diff --git a/aquarium/tools/unreal_run.py b/aquarium/tools/unreal_run.py
+index 2cf4c8cdc..381d7ab3b 100644
+--- a/aquarium/tools/unreal_run.py
++++ b/aquarium/tools/unreal_run.py
+@@ -23,7 +23,9 @@ from pathlib import Path
+ import numpy as np
+ from PIL import Image
+ 
+-from aquarium.tools.common import AQ, assets, host_tool, renders, win, workspace
++from aquarium.tools import anemone_shape
++from aquarium.tools.coral_maps import bake, pad, write
++from aquarium.tools.common import AQ, assets, draft, host_tool, renders, win, workspace
+ 
+ C = np.array([[0, 0, -1], [1, 0, 0], [0, 1, 0]], dtype=np.float64)     # world frame -> Unreal frame (docs/AQUARIUM.md)
+ GPU_LOCK = "/tmp/aquarium-gpu.lock"
+@@ -84,7 +86,7 @@ def glb_textures(path: Path, out: Path) -> dict:
+             raw = (path.parent / img["uri"]).read_bytes()
+         im = Image.open(io.BytesIO(raw)).convert("RGB")
+         f = out / f"{path.stem}_{role}.png"
+-        im.save(f)
++        write(im, f)
+         found[role] = f.name
+         if role == "base":
+             a = np.asarray(im.resize((64, 64)), np.float32) / 255
+@@ -150,6 +152,7 @@ def make_common(out: Path) -> None:
+         Image.fromarray((rgba * 255).round().astype("u1"), "RGBA").save(out / "T_Noise.png")
+     Image.new("RGB", (8, 8), (255, 255, 255)).save(out / "T_White.png")
+     Image.new("RGB", (8, 8), (128, 128, 255)).save(out / "T_Flat.png")
++    Image.new("RGB", (8, 8), (128, 128, 128)).save(out / "T_Plain.png")
+     if not (out / "SM_Snow.glb").exists():
+         import trimesh
+         m = 5000
+@@ -215,40 +218,38 @@ def placed(M: np.ndarray, t) -> list[float]:
+ 
+ # ---------------------------------------------------------------- the scene file
+ 
+-# Which master material a kind of coral wears, and its numbers. Tissue multiplies the asset's own colour; Polyp is
+-# (corallites 1/m, relief, how dark the pits are, 0); Look is (share of the texture, light through the flesh, dead share, glow);
++# Which master material a kind of coral wears, and its numbers. The colony's own colours come with each instance (layout.py, `paint`); Polyp is
++# (tiles of 24 corallites a metre, relief, how dark the pits are, flesh of the open polyps); Look is (pale tips, light through the flesh, dead share, glow);
+ # Bend is (tip angle at full surge rad, lag rad, own ripple).
+ CORAL = {
+-    "table": ("M_Coral", (9.24, 0.55, 0.40, 0), (1, 0.10, 0.03, 0.010), None),
+-    "staghorn": ("M_Coral", (9.24, 0.60, 0.40, 0), (1, 0.12, 0.10, 0.012), None),
+-    "bushy": ("M_Coral", (9.24, 0.60, 0.40, 0), (1, 0.12, 0.06, 0.014), None),
+-    "pocillopora": ("M_Coral", (10.9, 0.45, 0.35, 0), (1, 0.16, 0.05, 0.012), None),
+-    "massive": ("M_Coral", (12.6, 0.35, 0.35, 0), (1, 0.10, 0.15, 0.010), None),
+-    "finger": ("M_Coral", (12.6, 0.35, 0.35, 0), (1, 0.12, 0.10, 0.010), None),
+-    "brain": ("M_Coral", (9, 0.35, 0.30, 0), (1, 0.18, 0.08, 0.018), None),
+-    "plate": ("M_Coral", (8.4, 0.40, 0.35, 0), (1, 0.12, 0.06, 0.010), None),
+-    "encrusting": ("M_Coral", (7.56, 0.45, 0.35, 0), (1, 0.12, 0.06, 0.014), None),
+-    "fire": ("M_Coral", (16.8, 0.12, 0.15, 0), (1, 0.18, 0.03, 0.012), None),
+-    "mushroom": ("M_Coral", (8, 0.20, 0.20, 0), (1, 0.15, 0.0, 0.015), None),
+-    "sponge": ("M_Coral", (10, 0.50, 0.55, 0), (1, 0.10, 0.0, 0.0), None),
+-    "clam": ("M_Coral", (12, 0.20, 0.20, 0), (1, 0.20, 0.0, 0.02), None),
+-    "goniopora": ("M_CoralSoft", (12, 0.15, 0.20, 0), (1, 0.35, 0.0, 0.020), (0.45, 1.05, 0.6)),
+-    "leather": ("M_CoralSoft", (14.3, 0.25, 0.25, 0), (1, 0.35, 0.0, 0.010), (0.24, 0.78, 0.35)),
+-    "softtree": ("M_CoralSoft", (16.8, 0.20, 0.15, 0), (1, 0.55, 0.0, 0.012), (0.28, 0.78, 0.4)),
+-    "anemone": ("M_CoralSoft", (40, 0.05, 0.05, 0), (1, 0.50, 0.0, 0.020), (0.55, 1.05, 0.8)),
+-    "fan": ("M_CoralThin", (19.3, 0.25, 0.25, 0), (1, 0.55, 0.0, 0.006), (0.15, 0.35, 0.2)),
+-    "featherstar": ("M_CoralThin", (40, 0.10, 0.10, 0), (1, 0.35, 0.0, 0.0), (0.22, 0.70, 0.5)),
+-    "rubble": ("M_Coral", (9.24, 0.50, 0.40, 0), (1, 0.0, 0.55, 0), None),
+-    "recruit": ("M_Coral", (10.9, 0.40, 0.35, 0), (1, 0.15, 0.0, 0.015), None),
++    "table": ("M_Coral", (6.2, 0.60, 0.45, 0.55), (0.80, 0.45, 0.03, 0.012), None),
++    "staghorn": ("M_Coral", (6.0, 0.65, 0.45, 0.55), (1, 0.50, 0.08, 0.014), None),
++    "bushy": ("M_Coral", (6.6, 0.65, 0.45, 0.55), (0.9, 0.50, 0.05, 0.016), None),
++    "pocillopora": ("M_Coral", (8.5, 0.50, 0.40, 0.65), (0.7, 0.50, 0.03, 0.014), None),
++    "massive": ("M_Coral", (7.5, 0.50, 0.45, 0.60), (1, 0.30, 0.10, 0.012), None),
++    "finger": ("M_Coral", (8.0, 0.45, 0.40, 0.60), (0.8, 0.40, 0.06, 0.012), None),
++    "brain": ("M_Coral", (7.5, 0.35, 0.30, 0.45), (0.8, 0.40, 0.04, 0.020), None),
++    "plate": ("M_Coral", (6.8, 0.45, 0.40, 0.50), (1, 0.60, 0.05, 0.012), None),
++    "encrusting": ("M_Coral", (6.4, 0.50, 0.40, 0.55), (0.8, 0.35, 0.05, 0.016), None),
++    "fire": ("M_Coral", (12, 0.20, 0.20, 0.20), (1, 0.55, 0.03, 0.014), None),
++    "mushroom": ("M_Coral", (6, 0.25, 0.25, 0.40), (0.8, 0.40, 0.0, 0.018), None),
++    "sponge": ("M_Coral", (9, 0.55, 0.60, 0.10), (0.6, 0.30, 0.0, 0.0), None),
++    "clam": ("M_Coral", (10, 0.15, 0.20, 0.25), (1, 0.50, 0.0, 0.03), None),
++    "goniopora": ("M_CoralSoft", (12, 0.15, 0.20, 0.20), (0.6, 0.55, 0.0, 0.020), (0.45, 1.05, 0.6)),
++    "leather": ("M_CoralSoft", (10, 0.25, 0.20, 0.35), (0.6, 0.55, 0.0, 0.010), (0.24, 0.78, 0.35)),
++    "softtree": ("M_CoralSoft", (16.8, 0.20, 0.15, 0.20), (0.5, 0.75, 0.0, 0.014), (0.28, 0.78, 0.4)),
++    "anemone": ("M_CoralSoft", (40, 0.05, 0.05, 0), (0.8, 0.70, 0.0, 0.020), (0.55, 1.05, 0.8)),
++    "fan": ("M_CoralThin", (19.3, 0.25, 0.25, 0.30), (0.5, 0.70, 0.0, 0.008), (0.15, 0.35, 0.2)),
++    "featherstar": ("M_CoralThin", (40, 0.10, 0.10, 0), (0.3, 0.45, 0.0, 0.0), (0.22, 0.70, 0.5)),
++    "rubble": ("M_Coral", (6.2, 0.50, 0.40, 0), (0.8, 0.0, 0.45, 0), None),
++    "recruit": ("M_Coral", (9, 0.40, 0.35, 0.5), (0.7, 0.45, 0.0, 0.016), None),
+ }
+-# Living tissue, linear, for a piece that carries no texture of its own (art-direction.md section 4: corals are dark brown).
+-PLAIN = {"table": (0.15, 0.095, 0.032), "staghorn": (0.15, 0.095, 0.032), "bushy": (0.15, 0.10, 0.034), "pocillopora": (0.17, 0.085, 0.085),
+-         "massive": (0.21, 0.15, 0.065), "finger": (0.21, 0.15, 0.065), "brain": (0.15, 0.105, 0.045), "plate": (0.13, 0.075, 0.035),
+-         "encrusting": (0.13, 0.075, 0.035), "fire": (0.26, 0.17, 0.035), "goniopora": (0.13, 0.12, 0.05), "mushroom": (0.15, 0.09, 0.05),
+-         "leather": (0.24, 0.19, 0.11), "softtree": (0.42, 0.09, 0.12), "fan": (0.20, 0.06, 0.09), "sponge": (0.11, 0.07, 0.05),
+-         "clam": (0.10, 0.12, 0.14), "anemone": (0.20, 0.15, 0.08), "featherstar": (0.05, 0.035, 0.02), "rubble": (0.26, 0.20, 0.125),
+-         "recruit": (0.15, 0.095, 0.036)}
+-RED = (0.24, 0.085, 0.095)
++
++
++def fish_top(length: float) -> int:
++    """How large a fish's textures need be: a 4K screen shows about 900 pixels a metre just behind the glass, and a body's side
++    takes up about half its sheet."""
++    return next(n for n in (512, 1024, 2048) if n >= min(length * 900 * 2 * 1.4, 2048))
+ 
+ 
+ def stamp(p: Path) -> str:
+@@ -285,30 +286,55 @@ def prepare(view: dict | None = None) -> dict:
+     meshes: dict = {}
+ 
+     def texture(name: str, file: Path, kind: str) -> str:
++        """Files are written at the size they are used at: the 4060 has 8 GB for everything, and what does not fit is drawn from a
++        texture's smaller copies, blurred and in blocks."""
+         tex[name] = {"file": win(file), "kind": kind, "stamp": stamp(file)}
+         return name
+ 
+-    for n, kind in (("T_Polyps", "mask"), ("T_Rough", "mask"), ("T_Noise", "mask"), ("T_White", "linear"), ("T_Flat", "normal")):
++    for n, kind in (("T_Polyps", "mask"), ("T_Rough", "mask"), ("T_Noise", "mask"), ("T_White", "linear"), ("T_Flat", "normal"), ("T_Plain", "mask")):
+         texture(n, out / f"{n}.png", kind)
+     texture("T_Sky", out / "T_Sky.hdr", "hdr")
+-    texture("T_SandColor", a / "sand" / "coast_sand_01_diff_2k.jpg", "color")
+-    texture("T_SandNormal", a / "sand" / "coast_sand_01_nor_gl_2k.jpg", "normal")
++    for n, f in (("T_Sand", "reef_sand"), ("T_Rock", "live_rock")):              # 2 m tiles (make_environment.py)
++        texture(n + "Color", a / "environment" / f"{f}_base.jpg", "color")
++        texture(n + "Normal", a / "environment" / f"{f}_normal.jpg", "normal")
+ 
+     def mesh(name: str, folder: str, file: Path, material: dict, nanite: bool) -> None:
+         meshes[name] = {"folder": folder, "file": win(file), "stamp": stamp(file), "nanite": nanite, "material": material}
+ 
+-    def own_textures(file: Path) -> dict:
++    def own_textures(file: Path, roles: tuple[str, ...], top: int = 0) -> dict:                 # top: padded and at most that large
+         got = json.loads(cache.read_text()) if (cache := out / f"{file.stem}.json").exists() else {}
+         if got.get("stamp") != stamp(file):
+             got = {"stamp": stamp(file), **glb_textures(file, out)}
+             cache.write_text(json.dumps(got))
+-        roles = {"base": ("BaseTex", "color"), "normal": ("NormalTex", "normal"), "orm": ("OrmTex", "linear")}
+-        return {roles[r][0]: texture(f"T_{file.stem}_{r}", out / got[r], roles[r][1]) for r in roles if r in got}
++        as_ = {"base": ("BaseTex", "color"), "normal": ("NormalTex", "normal"), "orm": ("OrmTex", "linear")}
++        roles = tuple(r for r in roles if r in got)
++        if not top:
++            return {as_[r][0]: texture(f"T_{file.stem}_{r}", out / got[r], as_[r][1]) for r in roles}
++        if got.get("padded") != top or not all((out / f"{file.stem}_{r}_{top}.png").exists() for r in roles):
++            js, data = glb_parts(file)
++            for r in roles:
++                write(pad(js, data, Image.open(out / got[r]), top), out / f"{file.stem}_{r}_{top}.png")
++            cache.write_text(json.dumps({**got, "padded": top}))
++        return {as_[r][0]: texture(f"T_{file.stem}_{r}", out / f"{file.stem}_{r}_{top}.png", as_[r][1]) for r in roles}
++
++    def own_map(file: Path) -> dict:
++        """A scan's relief and detail in one texture (coral_maps.py). A 1024 sheet has a texel for every pixel of a 4K screen half a metre in."""
++        size = {"table": 2048, "rubble": 256, "mushroom": 512}.get(file.stem.rsplit("_", 1)[0], 1024)
++        mark, f = f"{stamp(file)}:{size}:1", out / f"{file.stem}_map.png"
++        cache = out / f"{file.stem}_map.json"
++        if not f.exists() or not cache.exists() or json.loads(cache.read_text()) != mark:
++            js, data = glb_parts(file)
++            got = glb_textures(file, out)
++            if "base" not in got:
++                return {}
++            bake(js, data, Image.open(out / got["base"]), Image.open(out / got["normal"]) if "normal" in got else None, f, size)
++            cache.write_text(json.dumps(mark))
++        return {"MapTex": texture(f"T_{file.stem}_map", f, "mask")}
+ 
+     mesh("SM_Snow", "Mesh", out / "SM_Snow.glb", {"parent": "M_Snow"}, False)
+     mesh("SM_Sea", "Mesh", out / "SM_Sea.glb", {"parent": "M_Surface"}, False)
+     groups: dict = {}
+-    reef = json.loads((ws / "scene" / "reef.json").read_text())
++    reef = json.loads((ws / draft("scene") / "reef.json").read_text())
+     for o in reef["objects"]:
+         file = a / o["asset"]
+         name, role, kind = file.stem, o["role"], o["kind"]
+@@ -317,15 +343,12 @@ def prepare(view: dict | None = None) -> dict:
+                 mesh(name, "Mesh", file, {"parent": "M_Rock" if role == "rock" else "M_Sand"}, True)
+             else:
+                 parent, polyp, look, bend = CORAL.get(kind, CORAL["massive"])
+-                own = own_textures(file)
+-                v = {"Polyp": polyp, "Look": look, "Tissue": (*((1, 1, 1) if "BaseTex" in own else PLAIN[kind]), 1)}
+-                if kind == "rubble":
+-                    v["Tip"] = (*RED, 1)
+-                if bend:
+-                    v["Bend"] = bend
++                own = own_map(file) if parent == "M_Coral" else own_textures(file, ("base", "normal"))
++                v = {"Polyp": polyp, "Look": look, **({"Bend": bend} if bend else {})}
+                 mesh(name, "Coral", file, {"parent": parent, "vectors": v, "textures": own}, True)
+         u, r = o["unreal"], o["unreal"]["rotator_deg"]
+-        groups.setdefault(name, []).append([*u["location_cm"], r["pitch"], r["yaw"], r["roll"], u["scale"], *o.get("tint", (1, 1, 1))])
++        colours = (*o["tint"], *o["accent"], o.get("dead", CORAL.get(kind, CORAL["massive"])[2][2])) if "accent" in o else (1, 1, 1, .4, .35, .25, 0)
++        groups.setdefault(name, []).append([*u["location_cm"], r["pitch"], r["yaw"], r["roll"], u["scale"], *colours])
+     cast = json.loads((AQ / "scene" / "species.json").read_text())["species"]
+     for s in cast:
+         name = s["mesh"].rsplit("/", 1)[1]
+@@ -337,7 +360,9 @@ def prepare(view: dict | None = None) -> dict:
+             if f.exists():
+                 w = s["wave"]
+                 wave = (*w["half_amp"], 1 / w["wavelengths_bl"]) if w["kind"] == "body" else (w["tip_half_amp"], w["tip_power"], w["waves_per_chord"], -1)
+-                mesh(n, "Fish", f, {"parent": "M_Fish", "vectors": {"Wave": wave}, "textures": own_textures(f)}, True)
++                mesh(n, "Fish", f, {"parent": "M_Fish", "vectors": {"Wave": wave}, "textures": own_textures(f, ("base", "normal", "orm"), fish_top(s["length"]))}, True)
++    for n, f, vectors in anemone_shape.unreal_meshes(a / "fish"):
++        mesh(n, "Fish", f, {"parent": "M_Anemone", "vectors": vectors}, True)
+     sc = {"textures": tex, "meshes": meshes, "groups": groups, "camera": camera(view or default_view()),
+           "surface_y": reef["surface_y"], "sun": {"to_sun": reef["sun"]["unreal_to_sun"], "colour": reef["sun"]["colour"]}}
+     p = ws / "unreal" / "scene.json"
+@@ -346,13 +371,14 @@ def prepare(view: dict | None = None) -> dict:
+     return sc
+ 
+ 
+-def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = None, events: tuple[str, ...] = ()) -> None:
++def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = None, events: tuple[str, ...] = (),
++                night: float = 0.0) -> None:
+     """The world service's own animals for a still or a clip: runs its simulation and writes swim.json (who) and swim.bin
+     (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, hidden)."""
+     from aquarium.service import protocol as P
+     from aquarium.service.world.sim import World
+     ws = workspace()
+-    w = World(ws / "scene", seed, [view or default_view()])
++    w = World(ws / draft("scene"), seed, [view or default_view()], night=night)
+     lead = round(start_s * 60)
+     for i in range(lead):
+         if events and i == max(lead - 60 * 12, 0):
+@@ -362,6 +388,7 @@ def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None =
+     roster = {int(r["slot"]): r for r in w.cast.roster()}
+     who = [{"mesh": s["mesh"], "scale": float(r["scale"]), "variant": int(r["variant"]), "seed": (int(r["seed"]) % 4096) / 4096}
+            for s in w.cast.species for r in (roster[k] for k in range(w.cast.first[s["id"]], w.cast.first[s["id"]] + s["count"]))]
++    who += w.anemones.who() if hasattr(w, "anemones") else []
+     with open(ws / "unreal" / "swim.bin", "wb") as f:
+         for i in range(frames):
+             w.step()
+diff --git a/aquarium/unreal/Python/aq_level.py b/aquarium/unreal/Python/aq_level.py
+index b65212a9c..39e038c7b 100644
+--- a/aquarium/unreal/Python/aq_level.py
++++ b/aquarium/unreal/Python/aq_level.py
+@@ -71,7 +71,7 @@ def build(sc):
+             continue
+         # what sways has to be movable to report its motion (or it smears); its shadow need not be drawn again for it
+         sways = "Bend" in m["material"].get("vectors", {})
+-        st.instanced("reef " + name, mesh, rows, 3, **({"mobility": unreal.ComponentMobility.MOVABLE, "world_position_offset_disable_distance": 1400,
++        st.instanced("reef " + name, mesh, rows, len(rows[0]) - 7, **({"mobility": unreal.ComponentMobility.MOVABLE, "world_position_offset_disable_distance": 1400,
+                      "shadow_cache_invalidation_behavior": unreal.ShadowCacheInvalidationBehavior.STATIC} if sways else {}))
+         n += len(rows)
+     log("placed", n, "instances of", len(sc["groups"]), "meshes")
+diff --git a/aquarium/unreal/Python/aq_materials.py b/aquarium/unreal/Python/aq_materials.py
+index 66184d0b3..cb5ff9849 100644
+--- a/aquarium/unreal/Python/aq_materials.py
++++ b/aquarium/unreal/Python/aq_materials.py
+@@ -2,6 +2,7 @@
+ import os
+ 
+ import unreal
++import aq_anemone
+ import aq_sea
+ import aq_waves
+ from aq_lib import MAT, MPC, PROJECT, ROOT, TEX, Graph, eal, ensure, instance, log, mel, save, setp
+@@ -112,19 +113,22 @@ class Aq(Graph):
+         return self.once("PerInstanceCustomData", data_index=i, const_default_value=default)
+ 
+ 
+-def reef(name, shader, look, model=SM.MSM_DEFAULT_LIT, sway=False, two_sided=False, extra=(), tex=(WHITE, FLAT, WHITE), detail="T_Polyps"):
++def reef(name, shader, look, model=SM.MSM_DEFAULT_LIT, sway=False, two_sided=False, tex=None, detail="T_Polyps"):
++    """One reef material. tex: its colour and normal textures; none given = a scanned coral, which has one map for both (coral_maps.py)."""
+     g = Aq(name, shading_model=model, two_sided=two_sided, tangent_space_normal=False, used_with_instanced_static_meshes=True,
+            used_with_nanite=True)
+     wp = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+     rand = g.vertex(g.node("PerInstanceRandom"))
+-    tint = g.vertex(g.custom("instance tint", "return float3(R, G, B);", {"R": g.own(0, 1.0), "G": g.own(1, 1.0), "B": g.own(2, 1.0)}, 3))
+-    ins = {**g.place(), "WP": wp, "Time": g.clock(), "Rand": rand, "Own": tint, "VC": g.vertex_colour(), "UV": g.node("TextureCoordinate"),
+-           "BaseTex": g.texture("BaseTex", tex[0]), "NormalTex": g.texture("NormalTex", tex[1], "NORMAL"),
+-           "OrmTex": g.texture("OrmTex", tex[2], "LINEAR_COLOR"), "DetailTex": g.texture("DetailTex", TEX + "/" + detail, "LINEAR_COLOR"),
++    own = g.vertex(g.custom("instance tissue", "return float4(R, G, B, D);", {"R": g.own(0, 1.0), "G": g.own(1, 1.0), "B": g.own(2, 1.0), "D": g.own(6)}, 4))
++    accent = g.vertex(g.custom("instance accent", "return float4(R, G, B, 0);", {"R": g.own(3, 0.4), "G": g.own(4, 0.35), "B": g.own(5, 0.25)}, 4))
++    ins = {**g.place(), "WP": wp, "Time": g.clock(), "Rand": rand, "Own": own, "Accent": accent, "VC": g.vertex_colour(), "UV": g.node("TextureCoordinate"),
++           **({"BaseTex": g.texture("BaseTex", tex[0]), "NormalTex": g.texture("NormalTex", tex[1], "NORMAL")} if tex
++              else {"MapTex": g.texture("MapTex", TEX + "/T_Plain", "LINEAR_COLOR")}),
++           "DetailTex": g.texture("DetailTex", TEX + "/" + detail, "LINEAR_COLOR"),
+            "NoiseTex": g.texture("NoiseTex", TEX + "/T_Noise", "LINEAR_COLOR"), "Fringe": g.scalar("Fringe", 0.55)}
+-    for n, v in (("Tissue", (1, 1, 1, 1)), ("Tip", (0.45, 0.40, 0.28, 1)), ("Polyp", (12, 0.5, 0.35, 0)), ("Look", (1, 0.3, 0.1, 0.02))):
++    for n, v in (("Tissue", (1, 1, 1, 1)), ("Polyp", (12, 0.5, 0.35, 0)), ("Look", (1, 0.3, 0.1, 0.02))):
+         ins[n] = g.vector(n, v)
+-    c = g.sea(shader, ("reef_common", shader, "reef_end",), look, ("Caustic",), ins, 3,
++    c = g.sea(shader, ("reef_common",) + ((("coral_model" if tex else "coral_scan"),) if shader == "coral" else ()) + (shader, "reef_end"), look, ("Caustic",), ins, 3,
+                  [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3), ("Glow", 3)])
+     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"),
+                       ("Ao", "AMBIENT_OCCLUSION"), ("Glow", "EMISSIVE_COLOR")):
+@@ -168,9 +172,9 @@ def fish(look):
+     c = g.shader("skin", ("fish_skin",), look,
+                  {**g.place(), "UV": g.node("TextureCoordinate"), "VC": (vc, "RGB"), "BaseTex": g.texture("BaseTex", WHITE),
+                   "NormalTex": g.texture("NormalTex", FLAT, "NORMAL"), "OrmTex": g.texture("OrmTex", WHITE, "LINEAR_COLOR"),
+-                  "UpTurn": g.vertex(turned), "Seed": g.vertex(g.own(10)), "Sheen": g.vector("Sheen", (1.0, 0.22, 0.6, 1.0))}, 3,
+-                 [("Nrm", 3), ("Rough", 1), ("Metal", 1), ("Spec", 1), ("Sss", 3)])
+-    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Metal", "METALLIC"), ("Spec", "SPECULAR"),
++                  "UpTurn": g.vertex(turned), "LP": g.vertex(g.node("LocalPosition")), "Seed": g.vertex(g.own(10)), "Sheen": g.vector("Sheen", (1.0, 0.22, 0.6, 1.0))}, 3,
++                 [("Nrm", 3), ("Rough", 1), ("Metal", 1), ("Spec", 1), ("Sss", 3), ("Glow", 3)])
++    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Metal", "METALLIC"), ("Spec", "SPECULAR"), ("Glow", "EMISSIVE_COLOR"),
+                       ("Sss", "SUBSURFACE_COLOR")):
+         g.to(c, out, prop)
+     setp(g.m, max_world_position_offset_displacement=100.0)      # cm; no species may ask more (species.json wpo_cm: the shark's 95)
+@@ -228,20 +232,22 @@ def build(sc, only=None):
+     collection(sc["sun"])
+     aq_sea.assets()
+     want = lambda k: not only or k in only
+-    sand_tex = (TEX + "/T_SandColor", TEX + "/T_SandNormal", WHITE)
++    ground = lambda k: (TEX + "/T_%sColor" % k, TEX + "/T_%sNormal" % k)
+     if want("water"):
+         water(look)
+     if want("sun"):
+         sun_light(look)
+     if want("reef"):
+-        reef("M_Rock", "rock", look, detail="T_Rough")
+-        reef("M_Sand", "sand", look, tex=sand_tex)
++        reef("M_Rock", "rock", look, tex=ground("Rock"), detail="T_Rough")
++        reef("M_Sand", "sand", look, tex=ground("Sand"))
+         reef("M_Coral", "coral", look, model=SM.MSM_SUBSURFACE)
+     if want("reef") or want("soft"):
+-        reef("M_CoralSoft", "coral", look, model=SM.MSM_SUBSURFACE, sway=True)
+-        reef("M_CoralThin", "coral", look, model=SM.MSM_TWO_SIDED_FOLIAGE, sway=True, two_sided=True)
++        reef("M_CoralSoft", "coral", look, model=SM.MSM_SUBSURFACE, sway=True, tex=(WHITE, FLAT))
++        reef("M_CoralThin", "coral", look, model=SM.MSM_TWO_SIDED_FOLIAGE, sway=True, two_sided=True, tex=(WHITE, FLAT))
+     if want("fish"):
+         fish(look)
++    if want("anemone"):
++        aq_anemone.anemone(Aq, look)
+     if want("instances") or not only:
+         instances(sc)
+     log("materials built", sorted(only) if only else "all")
+@@ -255,8 +261,13 @@ def instances(sc):
+             continue
+         mat = m["material"]
+         parent = eal.load_asset(MAT + "/" + mat["parent"])
++        if parent is None:
++            log("no material", mat["parent"], "yet, for", name)
++            continue
+         mi = parent
+         if mat.get("textures") or mat.get("vectors") or mat.get("scalars"):
++            if eal.does_asset_exist(MAT + "/Inst/MI_" + name):       # a texture it no longer uses would stay in memory
++                mel.clear_all_material_instance_parameters(eal.load_asset(MAT + "/Inst/MI_" + name))
+             mi = instance("MI_" + name, parent, mat.get("scalars"), mat.get("vectors"),
+                           {k: TEX + "/" + v for k, v in mat.get("textures", {}).items()})
+         slots = [i for i in range(len(sm.static_materials)) if sm.get_material(i) != mi]
+diff --git a/aquarium/unreal/Shaders/coral.hlsl b/aquarium/unreal/Shaders/coral.hlsl
+index fc676f481..a9dacb74b 100644
+--- a/aquarium/unreal/Shaders/coral.hlsl
++++ b/aquarium/unreal/Shaders/coral.hlsl
+@@ -1,32 +1,35 @@
+-// Living coral. Vertex colour: r sway, g growing tip or rim, b cavity (1 open).
+-// Inputs: Tissue, Tip, Polyp (scale 1/m, depth, pit darkness, mean to divide the texture by, or 0), Look (pale tip share, flesh, dead share, glow),
+-// Own (this colony's tint).
+-float vary = 0.82 + 0.36 * frac(Rand * 7.13);
+-float4 tex = BaseTex.Sample(BaseTexSampler, UV);
+-float3 tissue = Tissue.rgb * Own * vary * (Polyp.w > 0 ? tex.rgb / Polyp.w : tex.rgb);
+-float4 noise = aq.biplanar(NoiseTex, NoiseTexSampler, p * 1.7, vn);
+-float4 fine = aq.biplanar(NoiseTex, NoiseTexSampler, p * 9.0, vn);
++// Living coral, after coral_scan or coral_model has given `skin` and `tsn`. Vertex colour: r sway, g growing tip or rim, b cavity (1 open).
++// Inputs: Own (this colony's tissue, share of it dead), Accent (its tips, rims and open polyps), Polyp (tiles 1/m, relief, pit darkness,
++// how fleshy the open polyps are), Look (pale tips, light through the flesh, -, glow).
++float2 q = p.xy + p.z * float2(0.61, 0.79);                     // cloudy things need no projection from three sides
++float4 noise = NoiseTex.Sample(NoiseTexSampler, q * 1.7), fine = NoiseTex.Sample(NoiseTexSampler, q * 9.0);
+ float4 dx = DetailTex.Sample(DetailTexSampler, p.yz * Polyp.x), dy = DetailTex.Sample(DetailTexSampler, p.xz * Polyp.x), dz = DetailTex.Sample(DetailTexSampler, p.xy * Polyp.x);
+ float4 det = dx * bw.x + dy * bw.y + dz * bw.z;
+ // the lumps the corallites sit on, a centimetre or three across
+ float4 lx = DetailTex.Sample(DetailTexSampler, p.yz * Polyp.x * 0.23), ly = DetailTex.Sample(DetailTexSampler, p.xz * Polyp.x * 0.23), lz = DetailTex.Sample(DetailTexSampler, p.xy * Polyp.x * 0.23);
+-float3 tsn = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, UV)).xyz;
+ float3 nrm = normalize(mul(tsn, tb));
+ float amt = Polyp.y * near01 * (1 - 0.6 * VC.g);
+-nrm = aq.bump((lx.xy * 2 - 1) * Polyp.y * 1.1, (ly.xy * 2 - 1) * Polyp.y * 1.1, (lz.xy * 2 - 1) * Polyp.y * 1.1, bw, nrm);
++nrm = aq.bump((lx.xy * 2 - 1) * Polyp.y * 0.9, (ly.xy * 2 - 1) * Polyp.y * 0.9, (lz.xy * 2 - 1) * Polyp.y * 0.9, bw, nrm);
+ nrm = aq.bump((dx.xy * 2 - 1) * amt, (dy.xy * 2 - 1) * amt, (dz.xy * 2 - 1) * amt, bw, nrm);
+-float tip = saturate(pow(VC.g, 1.4) * (0.75 + 0.5 * fine.r)) * Look.x;
+-float3 base = lerp(tissue, Tip.rgb * (0.9 + 0.2 * vary), tip);
+-base *= lerp(1.0, 0.62 + 0.76 * noise.r, 0.6);                 // patches of thicker and thinner tissue
+-base *= lerp(1.0, lerp(1.0 - Polyp.z, 1.18, det.b), 0.35 + 0.65 * near01);
+-base *= lerp(0.72, 1.15, lx.b * bw.x + ly.b * bw.y + lz.b * bw.z);
+ float cav = saturate(VC.b);
+-base *= lerp(0.30, 1.0, cav) * lerp(0.80, 1.08, saturate(vn.z * 0.5 + 0.5));
++skin *= lerp(float3(0.84, 0.97, 1.08), float3(1.14, 1.03, 0.90), noise.r) * (0.94 + 0.12 * frac(Rand * 7.13));      // no colony is one colour
++float grow = saturate(pow(saturate(VC.g), 1.4) * (0.75 + 0.5 * fine.r)) * Look.x;
++float3 base = lerp(skin, Accent.rgb, grow);
++base *= lerp(0.80, 1.20, noise.g * 0.4 + noise.r * 0.6);
++base *= lerp(1.0, lerp(1.0 - Polyp.z, 1.14, det.b), 0.35 + 0.65 * near01);
++base *= lerp(0.78, 1.14, lx.b * bw.x + ly.b * bw.y + lz.b * bw.z);
++// the animals themselves: a ring of soft tentacles round every cup, in the colony's second colour
++float flesh = smoothstep(0.58, 0.86, det.b) * Polyp.w * near01 * (1 - 0.7 * grow);
++base = lerp(base, lerp(skin, Accent.rgb, 0.50) * 1.25, flesh);
++base *= lerp(0.30, 1.0, cav) * lerp(0.82, 1.08, saturate(vn.z * 0.5 + 0.5));
+ // old parts, dead and overgrown with turf
+-float dead = smoothstep(1.0 - Look.z, 1.06 - Look.z, noise.b * (1.0 - 0.06 * vn.z)) * (1 - tip);
++float dead = smoothstep(1.0 - Own.a, 1.05 - Own.a, noise.b * (1.0 - 0.06 * vn.z)) * (1 - grow) * step(0.001, Own.a);
+ base = lerp(base, float3(0.17, 0.125, 0.066) * (0.55 + 0.9 * fine.a) * lerp(0.35, 1.0, cav), dead);
+-float rough = lerp(0.62, 0.92, max(dead, 0.4 * det.a));
+-float spec = lerp(0.16, 0.05, dead);
++// flesh lets light round its edges where stone would not: a soft bloom towards grazing angles
++float graze = 1 - saturate(dot(nrm, normalize(Cam - WP)));
++base += lerp(skin, Accent.rgb, 0.30) * (graze * graze * graze * 0.55 * (1 - dead) * cav);
++float rough = lerp(0.55, 0.92, max(dead, 0.35 * det.a));
++float spec = lerp(0.24, 0.05, dead);
+ float ao = cav;
+-float3 sss = lerp(tissue, Tip.rgb, tip * 0.7) * Look.y * (1 - dead) * lerp(0.4, 1.0, cav);
+-Glow = tissue * Look.w * cav * (1 - dead) * aq.tint(path);
++float3 sss = lerp(skin, Accent.rgb, 0.20 + 0.6 * grow) * Look.y * lerp(0.45, 1.0, grow) * (1 - dead) * lerp(0.35, 1.0, cav);
++Glow = skin * Look.w * cav * (1 - dead) * aq.tint(path);
+diff --git a/aquarium/unreal/Shaders/fish_skin.hlsl b/aquarium/unreal/Shaders/fish_skin.hlsl
+index 9bb0ea41d..b5b6245d8 100644
+--- a/aquarium/unreal/Shaders/fish_skin.hlsl
++++ b/aquarium/unreal/Shaders/fish_skin.hlsl
+@@ -1,11 +1,12 @@
+ // Fish skin. Vertex colour: g thin membrane, b eye. The ORM texture's metallic marks guanine: tiny flat mirrors in the flank.
+ // Inputs: WP, Cam, Fwd, Near, UV, VC, BaseTex, NormalTex, OrmTex, UpTurn (the fish's back axis in the world, slice turn),
+-// Seed, Sheen (guanine strength, iridescence, fin light, gain). Outputs Nrm, Rough, Metal, Spec, Sss.
++// Seed, LP (cm on the still fish, 100 long: x along it, z its back), Sheen (guanine strength, iridescence, fin light, gain). Outputs Nrm, Rough, Metal, Spec, Sss, Glow.
+ float path = aq.water_path(WP, Cam, Fwd, Near);
+ #if defined(LUMEN_CARD_CAPTURE)
+ path = 2.0;
+ #endif
+ float3 base = BaseTex.Sample(BaseTexSampler, UV).rgb * Sheen.w * (0.90 + 0.20 * frac(Seed * 17.3));
++base = max(lerp(aq.lum3(base), base, 1.18), 0);                    // the water takes colour before the glass does
+ float3 orm = OrmTex.Sample(OrmTexSampler, UV).rgb;
+ float3 tsn = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, UV)).xyz;
+ float3 n = normalize(mul(tsn, Parameters.TangentToWorld)) * Parameters.TwoSidedSign;
+@@ -14,19 +15,39 @@ float3 up = normalize(UpTurn.xyz);
+ float sn, cs; sincos(UpTurn.w, sn, cs);
+ n = normalize(n * cs + cross(up, n) * sn + up * dot(up, n) * (1 - cs));
+ float3 v = normalize(Cam - WP);
++float fin = saturate(VC.g), eye = step(0.5, VC.b), skin = (1 - fin) * (1 - eye);
++float g = saturate(orm.b * Sheen.x) * skin;
++// scales, some forty to a body: each lies at its own slight angle, so a turning flank glitters scale by scale and not as one sheet
++float2 sc = LP.xz * float2(0.42, 0.50);
++sc.x += 0.5 * frac(floor(sc.y) * 0.5) * 2;
++float2 cell = floor(sc), in_ = frac(sc) - float2(0.35, 0.5);
++float seen = saturate(1.6 - 2.2 * max(fwidth(LP.x), fwidth(LP.z)) * 0.5) * skin;
++float tilt = aq.hash(cell + floor(Seed * 97)) - 0.5, side = aq.hash(cell.yx + 31) - 0.5;
++n = normalize(n + (up * tilt + cross(up, n) * side) * (0.10 + 0.34 * g) * seen);
++float edge = smoothstep(0.34, 0.62, length(in_)) * seen;
++base *= 1 - 0.16 * edge;
+ float nv = saturate(dot(n, v));
+-float fin = saturate(VC.g), eye = step(0.5, VC.b);
+-float g = saturate(orm.b * Sheen.x) * (1 - fin) * (1 - eye);
++// Silver is not a lamp but a mirror hung upright: it shows the water's own light from wherever it faces. Level, a flank shows the water
++// behind the viewer and almost melts into the blue; rolled a little it turns brighter or darker than its neighbour's; rolled far, it shows
++// the sky's window and the sun, the whole side at once.
++float back = smoothstep(0.30, 0.75, dot(n, up)) * skin;                                  // and the back is dark, seen from above
++float mirror = g * (1 - back);
++float3 plane = normalize(n - up * dot(n, up) * 0.60);
++float3 r = reflect(-v, plane);
++float3 room = aq.veil(r) + float3(0.55, 0.85, 1.0) * (1.10 * aq.sky.w * smoothstep(0.50, 0.85, r.z));
++float glint = saturate(dot(r, aq.to_sun()));
++room += float3(1.0, 0.96, 0.88) * (aq.sun.w * (1.6 * pow(glint, 14) + 5.0 * pow(glint, 90)));
+ // guanine is a stack of thin films: its colour runs from warm to blue-green as the flank turns away
+-float film = 6.2831853 * (0.55 + 1.15 * nv + 0.25 * Seed);
++float film = 6.2831853 * (0.55 + 1.15 * nv + 0.25 * Seed + 0.10 * tilt * seen);
+ float3 hue = 1.0 + float3(cos(film), cos(film - 1.9), cos(film - 3.6)) * 0.45;
+-float3 silver = lerp(base * 1.4, float3(0.72, 0.78, 0.80), 0.55) * lerp(1.0, hue, Sheen.y);
+-base = lerp(base, silver, g);
+-base *= lerp(1.0, hue, Sheen.y * 0.35 * (1 - fin) * (1 - eye));
++base *= lerp(1.0, hue, Sheen.y * 0.45 * skin) * lerp(1.0, 0.50, back * saturate(orm.b * 2));
++float3 stain = saturate(base * 1.5 / max(dot(base, float3(0.2126, 0.7152, 0.0722)) * 1.5, 0.05));       // stripes show in the silver too
+ float3 loss = aq.tint(path);
++Glow = room * lerp(1.0, stain, 0.55) * lerp(1.0, hue, Sheen.y) * (0.80 * mirror) * loss;
++base *= 1 - 0.55 * mirror;
+ Nrm = n;
+-Rough = eye > 0 ? 0.08 : lerp(clamp(orm.g, 0.30, 0.8), 0.27, g);
+-Metal = 0.80 * g;
++Rough = eye > 0 ? 0.08 : lerp(clamp(orm.g, 0.30, 0.8), 0.40, g);
++Metal = 0;
+ Spec = eye > 0 ? 0.7 : 0.25 * loss.g;
+ Sss = saturate(base * fin * Sheen.z * loss);
+ return saturate(base * loss * lerp(1.0, 0.75, fin));
+diff --git a/aquarium/unreal/Shaders/rock.hlsl b/aquarium/unreal/Shaders/rock.hlsl
+index 7e2f0e649..cd4c40ae4 100644
+--- a/aquarium/unreal/Shaders/rock.hlsl
++++ b/aquarium/unreal/Shaders/rock.hlsl
+@@ -1,30 +1,27 @@
+ // The reef's framework: never bare rock. Vertex colour: r turf, g coralline crust, b open to the light, a dust of sand; what
+-// is left is a dark film of algae and sponge. Inputs: Tissue (tint), Look (share of encrusting growth, bump).
+-float4 broad = aq.biplanar(NoiseTex, NoiseTexSampler, p * 0.55, vn);
+-float4 noise = aq.biplanar(NoiseTex, NoiseTexSampler, p * 2.3 + 0.37, vn);
+-float4 fine = aq.biplanar(NoiseTex, NoiseTexSampler, p * 11.0, vn);
+-float3 nrm = vn;
+-float4 dx = DetailTex.Sample(DetailTexSampler, p.yz * 7.0), dy = DetailTex.Sample(DetailTexSampler, p.xz * 7.0), dz = DetailTex.Sample(DetailTexSampler, p.xy * 7.0);
++// is left is a dark film of algae and sponge. Inputs: BaseTex, NormalTex (live_rock: scanned ground under turf and crust, 2 m a tile),
++// DetailTex (T_Rough), Tissue (tint), Look (share of encrusting growth, bump).
++float2 q = p.xy + p.z * float2(0.61, 0.79);
++float4 broad = NoiseTex.Sample(NoiseTexSampler, q * 0.55), noise = NoiseTex.Sample(NoiseTexSampler, q * 2.3 + 0.37), fine = NoiseTex.Sample(NoiseTexSampler, q * 11.0);
++float3 live = BaseTex.Sample(BaseTexSampler, p.yz * 0.5).rgb * bw.x + BaseTex.Sample(BaseTexSampler, p.xz * 0.5).rgb * bw.y + BaseTex.Sample(BaseTexSampler, p.xy * 0.5).rgb * bw.z;
++float3 nx = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, p.yz * 0.5)).xyz, ny = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, p.xz * 0.5)).xyz, nz = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, p.xy * 0.5)).xyz;
+ float4 lx = DetailTex.Sample(DetailTexSampler, p.yz * 1.6), ly = DetailTex.Sample(DetailTexSampler, p.xz * 1.6), lz = DetailTex.Sample(DetailTexSampler, p.xy * 1.6);
+-float4 lump = lx * bw.x + ly * bw.y + lz * bw.z, det = dx * bw.x + dy * bw.y + dz * bw.z;
+-nrm = aq.bump((lx.xy * 2 - 1) * Look.y * 1.6, (ly.xy * 2 - 1) * Look.y * 1.6, (lz.xy * 2 - 1) * Look.y * 1.6, bw, nrm);
+-float amt = Look.y * 1.3 * near01;
+-nrm = aq.bump((dx.xy * 2 - 1) * amt, (dy.xy * 2 - 1) * amt, (dz.xy * 2 - 1) * amt, bw, nrm);
+-float up = saturate(nrm.z);
+-float cav = saturate(VC.b) * lerp(0.35, 1.15, lump.b) * lerp(1.0, lerp(0.5, 1.2, det.b), near01);
+-float3 turf = lerp(float3(0.165, 0.120, 0.058), float3(0.105, 0.098, 0.040), noise.r) * (0.45 + 1.0 * fine.a);
+-float3 crust = lerp(float3(0.205, 0.078, 0.082), float3(0.150, 0.070, 0.090), fine.r) * (0.75 + 0.5 * noise.g);
+-float3 pale = float3(0.30, 0.24, 0.155) * (0.6 + 0.6 * fine.g);
+-float3 film = float3(0.060, 0.045, 0.030) * (0.5 + fine.g);
+-float3 base = lerp(film, turf, smoothstep(0.25, 0.65, VC.r + 0.5 * (noise.g - 0.5)));
+-base = lerp(base, crust, smoothstep(0.35, 0.60, VC.g + 0.5 * (noise.r - 0.5)));
+-// encrusting growth in its own colours, in patches with pale rims
+-float m = noise.b + 0.25 * broad.g - 0.1;
+-float patch_ = smoothstep(0.66, 0.74, m + 0.10 * (det.b - 0.5)), rim = smoothstep(0.62, 0.66, m) * (1 - patch_);
+-float3 growth = broad.r > 0.55 ? float3(0.150, 0.088, 0.036) : (broad.r > 0.42 ? float3(0.085, 0.105, 0.040) : float3(0.16, 0.100, 0.034));
+-base = lerp(base, growth * (0.6 + 0.8 * fine.g), patch_ * Look.x);
+-base = lerp(base, float3(0.36, 0.30, 0.20), rim * 0.25 * Look.x);
+-base = lerp(base, pale, smoothstep(0.3, 0.8, VC.a * (0.6 + 0.8 * fine.g)) * 0.85);
++float4 lump = lx * bw.x + ly * bw.y + lz * bw.z;
++float3 nrm = aq.bump((lx.xy * 2 - 1) * Look.y * 1.5, (ly.xy * 2 - 1) * Look.y * 1.5, (lz.xy * 2 - 1) * Look.y * 1.5, bw, vn);
++nrm = aq.bump(-nx.xy / max(nx.z, 0.4), -ny.xy / max(ny.z, 0.4), -nz.xy / max(nz.z, 0.4), bw, nrm);
++float l = dot(live, float3(0.2126, 0.7152, 0.0722)) / 0.12;             // the scan's own light and dark, about 1
++float cav = saturate(VC.b) * lerp(0.45, 1.12, lump.b);
++// the scan is turf and crust at random: more turf where the light falls, more crust in the shade, a dark film in the holes
++float turf = smoothstep(0.25, 0.65, VC.r + 0.5 * (noise.g - 0.5)), crust = smoothstep(0.35, 0.60, VC.g + 0.5 * (noise.r - 0.5));
++float3 base = lerp(live * float3(0.42, 0.40, 0.44), lerp(live, float3(0.150, 0.130, 0.052) * l, 0.45), turf);
++base = lerp(base, lerp(float3(0.215, 0.072, 0.098), float3(0.160, 0.062, 0.105), fine.r) * (0.35 + 0.65 * l), crust * 0.75);
++// encrusting growth in its own colours, with a broken edge and a pale growing rim
++float m = noise.b + 0.25 * broad.g - 0.1 + 0.10 * (saturate(l * 0.5) - 0.5) + 0.05 * (fine.g - 0.5);
++float patch_ = smoothstep(0.68, 0.70, m), rim = smoothstep(0.655, 0.675, m) * (1 - patch_);
++float3 growth = broad.r > 0.70 ? float3(0.270, 0.085, 0.030) : broad.r > 0.50 ? float3(0.165, 0.092, 0.036) : broad.r > 0.28 ? float3(0.070, 0.115, 0.042) : float3(0.120, 0.060, 0.135);
++base = lerp(base, growth * (0.50 + 0.35 * l + 0.4 * fine.g), patch_ * Look.x);
++base = lerp(base, growth * 0.5 + 0.12, rim * 0.5 * Look.x);
++base = lerp(base, float3(0.36, 0.285, 0.19) * (0.5 + 0.4 * l + 0.3 * fine.g), smoothstep(0.3, 0.8, VC.a * (0.6 + 0.8 * fine.g)) * 0.80);
+ base *= lerp(0.25, 1.0, cav) * Tissue.rgb;
+ float rough = 0.9, spec = 0.08, ao = cav;
+ float3 sss = 0;
+diff --git a/aquarium/unreal/Shaders/sand.hlsl b/aquarium/unreal/Shaders/sand.hlsl
+index fde7cf190..3a8dc19f1 100644
+--- a/aquarium/unreal/Shaders/sand.hlsl
++++ b/aquarium/unreal/Shaders/sand.hlsl
+@@ -1,14 +1,14 @@
+ // Coral sand; its ripples are in the mesh. Vertex colour: r ripple crest, g rubble and shell grit, b open to the light.
+-// Inputs: BaseTex, NormalTex at 1 m a tile; Tissue (tint).
++// Inputs: BaseTex, NormalTex (reef_sand: coral sand with drifts of gravel, 2 m a tile, mean .565 .448 .327); Tissue (tint).
+ float2 q = p.xy;
+ float4 broad = NoiseTex.Sample(NoiseTexSampler, q * 0.16);
+ float4 mid = NoiseTex.Sample(NoiseTexSampler, q * 0.9 + 0.21);
+ float4 grain = NoiseTex.Sample(NoiseTexSampler, q * 6.0);
+-float3 tex = BaseTex.Sample(BaseTexSampler, q * 0.85).rgb;
+-float3 tsn = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, q * 0.85)).xyz;
++float3 tex = BaseTex.Sample(BaseTexSampler, q * 0.5).rgb;
++float3 tsn = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, q * 0.5)).xyz;
+ float crest = VC.r, grit = VC.g;
+ float3 nrm = normalize(vn + float3(tsn.xy * 1.3 * near01, 0) + float3((mid.rg - 0.5) * 0.25, 0));
+-float3 base = lerp(1.0, tex / float3(0.33, 0.27, 0.20), 0.9) * float3(0.80, 0.665, 0.49) * Tissue.rgb;
++float3 base = tex / float3(0.565, 0.448, 0.327) * float3(0.74, 0.625, 0.47) * Tissue.rgb;
+ base *= lerp(0.66, 1.06, crest) * lerp(1.0, 0.72, grit * mid.b);
+ base *= (0.80 + 0.40 * broad.b) * lerp(1.0, 0.72 + 0.56 * grain.g, near01);
+ base = lerp(base, float3(0.20, 0.16, 0.10), smoothstep(0.62, 0.80, mid.b) * 0.45);          // a film of algae

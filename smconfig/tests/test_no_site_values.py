@@ -61,9 +61,8 @@ ALLOWED: dict[str, tuple[set[str], str]] = {
                                         "show_synth's synthetic song names its two fixtures so"),
     "routes/data/alexa-undo-redo.txt.j2": ({"north-screen", "south-screen"},
                                            "worked examples in finsbury's Alexa prompt for the LLM"),
-    "smconfig/legacy.py": ({"devtest", "screen.north"}, "the migration's declared edit to finsbury's own file"),
-    "scripts/manual/manual_ws_overlay_client.py": ({"devtest"}, "a hand-run test client aimed at the test screen"),
-    "show_service/static/dsp_monitor.html": ({"devtest"}, "the dev page opens on finsbury's test screen as before; "
+    "smconfig/legacy.py": ({"screen.north"}, "the migration's declared edit to finsbury's own file"),
+    "show_service/static/dsp_monitor.html": ({"devtest-l"}, "the dev page opens on finsbury's test screen as before; "
                                                           "?screen= picks any other"),
     "show_service/staging/geom.py": ({"north", "south"}, "the compass points a room map's front can face "
                                                           "(FRONT_WALL)"),
@@ -406,7 +405,7 @@ def find_raw_show_reads(paths) -> list[str]:
 
 def test_finsbury_values_are_collected_from_its_deployment():
     v = finsbury_values()
-    for want in ("north-screen", "south-screen", "devtest", "drawing-room", "Drawing room", "hue.ne", "screen.north",
+    for want in ("north-screen", "south-screen", "devtest-l", "drawing-room", "Drawing room", "hue.ne", "screen.north",
                  "living-room", "north", "south", "192.168.1.92"):
         assert want in v, want
     assert "_recent" not in v                                        # example and laptop have it too: generic
@@ -451,12 +450,12 @@ def test_the_guard_catches_a_site_value(tmp_path):
     p.write_text('"""south-screen in a docstring is fine."""\nPAIR_SPAN = {"south": (27.5, 600.0)}  # north is fine\n'
                  'pair = screen in ("south-screen", "north-screen")\n')
     t = tmp_path / "fx.ts"
-    t.write_text('// north-screen in a comment\nconst s = "devtest";  /* hue.ne\n 192.168.1.92 */\n'
+    t.write_text('// north-screen in a comment\nconst s = "devtest-l";  /* hue.ne\n 192.168.1.92 */\n'
                  'const u = `http://${host("192.168.1.92")}/display/${"south-screen"}`;\nconst r = "cloudy";\n'
                  '<p>Drawing room</p>\n')
     got = {h.split(": ", 1)[0].rsplit("/", 1)[-1] + " " + h.split(": ", 1)[1].split(" (")[0]
            for h in find_site_values([p, t], finsbury_values())}
-    assert got == {"fx.py:2 'south'", "fx.py:3 'south-screen'", "fx.py:3 'north-screen'", "fx.ts:2 'devtest'",
+    assert got == {"fx.py:2 'south'", "fx.py:3 'south-screen'", "fx.py:3 'north-screen'", "fx.ts:2 'devtest-l'",
                    "fx.ts:4 '192.168.1.92'", "fx.ts:4 'south-screen'", "fx.ts:6 'Drawing room'"}
 
 

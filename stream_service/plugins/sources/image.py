@@ -78,6 +78,7 @@ def _fit_rgb(img, width: int, height: int) -> np.ndarray:
 
 class ImageSource(Source):
     name = "image"
+    hdr = "none"
     label = "Image"
     description = "A still picture: the entry anchor or the exit target (internal)."
     internal = True

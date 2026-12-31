@@ -9,6 +9,9 @@ outlives its last reader by GRACE_S.
 * **aq-decode** feeds every access unit to NVDEC and copies the picture (NV12, at the engine's size) into one of
   N_SLOTS device frames. Same rules as ``clip_player``: it waits on readers' release events on the GPU, synchronises
   only its own stream, and never overwrites a slot a reader holds.
+* **HDR**: asked for (``hdr``), the pictures come in PQ and BT.2020 at 10 bits, if the service has an engine that draws them. The
+  decoder makes the SDR picture of each (aquarium_hdr.py), so everything that draws from here is none the wiser, and
+  ``tap`` holds the access units themselves for a renderer that sends them on as they are (stream_service/direct.py).
 * **Readers** (``Reader``, the render thread) hold the slots a tick draws and release them after its kernels.
   ``Playout`` picks which.
 
@@ -19,30 +22,38 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import base64
 import json
 import logging
 import math
 import os
 import pathlib
+import sys
 import threading
 import time
 import urllib.parse
+import zlib
 from collections import deque
-from typing import Any, NamedTuple, Optional
+from typing import Any, Callable, NamedTuple, Optional
 
 import numpy as np
 
 import smconfig
 from aquarium.service import protocol
 from stream_service import taste
+from stream_service.encode import hdr as hdr_words
+from stream_service.plugins._lib import aquarium_hdr
 
 log = logging.getLogger("stream_service.plugins.aquarium_feed")
 
+HDR_LINES = 1440            # an HDR stream may come larger than it was drawn, for the TV; its SDR copy, for effects and cuts, is no larger than this
 N_SLOTS = 22                # the picture on screen, the poster's, one being written, and those waiting (5.5 MB each)
 GRACE_S = 20.0
+SAME_ASK_S = 3.0            # a scene built again this soon after its last reader left is not a new wish for it
 RETRY_S = 2.0               # between connection attempts
 CONNECT_S = 5.0
 QUEUE_MAX = 30              # access units waiting for the decoder
+TAP_MAX = 240               # access units kept for a renderer that sends them on: 4 s
 IDR_EVERY_S = 0.5           # ask for a key frame at most this often
 POSTER_FIRST_S, POSTER_EVERY_S = 10.0, 600.0
 POSTER_MIN_LUMA, POSTER_MIN_STD = 24.0, 6.0   # a black or blank picture never becomes the poster
@@ -53,6 +64,7 @@ WATCH_LOW_S, WATCH_HIGH_S = 1.0, 0.1
 DEPTH_LOST = 15             # further behind than this: jump back to DELAY
 EXTRA_MAX, EXTRA_S = 2, 30.0    # a feed that keeps running dry may wait this much deeper, until even this long
 START_FRAMES = 10
+STEADY_GAP_S, STEADY_S = 0.1, 1.0    # pictures are "going" once they have come this long without a longer gap than that
 
 _SRC = r"""
 // rows of w bytes, 16 to a thread
@@ -230,6 +242,7 @@ class Format(NamedTuple):
     w: int
     h: int
     fps: float
+    hdr: bool = False
 
 
 class Packet(NamedTuple):
@@ -237,6 +250,11 @@ class Packet(NamedTuple):
     key: bool
     fmt: Format
     data: bytes          # the header and the access unit
+    run: int = 0         # a new number after every gap: within one, each picture follows the one before
+
+    @property
+    def au(self) -> bytes:
+        return self.data[protocol.HEADER_BYTES:]
 
 
 class Slot:
@@ -259,15 +277,23 @@ _FEEDS: dict = globals().get("_FEEDS", {})
 _LOCK: threading.Lock = globals().get("_LOCK") or threading.Lock()
 
 
+def _rendering() -> bool:
+    """Is this the renderer's own process? A test or a tool that runs the scene only looks: the service lets it change nothing while a
+    real screen is watching."""
+    return getattr(getattr(sys.modules.get("__main__"), "__spec__", None), "name", "") == "stream_service.worker"
+
+
 def acquire(gpu: int, screen: str, exhibit: str, url: str, width: int, height: int, fps: float) -> "AquariumFeed":
     key = (int(gpu), screen, exhibit)
     with _LOCK:
         f = _FEEDS.get(key)
         if f is None or f.stopping:
             query = urllib.parse.urlencode({"screen": screen, "w": width, "h": height, "fps": round(fps),
-                                            "exhibit": exhibit})
+                                            "exhibit": exhibit, "real": int(_rendering())})
             f = _FEEDS[key] = AquariumFeed(key, f"{url}/v1/view?{query}")
             f.start()
+        elif f.refs == 0:
+            f.ask(f.asked if f.idle_since is not None and time.monotonic() - f.idle_since < SAME_ASK_S else time.time())
         f.refs += 1
         f.idle_since = None
         return f
@@ -278,6 +304,7 @@ def release(f: "AquariumFeed") -> None:
         f.refs = max(0, f.refs - 1)
         if f.refs == 0:
             f.idle_since = time.monotonic()
+            f.ask(None)
 
 
 def _stop_all() -> None:
@@ -299,6 +326,8 @@ class AquariumFeed:
     def __init__(self, key: tuple, url: str) -> None:
         self.key, self.url = key, url
         self.gpu, self.screen, self.exhibit = key
+        self.asked = time.time()                     # when this scene was asked for: the service shows the newest one
+        self.in_use = True
         self.refs = 0
         self.idle_since: Optional[float] = None
         self.stopping = False
@@ -307,12 +336,21 @@ class AquariumFeed:
         self.arrived = -math.inf                     # when the newest picture was ready (monotonic)
         self.newest = -1                             # its number
         self.engine, self.why = "off", "connecting"  # what the service says
+        self.card: Optional[int] = None              # the graphics card that draws the pictures, when it says so
         self.eta_s: Optional[float] = None
+        self.eta_at = 0.0                            # when it said so (monotonic)
+        self.unbroken = math.inf                     # since when pictures have come without a gap
         self.fmt: Optional[Format] = None
         self.fps = 0.0                               # decoded, over the last second
         self.decode_ms = 0.0
         self.lost = 0                                # access units not decoded, pictures with no free slot
         self.params: dict = {}
+        self.hdr, self.gain = False, 1.0             # HDR pictures are asked for; how bright they are to be drawn
+        self.panel: Optional[dict] = None            # the text the engine is to write over them
+        self._panel_no = 0
+        self.panel_from: Optional[int] = None        # ... and the first of the pictures, up to the newest, that have it
+        self.tap: deque[Packet] = deque(maxlen=TAP_MAX)      # HDR: the access units (they also go to the decoder)
+        self._run = 0
         self._queue: deque[Packet] = deque()
         self._wake = threading.Event()
         self._base: Optional[int] = None             # the picture number of the service's frame 0; None: a new stream
@@ -346,8 +384,57 @@ class AquariumFeed:
             self.params = {**self.params, **params}
             self._send({"op": "params", **self.params})
 
+    def set_hdr(self, on: bool) -> None:
+        """HDR pictures from now on, or no longer: the service opens the view again."""
+        if on != self.hdr:
+            self.hdr = on
+            self._send({"op": "hdr", "on": on})
+
+    def set_gain(self, gain: float) -> None:
+        """How bright an HDR picture is to be drawn (it is taken back for the SDR one)."""
+        gain = round(min(1.0, max(0.05, gain)), 4)
+        if self.hdr and gain != self.gain:
+            self.gain = gain
+            self._send({"op": "gain", "at": gain})
+
+    def set_panel(self, make: Optional[Callable[[], tuple]]) -> int:
+        """Text for the engine to write over the HDR pictures: ``make`` -> (x, y, a uint8 picture of 0-127 of ink and 128 more for a warning; hud.py),
+        called on this thread's own; None: none any more. -> the serial that its pictures will bear (encode.hdr.panel_of)."""
+        self._panel_no = n = (self._panel_no + 1) & 0x3FFF
+
+        def go():
+            msg = {"op": "panel"}
+            if make is not None:
+                try:
+                    x, y, ink = make()
+                    msg.update(x=x, y=y, w=ink.shape[1], h=ink.shape[0], serial=n, data=base64.b64encode(zlib.compress(ink.tobytes(), 1)).decode())
+                except Exception:
+                    log.exception("aquarium %s: the panel could not be drawn", self.screen)
+            self.panel = msg if "data" in msg else None
+            self._send(msg)
+        self._call(go)
+        return n
+
+    def ask(self, at: Optional[float]) -> None:
+        """This scene is wanted (since ``at``), or (None) nobody here uses it: the service may show another."""
+        self.in_use = at is not None
+        if at is not None:
+            self.asked = at
+        self._send({"op": "asked", "at": self._asked_at()})
+
+    def _asked_at(self) -> float:
+        return round(self.asked, 3) if self.in_use else 0.0
+
+    def steady(self) -> bool:
+        """The pictures are really going: a good second of them, one after another, up to now."""
+        return time.monotonic() - self.arrived < STEADY_GAP_S and self.arrived - self.unbroken >= STEADY_S
+
+    def left_s(self) -> Optional[float]:
+        """How long the service thinks it will still be; None: it has not said."""
+        return None if self.eta_s is None else max(0.0, self.eta_s - (time.monotonic() - self.eta_at))
+
     def status(self) -> dict:
-        return {"engine": self.engine, "why": self.why, "eta_s": self.eta_s, "fps": round(self.fps, 1),
+        return {"engine": self.engine, "why": self.why, "eta_s": self.eta_s, "card": self.card, "fps": round(self.fps, 1),
                 "decode_ms": round(self.decode_ms, 2), "lost": self.lost}
 
     # -- aq-net --------------------------------------------------------------------------------------------------------
@@ -397,12 +484,18 @@ class AquariumFeed:
                 why = "the aquarium service closed the connection"
                 try:
                     async with asyncio.timeout(CONNECT_S):
-                        ws = await http.ws_connect(self.url, heartbeat=15.0,
+                        ws = await http.ws_connect(f"{self.url}&asked={self._asked_at()}", heartbeat=15.0,
                                                    max_msg_size=protocol.MAX_PAYLOAD + protocol.HEADER_BYTES)
                     self._ws, self._base, self._broken = ws, None, True
                     self._say("connected")
+                    await self._put(ws, {"op": "asked", "at": self._asked_at()})      # (it may have changed on the way)
                     if self.params:
                         await self._put(ws, {"op": "params", **self.params})
+                    if self.hdr:
+                        await self._put(ws, {"op": "gain", "at": self.gain})
+                        if self.panel:
+                            await self._put(ws, self.panel)
+                        await self._put(ws, {"op": "hdr", "on": True})
                     stop = asyncio.ensure_future(self._stop_net.wait())
                     read = asyncio.ensure_future(self._read(ws, aiohttp.WSMsgType))
                     try:
@@ -440,12 +533,15 @@ class AquariumFeed:
         """A state line."""
         state = str(m.get("state") or "off")
         if state == "live":
-            fmt = Format(int(m["epoch"]), int(m["w"]), int(m["h"]), float(m.get("fps") or 60))
-            if m.get("codec", "hevc") != "hevc" or m.get("pixfmt", "nv12") != "nv12" or fmt.w < 16 or fmt.h < 16:
+            hdr = (m.get("pixfmt"), m.get("matrix")) == ("p010", "bt2020-pq")
+            fmt = Format(int(m["epoch"]), int(m["w"]), int(m["h"]), float(m.get("fps") or 60), hdr)
+            if m.get("codec", "hevc") != "hevc" or not (hdr or m.get("pixfmt", "nv12") == "nv12") or fmt.w < 16 or fmt.h < 16:
                 raise ValueError(f"cannot decode {m}")
             if fmt != self.fmt:
                 self.fmt, self._base, self._broken = fmt, None, True
         self.engine, self.why, self.eta_s = state, str(m.get("why") or ""), m.get("eta_s")
+        self.card = m.get("card") if state == "live" else None
+        self.eta_at = time.monotonic()
         self._say(f"engine {state}" + (f" ({self.why})" if self.why else ""))
 
     def take(self, data: bytes) -> None:
@@ -469,7 +565,17 @@ class AquariumFeed:
             self.lost += 1
             self._ask_key()
             return
-        self._queue.append(Packet(no, key, self.fmt, data))
+        self._run += self._broken
+        packet = Packet(no, key, self.fmt, data, self._run)
+        self._queue.append(packet)
+        if self.fmt.hdr:
+            self.tap.append(packet)
+            if hdr_words.panel_of(data[protocol.HEADER_BYTES:][:2048]) < 0:
+                self.panel_from = None
+            elif self.panel_from is None:
+                self.panel_from = no
+        elif self.tap:
+            self.tap.clear()
         self._broken = False
         self._wake.set()
 
@@ -522,13 +628,13 @@ class AquariumFeed:
                 continue
             try:
                 if dec is None or dec.fmt != p.fmt:
-                    if not self.slots or (self.slots[0].w, self.slots[0].h) != p.fmt[1:3]:
+                    if not self.slots or (self.slots[0].w, self.slots[0].h) != slot_size(p.fmt):
                         old, slots = self.slots, _new_slots(cp, p.fmt)
                         with self.lock:
                             self.slots = slots
                     dec = _Decoder(cp, self.gpu, stream, p.fmt)
                     poster_at = now + POSTER_FIRST_S if poster_at is None else poster_at
-                    log.info("aquarium %s: decoding %dx%d at %g fps", self.screen, *p.fmt[1:])
+                    log.info("aquarium %s: decoding %dx%d at %g fps%s", self.screen, *p.fmt[1:4], ", HDR" if p.fmt.hdr else "")
                 t = time.perf_counter()
                 with self.lock:
                     slot = free_slot(self.slots)
@@ -547,7 +653,10 @@ class AquariumFeed:
                     continue
                 with self.lock:
                     slot.no, slot.ready = p.no, True
-                    self.newest, self.arrived = p.no, time.monotonic()
+                    now_in = time.monotonic()
+                    if now_in - self.arrived > STEADY_GAP_S:
+                        self.unbroken = now_in
+                    self.newest, self.arrived = p.no, now_in
                 count += 1
                 if old and not any(s.holders for s in old) and all(ev.done for s in old for ev in s.waits):
                     old = []
@@ -577,9 +686,17 @@ class AquariumFeed:
         threading.Thread(target=run, name=f"aq-poster-{self.screen}", daemon=True).start()
 
 
+def slot_size(fmt: Format) -> tuple[int, int]:
+    """What the pictures are kept at: the stream's own size, but for an HDR one of more than HDR_LINES."""
+    if not fmt.hdr or fmt.h <= HDR_LINES:
+        return fmt.w, fmt.h
+    return round(fmt.w * HDR_LINES / fmt.h / 2) * 2, HDR_LINES
+
+
 def _new_slots(cp, fmt: Format) -> list[Slot]:
-    pitch = (fmt.w + 15) // 16 * 16
-    return [Slot(n, cp.empty((fmt.h * 3 // 2, pitch), cp.uint8), fmt.w, fmt.h, pitch) for n in range(N_SLOTS)]
+    w, h = slot_size(fmt)
+    pitch = (w + 15) // 16 * 16
+    return [Slot(n, cp.empty((h * 3 // 2, pitch), cp.uint8), w, h, pitch) for n in range(N_SLOTS)]
 
 
 class _Decoder:
@@ -590,6 +707,7 @@ class _Decoder:
         from stream_service.gpu import raw_module
         self.cp, self.nvc, self.stream, self.fmt = cp, nvc, stream, fmt
         self.copy = raw_module(_SRC).get_function("aq_copy")
+        self.to_sdr = aquarium_hdr.ToSdr(cp) if fmt.hdr else None
         self.done = cp.cuda.Event(block=False, disable_timing=True)
         self.dec = nvc.CreateDecoder(gpuid=gpu, codec=nvc.cudaVideoCodec.HEVC,
                                      cudacontext=int(cp.cuda.driver.ctxGetCurrent()), cudastream=int(stream.ptr),
@@ -611,6 +729,10 @@ class _Decoder:
             return True
         self.done.record(cp.cuda.Stream.ptds)        # the planes are valid on the per-thread default stream
         self.stream.wait_event(self.done)
+        if self.to_sdr is not None:
+            self.to_sdr(frames[-1].cuda(), self.fmt.w, self.fmt.h, slot, hdr_words.gain_of(packet.data), self.stream)
+            self.stream.synchronize()
+            return True
         at = slot.arr.data.ptr
         for plane, rows, dst in zip(frames[-1].cuda(), (slot.h, slot.h // 2), (at, at + slot.h * slot.pitch)):
             a = plane.__cuda_array_interface__

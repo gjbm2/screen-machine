@@ -1,0 +1,25 @@
+setting | for turns asked of [ 6. 11. 16.] deg/s: got, bank, slip over .10 % (most), speed, nose, height gained in 20 s
+k_slip 2 slip_bank 0.3 turn_bank 0.68 round 1 k_climb 0.91    |  4.4 b 13 s  8% (0.15) u0.79 n +0 h+0.2 |  7.5 b 26 s 10% (0.14) u0.79 n +1 h-0.0 |  9.3 b 37 s 25% (0.14) u0.79 n +4 h+0.3
+k_slip 2 slip_bank 0.3 turn_bank 0.68 round 1 k_climb 1.6     |  4.3 b 13 s 12% (0.17) u0.79 n -0 h-0.1 |  7.5 b 27 s  7% (0.16) u0.79 n +1 h-0.4 |  9.2 b 38 s 19% (0.16) u0.80 n +2 h-0.3
+k_slip 2 slip_bank 0.6 turn_bank 0.68 round 1 k_climb 0.91    |  4.2 b 13 s  3% (0.14) u0.79 n +0 h+0.2 |  7.5 b 25 s  7% (0.13) u0.79 n +1 h+0.1 |  8.9 b 35 s 28% (0.14) u0.79 n +4 h+0.3
+k_slip 2 slip_bank 0.6 turn_bank 0.68 round 1 k_climb 1.6     |  4.0 b 13 s 10% (0.15) u0.79 n +0 h+0.0 |  7.4 b 26 s  8% (0.16) u0.79 n +1 h-0.3 |  8.9 b 36 s 20% (0.15) u0.80 n +3 h-0.3
+k_slip 2 slip_bank 0.3 turn_bank 0.68 round 1.8 k_climb 0.91  |  4.4 b 13 s  7% (0.15) u0.79 n +0 h+0.2 |  7.5 b 26 s  9% (0.19) u0.79 n +1 h+0.1 |  9.5 b 38 s 19% (0.15) u0.79 n +5 h+0.5
+k_slip 2 slip_bank 0.3 turn_bank 0.68 round 1.8 k_climb 1.6   |  4.3 b 13 s 12% (0.17) u0.79 n -0 h-0.0 |  7.5 b 27 s  6% (0.15) u0.79 n +1 h-0.3 |  9.4 b 38 s 23% (0.27) u0.81 n +2 h-0.0
+k_slip 2 slip_bank 0.6 turn_bank 0.68 round 1.8 k_climb 0.91  |  4.2 b 13 s  3% (0.14) u0.79 n +0 h+0.2 |  7.5 b 25 s  6% (0.17) u0.79 n +1 h+0.1 |  9.1 b 36 s 22% (0.14) u0.80 n +5 h+0.5
+k_slip 2 slip_bank 0.6 turn_bank 0.68 round 1.8 k_climb 1.6   |  4.0 b 13 s 10% (0.15) u0.79 n +0 h+0.1 |  7.3 b 26 s  6% (0.15) u0.79 n +1 h-0.3 |  9.8 b 37 s 25% (0.22) u0.81 n +2 h+0.0
+k_slip 2 slip_bank 0.3 turn_bank 0.85 round 1 k_climb 0.91    |  5.2 b 16 s 16% (0.17) u0.79 n -0 h-0.1 |  8.3 b 33 s 26% (0.17) u0.79 n +1 h-0.4 | 14.7 b 44 s  4% (0.14) u0.81 n -5 h-1.8
+k_slip 2 slip_bank 0.3 turn_bank 0.85 round 1 k_climb 1.6     |  5.0 b 16 s 19% (0.21) u0.79 n -0 h-0.3 |  8.4 b 33 s 11% (0.13) u0.81 n +1 h-0.7 | 15.8 b 43 s 13% (0.14) u0.79 n -4 h-2.0
+k_slip 2 slip_bank 0.6 turn_bank 0.85 round 1 k_climb 0.91    |  4.8 b 16 s 13% (0.16) u0.79 n -0 h+0.1 |  8.1 b 31 s 22% (0.17) u0.79 n +1 h-0.3 | 14.7 b 43 s  7% (0.14) u0.81 n -5 h-1.9
+k_slip 2 slip_bank 0.6 turn_bank 0.85 round 1 k_climb 1.6     |  4.7 b 16 s 14% (0.19) u0.79 n -0 h-0.2 |  8.2 b 32 s  9% (0.14) u0.80 n +1 h-0.7 | 15.9 b 42 s 16% (0.15) u0.79 n -4 h-2.0
+k_slip 2 slip_bank 0.3 turn_bank 0.85 round 1.8 k_climb 0.91  |  5.2 b 16 s 16% (0.17) u0.79 n -0 h-0.0 |  8.3 b 33 s 21% (0.25) u0.79 n +1 h-0.3 | 16.3 b 43 s  9% (0.16) u0.79 n -5 h-1.5
+k_slip 2 slip_bank 0.3 turn_bank 0.85 round 1.8 k_climb 1.6   |  5.0 b 16 s 18% (0.20) u0.79 n -0 h-0.2 |  8.2 b 33 s 14% (0.14) u0.80 n +1 h-0.6 | 15.8 b 43 s 16% (0.17) u0.79 n -4 h-2.0
+k_slip 2 slip_bank 0.6 turn_bank 0.85 round 1.8 k_climb 0.91  |  4.8 b 16 s 12% (0.16) u0.79 n -0 h+0.1 |  8.2 b 32 s 22% (0.23) u0.79 n +1 h-0.2 | 16.3 b 42 s 14% (0.17) u0.79 n -5 h-1.5
+k_slip 2 slip_bank 0.6 turn_bank 0.85 round 1.8 k_climb 1.6   |  4.7 b 16 s 14% (0.19) u0.79 n -0 h-0.1 |  8.1 b 32 s  9% (0.13) u0.80 n +1 h-0.6 | 16.0 b 42 s 17% (0.19) u0.79 n -4 h-2.0
+k_slip 2 slip_bank 0.3 turn_bank 1.1 round 1 k_climb 0.91     |  6.2 b 20 s 17% (0.18) u0.79 n -1 h-0.4 | 10.7 b 42 s 13% (0.14) u0.79 n -3 h-1.3 | 13.2 b 44 s 18% (0.19) u0.83 n -6 h-2.9
+k_slip 2 slip_bank 0.3 turn_bank 1.1 round 1 k_climb 1.6      |  6.0 b 20 s 19% (0.23) u0.79 n -0 h-0.5 | 10.5 b 42 s 13% (0.15) u0.80 n -1 h-1.2 | 15.5 b 43 s 24% (0.19) u0.79 n -5 h-2.9
+k_slip 2 slip_bank 0.6 turn_bank 1.1 round 1 k_climb 0.91     |  5.7 b 19 s 18% (0.18) u0.79 n -0 h-0.2 |  9.9 b 40 s 27% (0.14) u0.79 n -1 h-1.0 | 13.1 b 43 s 19% (0.22) u0.83 n -6 h-2.9
+k_slip 2 slip_bank 0.6 turn_bank 1.1 round 1 k_climb 1.6      |  5.5 b 19 s 19% (0.22) u0.79 n -0 h-0.4 |  9.9 b 40 s 19% (0.16) u0.81 n +0 h-1.2 | 15.8 b 42 s 22% (0.17) u0.78 n -5 h-2.8
+k_slip 2 slip_bank 0.3 turn_bank 1.1 round 1.8 k_climb 0.91   |  6.2 b 20 s 16% (0.17) u0.79 n -1 h-0.4 | 11.3 b 42 s 18% (0.14) u0.78 n -0 h-0.5 | 15.1 b 43 s 23% (0.21) u0.81 n -6 h-2.4
+k_slip 2 slip_bank 0.3 turn_bank 1.1 round 1.8 k_climb 1.6    |  6.0 b 20 s 19% (0.22) u0.79 n -0 h-0.5 | 10.8 b 42 s 23% (0.20) u0.80 n -1 h-0.9 | 15.6 b 43 s 24% (0.19) u0.80 n -5 h-2.8
+k_slip 2 slip_bank 0.6 turn_bank 1.1 round 1.8 k_climb 0.91   |  5.7 b 19 s 17% (0.18) u0.79 n -0 h-0.2 | 11.0 b 41 s 17% (0.14) u0.78 n -1 h-0.6 | 15.2 b 43 s 21% (0.24) u0.81 n -6 h-2.5
+k_slip 2 slip_bank 0.6 turn_bank 1.1 round 1.8 k_climb 1.6    |  5.5 b 19 s 19% (0.21) u0.79 n -0 h-0.4 | 10.8 b 41 s 21% (0.19) u0.80 n -1 h-0.9 | 15.6 b 43 s 23% (0.18) u0.79 n -6 h-2.8

@@ -1,0 +1,7 @@
+shark,manta - a step of the whole world: median 5.27 ms, 95% 10.33, worst 47.59
+manta 0 (3.0 m across): speed 0.63 (0.05 to 1.13) | pitch -5.7 (-35 to 22) | bank -46 to 52, over 40 deg 3.6% of the time | height -1.56 to 2.22, mean off its level 1.14 | turn rate sd 10.4, most 24.2 deg/s | glides 13% | nearest the glass any part came -0.04 m (centre 0.58) | lowest part -1.92 | hardest a wall pressed 2400 N
+   did: lap@0 bank@42 lap@112 climb@139
+   walls (all mantas): pressed over 500 N in 0.7% of steps; the hardest at 157 s; floor -1.60 surface 3.35
+manta 1 (2.4 m across): speed 0.63 (0.19 to 1.06) | pitch +1.4 (-30 to 32) | bank -58 to 45, over 40 deg 8.3% of the time | height -1.38 to 1.77, mean off its level 0.59 | turn rate sd 9.0, most 29.9 deg/s | glides 20% | nearest the glass any part came 1.04 m (centre 1.89) | lowest part -1.67 | hardest a wall pressed 2400 N
+   did: lap@0 climb@93 lap@96 climb@185 lap@214
+history: [(42.0, 'manta_bank', 0), (50.0, 'blacktip_pass', 3), (54.0, 'turtle_rest', 5), (79.5, 'sandtiger_pass', 2), (93.0, 'manta_climb', 1), (102.0, 'blacktip_pass', 4), (120.0, 'blacktip_pass', 3), (139.0, 'manta_climb', 0), (149.0, 'turtle_glass', 5), (173.0, 'sandtiger_pass', 2), (185.0, 'manta_climb', 1), (232.0, 'blacktip_pass', 3)]

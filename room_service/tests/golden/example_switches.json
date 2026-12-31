@@ -179,6 +179,7 @@
    "transition": null,
    "via": []
   },
+  "mode_settings": {},
   "rooms": [
    {
     "blinds": [],
@@ -192,6 +193,7 @@
     "sensors": []
    }
   ],
+  "scene_settings": {},
   "screens": {
    "vj": {
     "desired": "art",

@@ -739,7 +739,10 @@ async def session_frames(request: web.Request) -> web.Response:
         since = int(request.query.get("since", "-1"))
     except ValueError:
         raise ParamError("bad_request", "since must be an integer") from None
-    return web.json_response({"session": s.id, "fps": s.profile.fps, "frames": s.engine.frame_records(since)})
+    # off the loop: a worker that is making another session answers late, and every screen's pictures go through the loop (28 Dec: 0.4 s halts
+    # in the very openings that were being measured)
+    frames = await asyncio.get_running_loop().run_in_executor(None, s.engine.frame_records, since)
+    return web.json_response({"session": s.id, "fps": s.profile.fps, "frames": frames})
 
 
 async def state(request: web.Request) -> web.Response:
@@ -810,7 +813,9 @@ async def batch_cancel(request: web.Request) -> web.Response:
 
 async def workers_warm(request: web.Request) -> web.Response:
     """POST /api/workers/warm {screen, gpu?}: spawn a render worker ahead of that screen's next session (plan change 3,
-    additive: room may send it at the start of an entry).  A screen on inproc: nothing to do."""
+    additive: room may send it at the start of an entry).  A screen on inproc: nothing to do.
+    With ``scene`` (and the session's profile, width, height): that scene begins to load too, and the answer says how far it
+    is (SessionManager.load_ahead)."""
     mgr = request.app[MANAGER]
     body = await read_json(request, allow_empty=False)
     if not isinstance(body, dict) or not isinstance(body.get("screen"), str):
@@ -824,6 +829,8 @@ async def workers_warm(request: web.Request) -> web.Response:
                                   "why": "no render workers in this process"})
     if mgr.no_gpu():
         return web.json_response({"screen": body["screen"], "spawned": False, "why": "no CUDA GPU on this machine"})
+    if "scene" in body:
+        return web.json_response(await mgr.load_ahead(body, gpu))
     return web.json_response(pool.hint(body["screen"], gpu))
 
 
@@ -922,14 +929,21 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
     app[LIBRARY] = mgr.library = Library(registry, presets, mgr)
     app[PREVIEWS] = Previews(mgr, presets)
 
-    def batch_busy(gpu: int) -> Optional[str]:
-        """Why a batch job may not have this GPU now: a session on it (a TV, or a preview in the console)."""
+    def batch_live(gpu: int) -> dict:
+        """The sessions on this GPU (a TV, a preview in the console): their frames so far and how many started late."""
+        out = {}
         for s in mgr.sessions.values():
             if s.gpu == gpu and s.state not in ("ended", "failed"):
-                return "a preview is running" if str(s.screen).startswith("dev-preview-") else f"{s.screen} is live"
-        return None
+                e = s.engine.summary()
+                out[s.id] = (int(e["frames"] or 0), int(e["late_frames"] or 0))
+        return out
 
-    app[BATCH] = Batch(batch_gpus, batch_busy)
+    def batch_free_mb(gpu: int) -> Optional[int]:
+        from .diag import _nvml_mod
+        nv = _nvml_mod()
+        return nv.nvmlDeviceGetMemoryInfo(nv.nvmlDeviceGetHandleByIndex(gpu)).free >> 20 if nv else None
+
+    app[BATCH] = Batch(batch_gpus, batch_live, free_mb=batch_free_mb)
     from .switches import deployment_override
     app[RATINGS] = mgr.ratings = Ratings(pathlib.Path(config_dir) / "ratings.json",       # + this machine's overrides
                                          deployment_override(config_dir, "ratings.json"))

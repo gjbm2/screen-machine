@@ -1,4 +1,4 @@
-"""Which sleepers can a window see, and why? Real reef, the live windows. beds.py [seed]"""
+"""Which sleepers can a window see, and why? Real reef, the live windows. beds_check.py [seed] [folder of another reef.json and reef_sdf.npz]"""
 import collections, sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[4]))
 import numpy as np
@@ -6,7 +6,7 @@ from aquarium.service import config, views
 from aquarium.service.world import EVENTS
 from aquarium.service.world.sim import World
 seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-w = World(config.built_scene(), seed, list(views.windows(strength=0.5).values()))
+w = World(sys.argv[2] if len(sys.argv) > 2 else config.built_scene(), seed, list(views.windows(strength=0.5).values()))
 w.programme.next = dict.fromkeys(EVENTS, np.inf)
 N, a = w.night, w.animals
 names = np.array([s["name"] for s in w.cast.species])[w.cast.sp]

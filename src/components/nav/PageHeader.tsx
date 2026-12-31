@@ -70,6 +70,8 @@ export interface PageHeaderProps {
   onDetails?: () => void;
   /** The page's own words for row 2, before the switches' (the Room page: "Normal · art on all 3 screens · …"). */
   line?: string | null;
+  /** First in that line, before its words (the Room page: which room it is about, as a drop-down). */
+  lead?: ReactNode;
   /** The page's link; shown only when it isn't fine. */
   status?: HeaderStatus | null;
   /** "PC busy" (the Room page reads it). */
@@ -237,6 +239,7 @@ function HeaderBody({
   toggles,
   onDetails,
   line,
+  lead,
   status,
   pc,
   pills,
@@ -416,6 +419,7 @@ function HeaderBody({
       {/* Row 2: one status line (tap = Listening details); on a phone the pills and switches end it */}
       {(hasLine || (!navShown && (anyPill || switches))) && (
         <div className="flex min-w-0 items-center gap-x-1">
+          {lead}
           {toggles?.note ? (
             <NoteLine note={toggles.note} className="min-w-0 flex-1 py-1 text-sm" />
           ) : words && toggles ? (
@@ -426,7 +430,7 @@ function HeaderBody({
               title="Listening details"
               className="group flex min-h-11 min-w-0 flex-1 items-center gap-0.5 rounded-lg text-left text-[15px] leading-snug text-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:text-sm"
             >
-              <span data-testid="room-line" role="status" className="min-w-0 group-hover:underline max-sm:line-clamp-2 sm:truncate">
+              <span data-testid="room-line" role="status" className={cn("min-w-0 group-hover:underline sm:truncate", lead ? "truncate" : "max-sm:line-clamp-2")}>
                 {words}
               </span>
               <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-teal-800" />

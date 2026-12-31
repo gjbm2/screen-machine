@@ -1,0 +1,39 @@
+........F...F....                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_the_turtle_puts_its_head_out_to_breathe _________________
+
+    def test_the_turtle_puts_its_head_out_to_breathe():
+        """It comes up nose first by its flippers, its nostrils clear the surface for a second or so by its own angle and its neck (nothing lifts
+        it: its middle stays under), and it goes down again."""
+        t, log = _turtle_in_a_tank("breathe", 55)
+        out = log[:, 0] > .02
+>       assert out.sum() * DT > .9 and log[:, 0].max() > .08         # clearly out, for a second
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert ((np.int64(0) * 0.016666666666666666) > 0.9)
+E        +  where np.int64(0) = <built-in method sum of numpy.ndarray object at 0x7f704c209c50>()
+E        +    where <built-in method sum of numpy.ndarray object at 0x7f704c209c50> = array([False, False, False, ..., False, False, False], shape=(3300,)).sum
+
+aquarium/service/tests/test_swim.py:187: AssertionError
+___________________ test_the_turtle_starts_softly_and_pivots ___________________
+
+    def test_the_turtle_starts_softly_and_pivots():
+        """From rest its first strokes are small (a full stroke at no speed throws its nose 12 degrees down and 11 up); asked for far more of a turn
+        than it has, it gives what it can, and comes out of it."""
+        from aquarium.tools import bigtank_turtle_swim as TS
+        p, body, w, m = TS.alone()
+        pitch, rate = [], []
+        for i in range(int(9 / DT)):
+            m.sense(w, WHO, DT)
+            m.act(DT)
+            w.step(DT, push=m.push())
+            pitch.append(np.degrees(np.arcsin(-w.R[0][1, 2])))
+>       assert -8 < min(pitch) and max(pitch) < 12.5
+E       assert (-8 < np.float64(-4.734264189772816) and np.float64(14.257278432172763) < 12.5)
+E        +  where np.float64(-4.734264189772816) = min([np.float64(-0.0), np.float64(-0.02535762027676055), np.float64(-0.06204834921167482), np.float64(-0.10941893617960247), np.float64(-0.16697706694385206), np.float64(-0.23431465237036916), ...])
+E        +  and   np.float64(14.257278432172763) = max([np.float64(-0.0), np.float64(-0.02535762027676055), np.float64(-0.06204834921167482), np.float64(-0.10941893617960247), np.float64(-0.16697706694385206), np.float64(-0.23431465237036916), ...])
+
+aquarium/service/tests/test_swim.py:270: AssertionError
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_swim.py::test_the_turtle_puts_its_head_out_to_breathe
+FAILED aquarium/service/tests/test_swim.py::test_the_turtle_starts_softly_and_pivots
+2 failed, 15 passed in 49.39s

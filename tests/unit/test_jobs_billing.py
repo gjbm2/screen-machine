@@ -39,7 +39,8 @@ def test_a_job_across_two_hours_gets_a_share_of_each(tracker):
     assert tracker.store.get("b")["cost_gbp"] == pytest.approx(0.50 * billing.FX_USD_TO_GBP, abs=1e-6)
 
 
-def test_other_endpoints_and_empty_hours_stay_unattributed(tracker):
+def test_other_endpoints_and_empty_hours_stay_unattributed(tracker, monkeypatch):
+    monkeypatch.setattr(billing.runpod_api, "endpoint_name", lambda e: e)      # it asks RunPod
     _job(tracker, "a", "ep", H + 100, H + 160)
     billing.reconcile(tracker, H, H + 7200, hours=[("ep", H, 1.0), ("test", H, 2.0), ("ep", H + 3600, 0.3)])
     s = billing.summary(tracker, days=1, now=H + 7200)

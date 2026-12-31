@@ -181,7 +181,7 @@ export function roomStatusUrl(): string {
 
 export type LiveState = "art" | "entering" | "live" | "leaving" | "failed";
 
-const ENTERING: ReadonlySet<string> = new Set<Phase>(["freezing", "snapshot", "starting", "attaching", "entering"]);
+const ENTERING: ReadonlySet<string> = new Set<Phase>(["loading", "freezing", "snapshot", "starting", "attaching", "entering"]);
 const LEAVING: ReadonlySet<string> = new Set<Phase>(["exiting", "leaving"]);
 
 export function isLiveCapable(s: ScreenStatus | undefined): boolean {

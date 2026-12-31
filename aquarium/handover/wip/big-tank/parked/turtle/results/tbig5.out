@@ -1,0 +1,10 @@
+..F.......                                                               [100%]
+=================================== FAILURES ===================================
+____________ test_nothing_through_the_glass_the_sand_or_each_other _____________
+aquarium/service/tests/test_bigtank.py:60: in test_nothing_through_the_glass_the_sand_or_each_other
+    assert low > w.tank["floor"] - .01, f"an animal went {w.tank['floor'] - low:.2f} m into the sand"
+E   AssertionError: an animal went 0.02 m into the sand
+E   assert np.float64(-1.686896084866036) > (-1.665 - 0.01)
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_bigtank.py::test_nothing_through_the_glass_the_sand_or_each_other
+1 failed, 9 passed in 587.54s (0:09:47)

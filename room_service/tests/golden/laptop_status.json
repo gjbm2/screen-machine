@@ -2,7 +2,7 @@
  "config": {
   "error": null,
   "pending_targets": [],
-  "revision": "c35ef8b1cb13",
+  "revision": "36c44596a6aa",
   "warnings": []
  },
  "dmx": {
@@ -107,6 +107,7 @@
   "transition": null,
   "via": []
  },
+ "mode_settings": {},
  "rooms": [
   {
    "blinds": [],
@@ -120,6 +121,7 @@
    "sensors": []
   }
  ],
+ "scene_settings": {},
  "screens": {
   "vj": {
    "desired": "art",

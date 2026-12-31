@@ -39,6 +39,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import devices, isolate
+
+if isolate.testing():
+    isolate.isolate()                    # a test, and all it starts, is cut off from the house (isolate.py)
+devices.guard()                          # and outside a test only a real service reaches a device (devices.py)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEPLOYMENTS_DIR = REPO_ROOT / "deployments"
 CONFIG_DIR = REPO_ROOT / "config"
@@ -89,7 +95,7 @@ DEFAULT_PORTS: dict[str, int] = {
     "dot": 8704,         # dot_service (loopback)
     "phone_door": 8706,  # the phones' tunnel's door (inside Flask, loopback): /rs -> room, the rest -> Flask
     "aquarium": 8707,    # the aquarium service: API and the scene's video (loopback)
-    "aquarium_link": 8708,  # Unreal connects here, from Windows through WSL's loopback
+    "aquarium_link": 8708,  # Unreal connects here from Windows, straight to this Linux's own address
 }
 
 

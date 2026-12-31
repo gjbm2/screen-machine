@@ -1,0 +1,13 @@
+drag 0.020, mass 157 kg
+cruise (20-34 s) of the first: 0.82 m/s at 0.238 Hz (fit for that speed 0.304), pitch 0.0, height drift 0.43 m
+turn asked    6 deg/s: got   4.0, bank  15.3, speed 0.80, radius 11.44 m (7.20 lengths), pitch 0.7, height +0.01 m/s
+turn asked   12 deg/s: got   7.1, bank  31.8, speed 0.82, radius 6.62 m (4.17 lengths), pitch 2.7, height +0.01 m/s
+turn asked   20 deg/s: got  16.8, bank  29.3, speed 0.71, radius 2.41 m (1.51 lengths), pitch -1.9, height +0.07 m/s
+turn asked   35 deg/s: got  20.1, bank  27.3, speed 0.67, radius 1.91 m (1.20 lengths), pitch 6.4, height +0.11 m/s
+climb asked 10 deg: pitch   9.4, rises 0.155 m/s at 0.81 m/s (path 11.0 deg), beat 0.27 Hz
+climb asked 25 deg: pitch  24.4, rises 0.362 m/s at 0.81 m/s (path 26.4 deg), beat 0.28 Hz
+climb asked 70 deg: pitch  64.4, rises 0.471 m/s at 0.57 m/s (path 56.0 deg), beat 0.37 Hz
+glide: wings held from 37.4 s; speed then and 2, 5, 10, 20 s on: 0.58 0.52 0.40 0.17 0.11; sinks 0.081 m/s over the last 10 s; pitch 3.0; path slope -43.1 deg
+loop asked 0.2 rad/s: height gained at most 3.35 m, pitch went through 0..60, speed -0.06..1.20, ends 3.35 m from where it began in height
+speed asked 0.40: got 0.18 at 0.205 Hz; glided 11% of the time
+speed asked 1.40: got 1.42 at 0.402 Hz; glided 0% of the time

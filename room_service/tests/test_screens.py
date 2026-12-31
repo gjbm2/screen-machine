@@ -656,8 +656,10 @@ async def test_kiosk_state_art_while_live_is_a_fallback(harness: Harness):
     await h.wait_phase("live")
     sid = c.session["id"]
     await page.kiosk_state(layer="art")
-    await h.wait(lambda: c.session is None or c.session["id"] != sid, 2)
-    assert h.stream.calls_of("DELETE", f"/api/sessions/{sid}") and len(c.fallbacks) == 1
+    await h.wait(lambda: len(c.fallbacks) == 1, 5, "the fallback counted")   # after the old session is ended
+    assert len(h.stream.calls_of("DELETE", f"/api/sessions/{sid}")) == 1
+    await h.wait(lambda: c.layer == "live" and c.session is not None and c.session["id"] != sid, 5, "live again")
+    assert len(c.fallbacks) == 1
 
 
 async def test_a_page_back_from_a_hidden_tab_in_art_is_offered_the_running_session(harness: Harness):
@@ -1083,6 +1085,114 @@ async def test_a_failed_warm_hint_never_holds_the_entry(harness: Harness):
     assert h.screen().phase in ("entering", "live") and h.stream.warms
 
 
+REEF = {"live": {"scene": "the-reef", "transitions": {"out": "xfade"}, "profile": "h264-720p30"}}
+
+
+async def test_a_scene_that_loads_first_does_so_behind_the_art(harness: Harness):
+    """The page keeps its art, not frozen, with the loading sign; then the usual entry, opening with the scene's own
+    entrance."""
+    h = harness
+    page = await h.page()
+    h.stream.ahead = {"ready": False, "done": 0.4, "left_s": 9.0}
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": REEF})
+    sign = await page.wait_for("art.loading", timeout=2)
+    assert sign["label"] == "Loading the reef" and sign["left_s"] == 14.0      # with the 5 s from loaded to moving
+    assert 0.25 < sign["done"] < 0.27                                          # 0.4 of the 9 s that are loading
+    await asyncio.sleep(0.7)
+    assert h.screen().phase == "loading" and h.screen().layer == "art" and h.screen().frozen_fid is None
+    assert not h.stream.calls_of("POST", "/api/sessions") and len([w for w in h.stream.warms if "scene" in w[1]]) >= 2
+    assert h.stream.warms[0][1]["scene"] == "the-reef" and h.stream.warms[0][1]["profile"] == "h264-720p30"
+    h.stream.ahead = {"ready": True}
+    await h.wait(lambda: h.screen().layer == "live", 3, "live")
+    body = h.stream.calls_of("POST", "/api/sessions")[0][2]
+    assert body["transitions"] == {"in": "rise", "out": "xfade"}
+    assert h.screen().desired == REEF                  # what was asked for is not rewritten
+    # the sign stays through the freeze, the still and the start (owner, 27 Dec), until the painting begins to move
+    signs = [d for t, d in page.received if t == "art.loading"]
+    assert signs and all(s["label"] == "Loading the reef" for s in signs)
+    done = [s["done"] for s in signs]                  # loaded: the ring fills over the rest of the wait, and never goes back
+    assert done == sorted(done) and signs[-1]["done"] == 1.0 and signs[-1]["over_s"] > 5.0
+    await h.wait(lambda: h.screen().phase == "entering", 2, "entering")
+    sid = h.screen().session["id"]
+    h.stream.emit({"type": "session.panel", "session": sid, "screen": "devtest", "way": "up", "pts": 1.5, "seconds": 3.0})
+    end = await page.wait_for("art.loading", timeout=1, pred=lambda d: d["label"] is None)
+    assert end == {"label": None, "session": sid, "pts": 1.5}
+    assert h.screen()._enter_s < 5.0                   # learned from this one
+
+
+@pytest.mark.parametrize("by", ["desired", "picker", "tile"])
+async def test_a_live_screen_goes_by_way_of_the_art_to_a_scene_that_loads(harness: Harness, by: str):
+    """From another scene (a mode's, or picked on the Room page): back to the art, and in from there as from art, with the sign."""
+    h = harness
+    page = await h.go_live()
+    first = h.screen().session["id"]
+    h.stream.ahead = {"ready": False, "done": 0.4, "left_s": 9.0}
+    if by == "desired":
+        await h.api("PUT", "/api/v1/screens/devtest", {"desired": REEF})
+    elif by == "picker":
+        st, _ = await h.api("PATCH", "/api/v1/screens/devtest/live", {"scene": "the-reef"})
+        assert st == 200
+    else:
+        st, _ = await h.api("POST", "/api/v1/screens/devtest/cue", {"to": "the-reef", "at": "now"})
+        assert st == 202
+    assert (await page.wait_for("art.loading", timeout=6))["label"] == "Loading the reef"
+    assert h.screen().layer == "art" and h.screen().phase == "loading"
+    assert not [b for _, p, b in h.stream.calls_of("PATCH", "/api/sessions") if "scene" in (b or {})]   # never in the stream
+    assert not [p for _, p, _ in h.stream.calls_of("POST", "/api/sessions") if p.endswith("/cue")]
+    h.stream.ahead = {"ready": True}
+    await h.wait(lambda: h.screen().layer == "live", 5, "live")
+    assert h.screen().session["id"] != first
+    assert h.stream.calls_of("POST", "/api/sessions")[-1][2]["transitions"]["in"] == "rise"
+    assert h.screen().desired["live"]["scene"] == "the-reef"
+
+
+async def test_back_to_art_while_it_loads_takes_the_sign_away(harness: Harness):
+    h = harness
+    page = await h.page()
+    h.stream.ahead = {"ready": False}
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": REEF})
+    await page.wait_for("art.loading", timeout=2)
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": "art"})
+    await h.wait(lambda: h.screen().phase == "idle", 1, "idle")
+    await page.wait_for("art.loading", timeout=1, pred=lambda d: d["label"] is None)
+    await asyncio.sleep(0.6)
+    assert h.screen().phase == "idle" and not h.stream.calls_of("POST", "/api/sessions")
+
+
+async def test_a_scene_that_never_loads_goes_live_anyway(harness: Harness):
+    h = harness
+    h.screen().t.load_in_art_s = 0.3
+    h.stream.ahead = {"ready": False}
+    await h.go_live(desired=REEF)
+    assert "in" not in h.stream.calls_of("POST", "/api/sessions")[0][2]["transitions"]
+
+
+async def test_loading_ahead_that_fails_or_an_entrance_asked_for(harness: Harness):
+    h = harness
+    h.stream.warm_status = 500                         # an entry like any other
+    page = await h.go_live(desired=REEF)
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": "art"})
+    await h.wait(lambda: h.screen().layer == "art" and h.screen().session is None, 3, "art")
+    h.stream.warm_status = 200
+    assert body_of(h)["transitions"] == {"in": "rise", "out": "xfade"}
+    await h.go_live(page, {"live": {**REEF["live"], "transitions": {"in": "xfade"}}})
+    assert body_of(h)["transitions"] == {"in": "xfade", "out": "rise"}
+
+
+async def test_it_closes_the_way_it_opens(harness: Harness):
+    """The exit uses the scene's own way too when none was asked for: the one its session was made with."""
+    h = harness
+    await h.go_live(desired={"live": {"scene": "the-reef", "profile": "h264-720p30"}})
+    assert body_of(h)["transitions"] == {"in": "rise", "out": "rise"} and h.screen().session["created_out"] == "rise"
+    await h.api("PUT", "/api/v1/screens/devtest", {"desired": "art"})
+    await h.wait(lambda: h.screen().layer == "art" and h.screen().session is None, 3, "art")
+    assert "transition" not in next(c[2] for c in h.stream.calls if c[1].endswith("/exit"))
+
+
+def body_of(h: Harness) -> dict:
+    return [c for c in h.stream.calls if c[:2] == ("POST", "/api/sessions")][-1][2]
+
+
 async def test_unfreeze_lost_with_the_socket_is_sent_on_reconnect(harness: Harness):
     """The page's socket drops mid-entry and the entry aborts: its unfreeze had nowhere to
     go. The page (still frozen) reconnects and gets it right after its welcome, rather
@@ -1157,6 +1267,24 @@ async def test_an_exit_still_that_fails_exits_at_once_to_the_last_still_or_black
     import base64
     exits = [b for m, path, b in h.stream.calls if m == "POST" and path.endswith("/exit")]
     assert base64.b64decode(exits[-1]["target"]["png_b64"]) == good
+
+
+async def test_a_new_mode_never_gets_the_old_scene_when_the_exit_is_cut_hard(harness: Harness):
+    """23 Dec, "Aquarium, two windows": a screen whose window never said it was back on art was cut hard, then its new
+    session was made with the scene it had before. The scene the mode names is the one that comes."""
+    h, c = harness, harness.screen()
+    page = await h.go_live(desired={"live": {"scene": "ink-storm", "auto": False, "profile": "h264-720p30"}})
+    await h.wait_phase("live")
+    first = c.session["id"]
+    h.stream.sessions[first]["current_scene"] = "ink-storm"  # (the real renderer says what it is on)
+    page.ack_art = False                                     # the exit runs out of time: the hard cut
+    st, _ = await h.api("PUT", "/api/v1/screens/devtest",
+                        {"desired": {"live": {"scene": "tunnel", "auto": False, "profile": "h264-1080p60"}}})
+    assert st == 202
+    await h.wait(lambda: c.session is not None and c.session["id"] != first, 8, "a new session")
+    assert any(ty == "live.abort" for ty in page.types()), "it was cut hard"
+    made = [b for m, path, b in h.stream.calls if m == "POST" and path == "/api/sessions"]
+    assert "tunnel" in json.dumps(made[-1]["scene"]), made[-1]["scene"]
 
 
 async def test_a_new_mode_does_not_carry_the_old_direction(harness: Harness):

@@ -1,0 +1,52 @@
+0 t+ 0 head    +0 roll   +0 pitch   +1 u 0.78 uq 0.72 hz 0.24 amp 1.00 hold 0 held 0.00 lean +0.02 pull -0.14 trim -0.11 phase 0.26 yawrate  -0.0 slip -0.00
+0 t+ 1 head    +3 roll   -2 pitch   +2 u 0.77 uq 0.74 hz 0.25 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.25 trim -0.14 phase 0.50 yawrate +21.7 slip -0.10
+1 t+ 0 head    +0 roll   +0 pitch   +2 u 0.80 uq 0.82 hz 0.24 amp 1.00 hold 0 held 0.00 lean -0.00 pull -0.22 trim -0.14 phase 0.57 yawrate  +0.0 slip -0.00
+0 t+ 2 head   +12 roll   -5 pitch   +1 u 0.74 uq 0.69 hz 0.26 amp 1.00 hold 0 held 0.00 lean +0.28 pull -0.23 trim -0.17 phase 0.75 yawrate +24.4 slip -0.31
+1 t+ 1 head    +0 roll   +0 pitch   +0 u 0.83 uq 0.87 hz 0.23 amp 1.00 hold 0 held 0.00 lean -0.00 pull -0.13 trim -0.15 phase 0.95 yawrate  +0.0 slip -0.00
+2 t+ 0 head    +0 roll   +0 pitch   -0 u 0.81 uq 0.82 hz 0.23 amp 1.00 hold 0 held 0.00 lean -0.00 pull -0.10 trim -0.14 phase 0.88 yawrate  +0.0 slip -0.00
+0 t+ 3 head   +24 roll  +14 pitch   +1 u 0.68 uq 0.59 hz 0.28 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.16 trim -0.16 phase 0.02 yawrate +16.8 slip -0.43
+1 t+ 2 head    +0 roll   -3 pitch   +0 u 0.83 uq 0.84 hz 0.22 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.19 trim -0.15 phase 0.20 yawrate  +2.4 slip -0.00
+3 t+ 0 head    +0 roll   +0 pitch   -1 u 0.80 uq 0.78 hz 0.23 amp 1.00 hold 0 held 0.00 lean +0.02 pull -0.08 trim -0.13 phase 0.08 yawrate  -0.0 slip -0.00
+2 t+ 1 head    +0 roll   -3 pitch   -1 u 0.81 uq 0.80 hz 0.23 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.12 trim -0.13 phase 0.16 yawrate  +2.4 slip -0.01
+0 t+ 4 head   +37 roll  +35 pitch   +2 u 0.64 uq 0.56 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.36 trim -0.09 phase 0.32 yawrate  +7.2 slip -0.36
+1 t+ 3 head    +3 roll   -1 pitch   +2 u 0.83 uq 0.84 hz 0.22 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.27 trim -0.17 phase 0.42 yawrate +14.3 slip -0.00
+3 t+ 1 head    +1 roll   -2 pitch   +0 u 0.77 uq 0.73 hz 0.24 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.18 trim -0.13 phase 0.31 yawrate  +6.9 slip +0.00
+2 t+ 2 head    +2 roll   -2 pitch   +1 u 0.80 uq 0.80 hz 0.23 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.19 trim -0.14 phase 0.38 yawrate +10.3 slip -0.00
+0 t+ 5 head   +50 roll  +37 pitch   +6 u 0.64 uq 0.59 hz 0.33 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.24 trim -0.05 phase 0.64 yawrate  +2.1 slip -0.18
+1 t+ 4 head   +10 roll   -5 pitch   +2 u 0.82 uq 0.81 hz 0.21 amp 1.00 hold 0 held 0.00 lean +0.29 pull -0.30 trim -0.21 phase 0.64 yawrate +22.9 slip -0.19
+3 t+ 2 head    +6 roll   -3 pitch   +1 u 0.77 uq 0.75 hz 0.24 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.22 trim -0.15 phase 0.55 yawrate +22.0 slip -0.10
+2 t+ 3 head    +8 roll   -6 pitch   +1 u 0.80 uq 0.79 hz 0.22 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.24 trim -0.16 phase 0.61 yawrate +19.7 slip -0.16
+0 t+ 6 head   +62 roll  +42 pitch   +9 u 0.65 uq 0.64 hz 0.34 amp 1.00 hold 0 held 0.00 lean +0.23 pull +0.20 trim -0.05 phase 0.98 yawrate +16.3 slip -0.10
+1 t+ 5 head   +19 roll   +4 pitch   +1 u 0.77 uq 0.68 hz 0.23 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.15 trim -0.22 phase 0.85 yawrate +17.8 slip -0.37
+3 t+ 3 head   +16 roll   -3 pitch   +0 u 0.74 uq 0.69 hz 0.25 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.17 trim -0.17 phase 0.80 yawrate +22.5 slip -0.30
+2 t+ 4 head   +16 roll   -2 pitch   +0 u 0.76 uq 0.69 hz 0.23 amp 1.00 hold 0 held 0.00 lean +0.30 pull -0.18 trim -0.18 phase 0.83 yawrate +17.1 slip -0.33
+0 t+ 7 head   +77 roll  +50 pitch   +9 u 0.67 uq 0.68 hz 0.33 amp 1.00 hold 0 held 0.00 lean +0.17 pull +0.23 trim -0.04 phase 0.31 yawrate +17.4 slip -0.13
+1 t+ 6 head   +30 roll  +27 pitch   +2 u 0.71 uq 0.59 hz 0.26 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.25 trim -0.18 phase 0.10 yawrate +10.7 slip -0.44
+3 t+ 4 head   +28 roll  +18 pitch   +0 u 0.69 uq 0.60 hz 0.28 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.26 trim -0.14 phase 0.06 yawrate +16.3 slip -0.41
+2 t+ 5 head   +26 roll  +19 pitch   +1 u 0.71 uq 0.61 hz 0.27 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.22 trim -0.15 phase 0.08 yawrate  +9.3 slip -0.41
+0 t+ 8 head   +91 roll  +47 pitch   +7 u 0.70 uq 0.72 hz 0.32 amp 1.00 hold 0 held 0.00 lean +0.25 pull +0.26 trim -0.04 phase 0.64 yawrate +10.1 slip -0.10
+1 t+ 7 head   +41 roll  +41 pitch   +5 u 0.68 uq 0.60 hz 0.29 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.26 trim -0.13 phase 0.38 yawrate  +3.4 slip -0.30
+3 t+ 5 head   +41 roll  +36 pitch   +3 u 0.65 uq 0.58 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.35 trim -0.08 phase 0.36 yawrate  +7.2 slip -0.34
+2 t+ 6 head   +36 roll  +33 pitch   +4 u 0.68 uq 0.61 hz 0.29 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.25 trim -0.11 phase 0.37 yawrate  +4.0 slip -0.31
+0 t+ 9 head  +103 roll  +42 pitch   +3 u 0.72 uq 0.76 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.18 pull +0.39 trim -0.01 phase 0.96 yawrate +21.3 slip -0.07
+1 t+ 8 head   +52 roll  +39 pitch   +9 u 0.67 uq 0.61 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.14 trim -0.11 phase 0.68 yawrate  +4.1 slip -0.16
+3 t+ 6 head   +53 roll  +35 pitch   +6 u 0.64 uq 0.59 hz 0.33 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.21 trim -0.05 phase 0.67 yawrate  +3.6 slip -0.18
+2 t+ 7 head   +45 roll  +31 pitch   +7 u 0.67 uq 0.63 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.12 trim -0.10 phase 0.67 yawrate  +4.4 slip -0.19
+0 t+10 head  +119 roll  +40 pitch   -2 u 0.76 uq 0.82 hz 0.30 amp 1.00 hold 0 held 0.00 lean +0.17 pull +0.45 trim +0.05 phase 0.27 yawrate +23.7 slip -0.25
+1 t+ 9 head   +63 roll  +44 pitch  +10 u 0.67 uq 0.64 hz 0.32 amp 1.00 hold 0 held 0.00 lean +0.23 pull +0.18 trim -0.11 phase 0.99 yawrate +14.6 slip -0.10
+3 t+ 7 head   +66 roll  +41 pitch   +8 u 0.65 uq 0.63 hz 0.33 amp 1.00 hold 0 held 0.00 lean +0.23 pull +0.21 trim -0.05 phase 0.00 yawrate +16.9 slip -0.13
+2 t+ 8 head   +55 roll  +36 pitch   +8 u 0.67 uq 0.65 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.28 pull +0.14 trim -0.11 phase 0.98 yawrate +13.8 slip -0.15
+0 t+11 head  +134 roll  +34 pitch   -5 u 0.75 uq 0.76 hz 0.29 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.45 trim +0.10 phase 0.56 yawrate  +6.2 slip -0.32
+1 t+10 head   +76 roll  +50 pitch   +9 u 0.68 uq 0.67 hz 0.32 amp 1.00 hold 0 held 0.00 lean +0.19 pull +0.23 trim -0.08 phase 0.31 yawrate +14.9 slip -0.10
+3 t+ 8 head   +82 roll  +48 pitch   +9 u 0.66 uq 0.66 hz 0.33 amp 1.00 hold 0 held 0.00 lean +0.18 pull +0.23 trim -0.04 phase 0.34 yawrate +17.5 slip -0.14
+2 t+ 9 head   +67 roll  +45 pitch   +9 u 0.67 uq 0.65 hz 0.32 amp 1.00 hold 0 held 0.00 lean +0.23 pull +0.20 trim -0.10 phase 0.29 yawrate +14.1 slip -0.13
+0 t+12 head  +146 roll  +28 pitch   -8 u 0.73 uq 0.71 hz 0.30 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.45 trim +0.12 phase 0.85 yawrate  +6.3 slip -0.20
+1 t+11 head   +89 roll  +48 pitch   +8 u 0.70 uq 0.71 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.25 pull +0.25 trim -0.07 phase 0.62 yawrate  +9.1 slip -0.06
+3 t+ 9 head   +96 roll  +45 pitch   +7 u 0.68 uq 0.70 hz 0.33 amp 1.00 hold 0 held 0.00 lean +0.26 pull +0.26 trim -0.04 phase 0.67 yawrate +10.3 slip -0.10
+2 t+10 head   +79 roll  +43 pitch   +8 u 0.69 uq 0.70 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.27 pull +0.20 trim -0.09 phase 0.61 yawrate +10.2 slip -0.10
+1 t+12 head  +100 roll  +43 pitch   +4 u 0.71 uq 0.74 hz 0.30 amp 1.00 hold 0 held 0.00 lean +0.20 pull +0.37 trim -0.03 phase 0.93 yawrate +18.5 slip -0.01
+3 t+10 head  +109 roll  +40 pitch   +3 u 0.72 uq 0.75 hz 0.32 amp 1.00 hold 0 held 0.00 lean +0.18 pull +0.39 trim -0.01 phase 0.99 yawrate +23.0 slip -0.09
+2 t+11 head   +90 roll  +39 pitch   +4 u 0.71 uq 0.73 hz 0.31 amp 1.00 hold 0 held 0.00 lean +0.22 pull +0.32 trim -0.06 phase 0.92 yawrate +18.5 slip -0.05
+3 t+11 head  +125 roll  +39 pitch   -2 u 0.76 uq 0.80 hz 0.30 amp 1.00 hold 0 held 0.00 lean +0.19 pull +0.45 trim +0.05 phase 0.30 yawrate +22.7 slip -0.27
+2 t+12 head  +104 roll  +41 pitch   +0 u 0.75 uq 0.79 hz 0.29 amp 1.00 hold 0 held 0.00 lean +0.17 pull +0.42 trim -0.01 phase 0.22 yawrate +23.0 slip -0.20
+3 t+12 head  +140 roll  +32 pitch   -6 u 0.74 uq 0.74 hz 0.29 amp 1.00 hold 0 held 0.00 lean +0.30 pull +0.45 trim +0.10 phase 0.59 yawrate  +4.8 slip -0.31

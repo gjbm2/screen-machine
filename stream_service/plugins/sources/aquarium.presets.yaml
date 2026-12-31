@@ -1,12 +1,164 @@
 # auto: false: the art director never picks it for music. The Aquarium mode names it.
 # No bindings: the reef lives on its own clock, not to the beat.
+# Every view offers `viewpoint` (owner, 24 Dec): 0 in front of each screen, 1 the middle of the room. A view whose record (aquarium/exhibits/)
+# has an eye_strength gives the same number in its params here; test_service.py checks it.
 aquarium-reef:
   label: Aquarium, coral reef
   source: aquarium
-  params: {exhibit: reef}
+  params: {exhibit: reef, window: 0.0}      # no drawn edge: with one the picture cannot go out in HDR (owner, 25 Dec: HDR always on)
   settings:                      # what the Room page shows for this view, in order (CONVENTIONS.md)
-    time: {label: Changes by time of day, switch: {on: auto, off: set}}
+    time: {label: Changes by time of day, labels: {auto: By time of day}, switch: {on: auto, off: set}}
     daylight: {when: {time: set}}
+    wind: {label: Changes by itself, labels: {auto: By itself}, switch: {on: auto, off: set}}
+    breeze: {when: {wind: set}}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# The big tank (aquarium/handover/big-tank.md): manta rays, sharks and a turtle, life size, in a zoo's ocean tank. It sets no light of its own
+# from here, so its settings are how deep the tank is and where you stand. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
+aquarium-big-tank:
+  label: Aquarium, big tank
+  source: aquarium
+  params: {exhibit: big-tank, viewpoint: 0.0}
+  settings:
+    tank_size: {label: Depth of the tank, min: 0.0, max: 1.0, default: 0.5, ends: [Shallower, Deeper]}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# Moon jellyfish under a black light (aquarium/handover/jellies.md). `lamp` is the service's (glow.py has the colours), `tank_size` and `how_many`
+# the world's (world/jellies.py): size 1 is a tank just the screen's size, with the screen as its front glass.
+aquarium-jellies:
+  label: Aquarium, glowing jellyfish
+  source: aquarium
+  params: {exhibit: jellies, viewpoint: 0.0}
+  settings:
+    lamp:
+      label: Colour of the light
+      choices: [drift, blue-violet, violet, deep-blue, blue-green]
+      labels: {drift: Drifts by itself, blue-violet: Blue-violet, violet: Violet, deep-blue: Deep blue, blue-green: Blue-green}
+    how_many: {label: How many, min: 1, max: 24, default: 12}
+    tank_size: {label: Size of the tank, min: 1.0, max: 3.0, default: 1.0, ends: [The screen, Three times it]}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# A bait ball (aquarium/handover/open-ocean.md): sardines and three sharks in open water. Its time of day and its wind as the reef's (owner, 27 Dec), from its own
+# aquarium/scene/open-ocean-day.yaml; its wind goes on to a gale at the top.
+aquarium-open-ocean:
+  label: Aquarium, open ocean
+  source: aquarium
+  params: {exhibit: open-ocean, viewpoint: 0.0}
+  settings:
+    time: {label: Changes by time of day, labels: {auto: By time of day}, switch: {on: auto, off: set}}
+    daylight: {when: {time: set}}
+    wind: {label: Changes by itself, labels: {auto: By itself}, switch: {on: auto, off: set}}
+    breeze: {when: {wind: set}, ends: [Calm, Storm]}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# Lake Malawi cichlids in two rock tanks (aquarium/handover/cichlid.md), a tank for each screen, the screen its front glass. No light of its own and no
+# setting but where you stand: its numbers are in aquarium/scene/cichlid.json.
+aquarium-cichlid:
+  label: Aquarium, cichlid tank
+  source: aquarium
+  params: {exhibit: cichlid, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). Humboldt penguins seen through a round window, a porthole for each screen
+# (aquarium/handover/penguins.md). Where you stand is its one setting.
+aquarium-penguins:
+  label: Aquarium, penguins (beta)
+  source: aquarium
+  params: {exhibit: penguins, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). The porthole of a deep-sea sphere: comb jellies, siphonophores, lanternfish and
+# now and then an anglerfish, lit only by the sphere's lamps (aquarium/handover/deep-sea.md). `lamps` is its light's (world/deep_sea_lamps.py).
+aquarium-deep-sea:
+  label: Aquarium, deep sea (beta)
+  source: aquarium
+  params: {exhibit: deep-sea}
+  settings:
+    lamps:
+      label: The sphere's lamps
+      choices: [now and then, always on]
+      labels: {now and then: Go down now and then, always on: Always on}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). Two fancy goldfish tanks, the castle tank behind the left screen and the stone tank behind
+# the right, each screen its tank's front glass (aquarium/handover/goldfish.md). Where you stand is its one setting.
+aquarium-goldfish:
+  label: Aquarium, goldfish (beta)
+  source: aquarium
+  params: {exhibit: goldfish, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). Two planted tanks: discus among roots and leaf litter behind the left screen, a green
+# aquascape of mossed wood and stems with tetra shoals behind the right, each screen its tank's front glass (aquarium/handover/planted.md).
+aquarium-planted:
+  label: Aquarium, planted tanks (beta)
+  source: aquarium
+  params: {exhibit: planted, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). A rainforest terrarium: turtles basking on a log and swimming in its pool, a green tree
+# boa in the branches, dart frogs and small fish, each screen its tank's front glass (aquarium/handover/terrarium.md).
+aquarium-terrarium:
+  label: Aquarium, terrarium (beta)
+  source: aquarium
+  params: {exhibit: terrarium, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). A Californian kelp forest seen from within it: columns of giant kelp in shafts of
+# light, a rock, and the forest's fish (aquarium/handover/kelp.md). Where you stand is its one setting.
+aquarium-kelp:
+  label: Aquarium, kelp forest (beta)
+  source: aquarium
+  params: {exhibit: kelp}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
+
+# BETA (owner, 25 Dec: publish while still being built). A home reef tank: live rock, anemones with clownfish, yellow tangs, a mandarin,
+# cleaner shrimps and seahorses, each screen its tank's front glass (aquarium/handover/home-reef.md).
+aquarium-home-reef:
+  label: Aquarium, home reef tank (beta)
+  source: aquarium
+  params: {exhibit: home-reef, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
   tags:
     auto: false
     modes: [aquarium]

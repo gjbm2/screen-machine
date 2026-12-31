@@ -1,0 +1,47 @@
+--- a/render/vulkan/pixel_format.c
++++ b/render/vulkan/pixel_format.c
+@@ -1,6 +1,7 @@
+ #include <drm_fourcc.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <vulkan/vulkan.h>
+ #include <wlr/util/log.h>
+ #include <xf86drm.h>
+@@ -392,6 +393,25 @@
+ 	return true;
+ }
+ 
++// Local patch (Screen Machine kiosk): what sway offers Chrome for its buffers, so
++// that HDR frames can go straight to the screen instead of being composited.
++// KIOSK_HIDE_F16=1: no half float (8 bytes a pixel); Chrome then draws in 10 bit.
++// KIOSK_HIDE_CCS=1: no compressed 10 bit or half float: i915 in Linux 6.8 can put
++// only 8-bit compressed buffers on the screen, and Chrome takes compressed if it can.
++static bool hide_from_clients(uint32_t format, uint64_t modifier) {
++	const char *f16 = getenv("KIOSK_HIDE_F16"), *ccs = getenv("KIOSK_HIDE_CCS");
++	bool is_f16 = format == DRM_FORMAT_ABGR16161616F || format == DRM_FORMAT_XBGR16161616F;
++	bool is_10 = format == DRM_FORMAT_ABGR2101010 || format == DRM_FORMAT_XBGR2101010 ||
++		format == DRM_FORMAT_ARGB2101010 || format == DRM_FORMAT_XRGB2101010;
++	bool compressed = modifier == I915_FORMAT_MOD_Y_TILED_CCS ||
++		modifier == I915_FORMAT_MOD_Yf_TILED_CCS ||
++		modifier == I915_FORMAT_MOD_Y_TILED_GEN12_RC_CCS ||
++		modifier == I915_FORMAT_MOD_Y_TILED_GEN12_MC_CCS ||
++		modifier == I915_FORMAT_MOD_Y_TILED_GEN12_RC_CCS_CC;
++	return (is_f16 && f16 != NULL && strcmp(f16, "1") == 0) ||
++		((is_f16 || is_10) && compressed && ccs != NULL && strcmp(ccs, "1") == 0);
++}
++
+ static bool query_modifier_support(struct wlr_vk_device *dev,
+ 		struct wlr_vk_format_props *props, size_t modifier_count) {
+ 	VkDrmFormatModifierPropertiesListEXT modp = {
+@@ -468,7 +488,9 @@
+ 		if (vulkan_format_is_ycbcr(&props->format)) {
+ 			features |= ycbcr_tex_features;
+ 		}
+-		if ((m.drmFormatModifierTilingFeatures & features) == features) {
++		if (hide_from_clients(props->format.drm, m.drmFormatModifier)) {
++			errmsg = "hidden by KIOSK_HIDE_*";
++		} else if ((m.drmFormatModifierTilingFeatures & features) == features) {
+ 			struct wlr_vk_format_modifier_props p = {0};
+ 			bool supported = false;
+ 			if (query_modifier_usage_support(dev, props->format.vk,

@@ -21,6 +21,9 @@ There only while screen control has that session live on a screen showing a scen
 and the stream ends when it stops. Heard where the room's ``ambience.fire`` row says (adapters/ambience.py): a Sonos
 fetches this, a screen's display page plays it. The recordings are fetched and prepared on the first request ever (~1
 min, in a process of its own) and kept in the render cache.
+
+GET /audio/panel/<sound>-<up|down>-<ms>.wav (27 Dec): the motor of a picture that moves before a scene, as long as the move
+(smsound/panel.py); the page that shows it plays it when adapters/ambience.py says so.
 """
 from __future__ import annotations
 
@@ -315,6 +318,21 @@ def register(app: web.Application, svc) -> None:
                                alive=lambda: sounds.has(session))
 
     app.router.add_get(r"/audio/scene/{session}.wav", scene)
+
+    async def panel(request: web.Request) -> web.Response:
+        """The sound of a picture moving before a scene, as long as the move (smsound/panel.py)."""
+        from smsound import panel as P
+        i = request.match_info
+        try:
+            data = await asyncio.to_thread(P.wav, i["sound"], i["way"], int(i["ms"]))
+        except KeyError:
+            return web.json_response({"error": "not_found", "detail": "There's no such sound."}, status=404)
+        except Exception as e:  # noqa: BLE001 - the recording couldn't be fetched or read (no network, no ffmpeg)
+            log.warning("panel sound: not made (%s)", e)
+            return web.json_response({"error": "unavailable", "detail": "The sound couldn't be made."}, status=503)
+        return web.Response(body=data, content_type="audio/wav", headers={"Cache-Control": "max-age=3600"})
+
+    app.router.add_get(r"/audio/panel/{sound:[a-z]+}-{way:up|down}-{ms:[0-9]{1,6}}.wav", panel)
 
     async def audio(request: web.Request) -> web.StreamResponse:
         key, ext = request.match_info.get("key", ""), request.match_info.get("ext", "flac")

@@ -1,0 +1,491 @@
+--- a/aquarium/service/protocol.py
++++ b/aquarium/service/protocol.py
+@@ -21,9 +21,10 @@
+ SURGE = struct.Struct("<8f")              # dir x, dir z, amplitude, wavenumber, angular frequency, phase, current x, current z
+ GROUP = struct.Struct("<HHIII")           # species, stride, count, first slot, flags
+ REC = np.dtype([("p", "<f4", 3), ("q", "<i2", 4), ("phase", "<u2"), ("pect", "<u2"), ("amp", "u1"), ("pamp", "u1"),
+-                ("bend", "i1"), ("flags", "u1"), ("speed", "<u2"), ("spare", "<u2")])
++                ("bend", "i1"), ("flags", "u1"), ("k", "i1", 3), ("spare", "u1")])
+ ROST = np.dtype([("slot", "<u4"), ("species", "<u2"), ("variant", "<u2"), ("scale", "<f4"), ("tint", "u1", 4),
+                  ("seed", "<u4")])
++FULL_K = 7.0                              # curvature that fills a byte, per body length
+ assert HEADER.size == HEADER_BYTES and SURGE.size == 32 and GROUP.size == 16 and REC.itemsize == 32 and ROST.itemsize == 20
+ 
+ # world (x right, y up, view along -z, metres) -> Unreal (X = -z, Y = x, Z = y, centimetres)
+@@ -82,8 +83,8 @@
+     return np.stack([np.sin(yaw) * cp, np.sin(pitch), -np.cos(yaw) * cp], -1)
+ 
+ 
+-def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, speed_mps, flags) -> np.ndarray:
+-    """Pack the world's arrays (world frame, SI, radians, phases in turns) into REC."""
++def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, spine, flags) -> np.ndarray:
++    """Pack the world's arrays (world frame, SI, radians, phases in turns) into REC. ``spine`` (n, 3): curvature per body length."""
+     r = np.zeros(len(pos_m), REC)
+     r["p"] = unreal_pos(pos_m)
+     r["q"] = np.rint(unreal_quat(yaw, pitch, roll) * 32767)
+@@ -92,7 +93,7 @@
+     r["amp"] = np.rint(np.clip(amp, 0, 1) * 255)
+     r["pamp"] = np.rint(np.clip(pamp, 0, 1) * 255)
+     r["bend"] = np.rint(np.clip(bend, -1, 1) * 127)
+-    r["speed"] = np.rint(np.clip(speed_mps, 0, 65.0) * 1000)
++    r["k"] = np.rint(np.clip(np.asarray(spine) / FULL_K, -1, 1) * 127)
+     r["flags"] = flags
+     return r
+ 
+--- a/aquarium/service/tests/test_protocol.py
++++ b/aquarium/service/tests/test_protocol.py
+@@ -41,9 +41,9 @@
+     n = 4
+     z = np.zeros(n)
+     rec = P.records(np.array([[1.0, 2.0, -3.0]] * n), z + math.pi / 2, z, z, z + 1.25, z + 0.9999999, z + 1, z + 0.5, z - 1,
+-                    z + 0.5, np.array([0, 1, 2, 3]))
++                    np.array([[9.0, -3.5, 0.0]] * n), np.array([0, 1, 2, 3]))
+     assert np.allclose(rec["p"][0], [300, 100, 200]) and rec["phase"][0] == 16384 and rec["pect"][0] == 65535
+-    assert rec["bend"][0] == -127 and rec["speed"][0] == 500
++    assert rec["bend"][0] == -127 and rec["k"][0].tolist() == [127, -64, 0]
+     m = P.pack_state([(3, 10, rec), (4, 14, rec[:0])], tuple(range(8)), seq=5, time=2.0, epoch=1)
+     h = P.unpack_header(m[:32])
+     surge, groups = P.unpack_state(h, m[32:])
+--- a/aquarium/service/world/animals.py
++++ b/aquarium/service/world/animals.py
+@@ -33,6 +33,7 @@
+ BODY = (0.47, 0.25, 0.0, -0.25, -0.45)        # where along itself an animal must not touch rock, body lengths
+ TOUCH = 0.002
+ FAST = 1.34                     # tail strength while speeding up, in steady beats (Akanyeti 2017)
++ROVE = 0.35                     # body lengths a second, at most, that one on the spot wanders about it
+ SOON = 0.15                     # seconds an animal feels the water ahead of time
+ 
+ # what the compiled tick reads and writes, one row per animal: these of Animals, and those of its Bends
+@@ -162,7 +163,7 @@
+     hold = np.empty(n, np.bool_)
+     for i in range(n):
+         hold[i] = not a.go[i] and not a.steered[i] and a.roam[i] <= 0
+-    _look(a, hold, current, swell, dt, soon, stream, through, surge, far)
++    _look(a, hold, current, swell, t, dt, soon, stream, through, surge, far)
+     for i in range(n):                                      # when the swell turns, some turn round with it
+         if (surge[i] > 0) != (a.surge[i] > 0) and a.roam[i] > 0 and not a.dart[i] and rng.random() < a.swing[i]:
+             a.age[i] = 9.0
+@@ -209,7 +210,7 @@
+ 
+ 
+ @part
+-def _look(a, hold, current, swell, dt, soon, stream, through, surge, far):
++def _look(a, hold, current, swell, t, dt, soon, stream, through, surge, far):
+     """The water that carries each animal, and what one that holds its place makes of it: swim against it, facing it; the
+     fins do what little is left over. Fills in: that water in a moment, its steady part, the way wanted through it, the swell's
+     share of it, metres to go."""
+@@ -228,6 +229,11 @@
+             stream[i, c] = current[c] * s
+         soon[i, 0], soon[i, 1], soon[i, 2] = stream[i, 0] + surge[i] * dirx, stream[i, 1], stream[i, 2] + surge[i] * dirz
+         px, py, pz = 0.8 * (a.aim[i, 0] - x), 0.8 * (a.aim[i, 1] - y), 0.8 * (a.aim[i, 2] - z)
++        if hold[i] and not a.keep[i] and not a.asleep[i]:   # nobody hangs from a nail: it wanders about its place, in its own time
++            r = ROVE * L * a.drift[i]
++            px += r * math.sin(0.5 * a.wob_w[i, 0] * t + a.wob_p[i, 0])
++            py += 0.4 * r * math.sin(0.5 * a.wob_w[i, 1] * t + a.wob_p[i, 2])
++            pz += r * math.sin(0.5 * a.wob_w[i, 2] * t + a.wob_p[i, 1])
+         far[i] = math.sqrt(px * px + py * py + pz * pz)
+         most = min(1.0, a.reach[i] * L / (far[i] + 1e-9))
+         px, py, pz = px * most - stream[i, 0] - now * dirx, py * most - stream[i, 1], pz * most - stream[i, 2] - now * dirz
+--- a/aquarium/service/world/body.py
++++ b/aquarium/service/world/body.py
+@@ -74,6 +74,7 @@
+     def _begin(self, k, turn, peak, T, back) -> None:
+         _begin_all(self._rows(), k, *(np.ascontiguousarray(np.broadcast_to(x, k.shape), float) for x in (turn, peak, T, back)))
+ 
++
+ # ------------------------------------------------------------------ compiled: ``b`` is Spines, or animals.Rows, which has them all
+ @part
+ def _begin(b, i, turn, peak, T):
+--- a/aquarium/service/world/compiled.py
++++ b/aquarium/service/world/compiled.py
+@@ -11,6 +11,9 @@
+ from pathlib import Path
+ 
+ import numba
++import numpy as np
++
++from aquarium.service import protocol as P
+ 
+ HERE = Path(__file__).resolve().parent
+ SOURCES = "compiled.py", "body.py", "animals.py", "kicks.py", "terrain.py", "company.py", "shoal_core.py"
+@@ -114,7 +117,41 @@
+         d[i] = gap(p[i, 0], p[i, 1], p[i, 2], reef)
+ 
+ 
++# ------------------------------------------------------------------ what is sent
++def records(a) -> np.ndarray:
++    """protocol.records of all the ``a``nimals: nothing is worked out for those that are not there."""
++    rec = np.zeros(a.n, P.REC)
++    flags = np.where(a.active, 0, P.HIDDEN) | np.where(a.teleported, P.TELEPORT, 0)
++    _records(a.active, a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.bends.K, flags, P.FULL_K,
++             rec.view("<f4").reshape(-1, 8), rec.view("<i2").reshape(-1, 16), rec.view("<u2").reshape(-1, 16),
++             rec.view("u1").reshape(-1, 32), rec.view("i1").reshape(-1, 32))
++    return rec
++
++
++@fast
++def _records(active, pos, yaw, pitch, roll, phase, pect, amp, pamp, bend, K, flags, full_k, f4, i2, u2, u1, i1):
++    """The fields by where they are in protocol.REC: p at 0, q 12, phase 20, pect 22, amp 24, pamp 25, bend 26, flags 27, k 28."""
++    for i in range(len(yaw)):
++        u1[i, 27] = flags[i]
++        if not active[i]:
++            i2[i, 9] = 32767
++            continue
++        f4[i, 0], f4[i, 1], f4[i, 2] = -100 * pos[i, 2], 100 * pos[i, 0], 100 * pos[i, 1]
++        sp, cp, sy, cy = math.sin(pitch[i] / 2), math.cos(pitch[i] / 2), math.sin(yaw[i] / 2), math.cos(yaw[i] / 2)
++        sr, cr = math.sin(roll[i] / 2), math.cos(roll[i] / 2)
++        i2[i, 6] = round((cr * sp * sy - sr * cp * cy) * 32767)
++        i2[i, 7] = round((-cr * sp * cy - sr * cp * sy) * 32767)
++        i2[i, 8] = round((cr * cp * sy - sr * sp * cy) * 32767)
++        i2[i, 9] = round((cr * cp * cy + sr * sp * sy) * 32767)
++        u2[i, 10], u2[i, 11] = int(phase[i] % 1.0 * 65536) & 0xFFFF, int(pect[i] % 1.0 * 65536) & 0xFFFF
++        u1[i, 24], u1[i, 25] = round(clip(amp[i], 0.0, 1.0) * 255), round(clip(pamp[i], 0.0, 1.0) * 255)
++        i1[i, 26] = round(clip(bend[i], -1.0, 1.0) * 127)
++        for c in range(3):
++            i1[i, 28 + c] = round(clip(K[i, c] / full_k, -1.0, 1.0) * 127)
++
++
+ if __name__ == "__main__":
+     from aquarium.service import config
+     from aquarium.service.world.sim import World
+-    World(config.built_scene(), 1).step()                   # the reef as the service has it (the stand-in without one); it calls all of them
++    w = World(config.built_scene(), 1)
++    w.step(), w.message(0, 0.0)                             # the reef as the service has it (the stand-in without one); it calls all of them
+--- a/aquarium/service/world/sim.py
++++ b/aquarium/service/world/sim.py
+@@ -10,6 +10,7 @@
+ from aquarium.service.world.animals import Animals
+ from aquarium.service.world.brain import Brain
+ from aquarium.service.world.cast import Cast
++from aquarium.service.world.compiled import records
+ from aquarium.service.world.night import Night
+ from aquarium.service.world.programme import Programme
+ from aquarium.service.world.school import NEAR, School
+@@ -68,8 +69,7 @@
+ 
+     def message(self, seq: int, time: float, epoch: int = 1) -> bytes:
+         a = self.animals
+-        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, np.maximum(a.v, 0),
+-                        np.where(a.active, 0, P.HIDDEN) | np.where(a.teleported, P.TELEPORT, 0))
++        rec = records(a)
+         a.teleported[:] = False
+         first = self.cast.first
+         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
+--- a/aquarium/tools/fake_world.py
++++ b/aquarium/tools/fake_world.py
+@@ -60,7 +60,7 @@
+         pos = np.stack([self.r * np.sin(a), self.y, -4.0 - self.r * np.cos(a)], -1)
+         yaw = np.arctan2(np.cos(a), -np.sin(a))         # along the ring: (cos a, sin a) in x, -z ... heading() agrees
+         o = np.ones(self.n)
+-        return P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, self.speed, 0)
++        return P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, 0 * pos, 0)
+ 
+ 
+ class FakeWorld:
+--- a/aquarium/tools/fish_clip.py
++++ b/aquarium/tools/fish_clip.py
+@@ -31,11 +31,11 @@
+     here, rows, turns = a.active.copy(), [], np.zeros(a.n)
+     for i in range(n):
+         w.step()
+-        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.v, np.zeros(a.n))
++        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.bends.K, np.zeros(a.n))
+         rows.append((a.pos.copy(), a.yaw.copy(), rec))
+         here &= a.active
+         turns += np.abs(a.turning) * (LEAD <= i < LEAD + frames)
+-    taken, out, who = set(), np.zeros((n, len(kinds), 13), "<f4"), []
++    taken, out, who = set(), np.zeros((n, len(kinds), 16), "<f4"), []
+     roster = w.cast.roster()
+     for c, kind in enumerate(kinds):
+         k = [j for j in w.cast.slots(kind)[np.argsort(-turns[w.cast.slots(kind)])] if here[j] and j not in taken]
+@@ -60,12 +60,13 @@
+         out[:, c, 3:7] = np.stack([turn[0] * x - turn[1] * y, turn[0] * y + turn[1] * x, turn[0] * z + turn[1] * s, turn[0] * s - turn[1] * z], 1)
+         for m, (name, div) in enumerate((("phase", 65536), ("amp", 255), ("bend", 127), ("pect", 65536), ("pamp", 255)), 7):
+             out[:, c, m] = q[name] / div
++        out[:, c, 12:15] = q["k"] / 127
+         who.append({"mesh": w.cast.species[w.cast.sp[j]]["mesh"], "scale": show_m, "variant": int(roster["variant"][j]),
+                     "seed": (int(roster["seed"][j]) % 4096) / 4096})
+         s = slice(LEAD, LEAD + frames)
+         beats = np.diff(np.unwrap(q["phase"][s] / 65536 * 2 * np.pi)).sum() / (2 * np.pi) / (frames / 60)
+         print(f"{c}: {kind} {j}, {100 * L:.0f} cm, turns {np.degrees(np.abs(np.diff(yaw[s])).sum()):.0f} deg, {beats:.1f} tail beats a second, "
+-              f"bend up to {np.abs(q['bend'][s]).max() / 127:.2f}")
++              f"bend up to {np.abs(q['bend'][s]).max() / 127:.2f}, spine {np.round(np.abs(q['k'][s]).max(0) / 127 * P.FULL_K, 1)}")
+     surge = np.array([*w.water.params(w.t)], "<f4")
+     with open(workspace() / "unreal" / "swim.bin", "wb") as f:
+         for i in range(n):
+--- a/aquarium/tools/unreal_run.py
++++ b/aquarium/tools/unreal_run.py
+@@ -348,7 +348,7 @@
+ 
+ def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = None, events: tuple[str, ...] = ()) -> None:
+     """The world service's own animals for a still or a clip: runs its simulation and writes swim.json (who) and swim.bin
+-    (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, hidden)."""
++    (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, the spine's three curvatures, hidden)."""
+     from aquarium.service import protocol as P
+     from aquarium.service.world.sim import World
+     ws = workspace()
+@@ -368,11 +368,11 @@
+             m = w.message(i, w.t)
+             surge, groups = P.unpack_state(P.unpack_header(m[:32]), m[32:])
+             rec = np.concatenate([g[2] for g in groups])
+-            row = np.zeros((len(rec), 13), "<f4")
++            row = np.zeros((len(rec), 16), "<f4")
+             row[:, 0:3], row[:, 3:7] = rec["p"], rec["q"] / 32767
+             for k, (n, div) in enumerate((("phase", 65536), ("amp", 255), ("bend", 127), ("pect", 65536), ("pamp", 255)), 7):
+                 row[:, k] = rec[n] / div
+-            row[:, 12] = rec["flags"] & P.HIDDEN
++            row[:, 12:15], row[:, 15] = rec["k"] / 127, rec["flags"] & P.HIDDEN
+             np.array([*surge[:5], (surge[4] * w.t - surge[5]), *surge[6:]], "<f4").tofile(f)
+             row.tofile(f)
+     (ws / "unreal" / "swim.json").write_text(json.dumps({"frames": frames, "who": who}))
+--- a/aquarium/tools/world_view.py
++++ b/aquarium/tools/world_view.py
+@@ -90,7 +90,7 @@
+                      2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)], -1).reshape(-1, 3, 3)
+     return dict(time=h.time, sp=sp, L=scale, pos=np.stack([p[:, 1], p[:, 2], -p[:, 0]], -1), axes=axes @ P.C,
+                 phase=r["phase"] / 65536, pect=r["pect"] / 65536, amp=r["amp"] / 255, pamp=r["pamp"] / 255,
+-                bend=r["bend"] / 127, flags=r["flags"], speed=r["speed"] / 1000, surge=surge)
++                bend=r["bend"] / 127, flags=r["flags"], surge=surge)
+ 
+ 
+ def outlines(s: dict, k: np.ndarray, sample=S) -> tuple[np.ndarray, np.ndarray]:
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
+@@ -53,8 +53,8 @@
+ 		uint8 PectAmp;
+ 		int8 Bend;
+ 		uint8 Flags;
+-		uint16 Speed;
+-		uint16 Spare;
++		int8 K[3];
++		uint8 Spare;
+ 	};
+ 
+ 	struct FRosterRow
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.cpp
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.cpp
+@@ -58,6 +58,18 @@
+ 	return FMath::Clamp((A + (B - A) * Alpha) / Full, Least, 1.f);
+ }
+ 
++/** What moves goes in pairs, this frame's and the last one's: the last one's are this frame's now. */
++void USMSchoolComponent::Keep(float* F)
++{
++	for (int32 V = 0; V < NumFloats; V += 2)
++	{
++		if (V != Seed)
++		{
++			F[V + 1] = F[V];
++		}
++	}
++}
++
+ void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
+ {
+ 	const auto IsOurs = [this](const FSMSnapshot::FPool& Pool) { return Pool.Species == Species; };
+@@ -96,10 +108,7 @@
+ 	{
+ 		Before[I] = Now[I];
+ 		float* F = &Floats[I * NumFloats];
+-		for (int32 V = Phase; V < Seed; V += 2)
+-		{
+-			F[V + 1] = F[V];
+-		}
++		Keep(F);
+ 		if (I >= Count || Scales[I] <= 0.f || (RecsB[I].Flags & SM::Hidden))
+ 		{
+ 			Now[I].SetScale3D(FVector::ZeroVector);
+@@ -128,16 +137,17 @@
+ 		F[Amp] = Mix(A.Amp, B.Amp, T, 255.f, 0.f);
+ 		F[PectAmp] = Mix(A.PectAmp, B.PectAmp, T, 255.f, 0.f);
+ 		F[Bend] = Mix(A.Bend, B.Bend, T, 127.f, -1.f);
++		for (int32 C = 0; C < 3; ++C)
++		{
++			F[K1 + 2 * C] = Mix(A.K[C], B.K[C], T, 127.f, -1.f);
++		}
+ 
+ 		const bool bCut = bSnap || Before[I].GetScale3D().X == 0.0
+ 			|| Passed.ContainsByPredicate([I](const SM::FRec* Records) { return (Records[I].Flags & SM::Teleport) != 0; });
+ 		if (bCut)
+ 		{
+ 			Before[I] = Now[I];
+-			for (int32 V = Phase; V < Seed; V += 2)
+-			{
+-				F[V + 1] = F[V];
+-			}
++			Keep(F);
+ 		}
+ 	}
+ 	// every instance, every frame: the renderer repeats a stored velocity that is not overwritten
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.h
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.h
+@@ -6,8 +6,8 @@
+ struct FSMMoment;
+ 
+ /** Every animal of one species: one instance per slot of its pool. A variant with a mesh of its own (<mesh>_v1, _v2 ...) is
+- *  a second school over the same pool, and each draws only its own animals. Its material reads twelve floats an instance
+- *  (docs/AQUARIUM.md section 3): each swim value now and in the frame drawn before, then seed and variant. */
++ *  a second school over the same pool, and each draws only its own animals. Its material reads eighteen floats an
++ *  instance (docs/AQUARIUM.md section 3): each swim value now and in the frame drawn before, seed and variant, the spine likewise. */
+ UCLASS()
+ class USMSchoolComponent : public UInstancedStaticMeshComponent
+ {
+@@ -25,12 +25,13 @@
+ 	uint16 Species = 0;
+ 
+ private:
+-	enum EFloat { Phase, PrevPhase, Amp, PrevAmp, Bend, PrevBend, Pect, PrevPect, PectAmp, PrevPectAmp, Seed, Variant, NumFloats };
++	enum EFloat { Phase, PrevPhase, Amp, PrevAmp, Bend, PrevBend, Pect, PrevPect, PectAmp, PrevPectAmp, Seed, Variant, K1, PrevK1, K2, PrevK2, K3, PrevK3, NumFloats };
+ 
+ 	int32 Look = 0;					// the variant whose mesh this is; 0 also draws the variants without one
+ 	TArray<int32> Looks;			// the variants that have a mesh of their own
+ 
+ 	void TakeRoster(const FSMMoment& Moment, uint32 FirstSlot);
++	static void Keep(float* F);
+ 
+ 	TArray<FTransform> Now;
+ 	TArray<FTransform> Before;
+--- a/aquarium/unreal/Python/aq_fish.py
++++ b/aquarium/unreal/Python/aq_fish.py
+@@ -10,7 +10,7 @@
+ from aq_level import Stage
+ from aq_lib import MPC, ROOT, WORK, eal, log, setp
+ 
+-FLOATS = 13
++FLOATS = 16                 # x y z cm, quaternion, phase, amp, bend, pect, pamp, k1, k2, k3, hidden
+ 
+ 
+ class Play:
+@@ -38,7 +38,7 @@
+             mesh = eal.load_asset(path) if eal.does_asset_exist(path) else None
+             if mesh is None:
+                 continue
+-            c = st.instanced("fish %d" % i, mesh, [[0, 0, 0, 0, 0, 0, 1] + [0] * 12], 12)
++            c = st.instanced("fish %d" % i, mesh, [[0, 0, 0, 0, 0, 0, 1] + [0] * 18], 18)
+             setp(c, mobility=unreal.ComponentMobility.MOVABLE)
+             c.get_owner().root_component.set_mobility(unreal.ComponentMobility.MOVABLE)      # or nothing moves in play, with a warning each time
+         self.show(st.acts.get_all_level_actors(), 0)
+@@ -58,13 +58,14 @@
+         before = max(frame - 1, 0) * self.stride
+         for i, (a, c) in self.parts.items():
+             k, p = at + 8 + i * FLOATS, before + 8 + i * FLOATS
+-            s = 0.0001 if d[k + 12] else self.who[i]["scale"]
++            s = 0.0001 if d[k + 15] else self.who[i]["scale"]
+             a.set_actor_transform(unreal.Transform(unreal.Vector(d[k], d[k + 1], d[k + 2]),
+                                                    unreal.Quat(d[k + 3], d[k + 4], d[k + 5], d[k + 6]).rotator(),
+                                                    unreal.Vector(s, s, s)), False, False)
+             swim = [v for j in range(5) for v in (d[k + 7 + j], d[p + 7 + j])] + [self.who[i]["seed"], float(self.who[i]["variant"])]
+-            had = self.had.setdefault(i, [None] * 12)
+-            new = [j for j in range(12) if swim[j] != had[j]]
++            swim += [v for j in range(12, 15) for v in (d[k + j], d[p + j])]
++            had = self.had.setdefault(i, [None] * 18)
++            new = [j for j in range(18) if swim[j] != had[j]]
+             for j in new:
+                 c.set_custom_data_value(0, j, swim[j], j == new[-1])
+             self.had[i] = swim
+--- a/aquarium/unreal/Python/aq_materials.py
++++ b/aquarium/unreal/Python/aq_materials.py
+@@ -150,7 +150,8 @@
+ def fish(look):
+     g = Aq("M_Fish", shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
+            used_with_instanced_static_meshes=True, used_with_nanite=True)
+-    pair = {n: g.was(g.own(2 * i), g.own(2 * i + 1)) for i, n in enumerate(("Phase", "Amp", "Bend", "Pect", "Pamp"))}
++    pair = {n: g.was(g.own(2 * i), g.own(2 * i + 1)) for i, n in enumerate(("Phase", "Amp", "Bend", "Pect", "Pamp")) if n != "Bend"}
++    pair["K"] = g.custom("spine", "return float3(A, B, C);", {x: g.was(g.own(12 + 2 * i), g.own(13 + 2 * i)) for i, x in enumerate("ABC")}, 3)
+     vc = g.once("VertexColor")
+     move = g.shader("swim", ("fish_move",), look,
+                     {"LP": g.node("LocalPosition"), "VC": (vc, "RGB"), **pair, "Wave": g.vector("Wave", (0.025, -0.065, 0.14, 1.075)),
+--- a/aquarium/unreal/Shaders/fish_move.hlsl
++++ b/aquarium/unreal/Shaders/fish_move.hlsl
+@@ -1,31 +1,46 @@
+ // A fish's swimming, as an offset in its own axes (cm; the mesh is 100 long: snout x = +50, tail -50, y its right, z its back).
+ // Every input that moves arrives through a PreviousFrameSwitch. Phases are in turns: only whole multiples of them.
+-// Inputs: LP, VC, Phase, Amp, Bend, Pect, Pamp, Wave (species.json: half amplitude a + b s + c s^2 in body lengths, s = 0
+-// snout to 1 tail, then waves along the body; for a ray tip lift, tip power, waves along the chord, -1), Fin (pectoral
+-// sweep rad, feathering). Output Turn: the slice's turn about z, rad.
++// Inputs: LP, VC, Phase, Amp, K (curvature of the spine to its right at 0.30, 0.55 and 0.80 of the way from snout to tail,
++// 1 = 7 per body length), Pect, Pamp, Wave (species.json: half amplitude a + b s + c s^2 in body lengths, s = 0 snout to 1 tail,
++// then waves along the body; for a ray tip lift, tip power, waves along the chord, -1), Fin (pectoral sweep rad, feathering).
++// Output Turn: the slice's turn about z, rad. Model: research_notes/Aquarium animal motion/model.md section 6.5.
++struct FSpine {
++	// the angle of the spine at s, from where its curvature begins
++	float Bent(float s, float3 k) {
++		float3 u = clamp((s - float3(0.30, 0.55, 0.80)) * 4, -1, 1);
++		return dot(k, 0.25 * (0.5 * u + 0.5 + sin(PI * u) / (2 * PI)));
++	}
++} Spine;
+ float s = saturate(0.5 - LP.x * 0.01);
+-bool ray = Wave.w < 0;
+-float th = 6.2831853 * (Phase - s * Wave.w);
+-float env = Wave.x + Wave.y * s + Wave.z * s * s, denv = Wave.y + 2 * Wave.z * s;
+-float y = 100.0 * Amp * env * sin(th) + Bend * 35.0 * s * s;
+-float dyds = 100.0 * Amp * (denv * sin(th) - env * 6.2831853 * Wave.w * cos(th)) + Bend * 70.0 * s;     // cm per body length
+-Turn = atan(-dyds * 0.01);                                     // x runs from the tail to the snout
+-float sn, cs; sincos(Turn, sn, cs);
+-float3 q = LP;
+-if (ray) {
++if (Wave.w < 0) {
+ 	// a ray: the wings beat up and down, the beat travelling back along the chord
++	Turn = 0;
+ 	float r = VC.r, k = 6.2831853 * (Pect - s * Wave.z - r * 0.10);
+ 	float lift = Pamp * 100.0 * Wave.x * pow(r, Wave.y) * sin(k);
+-	q.z += lift;
+-	q.y -= sign(LP.y) * abs(lift) * 0.22 * r;
+-	y = 0; Turn = 0; sn = 0; cs = 1;
+-} else {
+-	// pectoral fins: swept forward and back about their root, feathering
+-	float k = 6.2831853 * Pect, a = Pamp * Fin.x * sin(k), r = VC.r;
+-	float reach = r * 11.0, sg = sign(LP.y);
+-	q.x += -reach * sin(a);
+-	q.y += sg * reach * (cos(a) - 1.0) * 0.5 + sg * Pamp * reach * 0.35;
+-	q.z += Pamp * Fin.y * reach * cos(k);
++	return float3(0, -sign(LP.y) * abs(lift) * 0.22 * r, lift);
++}
++// the bends, integrated along the spine from 0.38, where it turns about: so it keeps its length, and the head swings too
++float3 bend = K * 7.0;
++float a0 = clamp(dot(bend, float3(0.0183, -0.0552, -0.0107)), -0.22, 0.22) - Spine.Bent(0.38, bend);
++float2 c = float2(0, dot(bend, float3(-0.0071, -0.0046, -0.0005)));
++float ds = (s - 0.38) / 4;
++for (int i = 0; i < 4; ++i) {
++	float a = Spine.Bent(0.38 + ds * (i + 0.5), bend) + a0;
++	c += ds * float2(cos(a), sin(a));
+ }
+-float3 o = float3(q.x - sn * q.y, y + cs * q.y, q.z);
+-return o - LP;
++// and the tail beat, across it
++float A = Spine.Bent(s, bend) + a0, th = 6.2831853 * (Phase - s * Wave.w);
++float env = Wave.x + Wave.y * s + Wave.z * s * s, denv = Wave.y + 2 * Wave.z * s;
++c += float2(-sin(A), cos(A)) * Amp * env * sin(th);
++A += atan(Amp * (denv * sin(th) - env * 6.2831853 * Wave.w * cos(th)));
++// what is not on the spine: from the middle of its own slice
++float3 q = float3(LP.x - (50 - 100 * s), LP.y, LP.z);
++// pectoral fins: swept forward and back about their root, feathering
++float beat = 6.2831853 * Pect, sweep = Pamp * Fin.x * sin(beat);
++float reach = VC.r * 11.0, side = sign(LP.y);
++q.x += -reach * sin(sweep);
++q.y += side * reach * (cos(sweep) - 1.0) * 0.5 + side * Pamp * reach * 0.35;
++q.z += Pamp * Fin.y * reach * cos(beat);
++Turn = -A;
++float sn, cs; sincos(Turn, sn, cs);
++return float3(12 - 100 * c.x + cs * q.x - sn * q.y, 100 * c.y + sn * q.x + cs * q.y, q.z) - LP;
+--- a/docs/AQUARIUM.md
++++ b/docs/AQUARIUM.md
+@@ -100,14 +100,14 @@
+ | pect | u16 | pectoral beat, same |
+ | amp | u8 | tail amplitude 0..1 x 255 |
+ | pamp | u8 | pectoral amplitude 0..1 x 255 |
+-| bend | i8 | body bend, x 127; +1 = 0.35 body-length offset at the tail, towards +Y |
++| bend | i8 | the three curvatures of `k` together, x 127. The fish's material does not read it any more |
+ | flags | u8 | 1 hidden, 2 teleported (no interpolation, previous = current) |
+-| speed | u16 | mm/s along the nose |
+-| spare | u16 | 0 |
++| k | 3 x i8 | curvature of the spine to the right at 0.30, 0.55 and 0.80 of the way from snout to tail, x 127; 1 = 7 per body length |
++| spare | u8 | 0 |
+ 
+ A ray's wing beat is `phase` and `amp`; it has no pectorals (`pamp` 0).
+ 
+-Per-instance material values (12 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant.
++Per-instance material values (18 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant, k1, prev k1, k2, prev k2, k3, prev k3 (-1..1).
+ "Previous" is the last frame Unreal drew. The fish material picks between the pairs with a PreviousFrameSwitch; without that, tails smear.
+ 
+ **Control** is JSON lines both ways; every request carries `id`, every reply `{"id":..,"ok":true|false,"error":..}`:

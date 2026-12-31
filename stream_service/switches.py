@@ -7,8 +7,9 @@ copy) still carries its own stream_switches.json (``in_dir``).
 
 ``encoder``: ``nvenc`` (GPU-resident, encode/nvenc.py) or ``ffmpeg`` (raw NV12 piped into ffmpeg's hevc_nvenc, the
 fallback).  ``workers``: ``inproc`` (the render engine in the service process, as before) or ``proc`` (the screen's
-sessions render in a worker process of their own, workers.py).  ``fps`` (plan change 5): ``30`` or ``60``, the
-screen's live frame rate: a session's profile becomes its sibling at that rate (profiles.at_fps: hevc-2160p30 <->
+sessions render in a worker process of their own, workers.py).  ``fps`` (plan change 5): ``60`` (the
+default: the renderer goes as fast as it can and slows only while the work does not fit; owner, 23 Dec: "anything that
+limits it is probably the wrong engineering approach") or ``30``, the screen's live frame rate: a session's profile becomes its sibling at that rate (profiles.at_fps: hevc-2160p30 <->
 hevc-2160p60; a profile with no sibling keeps its own).  ``degrade``: ``on`` (the session's degradation controller,
 degrade.py) or ``off`` (it is not made; the scene's own rate divider and the repeat rule stay as before).  A screen's
 values override the default's.  Read when
@@ -33,7 +34,7 @@ ENCODERS = ("nvenc", "ffmpeg")
 WORKERS = ("inproc", "proc")
 FPS = (30, 60)
 DEGRADE = ("on", "off")
-DEFAULTS = {"encoder": "ffmpeg", "workers": "inproc", "fps": 30, "degrade": "on"}
+DEFAULTS = {"encoder": "ffmpeg", "workers": "inproc", "fps": 60, "degrade": "on"}
 KNOWN = {"encoder": ENCODERS, "workers": WORKERS, "fps": FPS, "degrade": DEGRADE}
 
 

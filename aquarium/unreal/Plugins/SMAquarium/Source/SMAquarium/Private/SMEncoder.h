@@ -6,6 +6,7 @@
 
 class FTextureRenderTargetResource;
 struct FSMEncoderCore;
+struct FSMPanel;
 
 /** The end of the process when the graphics driver will not answer: nothing else can free a thread stuck in it. */
 void SMDie(const TCHAR* Why);
@@ -14,8 +15,12 @@ struct FSMVideoFormat
 {
 	int32 View = 0;
 	FString Screen;
-	int32 Width = 0, Height = 0, Fps = 60;
+	int32 Width = 0, Height = 0, Fps = 60;		// as it is drawn
+	int32 SentWidth = 0, SentHeight = 0;		// as it is encoded: larger than drawn for an HDR view, whose pictures nobody scales after this (SMRgbToP010.usf)
+	int32 Preset = 4;			// of NVENC for an HDR view, 1 the fastest to 7
 	int64 Bitrate = 120'000'000;
+	bool bHdr = false;			// PQ in BT.2020, P010, HEVC Main10 (SMHdr.h); otherwise 8 bits of BT.709
+	int32 HdrPeak = 1000;		// nits: said in the stream
 	uint32 Epoch = 1;
 };
 
@@ -65,8 +70,10 @@ public:
 	/** Game thread: a place for the next frame, waiting up to WaitMs. */
 	bool TakePlace(double WaitMs);
 	bool HoldsPlace() const { return Held != INDEX_NONE; }
-	/** Game thread: the picture just asked for goes out as that frame. Uses up the place. */
-	void Submit(FTextureRenderTargetResource* Picture, uint32 Seq, double WorldTime);
+	/** Game thread: the picture just asked for, at At in that target, goes out as that frame. Uses up the place.
+	 *  Gain: the brightness an HDR picture is drawn with, said in the stream when it is not 1, so that whoever lays something over it can take it back. Panel: text to write over it, said too. */
+	void Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime, float Gain,
+		const TSharedPtr<const FSMPanel, ESPMode::ThreadSafe>& Panel);
 	/** Game thread: no more frames. What is on its way is finished and everything freed on the encoder's thread. */
 	void Close();
 

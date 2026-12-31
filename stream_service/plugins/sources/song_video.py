@@ -267,6 +267,7 @@ class _Play:
 
 class SongVideo(Source):
     name = "song_video"
+    hdr = "none"
     label = "Song video"
     description = ("The karaoke song's artist live on stage (short clips of their concert films, vetted), as moving "
                    "texture: slowed, smoothly blended, drifting and styled; another clip every few bars.")

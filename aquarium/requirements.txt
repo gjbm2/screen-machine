@@ -2,6 +2,7 @@
 aiohttp
 numpy
 scipy
+numba          # the world's inner loops (service/world/compiled.py); 210 MB with llvmlite. The first start after a change compiles them
 pillow
 trimesh
 PyYAML

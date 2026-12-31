@@ -57,9 +57,11 @@ def write_room_yaml(tmp: Path, port_flask: int, light: dict) -> Path:
         "transitions:\n  - {from: '*', to: '*', steps: [rest]}\n")
     (tmp / "stream.token").write_text("s" * 64 + "\n")
     os.chmod(tmp / "stream.token", 0o600)
+    (tmp / "rooms.json").write_text(json.dumps({"lab": {"name": "Lab", "screens": ["devtest"]}}))
     cfg = {
         "stream_service": {"url": "http://127.0.0.1:9", "token_file": str(tmp / "stream.token")},
         "flask": {"url": f"http://127.0.0.1:{port_flask}", "ws": f"ws://127.0.0.1:{port_flask}/ws"},
+        "show_service": {"url": "http://127.0.0.1:9"},
         "art_page_base": "http://127.0.0.1:1",
         "mask": {"deadband_brightness": 0.005, "deadband_warm_alpha": 0.002, "transition_ms": 200, "backstop_s": 1.0},
         "screens": {"devtest": {"gpu": 0, "live_enabled": False, "mask_push": True}},
@@ -67,6 +69,7 @@ def write_room_yaml(tmp: Path, port_flask: int, light: dict) -> Path:
         "snapshot": {"enabled": False},
         "service": {"state_dir": str(tmp / "state"), "token_file": str(tmp / "room.token"),
                     "page_keys_file": str(tmp / "page_keys.json"), "modes_file": str(tmp / "modes.yaml"),
+                    "rooms_file": str(tmp / "rooms.json"),
                     "destinations_file": str(tmp / "no-destinations.json")},   # screens: only the block above
         "ingest": {"sensors_file": str(tmp / "room_sensors.json"), "filter_file": None,
                    "lightmask": {k: str(v) for k, v in light.items()}},

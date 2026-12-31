@@ -13,7 +13,6 @@ import yaml
 
 from aquarium.service.protocol import heading
 from aquarium.service.world.brain import MOVE, SLEEP, TRAVEL
-from aquarium.service.world.terrain import SURFACE_Y
 
 DAY = Path(__file__).resolve().parents[2] / "scene" / "day.yaml"
 HURRY_S = 60.0                      # after the light has jumped (somebody moved the slider) nobody takes their time
@@ -32,6 +31,7 @@ class Night:
         self.sleeps, self.dark, self.back = np.zeros(n, bool), np.zeros(n, bool), np.zeros(n, bool)
         self.hub, self.via, self.bed, self.yaw = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3)), np.zeros(n)
         self.tries = np.zeros(n, int)
+        self.hides = np.zeros(n, bool)                      # sleeps out of sight, or tries again
         self.by_night: dict[int, dict] = {}                 # species id -> its settings at night
         for name, h in spec["animals"].items():
             s = w.cast.by_name[name]
@@ -43,13 +43,14 @@ class Night:
                 if "as" in h:
                     self.by_night[s["id"]] = {**{k: v for k, v in s.items() if k != "under"}, **h["as"]}
                 else:
-                    self.sleeps[i] = True
+                    self.sleeps[i], self.hides[i] = True, h["in"] == "ledge"
                     self._make_beds(i, h["in"])
         self.own = self.bed.copy(), self.yaw.copy()         # bed and yaw may turn out another, for that night
         self.dark = self.at <= level
         k = np.flatnonzero(self.abed)
         w.animals.place(k, self.bed[k], self.yaw[k])
-        w.brain.until[k] = self.rng.uniform(0, 5, len(k))
+        for i in k:
+            w.brain._hold(i, self.bed[i], self.rng.uniform(5, 60), self.yaw[i], SLEEP)
 
     @property
     def abed(self) -> np.ndarray:
@@ -84,6 +85,8 @@ class Night:
         w, a, b = self.w, self.w.animals, self.w.brain
         L, here = a.L[i], a.base[i].copy()
         if self.dark[i] and self.sleeps[i]:
+            if self.hides[i] and b.mode[i] == SLEEP and np.linalg.norm(self.bed[i] - self.own[0][i]) > 0.01:
+                self.bed[i], self.yaw[i], self.tries[i] = self.own[0][i], self.own[1][i], 0      # it had given up: on, after a rest
             if np.linalg.norm(here - self.bed[i]) < 0.03 + 0.35 * L or self.tries[i] > TRIES:
                 if self.tries[i] > TRIES:
                     self.bed[i], self.yaw[i], self.tries[i] = w.terrain.to_height(here[None], _off(L))[0], a.yaw[i], 0
@@ -143,7 +146,7 @@ class Night:
         p, n, yaw = p[ok], n[ok], yaw[ok]
         # corners to go round
         vias = np.vstack([hub[None], hub + rng.uniform(-1, 1, (40, 3)) * np.maximum(reach, 0.3)])
-        vias = vias[(terrain.sample(vias)[0] > 0.12 + 0.4 * L) & (vias[:, 1] < SURFACE_Y - 1.2) & (vias[:, 2] < a.z_most[i].min())]
+        vias = vias[(terrain.sample(vias)[0] > 0.12 + 0.4 * L) & (vias[:, 1] < terrain.surface_y - 1.2) & (vias[:, 2] < a.z_most[i].min())]
         vias = np.vstack([hub[None], vias[terrain.clear(hub, vias, 0.4 * L, 10)]][:20])
         far = np.stack([np.where(terrain.clear(v, p, 0.25 * L, 10), np.linalg.norm(p - v, axis=1), np.inf) for v in vias])
         far += np.linalg.norm(vias - hub, axis=1)[:, None]

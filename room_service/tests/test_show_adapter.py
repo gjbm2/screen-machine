@@ -379,7 +379,7 @@ def test_build_adapters_registers_show_and_a_placeholder_for_tests(tmp_path):
     mask = SimpleNamespace(suspended=False, set_suspended=lambda v: None)
     blinds = FakeLevel("blinds", {"ch02": 0})
     built = {a.subsystem: a for a in build_adapters({}, mask, lambda l, m: None, tmp_path, blinds=blinds, sonos=False,
-                                                      remotes=[])}
+                                                      remotes=[], show=True)}      # by default only in the house
     assert isinstance(built["show"], ShowAdapter) and built["show"].cache_file == tmp_path / "show_catalog.json"
     assert built["show"].category == "setting" and built["show"].subsystem_label == "Listening and feel"
     assert built["show"].members == ["main", "mic", "ai"]
