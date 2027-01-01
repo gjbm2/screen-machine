@@ -632,13 +632,15 @@ scenes:
     label: Two white dots glide along the back wall, stop and go out
     # glide: the two heads of the one bar that keep their spots round along the longest stretch of the back wall;
     # level, a little more than a spot apart; out where they stop, back in the dark. Written for a black room:
-    # alone, it is drawn only when the heads play on their own.
+    # alone, it is drawn only when the heads play on their own. A break's or an outro's, not a verse's: a quarter of
+    # each cycle is dark, and with the pars resting the room sat black for 3-6 s while a verse was sung (26 Dec: 23
+    # of the 26 karaoke dark faults, Let It Go 0:25, Hey Jude 0:20; docs/LIGHT_DESIGN_NOTES.md (c): the pars lead a verse).
     needs: [pan, tilt]
     layers:
       - {id: glide, kind: position, mode: planned, plan: glide, phase: bar, period_bars: [8, 4], needs: none}
       - {id: white, kind: colour, hex: "#ffffff"}
       - {id: beam, kind: beam, zoom: narrow, frost: 0.0}
-    tags: {alone: true, sections: [verse, instrumental, outro], energy: [0.1, 0.55], moods: [tense, elegant, dark, cosmic],
+    tags: {alone: true, sections: [instrumental, outro], energy: [0.1, 0.55], moods: [tense, elegant, dark, cosmic],
            genre_fit: {soundtrack: 0.95, jazz: 0.8, soul: 0.7, rnb: 0.7, downtempo: 0.75, "*": 0.35}, valence: 0.4,
            organic: 0.5, density: 0.2, flow: {dirs: [left, right, still], honours: false}}
   next-up-twin-glide:
