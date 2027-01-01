@@ -145,7 +145,9 @@ def still_points():
 
 def added(name, velocity):
     """A material that only adds light. After the depth-of-field pass, because that pass keeps signed colours whatever the scene's format is: a jelly's
-    sheets add and take away their distance, and what is left is the way through the gel. velocity: it tells the upscaler how each point moved."""
+    sheets add and take away their distance, and what is left is the way through the gel. velocity: a second pass that tells an upscaler how each point
+    moved, and the only thing that puts these sheets into the scene's depth. The TVs' picture is smoothed within each frame and uses neither: it is the
+    same picture to the last pixel without it, and 1.4 ms of the P4000's 4K frame cheaper (1 Jan, look3-plan.md, stage 0)."""
     return S.graph(name, blend_mode=BLEND.BLEND_ADDITIVE, shading_model=SM.MSM_UNLIT, two_sided=True, used_with_nanite=False, translucency_pass=PASS.MTP_AFTER_DOF,
                    allow_negative_emissive_color=True, use_translucency_vertex_fog=False, always_evaluate_world_position_offset=True, output_translucent_velocity=bool(velocity))
 
@@ -157,25 +159,25 @@ def shared(g):
             "Old": g.was(g.node("Constant", r=0.0), g.node("Constant", r=OLD)), "Points": g.texture("Points", "T_JellyPoints", "LINEAR_COLOR")}
 
 
-def moon(velocity=True):
+def moon(velocity=False):
     g = added("M_JellyMoon", velocity)
     k = {n: g.vector(n, v) for n, v in S.spec["look"].items()}
     ins = shared(g)
     move = g.custom("jelly", S.code("jellies_noise", "jellies_move", "jellies_place"),
-                    {"LP": g.node("LocalPosition"), **ins, "Row": g.own(ROW), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth")}},
+                    {"LP": g.node("LocalPosition"), **ins, "Row": g.own(ROW), "Body": g.mpc("Body"), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth")}},
                     3, [("Nrm", 3), ("Tell", 4), ("Lit", 3)])
     g.moved(move, REACH, "return")
     # Side: 1, or -1 if the engine calls the other face the front
     front = g.custom("front", "return Sign * Side;", {"Sign": g.node("TwoSidedSign"), "Side": g.scalar("Side", 1.0)}, 1)
     light = g.custom("jelly light", S.code("jellies_noise", "jellies_light"),
                      {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Lit": g.vertex(move, "Lit"),
-                      "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, **{n: g.mpc(n) for n in ("Tint", "Body", "Glow")}, "Px": ins["Px"],
-                      **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm")}}, 3)
+                      "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, "Glow": g.mpc("Glow"), "Px": ins["Px"],
+                      **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film")}}, 3)
     g.outputs(light, EMISSIVE_COLOR="")
     return g.done()
 
 
-def specks(velocity=True):
+def specks(velocity=False):
     g, sc = added("M_JellySpecks", velocity), S.spec["scene"]
     ins = shared(g)
     move = g.custom("speck", S.code("jellies_speck_move"),
@@ -183,7 +185,7 @@ def specks(velocity=True):
                      "Far": g.scalar("Far", S.spec["look"]["Depth"][0]), "Focus": g.scalar("Focus", sc["Focus"]), "Time": g.once("Time")}, 3, [("Tell", 2)])
     g.moved(move, 0, "return")                                     # 0: no limit. A speck is wherever the points say
     light = g.custom("speck light", S.code("jellies_speck_light"),
-                     {"UV0": ins["UV0"], "Tell": g.vertex(move, "Tell"), **{n: g.mpc(n) for n in ("Tint", "Specks", "Glow")}, "Bright": g.scalar("Bright", sc["Speck"])}, 3)
+                     {"UV0": ins["UV0"], "Tell": g.vertex(move, "Tell"), **{n: g.mpc(n) for n in ("Specks", "Glow")}, "Bright": g.scalar("Bright", sc["Speck"])}, 3)
     g.outputs(light, EMISSIVE_COLOR="")
     return g.done()
 
@@ -195,11 +197,15 @@ def water():
 
 
 def grade():
-    """On the finished picture at the screen's own size, before the bloom; the engine's tone curve is off (post), so this is the only one."""
+    """On the finished picture at the screen's own size, before the bloom; the engine's tone curve is off (post), so this is the only one. It is also
+    where the animals get their colour: the sheets add up three sums and never a colour (jellies_light.hlsl), so the lamp's colour and the look's
+    colour numbers are read here. They are the material's own values: another value of Hue, Film, Pale or Warm needs `materials(["grade"])`, and
+    the still's `--vector` does not reach them (Film.w excepted, which the animals' material reads too)."""
     g = S.graph("M_JellyGrade", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM)
     seen = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
     g.outputs(g.custom("grade", S.code("jellies_grade"), {"Scene": (seen, "Color"), "Pixel": g.raw("Pixel", "return Parameters.SvPosition.xy;", 2),
-                                                          "Grain": g.scalar("Grain", S.spec["scene"]["Grain"])}, 3), EMISSIVE_COLOR="")
+                                                          "Grain": g.scalar("Grain", S.spec["scene"]["Grain"]), "Tint": g.mpc("Tint"),
+                                                          **{n: g.vector(n, S.spec["look"][n]) for n in ("Hue", "Film", "Pale", "Warm")}}, 3), EMISSIVE_COLOR="")
     return g.done()
 
 
@@ -235,8 +241,9 @@ def dress(st, screen, jelly=None, speck="M_JellySpecks"):
 bring, _materials, _level, _, _live, leave = S.steps(dress, {})
 
 
-def materials(only=(), velocity=True):
-    """only: of moon, specks, water, grade. velocity False: without the pass that tells the upscaler how the animals and the specks moved."""
+def materials(only=(), velocity=False):
+    """only: of moon, specks, water, grade. velocity True: with the pass that tells an upscaler how the animals and the specks moved, and writes them
+    into the scene's depth (for a post material that must read it; 1.4 ms on the P4000)."""
     points()
     S._materials({"moon": lambda: moon(velocity), "specks": lambda: specks(velocity), "water": water, "grade": grade}, only)
     if not only:

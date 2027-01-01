@@ -4,10 +4,12 @@ engine gives a Custom node. No Unreal, no graphics card.
 
     python -m aquarium.tools.jellies_shader_check [move] [compile] [picture] [--out FILE.png] [--size 1920x1080] [--moment FILE.npz | --world SECONDS]
                 [--screen south-screen] [--page-eye] [--near ANIMAL [--share 0.6]] [--level 0] [--fresh] [--tint R,G,B] [--body 2.2] [--ss 1]
+                [--sums FILE.npy]
                 [--set Thread=.0026,380,.8,.16 ...]
 
 A moment is a frame saved from the live page (points, places and its lamp's colour); --world takes the scene's own world after so many seconds.
 --page-eye looks from where the page's eye stands, to lay beside its picture of the same moment; --near fills the picture with one animal.
+--sums keeps what the sheets add up to before the grade (lit, depth, warm: jellies_light.hlsl), to try the grade's numbers on without drawing again.
 """
 from __future__ import annotations
 
@@ -85,20 +87,20 @@ struct Texture2D { const float *p; int w; float4 Load(int3 i) const { const floa
 
 TEX = lambda n: f"Texture2D {n}, SamplerState {n}Sampler"      # noqa: E731
 V4 = lambda *n: ", ".join(f"float4 {x}" for x in n)             # noqa: E731
-VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm")
+VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm", "Hue", "Film")
 # the Custom nodes, as aq_jellies.py is to wire them: files, inputs, outputs, and which programs they run in
 NODES = {
     "jellies_place": (("jellies_noise", "jellies_move", "jellies_place"),
-                      f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth"),
+                      f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, float Body, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth"),
                       "float3 Nrm, float4 Tell, float3 Lit", "vs ps"),
     "jellies_light": (("jellies_noise", "jellies_light"),
-                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Lit, float2 UV0, float2 UV1, float Front, float4 Tint, float Body, float Glow, float Px, "
-                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm"), "", "ps"),
+                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Lit, float2 UV0, float2 UV1, float Front, float Glow, float Px, "
+                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film"), "", "ps"),
     "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far, float Focus, float Time",
                            "float2 Tell", "vs ps"),
-    "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float4 Tint, float Specks, float Glow, float Bright", "", "ps"),
+    "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float Specks, float Glow, float Bright", "", "ps"),
     "jellies_water": (("jellies_water",), "float3 WP, float4 Tint, float Water", "", "ps"),
-    "jellies_grade": (("jellies_grade",), "float4 Scene, float2 Pixel, float Grain", "", "ps"),
+    "jellies_grade": (("jellies_grade",), "float4 Scene, float2 Pixel, float Grain, float4 Tint, " + V4("Hue", "Film", "Pale", "Warm"), "", "ps"),
 }
 
 
@@ -115,12 +117,12 @@ def library(folder: Path):
     # `out` marks what a method writes: a reference here
     shared = re.sub(r"\bout (float\d?) (\w+)", r"\1 &\2", text("jellies_noise", "jellies_move")).replace("Texture2D T", "const Texture2D &T")
     drive = r"""
-struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm; };
+struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm, Hue, Film; };
 struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Focus; float4 Tint; float Bright, Time, Body; };
 extern "C" void place(int n, const float *uv0, const float *uv1, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell, float *mid) {
 	Texture2D P{points, 1232}; SamplerState S; float3 h(home[0], home[1], home[2]);
 	for (int i = 0; i < n; i++) { float3 lp(0.3f * (i % 7), 0.1f * (i % 5), 1.0f), N, M; float4 T;
-		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), row, old, P, S, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Lamp, k->Depth, N, T, M) + lp + h;
+		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), row, old, P, S, e->Body, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Lamp, k->Depth, N, T, M) + lp + h;
 		memcpy(at + 3 * i, &o, 12); memcpy(nrm + 3 * i, &N, 12); memcpy(tell + 4 * i, &T, 16); memcpy(mid + 3 * i, &M, 12); }
 }
 extern "C" void specks(int n, const float *uv0, const float *uv1, const float *points, const Look *k, const View *e, float *at, float *tell) {
@@ -149,16 +151,16 @@ extern "C" long draw(int what, int nt, const int *tri, const float *V, const Loo
 				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; } }
 			if (v[0] < 0) continue;                                              // the engine's camera draws from the glass on
 			Asked = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
-			if (what == 0) { o = jellies_light(P, e->Eye, N, float4(v[6], v[7], v[8], v[9]), float3(v[14], v[15], v[16]), a, b, front, e->Tint, e->Body, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Pale, k->Warm);
+			if (what == 0) { o = jellies_light(P, e->Eye, N, float4(v[6], v[7], v[8], v[9]), float3(v[14], v[15], v[16]), a, b, front, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Film);
 				if (b.x < 1.5f) { back[0]++; back[1] += dot(N, e->Eye - P) * front < 0; } }
-			else o = jellies_speck_light(a, float2(v[6], v[7]), e->Tint, 1, 1, e->Bright);
+			else o = jellies_speck_light(a, float2(v[6], v[7]), 1, 1, e->Bright);
 			float *p = img + 3 * ((size_t)y * e->w + x); p[0] += o.x; p[1] += o.y; p[2] += o.z; painted++; } }
 	return painted;
 }
 extern "C" void water(const View *e, float wall, float *img) { for (int y = 0; y < e->h; y++) for (int x = 0; x < e->w; x++) { float d = wall - e->Eye.x;
 	float3 c = jellies_water(float3(wall, e->Eye.y + (x + 0.5f - e->cx) * d / e->f, e->Eye.z - (y + 0.5f - e->cy) * d / e->f), e->Tint, 1); float *p = img + 3 * ((size_t)y * e->w + x); p[0] += c.x; p[1] += c.y; p[2] += c.z; } }
-extern "C" void grade(int w, int h, float grain, float *img) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float *p = img + 3 * ((size_t)y * w + x);
-	float3 c = jellies_grade(float4(p[0], p[1], p[2], 1), float2(x + 0.5f, y + 0.5f), grain); p[0] = c.x; p[1] = c.y; p[2] = c.z; } }
+extern "C" void grade(int w, int h, float grain, const Look *k, const View *e, float *img) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float *p = img + 3 * ((size_t)y * w + x);
+	float3 c = jellies_grade(float4(p[0], p[1], p[2], 1), float2(x + 0.5f, y + 0.5f), grain, e->Tint, k->Hue, k->Film, k->Pale, k->Warm); p[0] = c.x; p[1] = c.y; p[2] = c.z; } }
 """
     body = SHIM + shared + "".join(fn(n) for n in NODES) + drive
     so = folder / f"jellies-{hashlib.sha1(body.encode()).hexdigest()[:12]}.so"        # compiled again only when a shader has changed
@@ -378,7 +380,9 @@ def picture(folder, a) -> bool:
     if ss == 2:
         img = img.reshape(size[1], 2, size[0], 2, 3).mean((1, 3))
     img = f32(img)
-    lib.grade(size[0], size[1], ctypes.c_float(ex.SCENE["Grain"]), ptr(img))
+    if a.sums:                                           # what the sheets add up to, before the grade: lit, depth, warm
+        np.save(a.sums, img)
+    lib.grade(size[0], size[1], ctypes.c_float(ex.SCENE["Grain"]), ptr(K), ptr(E), ptr(img))
     s, b = size[1] / 960, ex.SCENE["Bloom"]
     img = img * (1 - b) + b * sum(gaussian_filter(img, (r * s, r * s, 0)) for r in (6, 25)) / 2
     v = np.where(img <= .0031308, img * 12.92, 1.055 * np.maximum(img, 1e-9) ** (1 / 2.4) - .055)
@@ -403,6 +407,7 @@ def main() -> int:
     ap.add_argument("--tint")
     ap.add_argument("--body", type=float, default=1.0, help="MPC_Jellies.Body: 2.2 is the service's day")
     ap.add_argument("--ss", type=int, default=0, help="drawn this many times larger each way and averaged (default 2, or 1 for a 4K picture)")
+    ap.add_argument("--sums", default="", metavar="FILE.npy", help="picture: keep what the sheets add up to before the grade (lit, depth, warm)")
     ap.add_argument("--set", action="append", default=[], metavar="VECTOR=a,b,c,d", help="another value for one of LOOK's vectors")
     a = ap.parse_args()
     what, good = a.what or ["move", "compile"], True

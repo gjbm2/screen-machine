@@ -15,13 +15,19 @@ Each prints "ok" or "FAILED" with its name, and the whole ends with an error if 
 
 It never starts or stops the session. Into the project go the jellies' script and shaders and the shared modules they stand on, nothing else, and the reef's
 level is opened again at the end, whatever happens. The same picture without Unreal: jellies_shader_check picture --world 40.
+
+--draft FOLDER: an experiment that must not stand in the shared tree. Files of that folder with the names of the scene's own (jellies_*.hlsl, aq_jellies.py)
+go into the project in place of the tree's for this one command, and the tree's go back at its end. What was built from them (materials, the still's level)
+stays in the project until it is built again without --draft: always end on that.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import struct
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -73,6 +79,22 @@ def points(a) -> bool:
     return many > 0 and specks > 0 and bool(np.isfinite(wide).all())
 
 
+def drafted(folder: str, files: list, project) -> None:
+    """The draft's files over the tree's, in the project only."""
+    from aquarium.tools.common import AQ
+    d = Path(folder)
+    if not d.is_dir():
+        raise SystemExit(f"FAILED: --draft {folder}: no such folder")
+    took = []
+    for f in files:
+        if (d / f.name).is_file():
+            shutil.copyfile(d / f.name, project / f.relative_to(AQ / "unreal"))
+            took.append(f.name)
+    if not took:
+        raise SystemExit(f"FAILED: --draft {folder}: none of the scene's files is in it ({', '.join(f.name for f in files)})")
+    print(f"from the draft {d.name}: {', '.join(took)}", flush=True)
+
+
 def said(step: str, good: bool) -> None:
     print(f"{step}: {'ok' if good else 'FAILED'}", flush=True)
     if not good:
@@ -98,7 +120,7 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--moment", default="", metavar="FILE.npz", help="points: a moment kept from the page, in front of --screen, instead of the world's")
     ap.add_argument("--only", default="", help="materials: which of moon,specks,water,grade")
-    ap.add_argument("--no-velocity", action="store_true", help="materials: do not tell the upscaler how the animals and the specks moved")
+    ap.add_argument("--velocity", action="store_true", help="materials: with the second pass that tells an upscaler how the animals and the specks moved and puts them in the scene's depth (off since 1 Jan: the TVs' picture is the same without it, and 1.4 ms cheaper on the P4000)")
     ap.add_argument("--screen", default="south-screen")
     ap.add_argument("--scalar", action="append", default=[], metavar="NAME=N", help="level: another number for the still's jelly, such as Side=-1")
     ap.add_argument("--vector", action="append", default=[], metavar="NAME=A,B,C,D", help="level: another value of a vector of its look (jellies.json)")
@@ -108,6 +130,7 @@ def main(argv=None) -> None:
     ap.add_argument("--as-live", action="store_true", help="still: with the service's own settings, at half the width and height")
     ap.add_argument("--cvar", action="append", default=[], metavar="NAME=N")
     ap.add_argument("--timeout", type=int, default=600, help="seconds for the picture itself")
+    ap.add_argument("--draft", default="", metavar="FOLDER", help="files of this folder in place of the tree's own, in the project and for this command only")
     a = ap.parse_args(argv)
     steps, (w, h) = a.steps.split(","), (int(x) for x in a.size.split("x"))
     if bad := [s for s in steps if s not in STEPS]:
@@ -127,11 +150,13 @@ def main(argv=None) -> None:
         if ss.ADAPTER not in f.read(20000):
             raise SystemExit("FAILED: this session was not started on the build card (--adapter 1): nothing done")
     ss.copy(files, ur.proj_dir())
+    if a.draft:
+        drafted(a.draft, files, ur.proj_dir())
     # a shared module may be an old one, or never have been loaded in this session: all of them again, in the order they need
     load = f"import importlib, sys\nfor m in {mods!r}: sys.modules.pop(m, None)\nimportlib.invalidate_caches()\nimport {', '.join(mods)}\n"
     run = lambda text: us.session(load + "aq_jellies." + text)                                              # noqa: E731
     only = [x for x in a.only.split(",") if x]
-    calls = {"bring": "bring()", "materials": f"materials({only!r}, {not a.no_velocity})", "level": f"level({a.screen!r}, True, {scalars!r}, {vectors!r})"}
+    calls = {"bring": "bring()", "materials": f"materials({only!r}, {a.velocity})", "level": f"level({a.screen!r}, True, {scalars!r}, {vectors!r})"}
     try:
         for s, text in calls.items():
             if s in steps:
@@ -155,6 +180,8 @@ def main(argv=None) -> None:
             said("live", run(f"live({need!r}, {a.screen!r})"))
     finally:
         run("leave()")
+        if a.draft:
+            ss.copy(files, ur.proj_dir())                                                                   # the tree's own again
 
 
 if __name__ == "__main__":

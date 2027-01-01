@@ -1,21 +1,25 @@
-// What one sheet of a moon jelly adds at one point: optical depth, in colour. How much glowing stuff the line of sight crosses here, never finished
-// light: the sheets of all animals add up in any order, and the grade turns the sum into light once, 1 - exp(-1.25 x sum) (jellies_grade.hlsl). So
-// a pile of sheets pales towards white and never burns flat, and a sheet seen edge on, which the sight crosses for longer, is a bright line.
-// (Greg James' thick volumes, 2003; Pelagic's JellyTissue: research_notes/Aquarium views/jellies-render-prior-art.md, 3a and "Take these".)
-// Three stuffs: the gel, which scatters the lamp's colour thinned with white; tissue (skin, canals, margin, hairs, arms), paler; the gonads, warm.
+// What one sheet of a moon jelly adds at one point: three sums, never a colour and never finished light. The sheets of all animals add up in any
+// order, and the grade resolves the sums once a pixel (jellies_grade.hlsl):
+//   green  depth: how much stuff the line of sight crosses here: tissue and gonads, and a share of the gel (Film.w: gel is nearly water, it glows
+//                 through its whole thickness and hides little; its sum is signed, see below). Geometry only: no light in it.
+//   red    lit:   the gel's and the tissue's depth times the light that reaches them: the lamp, the water and the day (Tell.x), the side turned to the lamp.
+//   blue   warm:  the same for the gonads, which glow in a colour of their own.
+// So what is dense is opaque, and as bright as the light that reaches it and no brighter: a far animal's lines dim with its body, and a pile of
+// sheets stops at the tissue's own light. (Until the realism pass, 1 Jan, the light multiplied the depth: a far animal kept bright lines over a
+// faded body.) A sheet seen edge on, which the sight crosses for longer, is still a line.
+// (Greg James' thick volumes, 2003; Pelagic's JellyTissue: research_notes/Aquarium views/jellies-render-prior-art.md, 3a and "Take these"; the sums:
+// aquarium/handover/wip/jellies/look3-gel.md, 2.1.)
 // Inputs: N, Tell, Lit (jellies_place), UV0, UV1, WP, Eye, Px (the tangent of half a pixel), Front (1 where the outside faces the eye, else -1),
-// Tint Body Glow (MPC_Jellies), and the material's vectors (jellies_export.py, LOOK). Needs jellies_noise.
+// Glow (MPC_Jellies), and the material's vectors (jellies_export.py, LOOK). Needs jellies_noise. No colour here: the lamp's is the grade's.
 // Every fine line is smoothed over the pixel it falls in (its share of the pixel, exactly, for a box): crisp close by, its mean far off, no crawl.
 // fwidth is asked of UV0.x and then UV0.y and of nothing else: jellies_shader_check knows no more.
 NOISE k;
 k.own = Tell.y;
 int part = int(UV1.x + 0.5);
 float3 to = WP - Eye, n = normalize(N);
-float D = length(to), c = abs(dot(n, to * (1.0 / D))), lit = 0.85 + 0.3 * Lit.z / max(length(N), 0.0001);                   // a sheet turned to the lamp takes more of it
+float D = length(to), c = abs(dot(n, to * (1.0 / D))), lit = 0.85 + 0.3 * Lit.z / max(length(N), 0.0001);                   // light: a sheet turned to the lamp takes more of it
 float fx = fwidth(UV0.x), fy = fwidth(UV0.y), soft_ = saturate((WP.x * 0.01 - Depth.y) / Depth.z);
-float top = max(Tint.r, max(Tint.g, Tint.b));
-float3 lamp = max(Tint.rgb * (1.0 / max(top, 0.0001)), 0.004);                                   // the lamp's hue at full strength; its powers below are that hue, paler
-float G = 0.0, S = 0.0, O = 0.0;                                                                   // depth of gel, of tissue, of gonad
+float G = 0.0, S = 0.0, O = 0.0, GL = 0.0;                                                         // depth of gel, of tissue, of gonad; the gel's depth times its own light
 if (part <= 1) {
 	float r = UV0.x, turn = UV0.y, t = turn * 6.2831853, px = 2.0 * D * Px / Tell.w;               // px: a pixel here, in radii, were the sheet square to the eye
 	float fr = fx + 0.012 * soft_, ft = fy * 6.2831853 * max(r, 0.02) + 0.012 * soft_;             // a pixel as it lies on the sheet, in radii: outward, and round
@@ -54,17 +58,21 @@ if (part <= 1) {
 		float tube = saturate(0.5 - dg / max(fg, 0.00001)), mid = saturate(-dg / rb);
 		O = Power.w * (tube * (1.0 - 0.45 * mid * mid) + 0.035 * (1.0 - smoothstep(ra - rb - 0.03, ra - rb, gl))) / sqrt(c * c + 0.35);
 	}
-	S *= body * lit;
-	O *= body * lit;
+	S *= body;
+	O *= body;
 	// The gel between the two sheets glows through its whole thickness: every sheet adds or takes away its own distance, and what is left over all of
 	// them is the way through: long along the silhouette of the dome, short across its face. (Gel.w 0: for an engine that will not take light away,
 	// the same for a shell of even bend, from the skin alone.) It glows more on the lamp's side: evenly more from one side of the animal to the
 	// other, which still adds up exactly along the line of sight.
 	float x = (D - Tell.z) / Tell.w, here = Lit.x, along = Lit.y / D;
-	if (Gel.w > 0.5) G = Front * (part == 0 ? -1.0 : 1.0) * clamp(x * (1.0 + Gel.z * (here - 0.5 * x * along)), -2.0, 2.0) * Gel.y;
-	else if (part == 0) {
+	if (Gel.w > 0.5) {
+		float side = Front * (part == 0 ? -1.0 : 1.0) * Gel.y;
+		G = side * clamp(x, -2.0, 2.0);
+		GL = side * clamp(x * (1.0 + Gel.z * (here - 0.5 * x * along)), -2.0, 2.0);
+	} else if (part == 0) {
 		float h = Gel.x * pow(max(1.0 - r * r, 0.0), 0.75), b = 1.1 * c;
-		G = Gel.y * (1.0 + Gel.z * here) * (b - sqrt(max(b * b - 2.2 * h + h * h, 0.0)));
+		G = Gel.y * (b - sqrt(max(b * b - 2.2 * h + h * h, 0.0)));
+		GL = G * (1.0 + Gel.z * here);
 	}
 } else if (part == 3) {
 	// A mouth arm: one whole ribbon to its tip, nearly clear where it is flat to the eye. Its folds show by themselves, because a sheet seen edge on
@@ -73,12 +81,14 @@ if (part <= 1) {
 	float wh = 0.055, dh = abs(q - (1.0 - 0.5 * wh)), hem = clamp(0.5 * (wh + fq) - dh, 0.0, min(wh, fq)) / max(fq, 0.00001);
 	float flat_ = 0.024 * (1.0 + 1.2 * exp(-y * y / 0.010) + 0.5 * smoothstep(0.40, 1.0, q));
 	S = Arm.z * flat_ / sqrt(c * c + max(0.006, 2.0 * px)) + Arm.w * 0.11 * hem * smoothstep(0.06, 0.36, s) / sqrt(c * c + 0.03);   // no hem where the four are gathered at the mouth
-	S *= smoothstep(0.0, 0.07, s) * (1.0 - 0.35 * s) * (0.85 + 0.3 * abs(Lit.z) / max(length(N), 0.0001));
+	S *= smoothstep(0.0, 0.07, s) * (1.0 - 0.35 * s);
+	lit = 0.85 + 0.3 * abs(Lit.z) / max(length(N), 0.0001);
 	S *= min(1.0, 0.25 / max(fq, 0.001));                                                          // a sheet seen so edge on that a few pixels hold all its width
 } else if (part == 5) {
 	// The fringe: hairs drawn in a curtain that hangs from the margin, two lots that drift across each other, each hair with its own length and
 	// light. A hair is as wide as a hair: where that is less than a pixel it is as much dimmer, and where a pixel holds several it shows their mean.
 	float al = UV0.x, turn = UV0.y, H = 0.0;
+	lit = 1.0;
 	for (int q = 0; q < 2; q++) {
 		float many = 0.5 * Thread.y, drift = (k.bumps(turn * 19.0 + q * 5.0, al * 1.7 + k.own + q * 3.0, 19.0) - 0.5) * al * (1.6 + 1.2 * q);
 		float x = turn * many + 0.5 * q + drift, i = floor(x), id = i - many * floor(i / many) + q * 211.0;
@@ -90,7 +100,9 @@ if (part <= 1) {
 	S = Thread.w * H * smoothstep(0.0, 0.03, al) * (1.0 - 0.5 * al) / sqrt(c * c + 0.04);
 } else {
 	float v = (part == 4 ? UV0.x : UV0.y) * 2.0 - 1.0;                                             // a ribbon turned to the eye: the margin's line, or a thread
+	lit = 1.0;
 	S = Tell.w * max(1.0 - 4.0 * v * v, 0.0);
 }
-float3 colour = pow(lamp, Pale.x) * G + pow(lamp, Pale.y) * S + Warm.rgb * pow(lamp, Pale.z) * O;
-return colour * (Tell.x * pow(max(Body, 0.0001), Lamp.z) * Glow * Depth.w);
+// The light that reaches this animal here: the lamp, the water between and the day's boost (Tell.x: jellies_place), the scene's fade, and how bright it all is.
+float E = Tell.x * Glow * Depth.w;
+return float3((GL + S * lit) * E, Film.w * G + S + O, O * lit * E);

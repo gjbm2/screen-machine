@@ -5,8 +5,9 @@
 // measured here: along L from the centre in bell radii, along L from the eye (cm), and the outward normal along L.
 // The lamp is a bar of black light above the water along the top front of the tank (aquarium/handover/jellies.md, "The lamp"). The world works out
 // the light at each animal's middle, x 40 (texel 7 w), and how fast it grows and which way, d ln(light) / d metre x 10 (texels 8-10 w). Lamp.x: how
-// much of that growth is drawn across one animal. Lamp.y: the power all of it is raised to, so that the animal under the lamp and the one at the
-// back of the bottom (7 to 1 in the world) are some 3 to 1 in the picture: both keep their tones.
+// much of that growth is drawn across one animal. Lamp.y: the power all of it is raised to (1: as the lamp falls, 7 to 1 in the world between the
+// animal under the bar and the one at the back of the bottom). Lamp.z: the power of the day's boost. Lamp.w: the most light one animal takes.
+// Body: MPC_Jellies.
 JELLY j;
 j.row = int(Row + Old + 0.5);
 j.gel = Gel; j.fold = Fold; j.thread = Thread;
@@ -80,5 +81,9 @@ float3 grow = float3(j.at(Points, 8).w, j.at(Points, 9).w, j.at(Points, 10).w) *
 shine = shine > 0.0 ? shine * 0.025 : 0.8;
 if (part >= 2) rise = clamp(Lamp.x * dot(grow, at) * 0.01, -1.0, 1.0);                         // arms and threads; the bell's sheets keep its middle's, or its gel would not add up
 Lit = float3(dot(at, L) / j.rad, dot(home + at - Eye, L), dot(n, L));
-Tell = float4(j.light * pow(max(shine * exp(rise) * exp(-Depth.x * max(home.x * 0.01, 0.0)), 0.0001), Lamp.y), j.seed, length(eye), gain);
+// The lamp and the water between, then the day's boost (Body: the service raises it in a bright room), and then a soft ceiling, Lamp.w: an animal
+// right under the bar, or any near one by day, would otherwise have its whole body past white, and on the TVs past the HDR knee, which is for lines.
+// Below about half of Lamp.w nothing changes; the dim animals take the day in full.
+float reach = pow(max(shine * exp(rise) * exp(-Depth.x * max(home.x * 0.01, 0.0)), 0.0001), Lamp.y) * pow(max(Body, 0.0001), Lamp.z), over = reach / max(Lamp.w, 0.0001);
+Tell = float4(j.light * reach / sqrt(sqrt(1.0 + over * over * over * over)), j.seed, length(eye), gain);
 return at - LP;

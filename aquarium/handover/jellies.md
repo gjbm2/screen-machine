@@ -32,7 +32,7 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 
 The owner sent one picture (`C:\Users\Greg\sm-aquarium\review\jelly-target.png`; his, never in git) and said: "compare this image with the version we are
 rendering. needs a LOT of work to improve what we have", and "there must be good prior art for this too we can learn from". First pass: materials, shaders and
-a finer mesh on today's points. **Built in the build project, not published, not committed.** The world, the scene file, `glow.py` and the exhibit record
+a finer mesh on today's points. **Built in the build project, not published, not committed** (since then: live from 17:52, committed as 3c719c266). The world, the scene file, `glow.py` and the exhibit record
 are untouched, so nothing is staged under `wip/jellies/next/`. The three notes it was built from: `research_notes/Aquarium views/jellies-render-prior-art.md`
 (its "Take these" list), `research_notes/Aquarium views/jellies-anatomy-look.md`, `aquarium/handover/wip/jellies/look2-diagnosis.md`.
 
@@ -92,6 +92,81 @@ it); nothing points to it being worse.
 - Gonads are flat drawn bands; the picture's are frilled double loops (A). No rhopalia at the margin (A).
 - Fringe: an even comb; the picture's hairs curl and vary more. Fine at life size, regular when near (A).
 - `r.AntiAliasingMethod` and the day's look were not tried on a TV; the 4060's cost and HDR on a TV are not measured.
+
+**Realism pass, stage 0 (1 Jan, 19:55): the experiments that decide, and a first step.** The owner on the first pass, live: "still doesn't look very
+realistic -- too synthetic. again, MUCH more sophistication is required here". The plan is `wip/jellies/look3-plan.md`; its stage 0 now holds what each of
+the six experiments said, and a dated line in every later stage they decide. **In the tree and the build project (they match); not published, not committed.**
+Nothing is staged under `wip/jellies/next/`: the world, the scene file, `glow.py` and the exhibit record are untouched.
+- **What changed, and why.** Three numbers of `LOOK` (`jellies_export.py`) and one switch. `Pale` 0.32, 0.10 to 0.80, 0.35: the gel and the lines take the
+  lamp's hue, because the first pass was grey at every brightness (middle saturation 0.15; photographs 0.45 to 1.0, the owner's picture 0.50) and that grey,
+  with the lines, is the X-ray. `Lamp.y` 0.5 to 1.0: the light falls as the lamp and the water make it fall, so the tank has a front and a back (brightest
+  animal to dimmest 4.4 to 1 in the still, was 2.1). `Depth.w` 1.0 to 1.2, which keeps the brightest animal and the nearest body where they were. And the
+  second pass that told an upscaler how the sheets moved is off (`materials()` in `aq_jellies.py`): the TVs smooth within each frame and never used it.
+- **What I saw.** Stills of both TVs' views as the TVs smooth them, beside the first pass in five 1:1 crops and beside the owner's picture; the real engine
+  with both views at 4K (south SDR, north HDR), four frames of it at 1:1, and the processor's picture at two other moments, by day, and at both ends of the
+  lamp's drift. The animals are the lamp's blue where thin and near white where dense, the peach gonads stand against it, and the far ones sink into the
+  dark: an animal under a lamp, not an X-ray (middle saturation 0.42). Moving, hairs, frills and rim are as steady as before. Without the velocity pass the
+  still is the same to the last pixel. In HDR a body is dimmer (middle 20 nits, was 30: blue carries little brightness) and the lines hotter (over 200 nits:
+  0.7 to 1.2 % of the lit pixels, was 0.3 to 0.8 %; nine tenths of it lines, the largest patch some 38 px square).
+- **What still reads as drawn, beside his picture:** everything but colour and depth. The bell is one flat tint inside a wire outline, with no thickness,
+  no lit side and no clear rim band; rim and canals are drawn strokes of one weight, and a far animal keeps bright lines over a faded body; gonads are
+  flat peach bands with a hard edge; arms are flat ribbons with a zigzag hem; the fringe is a comb; the animals are copies of each other; everything is
+  equally sharp. Colour is still set a sheet at a time, so it pales with brightness and not with density (dim third 0.45, bright tenth 0.30; the
+  carrier's draft 0.53 and 0.16): stage 1's resolve does that properly and replaces these numbers.
+- **Nobody has looked at:** a TV; the 4060's view or its cost; the day and the lamp's ends in Unreal (processor only). **At the blue-green end the animals
+  are turquoise** (saturation 0.53) and the gonads lose their peach: the drift takes over an hour end to end, but it is now the strongest colour change in
+  the scene, and it is the first thing for the owner's eye.
+- **Cost, the north view on the P4000 as the service opens it** (3840 x 2160, 0.77, HDR; 20 s after 30 s; first pass and stage 0 alternated, three pairs,
+  19:44 to 19:51): first pass 13.6, 13.5, 13.9 ms; stage 0 **12.3, 12.4, 12.3 ms**; 60 a second, no gaps (one in the first pass's third run), 1,025 MB.
+  The 1.3 ms is the velocity pass. Pictures and the clip: `C:\Users\Greg\sm-aquarium\renders\check_jellies_r0\` (`r0_north_2560.jpg`,
+  `r0_south_2560.jpg`, `north_today_vs_r0_*.png`, `target_beside_r0_*.png`, `r0_south_engine_14s_1080.mp4`).
+- **To publish:** `Content/Aquarium/Jellies` of the build project (built 19:42 from the tree: `jellies_export spec`, then `jellies_still --steps materials`,
+  `level,still`, `live`). For the lead, the one line a builder cannot measure: the south view's rate and the 4060's memory before and after.
+- **Left:** stages 1 to 7 of the plan. Stage 1 starts from the carrier's drafts in `check_jellies_r0\drafts\` (road A: the three sums reach the grade
+  unmixed, at no cost), and must mend one thing the plan did not foresee: two roll-offs in a row take the HDR highlights away.
+
+**Realism pass, stage 1 (1 Jan, 22:10): one resolve, colour by density, the lamp in full.** The plan's stage 1, and where the pictures said otherwise I left
+it (all of that is in the plan file, under stage 1, with the reason for each). **In the tree and the build project (they match); not published, not
+committed.** Nothing is staged under `wip/jellies/next/`: the world, the scene file, `glow.py` and the exhibit record are untouched.
+- **What changed, and why.** The sheets no longer add colour. They add three sums (`jellies_light.hlsl`: the light of gel and tissue, the depth of stuff
+  in the way, the gonads' light) and `jellies_grade.hlsl` turns them into light once a pixel: a pile is as opaque as its depth says and as bright as the
+  mean light in it, and its colour comes from how dense it is. Thin is the lamp's hue, dense is near white, and between them it pales as a camera's picture
+  of a coloured light does: each colour by its own power, so blue goes through azure to white. (Mixed with white, as I first built it, the gel was
+  lavender, a tint laid on the animal.) Dimming now acts on light alone, so a far animal's lines dim with its body. The camera's curve is straight up to a
+  shoulder (two soft curves in a row left nothing for HDR: stage 0). The light falls as the lamp makes it fall (`Lamp.y` 1), with a soft ceiling on what
+  one animal takes (`Lamp.w`, in `jellies_place.hlsl`) and the day's boost under that ceiling: without it the bodies right under the bar, and all the
+  near ones by day, were white patches. The lamp's colour is taken half-way between as sent and stretched to full, and no purer than the scene's blue.
+  The specks add light and a little depth of their own, so a glint is still paler. Numbers: `LOOK` `Hue`, `Film` (new), `Lamp.w`, `Depth.w` 0.75,
+  `Warm`; `SCENE` `Speck` 0.62. `jellies_shader_check` knows the new inputs and has `--sums` (the three sums before the grade, to try its numbers on).
+- **What I saw.** Stills of both TVs' views from the tree, whole beside stage 0 and in five 1:1 crops, and beside the owner's picture; the engine's own
+  recording of the north view in HDR and of the south view (14 s), three frames in a row of it at 1:1; the processor's picture by day and at both ends
+  of the lamp. The animals are the lamp's azure where thin, with pale limbs, white canals and rims, and blue arms that belong to the same light; a pile
+  of dim animals stays blue. Middle saturation 0.63 (stage 0: 0.42; the plan asked 0.45 to 0.7); inside the nearest side-on animal it runs from 0.38 to
+  0.72 (was 0.32 to 0.42): one animal now spans pale to blue. Brightest body to dimmest 10 to 1; codes as before (88/133/208/241); water black (1).
+  In HDR, from the engine's recording: a body's middle 16 nits (20), the 99th hundredth 185 (205), the brightest point 565 (790), over 200 nits 0.8 % of
+  the lit pixels (1.05 %), and one patch over 300 nits of 880 px, where the limbs of two overlapping domes cross under the lamp (stage 0: 470 px). Three frames in a row hold their colour where sheets
+  cross; one-frame colour blips are 0.11 % of the lit pixels (stage 0: 0.05 %), all at fine pale lines over the blue.
+- **Two builds I threw away, so nobody repeats them.** Paling held back fully in dim light ("a far animal blue all through"): sharp far animals became
+  flat blue discs, worse than stage 0. And exposure judged by luminance: the TVs' HDR pass opens a pixel by its BRIGHTEST colour (`SMHdr.usf`), a blue
+  body's blue runs far ahead of its luminance, and whole dome limbs stood at 350 nits in the recording. The rule and a script that reckons it from a
+  still are in the plan, section 2.
+- **What still reads as drawn, beside his picture:** nearly everything the later stages are for. The dome is an even blue film inside an outline: no
+  thickness, no clear band, no lit side (most of its depth is the two skins, not the gel). Canals and rim are scribed lines of one weight. Gonads are
+  flat rings with a hard edge, cream on a bright animal and brown on a dim one, less peach than in stage 0. Arms are flat ribbons with a zigzag hem,
+  and now a deeper blue than the bell. The fringe is a comb. The animals are copies. Everything is equally sharp. His animal is near white in blue
+  water; ours carries the colour itself, because our water is black.
+- **Nobody has looked at:** a TV, in SDR or HDR; the clip moving (I looked at frames); the 4060's view or its cost; the day and the lamp's ends in
+  Unreal (processor only). **For the owner's eye first: the ends of the lamp's drift.** The animals are teal at the blue-green end and lilac at the violet
+  end, each as saturated as the blue (0.62, 0.50). The drift takes over an hour, but these are now whole-animal colours.
+- **Cost, the north view on the P4000 as the service opens it** (3840 x 2160, 0.77, HDR; 20 s after 30 s; stage 0 and stage 1 alternated): on the final
+  shaders, five pairs (21:38 to 21:58): stage 0 12.18, 12.19, 12.17, 12.28, 12.28 ms; stage 1 **12.39, 12.24, 12.45, 12.32, 12.47 ms**; 60 a second,
+  1,025 MB; gaps 0 but for one run each (stage 0: 4, stage 1: 1). So 0.15 ms more than stage 0, and about 3.0 ms under the line of 15.5. The south view
+  alone, SDR, in the engine: 11.5 ms, 59 a second, 3 gaps, 871 MB. Pictures, the clip and the scripts: `C:\Users\Greg\sm-aquarium\renders\check_jellies_r1\`
+  (`r1_north_2560.jpg`, `r1_south_2560.jpg`, `north_r0_vs_r1_*.png`, `south_r0_vs_r1_*.png`, `target_beside_r1_*.png`, `r1_south_engine_14s_1080.mp4`,
+  `processor_south_plain_day_bluegreen_violet.png`).
+- **To publish:** `Content/Aquarium/Jellies` of the build project (built 21:51 from the tree: `jellies_export spec`, then `jellies_still --steps
+  materials`, `level,still`, `live`). For the lead, the one line a builder cannot measure: the south view's rate and the 4060's memory before and after.
+- **Left:** stages 2 to 7. The plan has a dated line from this stage in stages 3, 4 and 5.
 
 ## The lamp, the specks, the opening (owner, 27 Dec)
 
