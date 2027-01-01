@@ -9,7 +9,8 @@ What is agreed with the world, the meshes and the plug-in: aquarium/handover/jel
   still(out, w, h)     that level's picture
   leave()              the reef's level again
 
-Everything the animal is made of only adds its light, and hides nothing. The drawing is in the shaders (Shaders/jellies_*.hlsl); its numbers are in jellies.json."""
+Everything the animal is made of only adds, and hides nothing: what it adds is optical depth in colour, and the grade turns the sum into light once
+(jellies_light.hlsl, jellies_grade.hlsl). The drawing is in the shaders (Shaders/jellies_*.hlsl); its numbers are in jellies.json."""
 import os
 
 import unreal
@@ -168,8 +169,8 @@ def moon(velocity=True):
     front = g.custom("front", "return Sign * Side;", {"Sign": g.node("TwoSidedSign"), "Side": g.scalar("Side", 1.0)}, 1)
     light = g.custom("jelly light", S.code("jellies_noise", "jellies_light"),
                      {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Lit": g.vertex(move, "Lit"),
-                      "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, **{n: g.mpc(n) for n in ("Tint", "Body", "Glow")},
-                      **{n: k[n] for n in ("Gel", "Fold", "Arm", "Rim", "Power", "Depth")}}, 3)
+                      "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, **{n: g.mpc(n) for n in ("Tint", "Body", "Glow")}, "Px": ins["Px"],
+                      **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm")}}, 3)
     g.outputs(light, EMISSIVE_COLOR="")
     return g.done()
 

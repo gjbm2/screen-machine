@@ -3,7 +3,8 @@ the engine gets them, and drawn through a true pane at the room's scale; and eve
 engine gives a Custom node. No Unreal, no graphics card.
 
     python -m aquarium.tools.jellies_shader_check [move] [compile] [picture] [--out FILE.png] [--size 1920x1080] [--moment FILE.npz | --world SECONDS]
-                [--screen south-screen] [--page-eye] [--near ANIMAL [--share 0.6]] [--level 0] [--tint R,G,B] [--set Thread=.003,.8,.4,.5 ...]
+                [--screen south-screen] [--page-eye] [--near ANIMAL [--share 0.6]] [--level 0] [--fresh] [--tint R,G,B] [--body 2.2] [--ss 1]
+                [--set Thread=.0026,380,.8,.16 ...]
 
 A moment is a frame saved from the live page (points, places and its lamp's colour); --world takes the scene's own world after so many seconds.
 --page-eye looks from where the page's eye stands, to lay beside its picture of the same moment; --near fills the picture with one animal.
@@ -84,14 +85,15 @@ struct Texture2D { const float *p; int w; float4 Load(int3 i) const { const floa
 
 TEX = lambda n: f"Texture2D {n}, SamplerState {n}Sampler"      # noqa: E731
 V4 = lambda *n: ", ".join(f"float4 {x}" for x in n)             # noqa: E731
-VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth")
+VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm")
 # the Custom nodes, as aq_jellies.py is to wire them: files, inputs, outputs, and which programs they run in
 NODES = {
     "jellies_place": (("jellies_noise", "jellies_move", "jellies_place"),
                       f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth"),
                       "float3 Nrm, float4 Tell, float3 Lit", "vs ps"),
     "jellies_light": (("jellies_noise", "jellies_light"),
-                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Lit, float2 UV0, float2 UV1, float Front, float4 Tint, float Body, float Glow, " + V4("Gel", "Fold", "Arm", "Rim", "Power", "Depth"), "", "ps"),
+                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Lit, float2 UV0, float2 UV1, float Front, float4 Tint, float Body, float Glow, float Px, "
+                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm"), "", "ps"),
     "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far, float Focus, float Time",
                            "float2 Tell", "vs ps"),
     "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float4 Tint, float Specks, float Glow, float Bright", "", "ps"),
@@ -113,8 +115,8 @@ def library(folder: Path):
     # `out` marks what a method writes: a reference here
     shared = re.sub(r"\bout (float\d?) (\w+)", r"\1 &\2", text("jellies_noise", "jellies_move")).replace("Texture2D T", "const Texture2D &T")
     drive = r"""
-struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth; };
-struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Focus; float4 Tint; float Bright, Time; };
+struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm; };
+struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Focus; float4 Tint; float Bright, Time, Body; };
 extern "C" void place(int n, const float *uv0, const float *uv1, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell, float *mid) {
 	Texture2D P{points, 1232}; SamplerState S; float3 h(home[0], home[1], home[2]);
 	for (int i = 0; i < n; i++) { float3 lp(0.3f * (i % 7), 0.1f * (i % 5), 1.0f), N, M; float4 T;
@@ -147,7 +149,7 @@ extern "C" long draw(int what, int nt, const int *tri, const float *V, const Loo
 				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; } }
 			if (v[0] < 0) continue;                                              // the engine's camera draws from the glass on
 			Asked = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
-			if (what == 0) { o = jellies_light(P, e->Eye, N, float4(v[6], v[7], v[8], v[9]), float3(v[14], v[15], v[16]), a, b, front, e->Tint, 1, 1, k->Gel, k->Fold, k->Arm, k->Rim, k->Power, k->Depth);
+			if (what == 0) { o = jellies_light(P, e->Eye, N, float4(v[6], v[7], v[8], v[9]), float3(v[14], v[15], v[16]), a, b, front, e->Tint, e->Body, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Pale, k->Warm);
 				if (b.x < 1.5f) { back[0]++; back[1] += dot(N, e->Eye - P) * front < 0; } }
 			else o = jellies_speck_light(a, float2(v[6], v[7]), e->Tint, 1, 1, e->Bright);
 			float *p = img + 3 * ((size_t)y * e->w + x); p[0] += o.x; p[1] += o.y; p[2] += o.z; painted++; } }
@@ -226,8 +228,10 @@ def look(change=()):
     return f32(np.concatenate([k[n] for n in VECTORS]))
 
 
-def view(eye, f, size, centre, tint=None, t=0.0):
-    v = np.zeros(16, np.float32)
+def view(eye, f, size, centre, tint=None, t=0.0, body=1.0):
+    """body: MPC_Jellies.Body, which the service raises by day (service/glow.py, DAY)."""
+    v = np.zeros(17, np.float32)
+    v[16] = body
     v[:4] = *eye, 0.5 / f
     v[4:6] = np.array(size, np.int32).view(np.float32)
     v[6:10] = f, *centre, ex.SCENE["Focus"]
@@ -253,7 +257,7 @@ def move(folder, a) -> bool:
     points, homes, _, _ = from_moment(a.moment, np.zeros(3))
     E = view((-150, 0, -6.5), 1745.0, (1920, 1080), (960, 540))
     E[3] = 1e-9                                                                          # no thread is widened to a pixel
-    plain, full = look(["Fold=0,0,0,40", "Thread=.003,0,0,.36"]), look()
+    plain, full = look(["Fold=0,0,0,200", "Thread=.003,380,.8,.16"]), look()
     m, q = (g.ravel() for g in np.meshgrid(np.arange(32), np.arange(10), indexing="ij"))
     worst = dict.fromkeys(("points", "skin", "root", "tilt under", "tilt skin", "tilt arm", "crown"), 0.0)
     up = 1.0
@@ -274,7 +278,7 @@ def move(folder, a) -> bool:
         r = np.random.default_rng(i)
         for name, part, lo, hi in (("tilt under", 1, .06, .99), ("tilt skin", 0, .06, .95), ("tilt arm", 3, .02, .98)):
             uv = np.c_[r.uniform(lo, hi, 400), r.uniform(.01, .99, 400)]
-            own = np.tile([part, i % 4 if part == 3 else 0], (400, 1))
+            own = np.tile([3.2, i % 4] if part == 3 else [part, 0], (400, 1))                   # an arm of 200 steps: with all its frills
             d = 2e-3
             g = [place(lib, uv + o, own, h, i, points, full, E)[0].astype(float) for o in ((d, 0), (-d, 0), (0, d), (0, -d))]
             z = np.cross(g[2] - g[3], g[0] - g[1]) if part < 3 else np.cross(g[0] - g[1], g[2] - g[3])
@@ -295,7 +299,9 @@ def move(folder, a) -> bool:
 
 
 def compile_all() -> bool:
-    """Every node inside a function of the shape the engine makes for it, through dxc: those that place vertices as a vertex shader too, now and before."""
+    """Every node inside a function of the shape the engine makes for it, through dxc: those that place vertices as a vertex shader too, now and before.
+    At the language level the engine compiles materials with (2018), where a loop's counter belongs to the whole block round the loop: at 2021 a
+    second `q` after `for (int q ...)` passed here and failed in Unreal (1 Jan)."""
     dxc = sorted(Path("/mnt/c/Program Files (x86)/Windows Kits/10/bin").glob("*/x64/dxc.exe"))[-1]
     folder = workspace() / "assets" / "jellies" / "check"                    # dxc is a Windows program
     folder.mkdir(parents=True, exist_ok=True)
@@ -322,7 +328,7 @@ def compile_all() -> bool:
             ent = ", ".join(sig)
             f.write_text(f"{decl}{node}float4 main({ent}) : {sem}\n{{\n{local}  float3 r = {total};\n  return float4(r, 1);\n}}\n")
             o = folder / f"{name}.{st}.dxil"
-            p = subprocess.run([str(dxc), "-T", f"{st}_6_6", "-E", "main", "-HV", "2021", "-Fo", win(folder) + f"\\{o.name}", win(f)], capture_output=True, text=True, errors="replace")
+            p = subprocess.run([str(dxc), "-T", f"{st}_6_6", "-E", "main", "-HV", "2018", "-Fo", win(folder) + f"\\{o.name}", win(f)], capture_output=True, text=True, errors="replace")
             said = (p.stdout + p.stderr).strip()
             good &= p.returncode == 0
             print(f"{name} {st}: {'compiles' if p.returncode == 0 else 'DOES NOT COMPILE'} ({o.stat().st_size if p.returncode == 0 else 0} bytes)" + (f"\n{said[:1500]}" if said else ""))
@@ -335,7 +341,7 @@ def picture(folder, a) -> bool:
     from scipy.ndimage import gaussian_filter
     from aquarium.service import panes as pn
     size = tuple(int(x) for x in a.size.split("x"))
-    ss = 2 if size[0] <= 2600 else 1                     # a 4K picture has pixels enough
+    ss = a.ss or (2 if size[0] <= 2600 else 1)           # a 4K picture has pixels enough. The engine draws each pixel once: --ss 1 to judge crawl and fine lines
     windows = pn.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)
     w = windows[a.screen]
     mid, eye = UE(w["mid"]), UE(w["eye"])
@@ -352,7 +358,7 @@ def picture(folder, a) -> bool:
     if a.tint:
         tint = [float(x) for x in a.tint.split(",")]
     lib, K, big = library(folder), look(a.set), (size[0] * ss, size[1] * ss)
-    E = view(eye, f * ss, big, [x * ss for x in centre], tint, t)
+    E = view(eye, f * ss, big, [x * ss for x in centre], tint, t, a.body)
     E[3] *= ss                                           # what a pixel is, is judged at the picture's own size
     img, t0, back = np.zeros((big[1], big[0], 3), np.float32), time.time(), np.zeros(2, np.int64)
     lib.water(ptr(E), ctypes.c_float(ex.SCENE["Wall"]), ptr(img))
@@ -395,6 +401,8 @@ def main() -> int:
     ap.add_argument("--level", type=int, default=0, help="which of the mesh's levels of detail")
     ap.add_argument("--fresh", action="store_true", help="the mesh as jellies_export would make it now, not the file")
     ap.add_argument("--tint")
+    ap.add_argument("--body", type=float, default=1.0, help="MPC_Jellies.Body: 2.2 is the service's day")
+    ap.add_argument("--ss", type=int, default=0, help="drawn this many times larger each way and averaged (default 2, or 1 for a 4K picture)")
     ap.add_argument("--set", action="append", default=[], metavar="VECTOR=a,b,c,d", help="another value for one of LOOK's vectors")
     a = ap.parse_args()
     what, good = a.what or ["move", "compile"], True

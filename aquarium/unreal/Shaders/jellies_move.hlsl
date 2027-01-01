@@ -71,13 +71,10 @@ struct JELLY {
 	// Point k of strand m; k = 0 is the rim itself.
 	float3 strand(Texture2D T, int m, int k) { m = m & 31; return at(T, k <= 0 ? m * 10 + 9 : 879 + m * 11 + min(k, 11)).xyz; }
 
-	// A thread of the skirt, `turn` (0..1) round the rim, `along` (0..1) its length: between the simulated strands beside it. They gather into locks:
-	// each leans towards the middle of its lock as it goes out, and each lock has its own length.
-	float3 skirt(Texture2D T, float turn, float along, float r1, out float3 way) {
-		float x = turn * 32.0, c = turn * 28.0 + 0.35 * sin(turn * 31.4159265), lock = floor(c), mine = lock - 28.0 * floor(lock / 28.0);
-		float lean = thread.y * smoothstep(0.06, 0.85, along) * (0.35 + 0.65 * own.die(mine + 7.0, seed));
-		x = x + (lock + 0.5 + 0.3 * (own.die(mine, seed) - 0.5) - c) * (32.0 / 28.0) * lean;
-		float s = along * (1.0 - thread.z * own.die(mine + 3.0, seed)) * (0.82 + 0.18 * r1) * 11.0;
+	// The fringe at `turn` (0..1 round the rim) and `along` (0..1 of a simulated strand's length): between the strands beside it, evenly. (Until
+	// 1 Jan its threads leaned together into 28 locks; the owner's picture of that day has separate, even hairs.)
+	float3 skirt(Texture2D T, float turn, float along, out float3 way) {
+		float x = turn * 32.0, s = clamp(along, 0.0, 1.0) * 11.0;
 		int i = int(floor(x)), j = min(int(s), 10);
 		float4 wx = thru(x - i), ws = near_(s - j), ds = near_d(s - j);
 		float3 P = float3(0.0, 0.0, 0.0);
@@ -102,10 +99,13 @@ struct JELLY {
 	}
 
 	// A mouth arm: a (0-3), s along, v across (0..1). Smoothed both ways (through the points across, a bunched arm came to sharp corners), its edges
-	// where the points say; fine uneven frills at both, times `frill`. way: the direction along it, frills and all.
-	float3 arm(Texture2D T, float a, float s, float v, float frill, out float3 nrm, out float3 way) {
+	// where the points say. A ribbon with a smooth middle and two frilled lips: the frill is extra length at the edge, in two sizes at once, the finer
+	// one nearer the hem, fixed to the sheet so that it travels with it and never waves by itself (Pelagic's mantle, particulate-medusae's 2.4 times
+	// longer edge, Sharon 2002: research_notes/Aquarium views/jellies-render-prior-art.md, 3d). `wide`, `fine`: how much of the broad and of the fine
+	// frill this mesh can bend (0..1). way: the direction along it, frills and all.
+	float3 arm(Texture2D T, float a, float s, float v, float wide, float fine, out float3 nrm, out float3 way) {
 		int base = 320 + int(a + 0.5) * 140;
-		float x = s * 27.0, y = v * 4.0;
+		float x = s * 27.0, y = (0.5 + (v - 0.5) * 0.72) * 4.0;                                    // the ribbon: the middle 0.72 of the world's sheet, which is wider than an arm
 		int i = min(int(x), 26), j = min(int(y), 3);
 		float4 wx = near_(x - i), dx = near_d(x - i), wy = near_(y - j), dy = near_d(y - j);
 		float3 P = float3(0.0, 0.0, 0.0), A = P, B = P;
@@ -120,12 +120,19 @@ struct JELLY {
 			A = A + p * (h * 27.0);
 			B = B + mix4(p0, p1, p2, p3, dy) * (g * 4.0);
 		}
-		float w = v * 2.0 - 1.0, side = w > 0.0 ? 1.0 : 0.0, id = a * 7.0 + seed, e = w * w;
-		float big = frill * fold.z * smoothstep(0.03, 0.25, s) * (0.25 + 1.5 * own.bumps(s * 7.0 + id, side * 3.0 + id, 4096.0));
-		float ph = fold.w * s + 2.2 * sin(5.0 * s + id + 2.0 * side) + id * 1.7 + side * 2.4, ps = fold.w + 11.0 * cos(5.0 * s + id + 2.0 * side);
+		float w = v * 2.0 - 1.0, far_ = abs(w), side = w > 0.0 ? 1.0 : 0.0, sg = w > 0.0 ? 1.0 : -1.0, id = a * 7.0 + seed;
+		float root = smoothstep(0.08, 0.38, s) * (1.0 - 0.5 * smoothstep(0.85, 1.0, s));            // none at the mouth, where the four are one tube and gathered under the bell; less at the tip
+		float q1 = saturate((far_ - 0.12) / 0.88), q2 = saturate((far_ - 0.40) / 0.60), e1 = pow(q1, 1.6), e2 = pow(q2, 1.6), v1 = 3.2 * pow(q1, 0.6) / 0.88, v2 = 3.2 * pow(q2, 0.6) / 0.60;
+		float a1 = wide * fold.z * 0.9 * root * (0.35 + 1.3 * own.bumps(s * 5.0 + id, side * 3.0 + id, 4096.0));
+		float a2 = fine * fold.z * root * (0.45 + 1.1 * own.bumps(s * 13.0 + id * 2.0, side * 5.0 + id, 4096.0));
+		float k1 = fold.w * 0.29, g1 = 4.0 * s + id + 2.0 * side, p1 = k1 * s + 1.9 * sin(g1) + id * 1.7 + side * 2.4, d1 = k1 + 7.6 * cos(g1);
+		float g2 = 9.0 * s + id * 3.0 + side, p2 = fold.w * s + 1.1 * sin(g2) + 0.6 * sin(p1) + side * 1.1, d2 = fold.w + 9.9 * cos(g2) + 0.6 * cos(p1) * d1;
+		float c1 = cos(p1), s1 = sin(p1), c2 = cos(p2), s2 = sin(p2);
+		// out of the sheet only: moved along or across it as well (a steep wave's crests, a scalloped hem) the lobes came to thorns
+		float up = a1 * e1 * s1 + a2 * e2 * s2, up_s = a1 * e1 * c1 * d1 + a2 * e2 * c2 * d2, up_v = sg * (a1 * s1 * v1 + a2 * s2 * v2);
 		float3 n = normalize(cross(A, B) + axis * 0.00001);
-		way = A + n * (rad * big * e * cos(ph) * ps);
-		nrm = normalize(cross(way, B + n * (rad * big * 4.0 * w * sin(ph))) + axis * 0.00001);
-		return P + n * (rad * big * e * sin(ph));
+		way = A + n * (up_s * rad);
+		nrm = normalize(cross(way, B + n * (up_v * rad)) + axis * 0.00001);
+		return P + n * (up * rad);
 	}
 };

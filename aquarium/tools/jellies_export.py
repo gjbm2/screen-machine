@@ -14,7 +14,12 @@ Two coordinate sets in 32-bit floats, and no colours:
   2 thread          along 0..1            side 0 or 1           0 .. 1: its place round the rim; below 0: a loose thread of an arm, -(arm + share across)
   3 mouth arm       along 0..1            across 0..1           arm 0-3
   4 rim line        side 0 or 1           turn                  0
-A thread's UV1.x is 2 + (how many of the nearest mesh's threads it stands for) / 100.
+  5 fringe          along 0..1            turn, seam doubled    0
+A thread's UV1.x is 2 + (how many of the nearest mesh's threads it stands for) / 100; an arm's is 3 + (its steps along) / 1000, so that the shader
+makes no frill finer than the mesh can bend.
+The fringe (1 Jan) is one curtain hanging from the rim between the 32 simulated strands: its hundreds of hairs are drawn in it by the pixel shader,
+each smoothed over the pixel it falls in, so that they are single hairs close by and an even veil far off, and never crawl. A few real threads stray
+across it.
 Specks: one quad each; UV0 = the corner (0/1, 0/1), UV1 = (texel, row).
 """
 from __future__ import annotations
@@ -34,21 +39,28 @@ TAU = 2 * math.pi
 RADIUS = 0.13                                   # the open bell of a middling animal, metres
 
 # The look: what the materials' vectors are set to (jellies.json, "look" and "scene"). Lengths in open bell radii unless they say otherwise.
+# "Light" below is optical depth: every sheet adds how much glowing stuff the line of sight crosses there, in its own colour, and the grade turns the
+# sum into light once, 1 - exp(-1.25 x sum) (jellies_grade.hlsl). So nothing burns out where sheets pile up: a sum of 0.3 shows as a third of full,
+# 1 as seven tenths, 3 as white. The owner's picture of 1 Jan, in these units: the dome's face 0.35, its edge 0.6 to 1.15, the margin 0.7 to 1.3, a
+# gonad 0.9, a canal's line 0.45, a hair 0.06, an arm's flat 0.1 to 0.2 and its folds 1.6 (research_notes/Aquarium views/jellies-anatomy-look.md).
 LOOK = {
-    "Gel": (0.17, 0.66, 0.75, 1.0),             # the gel's thickness in the middle; its light; how much more of it on the lamp's side; 1: every sheet adds or takes away its distance
-    "Fold": (0.055, 1.0, 0.045, 44.0),          # how deep the rim pleats when shut; how ragged its edge; the arms' frills: how far out, how many (radians along)
-    "Thread": (0.0026, 0.8, 0.40, 0.42),        # the skirt: half a thread's width; how far threads lean into locks; how much shorter a lock may be; light
-    "Arm": (0.0036, 0.30, 2.8, 0.12),           # an arm's loose threads: half the width, light; the sheet's light; the veil round every thread, against the thread
-    "Rim": (0.0040, 0.50, 0.50, 0.0),           # the rim's line as a ribbon: half the width, light; the line drawn in the sheet
-    "Power": (1.1, 1.0, 2.2, 1.7),              # light: outer skin, under sheet, canals, horseshoes
-    "Lamp": (1.0, 0.0, 0.0, 0.0),               # how much of the lamp's fall-off is drawn across one animal (the lamp itself: the world's, scene/jellies.json "lamp"); the rest free
+    "Gel": (0.17, 0.40, 0.75, 1.0),             # the gel's thickness in the middle; its depth, a radius of the way through it; how much more of it on the lamp's side; 1: every sheet adds or takes away its distance
+    "Fold": (0.035, 0.35, 0.042, 107.0),        # how deep the rim pleats when shut; how ragged its edge; the arms' fine frills: how far out at the hem, how many (radians along)
+    "Thread": (0.0026, 240.0, 0.80, 0.30),      # the fringe: half a hair's width; how many hairs round the rim; how much of a strand's length the longest take; a hair's depth
+    "Arm": (0.0030, 0.10, 2.3, 2.6),            # an arm's loose threads: half the width, depth; the sheet's depth; its hem's
+    "Rim": (0.0060, 0.85, 1.5, 0.0),            # the margin's line as a ribbon: half the width, depth; the line drawn in the sheet
+    "Power": (1.4, 2.0, 1.7, 0.9),              # depth: outer skin, under sheet, canals, gonads
+    "Lamp": (1.0, 0.50, 0.4, 0.0),              # how much of the lamp's fall-off is drawn across one animal (the lamp itself: the world's, scene/jellies.json "lamp"); the power that holds near and far animals together (1: as the lamp falls); how much of the day's boost (MPC Body) the animals take, as a power
     "Depth": (0.75, 0.45, 1.10, 1.0),          # how fast the light dies away behind the glass, a metre; where things begin to go out of focus, and over how far (m); how bright it all is
+    "Pale": (0.32, 0.10, 0.06, 0.0),            # how much of the lamp's hue is in the gel, in the skin and lines, in the gonads, as a power of it: 0 white (or the gonads' own colour), 1 the lamp's pure colour
+    "Warm": (1.0, 0.60, 0.40, 0.0),             # the gonads' own colour (peach, by the owner's picture; under one lamp a real one is the lamp's hue, so it is held small)
 }
-SCENE = {"Speck": 1.7, "Focus": 53.0, "Grain": 1.0, "Bloom": 0.13, "Wall": 600.0, "Tint": (0.0402, 0.1500, 1.0)}     # the specks' light; where the picture is sharp (cm behind the glass); the rest as aq_jellies.py uses them
-LEVELS = [dict(bell=(20, 12, 128), threads=(1300, 7), arms=(72, 10), loose=(12, 11), rim=128),       # rows of the skin, rows of the under sheet, steps round | how many, steps along | along, across | an arm's loose threads
-          dict(bell=(12, 8, 64), threads=(360, 4), arms=(32, 5), loose=(6, 4), rim=64),
-          dict(bell=(7, 5, 32), threads=(110, 3), arms=(9, 2), loose=(2, 3), rim=32)]
-MOST = (34000, 7000, 1900)                      # triangles (the first was 30000: the arms needed finer steps than five to a frill)
+SCENE = {"Speck": 1.7, "Focus": 53.0, "Grain": 1.0, "Bloom": 0.04, "Wall": 600.0, "Tint": (0.0402, 0.1500, 1.0)}     # the specks' light; where the picture is sharp (cm behind the glass); the rest as aq_jellies.py uses them
+# rows of the skin, rows of the under sheet, steps round | the fringe's curtain: round, along | real threads: how many, steps along | an arm: along, across | an arm's loose threads
+LEVELS = [dict(bell=(20, 12, 128), curtain=(256, 10), threads=(48, 8), arms=(200, 14), loose=(3, 8), rim=128),
+          dict(bell=(12, 8, 64), curtain=(64, 5), threads=(16, 4), arms=(64, 6), loose=(1, 4), rim=64),
+          dict(bell=(7, 5, 32), curtain=(32, 3), threads=(8, 3), arms=(16, 2), loose=(1, 3), rim=32)]
+MOST = (38000, 7000, 1900)                      # triangles (the first was 34000 with 18,200 of them in 1,300 fringe threads; now 5,900 in the fringe and 22,400 in the arms, whose frills need twelve steps a wave: at five they were thorns)
 SWITCH = (190, 80)                              # the bell's width in lines of a 2160-line picture at which the next level takes over
 REACH = 0.65                                    # half the box an animal is culled by, metres: it can hang any way, and the instance never turns
 SPECKS = (1232, 64, 2)                          # texels a row, first row, rows
@@ -121,6 +133,9 @@ def animal(level):
         y = height(u) + (0 if part else LOOK["Gel"][0] * (1 - u * u) ** 0.75)
         s.grid((u[..., None] * ring(t * TAU)[None] + y[..., None] * up) * RADIUS, (u, t[None]), (part, 0), crown=True)
     low = height(1.0)
+    round_, down = size["curtain"]
+    t5, a5 = np.arange(round_ + 1) / round_, (np.arange(down + 1) / down)[:, None]
+    s.grid((ring(t5 * TAU)[None] + (low - 0.48 * a5)[..., None] * up) * RADIUS, (a5, t5[None]), (5, 0))
     at, many = threads(level)
     along = np.arange(size["threads"][1] + 1) / size["threads"][1]
     for a in at:
@@ -134,7 +149,7 @@ def animal(level):
     half = lambda q: 0.23 * np.sin(np.pi * np.clip(0.12 + 0.8 * q, 0, 1)) ** 0.8                 # noqa: E731
     for a in range(4):
         P = (0.2 + 0.7 * q + 0 * v)[..., None] * out(a) + (half(q) * (2 * v - 1))[..., None] * across(a) + (low + 0.38 - 2.5 * q + 0 * v)[..., None] * up
-        s.grid(P * RADIUS, (q, v), (3, a))
+        s.grid(P * RADIUS, (q, v), (3 + steps / 1000, a))
     pairs, many = loose(level)
     along = np.arange(size["loose"][1] + 1) / size["loose"][1]
     for a, v in pairs:
@@ -247,7 +262,7 @@ def check():
         assert np.isfinite(p).all() and np.allclose(np.linalg.norm(m["normals"], axis=1), 1, atol=1e-3)
         assert uv0.min() == 0 and uv0.max() == 1
         part = np.floor(uv1[:, 0] + 0.5).astype(int)
-        assert set(np.unique(part)) == {0, 1, 2, 3, 4} and (part[f] == part[f][:, :1]).all()
+        assert set(np.unique(part)) == {0, 1, 2, 3, 4, 5} and (part[f] == part[f][:, :1]).all()
         assert (m["normals"][part == 0][:, 1] > 0).all() and (m["normals"][part == 1][:, 1] > 0).all()      # the outside is the front of both sheets
         for k in (0, 1):
             a, b = size["bell"][k], size["bell"][2]
@@ -258,6 +273,10 @@ def check():
         assert kept is None or np.isin(at, kept).all()
         kept = at
         many = np.unique((uv1[part == 2, 0] - 2) * 100)
+        a, b = size["curtain"]
+        t = uv0[part == 5].reshape(b + 1, a + 1, 2)
+        assert (t[:, 0, 1] == 0).all() and (t[:, -1, 1] == 1).all() and (t[0, :, 0] == 0).all() and (t[-1, :, 0] == 1).all()
+        assert np.allclose(np.unique((uv1[part == 3, 0] - 3) * 1000), size["arms"][0], atol=1e-3)
         assert set(np.unique(uv1[part == 3, 1])) == {0, 1, 2, 3}
         # nothing the engine would merge: no two corners at one place with the same coordinates and the same normal
         key = np.c_[np.round(p / 2e-7), np.round(np.c_[uv0, uv1] * 65536)]

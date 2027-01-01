@@ -28,6 +28,71 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
 
+## The look, beside the owner's picture (1 Jan)
+
+The owner sent one picture (`C:\Users\Greg\sm-aquarium\review\jelly-target.png`; his, never in git) and said: "compare this image with the version we are
+rendering. needs a LOT of work to improve what we have", and "there must be good prior art for this too we can learn from". First pass: materials, shaders and
+a finer mesh on today's points. **Built in the build project, not published, not committed.** The world, the scene file, `glow.py` and the exhibit record
+are untouched, so nothing is staged under `wip/jellies/next/`. The three notes it was built from: `research_notes/Aquarium views/jellies-render-prior-art.md`
+(its "Take these" list), `research_notes/Aquarium views/jellies-anatomy-look.md`, `aquarium/handover/wip/jellies/look2-diagnosis.md`.
+
+**What changed, and whose method it is**
+- **Light adds up as depth and is mapped once** (prior art, Take 1: NVIDIA's thick volumes 2003, Pelagic's tissue material). Every sheet returns depth times
+  colour; `jellies_grade.hlsl` maps the sum with `1 - exp(-1.25 v)` a channel and nothing else. The pull to white from 0.55 is gone from the grade (the specks do
+  it themselves now, `jellies_speck_light.hlsl`, so they look as on 27 Dec). Sheets that pile up and animals that overlap get paler, never flat white.
+- **Colour** (Take 3): the lamp's hue, made pale by a power: `pow(lamp, Pale.x)` for gel, `Pale.y` for tissue, `Warm.rgb * pow(lamp, Pale.z)` for the gonads
+  (peach). It still follows the lamp's drift (`glow.py` as it is); violet and blue-green ends were drawn and both stay pale with a cast.
+- **Bell**: noises out of the fills; the skin is `0.042 / sqrt(cos^2 + 0.005)`, so the silhouette is the bright part; the gel is the two-sheet distance as before.
+- **Gonads** (Take 4): four horseshoes by exact arc distance with a one-pixel edge and a tube's profile. **Canals**: four ranks of box-filtered lines (16, 16,
+  32, 64: about 106 ends at the margin), fading to their mean where crowded; a band at the margin; the margin's ribbon even.
+- **Fringe** (Take 5): a new mesh part 5, a curtain on the 32 strands that carries 240 hairs as a filtered pattern in two combs, plus 48 real threads (were
+  1,300 ribbons leaned into locks with a veil). Locks gone from `skirt()` in `jellies_move.hlsl`.
+- **Arms** (Take 6): whole ribbons to the tip, no torn strips; mesh 200 x 14 an arm (was 72 x 10); the middle 0.72 of the world's sheet is drawn; frills in two
+  sizes (17 waves, and a coarser 0.29 of that), out of the sheet only, none at the mouth; a hem line; folds show by the edge-on term. Same points, same trailing.
+- **Lamp range**: what an animal gets is `pow(light, Lamp.y = 0.5)`, and the day's boost is taken as `pow(Body, Lamp.z = 0.4)` in the material (2.2 becomes 1.37).
+- **Bloom** 0.13 to 0.04 (`SCENE` in `jellies_export.py`; in the level, so `--steps live` was run).
+- Numbers: `LOOK` in `aquarium/tools/jellies_export.py` (new vectors `Pale`, `Warm`; `Thread`, `Arm`, `Rim`, `Lamp`, `Fold` mean new things: read the comments).
+  Mesh: 36,672 / 6,432 / 1,288 triangles (was about 34,000 near), 20,611 points; no texture added.
+- `jellies_shader_check`: its compile step now runs at `-HV 2018`. At 2021 it passed a loop counter that clashed with a later name, which the engine refused
+  ("redefinition of 'q'"). It also takes `--body` and `--ss`.
+
+**Three earlier rulings the new picture replaces** (the keeper should know): torn streamer arms (24 Dec) against whole frilled ribbons; "the fringe hardly
+shows" against clear hairs; the day boost of 2.2, made for cobalt, now 1.37 on the animals.
+
+**What I saw.** Processor drawings every round, then the engine itself from a private copy of the live slot (`unreal/AquariumJelliesLook`, mine; `sets/old`
+and `sets/new` hold the two `Content/Aquarium/Jellies` folders, swapped in by hand between runs). Pictures in `C:\Users\Greg\sm-aquarium\renders\jellies_look\`:
+`jellies_look_before_after.png` (the same moment, old and new), `jellies_look_north_live.png`, `jellies_look_south_live.png`, `jellies_look_crops_1to1.png`,
+`jellies_look_beside_target.png`, `jellies_look_new_south.mp4` and `jellies_look_old_south.mp4` (14 s and 8 s of the engine, 4K, SDR). Clean stills:
+`renders/unreal/jellies_look_s4/0000.png`, `jellies_look_n4/0000.png`.
+- Pale clear domes with a bright edge and margin, four peach horseshoes, fine canals to the margin, separate hairs, ribbon arms with frilled edges. Overlapping
+  animals keep their tones. Pixels with every channel over 0.98: 0.0007 % of the lit ones (old look, same moment: 0.41 %).
+- **HDR** (read from the HDR video, PQ to nits, one frame of each): new median 33, p99 167, most 786 nits, 0.6 % of lit pixels over 200; old median 12, p99 522,
+  4 % over 200. So the bodies are brighter and even, and only lines, hems and rims go high. **Not seen on a TV.**
+- **Movement: consecutive frames were looked at, no video was watched.** Hairs, canals and frills sit in the same places from frame to frame; I saw no crawl.
+  The mean change a lit pixel makes from one frame to the next is 2.5 times the old look's (0.0146 against 0.0058 of full scale), which crisp lines that move
+  will do; whether it reads as shimmer must be judged moving on the TV. The arms ride the same points as before.
+
+**Cost** (P4000, `private_engine`, the north TV as the service opens it: 3840 x 2160, 0.77 of the lines, HDR; old and new alternated, 20 s each after 30 s):
+new 13.3 to 13.7 ms in seven runs, old 14.6 to 15.1 in five; 60 a second in all, 0 or 1 gap; card memory the same (1,026 against 1,025 MB). All the lines
+(the south TV's share) on the P4000: new 16.6, 16.6, 17.1 ms (58 to 59 a second), old 18.6, 18.1 (52 to 54). **The RTX 4060 was not measured** (no jobs on
+it); nothing points to it being worse.
+
+**To publish** (the keeper): `Content/Aquarium/Jellies` of the build project, and commit the eight changed files (five shaders, `aq_jellies.py`,
+`jellies_export.py`, `jellies_shader_check.py`) with this note and the contract's mesh line.
+
+**What is left, beside the picture**
+- Arms: flat grey ribbons with saw-toothed edges, not soft crimped lips with bright folds; no midrib groove or V section; they bunch into a bright tangle
+  at the mouth. Next: a V-section arm mesh with a midrib, frills that flatten where the world's sheet is taut (read from the points), rounder lobes (A and B).
+  If the frills still look pasted on: finer arm points from the world, 40 x 7 (C; the row grows to about 1,800, contract section 0).
+- Arm length and width are the world's (1.5 to 3.25 radii, narrowing to 0.15); the picture's hang 0.67 of a bell width and are broad to the tip (D, with a
+  swim check).
+- Dome: an even milky fill with a bright edge, not glass with a thick clear rim band; no highlight on the skin from the lamp's side (Take 7, A). Seen side-on
+  the near and far walls' canals cross into a net near the rim: the far wall needs dimming, which needs a spare interpolant (A).
+- Bell shape in mid-beat has a sharp corner at the rim and is shallower than the picture's (D).
+- Gonads are flat drawn bands; the picture's are frilled double loops (A). No rhopalia at the margin (A).
+- Fringe: an even comb; the picture's hairs curl and vary more. Fine at life size, regular when near (A).
+- `r.AntiAliasingMethod` and the day's look were not tried on a TV; the 4060's cost and HDR on a TV are not measured.
+
 ## The lamp, the specks, the opening (owner, 27 Dec)
 
 Asked: "where the blacklight element is placed ... a bit more verisimilitude"; "particles ... should scintillate more -- they are uv illuminated after all"; "jellyfish shouldn't all start in the middle of the tank, but all over, and at varying distances".
