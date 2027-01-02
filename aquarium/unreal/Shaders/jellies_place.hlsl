@@ -1,28 +1,38 @@
 // From the mesh and the instance to jellies_move, and back. UV0, UV1: jellies_export.py. LP: the vertex in the mesh; WP: the same in the world, so
 // WP - LP is where the animal is. Row: the instance's Variant. Old: 0, or 80 in the pass that asks where it was. Eye, Px: the camera, and the
 // tangent of half a pixel. Returns how far to move the vertex. Out: Nrm, outward; Tell = the light that reaches this point, the animal's own number,
-// how far its centre is from the eye (cm), and for a sheet the bell's radius (cm), for a ribbon how bright it is here; Lit = the way to the lamp, L,
+// how far its centre is from the eye (cm; for an arm, which has no gel to measure: the blade's half width here, in radii), and for a sheet the bell's radius (cm), for a ribbon how bright it is here; Lit = the way to the lamp, L,
 // measured here: along L from the centre in bell radii, along L from the eye (cm), and the outward normal along L.
 // The lamp is a bar of black light above the water along the top front of the tank (aquarium/handover/jellies.md, "The lamp"). The world works out
 // the light at each animal's middle, x 40 (texel 7 w), and how fast it grows and which way, d ln(light) / d metre x 10 (texels 8-10 w). Lamp.x: how
 // much of that growth is drawn across one animal. Lamp.y: the power all of it is raised to (1: as the lamp falls, 7 to 1 in the world between the
 // animal under the bar and the one at the back of the bottom). Lamp.z: the power of the day's boost. Lamp.w: the most light one animal takes.
-// Body: MPC_Jellies.
+// Body: MPC_Jellies. Lit.w: the share of the lamp's light that the animal's own bell lets through to this point (1: in the open). Nrm.w: how
+// surely the bell's near wall lies between this point and the eye (0..1).
+// The engine asks for this whole text again for every single number it carries to the pixel (HLSLMaterialTranslator.cpp: `VertexInterpolator0(Parameters).x`,
+// `.y`, `.z`, `.w`, each a call of its own, and once more for the place): up to thirteen times a vertex for one answer. The first answer is kept
+// here and handed to the calls that follow in the same vertex (a static lives as long as one run of the shader). Old is part of the question:
+// the pass that asks where the vertex was has another answer.
+static float kept_old = -1.0;
+static float3 kept_at;
+static float4 kept_nrm, kept_tell, kept_lit;
+if (kept_old == Old) { Nrm = kept_nrm; Tell = kept_tell; Lit = kept_lit; return kept_at; }
 JELLY j;
 j.row = int(Row + Old + 0.5);
 j.gel = Gel; j.fold = Fold; j.thread = Thread;
 j.open(Points);
 int part = int(UV1.x + 0.5);
-if (j.at(Points, 0).w <= 0.0) { Nrm = j.axis; Lit = float3(0.0, 0.0, 0.0); Tell = float4(0.0, 0.0, 1.0, 1.0); return float3(0.0, 0.0, 0.0) - LP; }          // nobody in this row
+if (j.at(Points, 0).w <= 0.0) { Nrm = float4(j.axis, 0.0); Lit = float4(0.0, 0.0, 0.0, 1.0); Tell = float4(0.0, 0.0, 1.0, 1.0); kept_old = Old; kept_nrm = Nrm; kept_tell = Tell; kept_lit = Lit; kept_at = float3(0.0, 0.0, 0.0) - LP; return kept_at; }          // nobody in this row
+j.mouth(Points);
 float many = UV1.x > part ? (UV1.x - part) * 100.0 : 1.0;                                          // the far meshes have fewer threads, each of them brighter
 float3 home = WP - LP, eye = Eye - home, at, n = j.axis, way = j.axis;
-float side = 0.0, half_ = 0.0, gain = j.rad;
+float side = 0.0, half_ = 0.0, gain = j.rad, broad = 0.0;
 float soft_ = saturate((home.x * 0.01 - Depth.y) / Depth.z);                                       // far back everything is a little out of focus
 if (part <= 1) at = j.bell(Points, UV0.x, UV0.y, part == 1, n);
 else if (part == 3) {
-	// no frill finer than this mesh can bend: with under ten steps a wave a round frill is a row of thorns
-	float steps = (UV1.x - 3.0) * 1000.0, waves = Fold.w * 0.1591549;
-	at = j.arm(Points, UV1.y, UV0.x, UV0.y, saturate(steps / (0.29 * waves) * 0.25 - 1.0), saturate(steps / waves * 0.25 - 1.0), n, way);
+	// no frill finer than this mesh can bend: with under eight steps a wave a round ruffle is a row of thorns
+	float steps = (UV1.x - 3.0) * 1000.0;
+	at = j.arm(Points, UV1.y, UV0.x, UV0.y, saturate(steps / (0.45 * Fold.w) * 0.25 - 1.0), saturate(steps / Fold.w * 0.25 - 1.0), n, way, broad);
 } else if (part == 4) {
 	// the margin's own line: one even line all the way round, a little beaded
 	at = j.bell(Points, j.own.edge(UV0.y, Fold.y) - 0.004, UV0.y, true, n);
@@ -47,7 +57,7 @@ else if (part == 3) {
 	} else {
 		// a loose thread of an arm: it leaves the sheet somewhere and ends somewhere
 		float s0 = 0.05 + 0.6 * r2, s1 = min(s0 + 0.2 + 0.35 * r1, 1.0), u = -UV1.y;
-		at = j.arm(Points, floor(u), lerp(s0, s1, t), frac(u), 0.25, 0.0, n, way);         // it hangs beside the frills more than it follows them
+		at = j.arm(Points, floor(u), lerp(s0, s1, t), frac(u), 0.25, 0.0, n, way, broad);         // it hangs beside the frills more than it follows them
 		half_ = Arm.x * (1.0 - 0.6 * t);
 		gain = Arm.y * min(many, 2.0) * (1.0 - 0.85 * t) * (0.35 + 0.9 * r3) * smoothstep(0.0, 0.2, t);
 		sway = 0.085;
@@ -72,7 +82,6 @@ if (half_ > 0.0) {
 // behind it, which takes light away, left a black hole in the bell. Everything is moved by the same rising curve, so no sheet passes another.
 float deep = home.x + at.x;
 at.x = at.x + 0.5 * (sqrt(deep * deep + 0.36) - deep);
-Nrm = n;
 // The lamp's light here: what reaches the middle; along the arms and threads more towards the lamp and less away from it (the bell's lamp side is
 // its gel's and its sheets' own, in jellies_light); then it dies away with the water in front of the animal on the way to the eye. Without the
 // world's number (an older world) the old mean.
@@ -80,10 +89,31 @@ float shine = j.at(Points, 7).w, rise = 0.0;
 float3 grow = float3(j.at(Points, 8).w, j.at(Points, 9).w, j.at(Points, 10).w) * 0.1, L = normalize(grow + float3(0.0, 0.0, 0.05));
 shine = shine > 0.0 ? shine * 0.025 : 0.8;
 if (part >= 2) rise = clamp(Lamp.x * dot(grow, at) * 0.01, -1.0, 1.0);                         // arms and threads; the bell's sheets keep its middle's, or its gel would not add up
-Lit = float3(dot(at, L) / j.rad, dot(home + at - Eye, L), dot(n, L));
+float3 lamp3 = float3(dot(at, L) / j.rad, dot(home + at - Eye, L), dot(n, L));
+// An arm has no gel, so the first two are free there, and the pixel shader needs two numbers for the crimp it draws as a tilted normal: how the
+// arm's own direction lies to the eye and to the lamp. (No place of its own: that costs a sixth of a frame.)
+if (part == 3) lamp3 = float3(dot(way, normalize(eye - at)), dot(way, L), lamp3.z);
+// The bell's own shade (aquarium/handover/wip/jellies/look3-gel.md, 2.3), and what is seen through its wall. The way from here to the lamp: for
+// a point of the wall it goes through the bell if the wall faces away from the lamp here (and the way does not leave by the mouth), and for an
+// arm, a thread, a hair or the margin's line if it goes in at the mouth from below or, from inside, does not come out at the mouth. Then one wall of the bell stands in it, and stops its share of the
+// lamp's light: its depth (skin, under sheet, and ring, gonads, canals and stomach spread evenly over the dome: the lamp is a bar, and sharp
+// they drew a hard line across the arms) over a middling cosine, times Shade.x, how much more of the light the tissue stops than it shows.
+// The rest of the tank's light (Shade.y: the lamp block's fill) comes from every side. So the arms' roots under the bell are dimmer than their
+// tips, and the side of the bowl turned from the lamp is darker. The gel takes no shade: its sum is signed, and only adds up if every sheet of
+// one animal has the same weight.
+float3 lamp_ = j.through(at, L), eye_ = j.through(at, normalize(eye - at));
+float over_ = smoothstep(-0.15, 0.15, dot(at - j.bc, j.bx) / j.ba);                                // over the rim's plane, evenly
+float shaded = part <= 1 ? smoothstep(0.0, 0.8, -dot(n, L)) * (1.0 - lamp_.y) : lerp(lamp_.x, lamp_.z * (1.0 - lamp_.y), over_);
+float dens = (Power.x + Power.y) * 0.020 + 0.002 + Rim.z * 0.0073 + Power.w * 0.049 + Power.z * 0.0082;
+// Both ride in the fourth place of what is carried to the pixel anyway (Lit, Nrm): a value of their own made the engine work the whole vertex out
+// once more, 2.5 ms of the P4000's 16 at 4K. Nrm.w: the under sheet's far wall is seen through the near wall unless the way to the eye goes out
+// at the mouth.
+Lit = float4(lamp3, lerp(1.0, (1.0 - Shade.y) * exp(-1.8 * Shade.x * dens) + Shade.y, shaded));
+Nrm = float4(n, 1.0 - eye_.y);
 // The lamp and the water between, then the day's boost (Body: the service raises it in a bright room), and then a soft ceiling, Lamp.w: an animal
 // right under the bar, or any near one by day, would otherwise have its whole body past white, and on the TVs past the HDR knee, which is for lines.
 // Below about half of Lamp.w nothing changes; the dim animals take the day in full.
 float reach = pow(max(shine * exp(rise) * exp(-Depth.x * max(home.x * 0.01, 0.0)), 0.0001), Lamp.y) * pow(max(Body, 0.0001), Lamp.z), over = reach / max(Lamp.w, 0.0001);
-Tell = float4(j.light * reach / sqrt(sqrt(1.0 + over * over * over * over)), j.seed, length(eye), gain);
-return at - LP;
+Tell = float4(j.light * reach / sqrt(sqrt(1.0 + over * over * over * over)), j.seed, part == 3 ? broad : length(eye), gain);
+kept_old = Old; kept_nrm = Nrm; kept_tell = Tell; kept_lit = Lit; kept_at = at - LP;
+return kept_at;

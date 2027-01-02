@@ -168,6 +168,117 @@ committed.** Nothing is staged under `wip/jellies/next/`: the world, the scene f
   materials`, `level,still`, `live`). For the lead, the one line a builder cannot measure: the south view's rate and the 4060's memory before and after.
 - **Left:** stages 2 to 7. The plan has a dated line from this stage in stages 3, 4 and 5.
 
+**Realism pass, stage 4 (2 Jan, 00:15): the bell as a glass body, and the canals' dots.** Built before stage 2 (the keeper's order). **In the tree and
+the build project (they match: built from the tree at 23:55, when `live.txt` said Live_b); not published, not committed.** Nothing is staged under
+`wip/jellies/next/`: the world, the scene file, `glow.py` and the exhibit record are untouched. The private project's set is `r4`.
+- **What changed, and why.** A dome was an even milky fill inside an outline. Now it is three things, as in the owner's picture: a fine line at the
+  silhouette, a clear band of gel behind it, and inside that the pale inner bowl.
+  - *The gel is clear and thick at the shoulder* (`jellies_move.hlsl`, `deep()`): `0.21 R (1 - u^4.5)`, each animal 0.85 to 1.15 of it, and its depth
+    a sixth of what it was (`Gel.y` 0.40 to 0.065).
+  - *The skin is a film* (`jellies_light.hlsl`, part 0): next to nothing face on, and at the silhouette the mean of 1 / cos over the pixel, plus a
+    two-pixel line (`Rim.w`). `Power.x` 1.4 to 1.0. *The under sheet is the body* (`Power.y` 2.0 to 3.0), and a dense sheet gives back up to 1.45
+    times a thin one's light (`Shade.w`: milky).
+  - *The skin's normal is now its own.* It was the under sheet's, up to 6 degrees out on the thick shoulder, which lost the line there. It is worked
+    out from how the sheet's slopes change (4.9 degrees to 0.4 in the move check), and it is kept from turning over where a kinking bell is creased
+    more sharply than the gel is thick.
+  - *The far wall's drawing is a third* (`Shade.z`) where it is seen through the near wall: side on, near and far canals no longer cross into a net.
+  - *The bell shades what is under it* (`jellies_place.hlsl`): the wall turned from the lamp, and arms, threads and hairs under the bell, take 0.71
+    of the light. It is faint, as the physics says it is (`Shade.x`, `.y`).
+  - *The canals' dots (the keeper's first note) were not the canals' filter.* The pixel shader threw its dice (`die`) on the animal's number as it
+    arrived from the corners of a triangle, and on a graphics card that number trembles in its last bit: times 43,758 in the dice, every pixel drew
+    a slightly different canal, gonad edge and hair. The processor does not tremble, so its pictures never showed it. Proved in Unreal with stage
+    1's shaders and that one line changed (`jellies_r4_own_n`: 26 % of the lit pixels differ from stage 1's still by more than 8 codes). The number
+    is now put back on its steps in the pixel shader (`k.own`, the first line of `jellies_light.hlsl`). This alone is worth publishing.
+- **Where I left the plan, and why** (all of it in the plan file, under stage 4): the numbers for the dome's edge are the owner's picture's, measured
+  the same way, not the plan's (a line 1.2 times the inside, not 1.6 to 2.2; the band 0.3 to 0.4 of the inside). The shade is not a ray against an
+  ellipsoid with the ring's and gonads' shadows: that cost 4.5 ms (below). It is the bell's mouth as a disc, and one even wall.
+- **What I saw.** Every round: the processor's north picture whole and in 1:1 crops beside stage 1 and the owner's picture. At the end: Unreal
+  stills of both TVs' views from the tree, whole and in crops beside stage 1 and beside his picture; the engine's own recording of the south view
+  (14 s) and three frames in a row of it at 1:1; its HDR recording of the north view, one frame read in nits; on the processor a 120-frame clip of
+  the nearest animal through a beat (with the first shade; the final shade was measured at every vertex over the same 120 moments instead), 14
+  looks at bells touching the glass, the day, both ends of the lamp, both far meshes. The near side-on and the left animal now read as a dome of
+  glass over a body, which is the structure of his. Along a line across the dome's edge (Unreal, north, two animals): the line 1.13 and 1.48 times the
+  inside (his 1.23), the band behind it 0.31 and 0.42 of the inside (his 0.38), the line 3.5 times the band (his 3.3). Stage 1: the band 0.94 and
+  1.46 of the inside, the line 1.1 to 1.2 times the band. One animal spans 6.2 stops (5.6). The
+  canals are whole lines and the gonads' edges clean. The glass: no hole in 14 looks (nearest point 0.27 cm from it). The shade: its change at a
+  vertex from one frame to the next is 0.04 to 0.06 at the 999th thousandth (of a range of 0.29); my first writing of it popped by the whole range at one
+  fringe vertex in ten, found only by that measure, not by looking at frames.
+- **It is dimmer.** The middle of a body is 11 nits in the engine's HDR recording (stage 1: 16), the 99th hundredth 168 (186), over 200 nits 0.76 %
+  of the lit pixels (0.86 %), the brightest point 737 (536). That is the fill that was taken out of the domes. More light on everything
+  (`Depth.w` 0.81, 0.88) put whole rims and gonads over the HDR knee, so I left the exposure where it was. **For the owner's eye.**
+- **What still reads as drawn, beside his picture.** The inner bowl has a bright hard outline, and its face is a fan of ruled canals; his is a soft
+  pale body with short fine lines near the margin only. The dome's band is one even blue, his is lit from one side and near white. The silhouette
+  line has one weight all the way round. A face-on animal is still a flat outlined disc: the glass shows only from the side (stage 5's, or a far
+  wall that is blurred, stage 3's). Gonads are flat bands (his: frilled double loops). Arms are flat ribbons with a zigzag hem and a deeper blue
+  than the bell (stage 2). The fringe is a comb. The animals are copies but for their thickness. Bells that cross still add up to a tangle, less
+  than before. Everything is equally sharp.
+- **Nobody has looked at:** a TV, in SDR or HDR; the clips at speed (I looked at frames and measured); the 4060's view or cost; the day and the
+  lamp's ends in Unreal (processor only); the final shade in a moving picture (measured, not seen).
+- **Cost, the north view on the P4000 as the service opens it** (3840 x 2160, 0.77, HDR; 20 s after 30 s; alternated; 23:57 to 00:04): stage 1
+  12.33, 12.37, 12.39 ms; stage 4 **13.50, 13.34, 13.51 ms**; 60 a second, 0 gaps, 1,025 MB. **1.1 ms more; 2.0 ms under the line of 15.5.** The
+  plan allowed 0.3. The south view alone, SDR: 12.3 ms, 60 a second, 0 gaps, 872 MB (stage 1: 11.5).
+- **What the cost taught (for every later stage).** A value carried from the vertex shader to the pixel shader in a place of its own costs about
+  2.5 ms here, whatever it is: the same two numbers cost 15.0 to 15.2 ms as a new value (`Veil`) and 12.7 to 13.1 riding in the fourth place of
+  `Lit` and `Nrm`, which were three wide. My reading is that the engine works the whole vertex out once more for each such value; that is a
+  reading, what is measured is the 2.5 ms. And work in the vertex shader is dear: a bowl fitted to twelve points and two rays against it cost
+  4.5 ms. Runs: `check_jellies_r4/scripts/cost*.txt`. Not tried: whether carrying fewer values (there are three) gives milliseconds back.
+- **To publish:** `Content/Aquarium/Jellies` of the build project (`jellies_export spec`, then `jellies_still --steps materials`, `level,still`,
+  `live`, all from the tree). For the lead: the south view's rate and the 4060's memory before and after, as for stage 1.
+- **Pictures, clips, scripts, drafts and the text I started from:** `C:\Users\Greg\sm-aquarium\renders\check_jellies_r4\` (`r4_north_2560.jpg`,
+  `r4_south_2560.jpg`, `north_r1_vs_r4_*.png`, `south_r1_vs_r4_*.png`, `target_beside_r1_r4_*.png`, `canal_dots_8x_*.png`,
+  `r4_south_engine_14s_1080.mp4`, `clip_south_3_frames_in_a_row_1to1.png`).
+- **Left:** stages 2, 3, 5, 6, 7. The plan has a dated line from this stage in section 2 and in stages 2, 3 and 5.
+
+**Realism pass, stage 2 (2 Jan, 01:40): the arms as gathered blades, and 3.5 ms found.** **In the tree and the build project (they match: built from
+the tree at 01:20 with `live.txt` at `Live_b`); not published, not committed.** No live file changed, nothing staged under `wip/jellies/next/`.
+- **Room first: the vertex was being worked out thirteen times.** The engine asks a carried value for each of its four numbers in a separate call
+  (`HLSLMaterialTranslator.cpp`: `VertexInterpolator%i(Parameters).x`, `.y`, ...), and each call ran the whole of `jellies_place.hlsl` again. It now
+  keeps its answer in statics, keyed on `Old` (its first lines). The picture is the same (Unreal north still against `jellies_r4_n`: 10 pixels of
+  461,607 differ, by 1 code) and the north view went from 13.4 to 13.8 ms down to **9.0 to 9.1 ms** (three alternated pairs, `cost_cache.txt`).
+  `jellies_shader_check` wraps the text in `#define static`, since there a static would outlive the vertex.
+- **The arm (`JELLY::arm`, `jellies_move.hlsl`).** The world's whole sheet as a blade: the pod's outline, a V fold with a rounded keel, a slow
+  twist, and the outer 0.4 of each half as a lip gathered in a meander (the sine-generated curve, by its Bessel series, so heights, overhang and
+  normals are exact): a big size (0.45 of `Fold.w` waves) and a middle one (`Fold.w` = 22) bent in the mesh, a crimp (3.1 times) drawn in the
+  pixel as a tilted normal. **Where I left the plan and the study:** form 2.2 pushes the hem straight out of the lip's plane. Drawn, that is
+  stretched cloth: fins and thorns. Here every fibre from the lip's seam to the hem keeps its length and curls as an even arc until the hem is at
+  the meander's height, and a wave is no taller than 0.6 of the lip it is gathered in (without that a narrow arm's waves all hit the fibre's limit
+  and the hem stood in square teeth). The mesh's columns are moved towards the hems in the shader (`w (1.4 - 0.4 w^2)`), no new mesh.
+- **Its light (`jellies_light.hlsl`, part 3).** A dense middle (a narrow and a broad rib), a sheer lip (0.45), a rolled hem as a filtered line, the
+  crimp's scallop in bunches, and gel's slab term (`look3-gel.md` 2.2) from the crimped normal's cosines to the eye and the lamp, so a fold has a
+  lit and a turned-away side. Three numbers ride in places an arm left free (no new carried value): the arm's direction against the eye and the
+  lamp in `Lit.x`, `Lit.y`, the blade's half width in `Tell.z`. On the coarser meshes (64 and 16 steps) the middle ruffle cannot be bent, so the
+  pixel draws it as tilt: the small animal is the same picture at level 0 and 1 (`level0_vs_level1_small_animal_2x.png`).
+- **Numbers** (`LOOK`; `Fold.zw` and `Arm.zw` mean new things, their comments say so): `Fold` (0.035, 0.35, **1.3, 22**), `Arm` (0.0030, 0.10,
+  **3.4**, 2.6). Fullness 1.3 was the plan's "try before calling it done": fuller lobes than 1.1, no fins. Not built: the fingers as a comb (the
+  bunched scallop stands in for them), any torn arm, the bend response (stage 7).
+- **What I saw.** Unreal, both TVs' views at 2560 x 1440 beside stage 4's, and the 1:1 crops: the zigzag ribbons are gone everywhere. Side-on:
+  two broad blades with a paler middle and a soft ruffled hem, lobes uneven and in bunches. Face-on and the top group: the crumpled paper over the
+  bell is now pale folded sheets. The pile and the south's low group: veils, no saw edges. Moving: 60 moments in a row of the near animal on the
+  processor at the TV's size, and the engine's own recording at the TV's size (frames in a row): the ruffles ride the blade, nothing crawls or
+  sparkles (frame-to-frame change even: 11.6 to 19.5 codes on the processor through beat and glide, 4.7 to 4.8 in the engine), and the arms trail
+  as before (the points are untouched). Water as stage 4's by the same measure.
+- **Worse than stage 4, said plainly.** Where two blades cross over a face-on bell the patch over 300 nits is 587 px (as at 4K; stage 4's largest
+  was 101 px; median 12 against 11 nits, 99th 214 against 200). I brought the blade's depth down from 4.0 to 3.4 for it and stopped there: his
+  arms are the palest part of his animal.
+- **What still reads as drawn, beside his picture** (`target_beside_r4_r2_side.png`). His frills are dense, deep, curled lobes all along both
+  lips, tight as lettuce; ours are a ruffled hem on a flat blade, sparser and shallower, and a few arms are still near-smooth leaves. His arms
+  are white and hang together; ours are bluer than the bell and splay (the world's). The midrib is a soft stripe, not a folded groove. The
+  crimp's teeth, when seen at 3 times, are a little even. The tips end in a plain point.
+- **Nobody has looked at:** a TV, in SDR or HDR; the clips at speed (frames and measures only); the 4060; the day (`--body 2.2`) and the lamp's
+  ends with the new arms; an animal pressed on the glass; the film at 24 to 31 s side by side (I judged trailing against stage 4's frames). Not
+  measured: the plan's hem over middle (3 to 4.4).
+- **Cost, the north view on the P4000 as the service opens it** (3840 x 2160, 0.77, HDR; 20 s after 30 s; alternated). Stage 4 13.30, 13.34,
+  13.28 ms; stage 2 **9.99, 9.90, 9.90 ms** (01:11 to 01:18, three pairs; fullness 1.1). After fullness 1.3, two pairs more: stage 4 13.41,
+  13.39; stage 2 **10.01, 9.78 ms**. 60 a second, 0 to 2 gaps in both sets alike, 1,024 MB. **3.5 ms less than stage 4; 5.5 ms under the line.**
+  The arms themselves cost 0.6 to 0.7 ms (cache alone 9.20, 9.23; with the arm draft 9.78, 9.90). The south view was not timed.
+- **To publish:** `Content/Aquarium/Jellies` of the build project, as for stage 4. For the lead: the south view's rate and the 4060's memory
+  before and after.
+- **Pictures, clips, scripts, drafts and the text I started from:** `C:\Users\Greg\sm-aquarium\renders\check_jellies_r2\` (`pictures\`:
+  `r2_north_2560.jpg`, `r2_south_2560.jpg`, `north_r4_vs_r2_*.png`, `south_r4_vs_r2_low_group.png`, `target_beside_*.png`,
+  `jellies_r2_north_engine_12s.mp4`, `jellies_r2_near15_cpu.mp4`, the two frame sheets). Stills `renders/unreal/jellies_r2_n`, `jellies_r2_s`.
+  Private-project sets: `r2` (final); `r2_cache`, `r2_d1` (can be deleted).
+- **Left:** stages 3, 5, 6, 7. The plan has a dated line from this stage in section 2 and in stages 2, 3 and 7.
+
 ## The lamp, the specks, the opening (owner, 27 Dec)
 
 Asked: "where the blacklight element is placed ... a bit more verisimilitude"; "particles ... should scintillate more -- they are uv illuminated after all"; "jellyfish shouldn't all start in the middle of the tank, but all over, and at varying distances".

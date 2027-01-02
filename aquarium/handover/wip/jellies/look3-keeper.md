@@ -16,3 +16,12 @@ The lead's check on the Lab at 4K, one run each, SDR films, not a TV:
 - P4000, north view on the Lab: 58-59.5 fps with one 2 s dip to 54 (first pass 52-55). The card is 99 % busy.
 - By eye in SDR: an even cyan-teal more than a deep blue; crossing bells no longer burn pale; the domes still read as a flat film inside an outline.
 - Not seen by anyone: a TV, HDR on a TV, or the picture judged moving.
+
+## After stages 4 and 2 (2 Jan, 01:45): the keeper's eye on the Unreal stills beside the target
+
+Better: the zigzag arms are gone, the dome has a clear band and a second wall, the dots are mended.
+Still a drawing, biggest first:
+1. **Everything is one saturated blue.** The target's animal is near white: its arms and margin are the palest parts, and only the thin dome is tinted. Ours reads as a blue line drawing. Dense tissue (arm middles and folds, the margin, the bowl) should reach near white; blue belongs to thin gel only.
+2. **A face-on animal is a flat disc**: a hard outline, a fan of ruled canals to the centre, four hard-edged peach rings. Most animals in a whole view are face-on or three-quarter, so this is most of the picture.
+3. **Every line is equally sharp and of one weight**, near or far. No halo, no softness with distance.
+4. Arms splay singly and end in plain points; the target's hang as one frilled bunch.

@@ -10,6 +10,8 @@ engine gives a Custom node. No Unreal, no graphics card.
 A moment is a frame saved from the live page (points, places and its lamp's colour); --world takes the scene's own world after so many seconds.
 --page-eye looks from where the page's eye stands, to lay beside its picture of the same moment; --near fills the picture with one animal.
 --sums keeps what the sheets add up to before the grade (lit, depth, warm: jellies_light.hlsl), to try the grade's numbers on without drawing again.
+JELLIES_KEEP=FOLDER keeps each --world moment there (world_SECONDS.npz) and reads it back the next time: many pictures of one moment, or a clip
+whose moments another script has put there, without running the world again for each.
 """
 from __future__ import annotations
 
@@ -44,7 +46,7 @@ struct float2 { union { struct { float x, y; }; struct { float r, g; }; }; float
 struct float3 { union { struct { float x, y, z; }; struct { float r, g, b; }; float2 xy; };
 	float3() = default; float3(float a, float b, float c) : x(a), y(b), z(c) {} float3(float a) : x(a), y(a), z(a) {} };
 struct float4 { union { struct { float x, y, z, w; }; struct { float r, g, b, a; }; float3 xyz; float3 rgb; };
-	float4() = default; float4(float a_, float b_, float c, float d) : x(a_), y(b_), z(c), w(d) {} };
+	float4() = default; float4(float a_, float b_, float c, float d) : x(a_), y(b_), z(c), w(d) {} float4(float3 v, float d) : x(v.x), y(v.y), z(v.z), w(d) {} };
 #define OPS2(op) static inline float2 operator op(float2 a, float2 b) { return float2(a.x op b.x, a.y op b.y); } \
 	static inline float3 operator op(float3 a, float3 b) { return float3(a.x op b.x, a.y op b.y, a.z op b.z); } \
 	static inline float4 operator op(float4 a, float4 b) { return float4(a.x op b.x, a.y op b.y, a.z op b.z, a.w op b.w); } \
@@ -87,15 +89,15 @@ struct Texture2D { const float *p; int w; float4 Load(int3 i) const { const floa
 
 TEX = lambda n: f"Texture2D {n}, SamplerState {n}Sampler"      # noqa: E731
 V4 = lambda *n: ", ".join(f"float4 {x}" for x in n)             # noqa: E731
-VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm", "Hue", "Film")
+VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm", "Hue", "Film", "Shade")
 # the Custom nodes, as aq_jellies.py is to wire them: files, inputs, outputs, and which programs they run in
 NODES = {
     "jellies_place": (("jellies_noise", "jellies_move", "jellies_place"),
-                      f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, float Body, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth"),
-                      "float3 Nrm, float4 Tell, float3 Lit", "vs ps"),
+                      f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, float Body, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Shade"),
+                      "float4 Nrm, float4 Tell, float4 Lit", "vs ps"),
     "jellies_light": (("jellies_noise", "jellies_light"),
-                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Lit, float2 UV0, float2 UV1, float Front, float Glow, float Px, "
-                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film"), "", "ps"),
+                      "float3 WP, float3 Eye, float4 N, float4 Tell, float4 Lit, float2 UV0, float2 UV1, float Front, float Glow, float Px, "
+                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade"), "", "ps"),
     "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far, float Focus, float Time",
                            "float2 Tell", "vs ps"),
     "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float Specks, float Glow, float Bright", "", "ps"),
@@ -117,25 +119,25 @@ def library(folder: Path):
     # `out` marks what a method writes: a reference here
     shared = re.sub(r"\bout (float\d?) (\w+)", r"\1 &\2", text("jellies_noise", "jellies_move")).replace("Texture2D T", "const Texture2D &T")
     drive = r"""
-struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm, Hue, Film; };
+struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm, Hue, Film, Shade; };
 struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Focus; float4 Tint; float Bright, Time, Body; };
-extern "C" void place(int n, const float *uv0, const float *uv1, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell, float *mid) {
+extern "C" void place(int n, const float *uv0, const float *uv1, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell, float *mid, float *veil) {
 	Texture2D P{points, 1232}; SamplerState S; float3 h(home[0], home[1], home[2]);
-	for (int i = 0; i < n; i++) { float3 lp(0.3f * (i % 7), 0.1f * (i % 5), 1.0f), N, M; float4 T;
-		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), row, old, P, S, e->Body, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Lamp, k->Depth, N, T, M) + lp + h;
-		memcpy(at + 3 * i, &o, 12); memcpy(nrm + 3 * i, &N, 12); memcpy(tell + 4 * i, &T, 16); memcpy(mid + 3 * i, &M, 12); }
+	for (int i = 0; i < n; i++) { float3 lp(0.3f * (i % 7), 0.1f * (i % 5), 1.0f); float4 N, M, T;
+		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), row, old, P, S, e->Body, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Shade, N, T, M) + lp + h;
+		memcpy(at + 3 * i, &o, 12); memcpy(nrm + 3 * i, &N, 12); memcpy(tell + 4 * i, &T, 16); memcpy(mid + 3 * i, &M, 12); veil[2 * i] = M.w; veil[2 * i + 1] = N.w; }          // the fourth of Lit and of Nrm: the bell's shade, and whether the bell lies before the point
 }
 extern "C" void specks(int n, const float *uv0, const float *uv1, const float *points, const Look *k, const View *e, float *at, float *tell) {
 	Texture2D P{points, 1232}; SamplerState S;
 	for (int i = 0; i < n; i++) { float2 T; float3 o = jellies_speck_move(float3(0, 0, 0), e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), 0, P, S, float3(0, 1, 0), float3(0, 0, 1), k->Depth.x, e->Focus, e->Time, T);
 		memcpy(at + 3 * i, &o, 12); tell[2 * i] = T.x; tell[2 * i + 1] = T.y; }
 }
-// Triangles, added to what is there. V: position 3, normal 3, tell 4, uv0 2, uv1 2, lit 3 = 17 floats a corner. what 0: an animal, 1: specks.
+// Triangles, added to what is there. V: position 3, normal 3, tell 4, uv0 2, uv1 2, lit 3, and the fourth of lit and of the normal = 19 floats a corner. what 0: an animal, 1: specks.
 // back: of what is drawn of the bell's two sheets, how much has a normal that disagrees with which side is seen (by area).
 extern "C" long draw(int what, int nt, const int *tri, const float *V, const Look *k, const View *e, float *img, long *back) {
 	long painted = 0;
 	for (int t = 0; t < nt; t++) { const float *q[3]; float sx[3], sy[3], iz[3]; bool ok = true;
-		for (int c = 0; c < 3; c++) { q[c] = V + 17 * tri[3 * t + c]; float d = q[c][0] - e->Eye.x; if (!(d > 4)) { ok = false; break; } iz[c] = 1 / d; sx[c] = e->cx + (q[c][1] - e->Eye.y) * e->f / d; sy[c] = e->cy - (q[c][2] - e->Eye.z) * e->f / d; }
+		for (int c = 0; c < 3; c++) { q[c] = V + 19 * tri[3 * t + c]; float d = q[c][0] - e->Eye.x; if (!(d > 4)) { ok = false; break; } iz[c] = 1 / d; sx[c] = e->cx + (q[c][1] - e->Eye.y) * e->f / d; sy[c] = e->cy - (q[c][2] - e->Eye.z) * e->f / d; }
 		if (!ok) continue;
 		double A = (double)(sx[1] - sx[0]) * (sy[2] - sy[0]) - (double)(sx[2] - sx[0]) * (sy[1] - sy[0]); if (fabs(A) < 1e-9) continue;
 		float front = A < 0 ? 1.0f : -1.0f;                                   // anticlockwise on the screen, as the files have their fronts
@@ -144,14 +146,14 @@ extern "C" long draw(int what, int nt, const int *tri, const float *V, const Loo
 		for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { double px = x + 0.5, py = y + 0.5; double w[3];
 			for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; w[c] = ((sx[a] - px) * (sy[b] - py) - (sx[b] - px) * (sy[a] - py)) / A; }
 			bool in = true; for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; if (w[c] < 0 || (w[c] == 0 && !((A > 0) == (sy[b] < sy[a] || (sy[a] == sy[b] && sx[b] > sx[a]))))) in = false; } if (!in) continue;
-			float v[17];
+			float v[19];
 			for (int pass = 0; pass < 3; pass++) { double X = px + (pass == 0), Y = py + (pass == 1), u[3], s = 0;
 				for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; u[c] = ((sx[a] - X) * (sy[b] - Y) - (sx[b] - X) * (sy[a] - Y)) / A * iz[c]; s += u[c]; }
-				for (int i = pass < 2 ? 10 : 0; i < (pass < 2 ? 12 : 17); i++) v[i] = (float)((u[0] * q[0][i] + u[1] * q[1][i] + u[2] * q[2][i]) / s);
+				for (int i = pass < 2 ? 10 : 0; i < (pass < 2 ? 12 : 19); i++) v[i] = (float)((u[0] * q[0][i] + u[1] * q[1][i] + u[2] * q[2][i]) / s);
 				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; } }
 			if (v[0] < 0) continue;                                              // the engine's camera draws from the glass on
 			Asked = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
-			if (what == 0) { o = jellies_light(P, e->Eye, N, float4(v[6], v[7], v[8], v[9]), float3(v[14], v[15], v[16]), a, b, front, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Film);
+			if (what == 0) { o = jellies_light(P, e->Eye, float4(v[3], v[4], v[5], v[18]), float4(v[6], v[7], v[8], v[9]), float4(v[14], v[15], v[16], v[17]), a, b, front, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Film, k->Shade);
 				if (b.x < 1.5f) { back[0]++; back[1] += dot(N, e->Eye - P) * front < 0; } }
 			else o = jellies_speck_light(a, float2(v[6], v[7]), 1, 1, e->Bright);
 			float *p = img + 3 * ((size_t)y * e->w + x); p[0] += o.x; p[1] += o.y; p[2] += o.z; painted++; } }
@@ -162,7 +164,7 @@ extern "C" void water(const View *e, float wall, float *img) { for (int y = 0; y
 extern "C" void grade(int w, int h, float grain, const Look *k, const View *e, float *img) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float *p = img + 3 * ((size_t)y * w + x);
 	float3 c = jellies_grade(float4(p[0], p[1], p[2], 1), float2(x + 0.5f, y + 0.5f), grain, e->Tint, k->Hue, k->Film, k->Pale, k->Warm); p[0] = c.x; p[1] = c.y; p[2] = c.z; } }
 """
-    body = SHIM + shared + "".join(fn(n) for n in NODES) + drive
+    body = SHIM + "#define static\n" + shared + "".join(fn(n) for n in NODES) + "#undef static\n" + drive   # jellies_place keeps a vertex's answer in statics for the engine's four calls a value; here they would outlive the vertex
     so = folder / f"jellies-{hashlib.sha1(body.encode()).hexdigest()[:12]}.so"        # compiled again only when a shader has changed
     if not so.exists():
         src = so.with_suffix(".cpp")
@@ -243,10 +245,10 @@ def view(eye, f, size, centre, tint=None, t=0.0, body=1.0):
 
 
 def place(lib, uv0, uv1, home, row, points, K, E, old=0):
-    at, nrm, tell, mid = (np.zeros((len(uv0), c), np.float32) for c in (3, 3, 4, 3))
-    lib.place(len(uv0), ptr(f32(uv0)), ptr(f32(uv1)), ptr(f32(home)), ctypes.c_float(row), ctypes.c_float(old), ptr(points), ptr(K), ptr(E), ptr(at), ptr(nrm), ptr(tell), ptr(mid))
-    assert np.isfinite(at).all() and np.isfinite(nrm).all() and np.isfinite(tell).all() and np.isfinite(mid).all()
-    place.lit = mid                                      # the third thing the vertex shader hands on (Lit: the way to the lamp, measured here)
+    at, nrm, tell, mid, veil = (np.zeros((len(uv0), c), np.float32) for c in (3, 3, 4, 3, 2))
+    lib.place(len(uv0), ptr(f32(uv0)), ptr(f32(uv1)), ptr(f32(home)), ctypes.c_float(row), ctypes.c_float(old), ptr(points), ptr(K), ptr(E), ptr(at), ptr(nrm), ptr(tell), ptr(mid), ptr(veil))
+    assert np.isfinite(at).all() and np.isfinite(nrm).all() and np.isfinite(tell).all() and np.isfinite(mid).all() and np.isfinite(veil).all()
+    place.lit = np.hstack([mid, veil])                   # the rest of what the vertex shader hands on (Lit: the way to the lamp, measured here; then the fourth of Lit and of Nrm: the bell's shade, and whether the bell lies before the point)
     return at, nrm, tell
 
 
@@ -269,7 +271,9 @@ def move(folder, a) -> bool:
         x, n, _ = place(lib, np.c_[u, t], np.tile([1, 0], (320, 1)), h, i, points, plain, E)
         worst["points"] = max(worst["points"], np.abs(x - h - points[i, :320, :3]).max() / rad)
         y, _, _ = place(lib, np.c_[u, t], np.tile([0, 0], (320, 1)), h, i, points, plain, E)
-        worst["skin"] = max(worst["skin"], np.abs(np.linalg.norm(y - x, axis=1) / rad - 0.17 * (1 - u * u).clip(0) ** 0.75).max())
+        gap, curve = np.linalg.norm(y - x, axis=1) / rad, 1 - u ** 4.5                                 # the gel: the look's thickness, times 0.85 to 1.15 by the animal, by one curve
+        thick = float((gap * curve).sum() / (curve * curve).sum())
+        worst["skin"] = max(worst["skin"], np.abs(gap - thick * curve).max(), abs(thick / ex.LOOK["Gel"][0] - 1) - 0.15)
         ax = points[i, 1:4, 3] / 100
         up = min(up, float((n[q == 0].mean(0) @ ax)))                                    # outward is up at the crown
         s, _, _ = place(lib, np.c_[np.zeros(32), np.full(32, .5)], np.c_[np.full(32, 2.01), np.arange(32) / 32], h, i, points, plain, E)
@@ -347,7 +351,15 @@ def picture(folder, a) -> bool:
     windows = pn.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)
     w = windows[a.screen]
     mid, eye = UE(w["mid"]), UE(w["eye"])
-    points, homes, tint, t = from_world(a.world, windows) if a.world is not None else from_moment(a.moment, mid)
+    if a.world is not None and os.environ.get("JELLIES_KEEP"):
+        kept = Path(os.environ["JELLIES_KEEP"]) / f"world_{a.world:g}.npz"
+        if not kept.exists():
+            p_, h_, _, _ = from_world(a.world, windows)
+            np.savez(kept, p=p_, h=h_)
+        z = np.load(kept)
+        points, homes, tint, t = z["p"], z["h"], None, a.world
+    else:
+        points, homes, tint, t = from_world(a.world, windows) if a.world is not None else from_moment(a.moment, mid)
     f = size[0] * (mid[0] - eye[0]) / (w["width"] * 100)
     centre = [size[0] / 2 + (eye[1] - mid[1]) / (w["width"] * 100) * size[0], size[1] / 2 - (eye[2] - mid[2]) / (w["height"] * 100) * size[1]]
     if a.page_eye:
@@ -374,7 +386,7 @@ def picture(folder, a) -> bool:
     uv0, uv1, tri = f32(m["uv0"]), f32(m["uv1"]), np.ascontiguousarray(m["faces"], np.int32)
     at, tell = np.zeros((len(uv0), 3), np.float32), np.zeros((len(uv0), 2), np.float32)
     lib.specks(len(uv0), ptr(uv0), ptr(uv1), ptr(points), ptr(K), ptr(E), ptr(at), ptr(tell))
-    lib.draw(1, len(tri), ptr(tri), ptr(f32(np.hstack([at, at * 0, tell, tell * 0, uv0, uv1, at * 0]))), ptr(K), ptr(E), ptr(img), ptr(back))
+    lib.draw(1, len(tri), ptr(tri), ptr(f32(np.hstack([at, at * 0, tell, tell * 0, uv0, uv1, at * 0, tell * 0]))), ptr(K), ptr(E), ptr(img), ptr(back))
     print(f"{len(homes)} animals drawn in {time.time() - t0:.1f} s, each pixel of the picture {painted / big[0] / big[1]:.1f} times; brightest {img.max():.2f}, darkest {img.min():.4f}, "
           f"over 0.05: {100 * (img.max(2) > .05).mean():.1f} %, over 0.25: {100 * (img.max(2) > .25).mean():.1f} %; side and normal disagree on {100 * back[1] / max(back[0], 1):.2f} % of the bells")
     if ss == 2:
