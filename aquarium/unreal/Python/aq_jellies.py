@@ -147,7 +147,9 @@ def added(name, velocity):
     """A material that only adds light. After the depth-of-field pass, because that pass keeps signed colours whatever the scene's format is: a jelly's
     sheets add and take away their distance, and what is left is the way through the gel. velocity: a second pass that tells an upscaler how each point
     moved, and the only thing that puts these sheets into the scene's depth. The TVs' picture is smoothed within each frame and uses neither: it is the
-    same picture to the last pixel without it, and 1.4 ms of the P4000's 4K frame cheaper (1 Jan, look3-plan.md, stage 0)."""
+    same picture to the last pixel without it, and 1.4 ms of the P4000's 4K frame cheaper (1 Jan, look3-plan.md, stage 0). Since stage 3 of the realism
+    pass the animals have it again, for the depth: the grade's lens softens each pixel by how far back its nearest sheet is (jellies_grade.hlsl). The
+    specks never have it: what is not in the depth counts as sharp, so they stay points."""
     return S.graph(name, blend_mode=BLEND.BLEND_ADDITIVE, shading_model=SM.MSM_UNLIT, two_sided=True, used_with_nanite=False, translucency_pass=PASS.MTP_AFTER_DOF,
                    allow_negative_emissive_color=True, use_translucency_vertex_fog=False, always_evaluate_world_position_offset=True, output_translucent_velocity=bool(velocity))
 
@@ -159,12 +161,12 @@ def shared(g):
             "Old": g.was(g.node("Constant", r=0.0), g.node("Constant", r=OLD)), "Points": g.texture("Points", "T_JellyPoints", "LINEAR_COLOR")}
 
 
-def moon(velocity=False):
+def moon(velocity=True):
     g = added("M_JellyMoon", velocity)
     k = {n: g.vector(n, v) for n, v in S.spec["look"].items()}
     ins = shared(g)
     move = g.custom("jelly", S.code("jellies_noise", "jellies_move", "jellies_place"),
-                    {"LP": g.node("LocalPosition"), **ins, "Row": g.own(ROW), "Body": g.mpc("Body"), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Shade")}},
+                    {"LP": g.node("LocalPosition"), **ins, "Row": g.own(ROW), "Body": g.mpc("Body"), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Shade", "Own")}},
                     3, [("Nrm", 4), ("Tell", 4), ("Lit", 4)])
     g.moved(move, REACH, "return")
     # Side: 1, or -1 if the engine calls the other face the front
@@ -172,7 +174,7 @@ def moon(velocity=False):
     light = g.custom("jelly light", S.code("jellies_noise", "jellies_light"),
                      {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Lit": g.vertex(move, "Lit"),
                       "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, "Glow": g.mpc("Glow"), "Px": ins["Px"],
-                      **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade")}}, 3)
+                      **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade", "Own", "Gonad")}}, 3)
     g.outputs(light, EMISSIVE_COLOR="")
     return g.done()
 
@@ -199,25 +201,36 @@ def water():
 def grade():
     """On the finished picture at the screen's own size, before the bloom; the engine's tone curve is off (post), so this is the only one. It is also
     where the animals get their colour: the sheets add up three sums and never a colour (jellies_light.hlsl), so the lamp's colour and the look's
-    colour numbers are read here. They are the material's own values: another value of Hue, Film, Pale or Warm needs `materials(["grade"])`, and
-    the still's `--vector` does not reach them (Film.w excepted, which the animals' material reads too)."""
+    colour numbers are read here. They are the material's own values: another value of Hue, Film, Pale, Warm or Lens needs `materials(["grade"])`, and
+    the still's `--vector` does not reach them (Film.w and Depth excepted, which the animals' material reads too: here they are the grade's own copy).
+    And it is the camera's lens (stage 3 of the realism pass): it reads the picture round each pixel and the scene's depth there, which holds the
+    animals only when their material was built with the second pass (moon(velocity=True)); without it nothing is softened and only the halo is left.
+    The two scene textures are wired in so that the engine gives the material both; the text reads their neighbours by the engine's own functions."""
     g = S.graph("M_JellyGrade", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM)
     seen = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
-    g.outputs(g.custom("grade", S.code("jellies_grade"), {"Scene": (seen, "Color"), "Pixel": g.raw("Pixel", "return Parameters.SvPosition.xy;", 2),
-                                                          "Grain": g.scalar("Grain", S.spec["scene"]["Grain"]), "Tint": g.mpc("Tint"),
-                                                          **{n: g.vector(n, S.spec["look"][n]) for n in ("Hue", "Film", "Pale", "Warm")}}, 3), EMISSIVE_COLOR="")
+    far = g.custom("far", "return In.r;", {"In": (g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH), "Color")}, 1)
+    g.outputs(g.custom("grade", S.code("jellies_grade"), {"Scene": (seen, "Color"), "Far": far, "Pixel": g.raw("Pixel", "return Parameters.SvPosition.xy;", 2),
+                                                          "Grain": g.scalar("Grain", S.spec["scene"]["Grain"]), "Tint": g.mpc("Tint"), "Eye": g.once("CameraPositionWS"),
+                                                          "Px": g.raw("Px", "return ResolvedView.ClipToView[1][1] * ResolvedView.ViewSizeAndInvSize.w;", 1),
+                                                          "Wall": g.scalar("Wall", S.spec["scene"]["Wall"]),
+                                                          **{n: g.vector(n, S.spec["look"][n]) for n in ("Hue", "Film", "Pale", "Warm", "Depth", "Lens")}}, 3), EMISSIVE_COLOR="")
     return g.done()
 
 
 # ---------------------------------------------------------------- the levels
 
 def post(st):
-    """No exposure, no tone curve, a little bloom. What a lit scene has and black water has not is off: bounced light, reflections, shade in corners."""
+    """No exposure, no tone curve, and of the engine's bloom only its first, smallest size, as a tight halo (stage 3 of the realism pass): scene "Bloom"
+    is the share of the light that goes into it, "Halo" its diameter in hundredths of the picture's width (0.625: within 12 pixels of a 4K picture). The
+    engine gives each size a sixth of the intensity times its tint, and leaves out a size that is 0 (PostProcessBloomSetup.cpp); until then all six
+    were on at their own sizes, which reach far across the black water. What a lit scene has and black water has not is off: bounced light,
+    reflections, shade in corners."""
     pp = st.actor(unreal.PostProcessVolume, "grade")
     pp.set_editor_property("unbound", True)
     s = pp.get_editor_property("settings")
     for k, v in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL, auto_exposure_bias=0.0, auto_exposure_apply_physical_camera_exposure=False,
-                     bloom_intensity=S.spec["scene"]["Bloom"], bloom_threshold=-1.0, vignette_intensity=0.0, motion_blur_amount=0.0, expand_gamut=0.0, blue_correction=0.0,
+                     bloom_intensity=6.0 * S.spec["scene"]["Bloom"], bloom_threshold=-1.0, bloom_size_scale=1.0, bloom1_size=S.spec["scene"]["Halo"],
+                     bloom1_tint=unreal.LinearColor(1.0, 1.0, 1.0, 1.0), bloom2_size=0.0, bloom3_size=0.0, bloom4_size=0.0, bloom5_size=0.0, bloom6_size=0.0, vignette_intensity=0.0, motion_blur_amount=0.0, expand_gamut=0.0, blue_correction=0.0,
                      tone_curve_amount=0.0, film_grain_intensity=0.0, scene_fringe_intensity=0.0, ambient_occlusion_intensity=0.0,
                      dynamic_global_illumination_method=unreal.DynamicGlobalIlluminationMethod.NONE, reflection_method=unreal.ReflectionMethod.NONE).items():
         s.set_editor_property("override_" + k, True)
@@ -241,11 +254,11 @@ def dress(st, screen, jelly=None, speck="M_JellySpecks"):
 bring, _materials, _level, _, _live, leave = S.steps(dress, {})
 
 
-def materials(only=(), velocity=False):
-    """only: of moon, specks, water, grade. velocity True: with the pass that tells an upscaler how the animals and the specks moved, and writes them
-    into the scene's depth (for a post material that must read it; 1.4 ms on the P4000)."""
+def materials(only=(), velocity=True):
+    """only: of moon, specks, water, grade. velocity: the animals with the second pass that writes them into the scene's depth, which the grade's lens
+    reads (1.4 ms on the P4000; False: nothing is soft with distance, the halo stays). The specks never: out of the depth they stay points."""
     points()
-    S._materials({"moon": lambda: moon(velocity), "specks": lambda: specks(velocity), "water": water, "grade": grade}, only)
+    S._materials({"moon": lambda: moon(velocity), "specks": lambda: specks(False), "water": water, "grade": grade}, only)
     if not only:
         S.wear()
 

@@ -10,6 +10,8 @@ struct JELLY {
 	NOISE own;
 	float3 bc, bx;                    // the bell's mouth (mouth()): the middle of its rim, and the way its rim faces, towards the crown
 	float ba;                         // and the rim's radius (cm)
+	float4 differ;                    // how far the animals differ from each other (Own: jellies_export.py, LOOK)
+	float lush;                       // how fully this animal's arms are gathered, of the look's
 
 	float4 at(Texture2D T, int x) { return T.Load(int3(x, row, 0)); }
 
@@ -20,7 +22,9 @@ struct JELLY {
 		shut = clamp(at(T, 5).w * 0.01, 0.0, 1.0);
 		seed = floor(at(T, 6).w * 10.0 + 0.5) * 0.04;                                              // in steps, so that no rounding on the way makes it tremble
 		own.own = seed;
-		thick = gel.x * (0.85 + 0.30 * own.die(seed, 21.0));
+		float h = own.die(seed, 21.0);
+		thick = gel.x * (0.85 + 0.30 * h);
+		lush = 1.0 + differ.z * (0.55 * frac(h * 61.7) - 0.30);
 	}
 
 	// The gel's thickness at u, in radii, and how it changes with u: nearly all of it to three quarters of the way out, then thinning fast to nothing
@@ -52,6 +56,35 @@ struct JELLY {
 		return float3(there * smoothstep(0.0, 0.2, v), there * smoothstep(0.0, 0.2, -v), here);
 	}
 
+
+	// No two bells alike (the realism pass's stage 5): what is the animal's own in its bell's shape, as pleat() gives the pleats (x: out of the
+	// sheet, in radii; y, z: how that changes with the angle and with u). A dent in four of ten, a round hollow with a soft edge, shallower while
+	// the bell is shut; and a margin that turns in along most of the rim and flares in places, more in one animal than the next (two, three and
+	// nine times round, all from one sine and cosine). Both sheets take it alike, so the gel between them adds up as before.
+	// (Not here: an oval bell and a crown off the middle. Written four ways in this shader, through bell()'s slopes or as one stretch of the
+	// finished point, each cost 1.2 to 1.9 ms of the P4000's 16 at 4K, even with its branch not taken; what stands here costs 0.3. They belong in
+	// the world's points. aquarium/handover/jellies.md, stage 5.)
+	float3 shape(float u, float turn) {
+		float3 f = float3(0.0, 0.0, 0.0);
+		if (differ.x <= 0.0) return f;
+		float has = own.die(seed, 26.0);
+		if (has < 0.4) {
+			float u0 = 0.35 + 0.40 * frac(has * 61.7), wd = 0.18 + 0.12 * frac(has * 323.1), iw = 0.3333333 / (wd * wd), du = u - u0;
+			float s = (frac(turn - frac(has * 17.9) + 0.5) - 0.5) * 6.2831853 * u0, m = max(1.0 - (du * du + s * s) * iw, 0.0);
+			float g = -differ.x * (0.028 + 0.105 * has) * (1.0 - 0.6 * shut) * m * m;                 // m^3: nothing beyond 1.7 widths
+			f = float3(g * m, -6.0 * g * s * iw * 6.2831853 * u0, -6.0 * g * du * iw);
+		}
+		if (u > 0.8) {
+			float g = own.die(seed, 27.0), q = (u - 0.8) * 5.0, cu = differ.x * (0.5 + 0.8 * frac(has * 141.3)), s1, c1;
+			float4 k = float4(g - 0.5, frac(g * 61.7) - 0.5, frac(g * 323.1) - 0.5, frac(g * 17.9) - 0.5) * float4(0.062, 0.062, 0.032, 0.032);
+			sincos(6.2831853 * (turn + frac(g * 141.3)), s1, c1);
+			float s2 = 2.0 * s1 * c1, c2 = 1.0 - 2.0 * s1 * s1, s3 = s1 * (3.0 - 4.0 * s1 * s1), c3 = c1 * (4.0 * c1 * c1 - 3.0), s9 = s3 * (3.0 - 4.0 * s3 * s3), c9 = c3 * (4.0 * c3 * c3 - 3.0);
+			float k0 = 0.034 * s2 + k.x * s3 + k.y * c3 + k.z * s9 + k.w * c9 - 0.012;
+			float k1 = 6.2831853 * (0.068 * c2 + 3.0 * (k.x * c3 - k.y * s3) + 9.0 * (k.z * c9 - k.w * s9));
+			f = f + float3(cu * q * q * k0, cu * q * q * k1, cu * 10.0 * q * k0);
+		}
+		return f;
+	}
 
 	// The weights of the four points round a place on a curve, and how they change along it. thru: through the points; near_: a rounder curve near them.
 	float4 thru(float t) { return float4(((2.0 - t) * t - 1.0) * t, (3.0 * t - 5.0) * t * t + 2.0, ((4.0 - 3.0 * t) * t + 1.0) * t, (t - 1.0) * t * t) * 0.5; }
@@ -98,7 +131,7 @@ struct JELLY {
 				Buu = Buu + mix4(p0, p1, p2, p3, ey) * (a * 87.4225);
 			}
 		}
-		float3 N = cross(A, B), f = pleat(u, turn);
+		float3 N = cross(A, B), f = pleat(u, turn) + shape(u, turn);
 		float nl = max(length(N), 0.000001);
 		float3 n = N * (1.0 / nl);
 		if (!under) {
@@ -215,7 +248,7 @@ struct JELLY {
 		float3 B = u * (side * wl);                                                                // across
 		if (aw > seam) {
 			// the lip: what the two sizes ask of the hem (height, how that changes along, overhang along the seam, and how that changes)
-			float rho = (aw - seam) / (1.0 - seam), d = (1.0 - seam) * wl, root = fold.z * smoothstep(0.06, 0.30, s), high = 0.0, high_s = 0.0, over = 0.0, over_s = 0.0;
+			float rho = (aw - seam) / (1.0 - seam), d = (1.0 - seam) * wl, root = fold.z * lush * smoothstep(0.06, 0.30, s), high = 0.0, high_s = 0.0, over = 0.0, over_s = 0.0;
 			for (int j = 0; j < 2; j++) {
 				float many = fold.w * (j == 0 ? 0.45 : 1.0), most = j == 0 ? 0.50 : 1.05, can = j == 0 ? wide : fine;
 				float sd = side * (3.0 + j) + id * (1.7 + j), v1 = 6.2831853 * (2.3 + 1.7 * j), v2 = 6.2831853 * (5.1 + 2.3 * j);

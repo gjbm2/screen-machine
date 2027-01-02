@@ -12,9 +12,16 @@ struct NOISE {
 		g = g * g * (3.0 - 2.0 * g);
 		return lerp(lerp(die(a, j), die(b, j), f), lerp(die(a, j + 1.0), die(b, j + 1.0), f), g);
 	}
-	// How far out the bell goes at `turn` (0..1 round), as a share of its radius: eight lobes with a deeper notch between, and no two alike.
-	float edge(float turn, float rag) {
-		float a = turn * 6.2831853, l = 1.0 - abs(sin(8.0 * a)), n = 1.0 - abs(sin(4.0 * a)), n2 = n * n;
-		return 1.0 - rag * (0.030 * l * l * l + 0.055 * n2 * n2 * n2 * n + 0.030 * bumps(turn * 57.0, own, 57.0));
+	// Where the bell ends at `turn` (0..1 round), and its eight lobes. x: how far out it goes, as a share of its radius; y: how far this place is
+	// from the nearest of the eight notches between the lobes, 0 in it to 1 midway. No two notches alike and none quite where a ruler would put
+	// it: each its own depth (some hardly there), a broad shallow dip round each, and the spacing strays. One animal in six carries a healed cleft.
+	// (Until the realism pass's stage 5: sixteen and eight even notches, every animal's the same.)
+	float2 lobe(float turn, float rag) {
+		float x = turn * 8.0 + 0.06 * sin(turn * 18.8495559 + own * 6.0), i = floor(x + 0.5), d = (x - i) * 0.125;
+		float h = die(i - 8.0 * floor(i * 0.125), own + 12.0), o = die(own, 14.0), dc = abs(frac(turn - frac(o * 323.1) + 0.5) - 0.5);   // one throw of the dice gives several numbers: a sine is dear on the P4000
+		float e = 0.063 * (0.6 + 0.8 * o) * (0.4 + 1.2 * h) * exp(-d * d * 17777.0) + 0.034 * (0.5 + frac(h * 61.7)) * exp(-d * d * 1111.0) + 0.030 * bumps(turn * 41.0, own, 41.0);
+		if (frac(o * 61.7) < 0.1667) e = e + 0.24 * exp(-dc * dc * 6944.0) - 0.035 * exp(-(dc - 0.03) * (dc - 0.03) * 6944.0);
+		return float2(1.0 - rag * e, saturate(abs(d) * 16.0));
 	}
+	float edge(float turn, float rag) { return lobe(turn, rag).x; }
 };

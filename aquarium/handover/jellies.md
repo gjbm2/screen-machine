@@ -279,6 +279,131 @@ the tree at 01:20 with `live.txt` at `Live_b`); not published, not committed.** 
   Private-project sets: `r2` (final); `r2_cache`, `r2_d1` (can be deleted).
 - **Left:** stages 3, 5, 6, 7. The plan has a dated line from this stage in section 2 and in stages 2, 3 and 7.
 
+**Realism pass, stage 3 (2 Jan, 03:00): depth in the tank, and pale where dense.** **In the tree and the build project (they match: built from the
+tree at 02:30 with `live.txt` at `Live_a`, that is after the lead had published stages 4 and 2); not published, not committed.** No live file changed,
+nothing staged under `wip/jellies/next/`. Publish with `--steps live` already run: the halo's numbers are in the levels.
+- **A lens in the grade** (`jellies_grade.hlsl`, its item 0; `Lens` in `jellies_export.py`). The grade reads its own pixel and 16 neighbours: 8
+  opposite pairs on a fixed spiral inside the widest blur disc (15 px of a 2160-line picture, scaled with the picture). Every neighbour has its own
+  disc, from its own distance in the scene's depth: opening 3 cm, sharp from the glass to `Depth.y` (0.45 m), growing behind that. What a neighbour
+  gives is a share of its light that sums to 1 over any disc, so light is kept, a sharp point gives nothing away, and nothing steps at the limit.
+  **Each tap is resolved to light by its own sums and then added** (not the plan's later "gather the sums, resolve once": a lens spreads light, and a
+  spread depth would pale and dim what lies beside a soft animal. Decided by that reasoning, not drawn both ways). With `Lens.x` at 0 the picture is
+  stage 2's grade exactly.
+- **The depth.** The animals have their second pass back (`moon(velocity=True)`, now the default; `jellies_still --no-depth` builds without it). The
+  specks do not write depth: a pixel whose depth is the water's wall counts as sharp, so a speck over water stays a point. (First try: specks in the
+  depth, pulled forward to the sharp limit; their squares punched sharp holes into soft animals.) A speck in front of a soft animal softens with it.
+- **The halo is the engine's bloom at its one smallest size** (`post()`, `SCENE` `Bloom` 0.03 and `Halo` 1.25), not part of the gather. (First try, in
+  the gather: in the engine's HDR frame an even band with a hard outer edge, and a ring of dots round each speck.) The engine gives each of its six
+  sizes a sixth of the intensity and skips a size set to 0 (`PostProcessBloomSetup.cpp`), so: intensity 6 x 0.03, size 1 at 1.25, sizes 2 to 6 at 0.
+  Before it was 4 % over all six, a haze that reached 40 px and more. **It is fainter than the plan asked**: about 0.1 % of an animal's light at 2 %
+  of a bell's width, not 0.5 %. Left there on purpose: the owner's picture has next to no halo, and the TV and the eye add their own.
+- **Widened lines keep their light** (`jellies_place.hlsl`: the ribbons; `jellies_light.hlsl`: the margin's band): a line drawn wider than it is has
+  its depth lowered so that its light is what is spread (`-ln(1 - share (1 - exp(-t)))`, the camera study's 4b). 2.4 % of lit pixels change by more
+  than 2 codes, the most 16, on small and far animals. Canals and hairs are as they were (thin: the rule is within 10 to 15 % of what they have).
+- **Pale where dense (the keeper's first point).** `Hue` 0.92, 0.05, 8.0, 2.0 (the paling's power was 1.7) and `Film.z` 1.0 (0.5): a sheet of depth
+  0.2 is already pale, so the arms' middles and folds, the margin and the bowl of a near animal are near white and the blue is left in the thin dome
+  and the hairs; a dim far animal stays blue all through, which soft reads as behind, where sharp it read as a flat disc. Saturation, the middle of
+  all lit pixels: north 0.67 to 0.47, south 0.66 to 0.46. `Film.x` 1.26 (1.3) pays back the light the halo adds.
+- **What I saw.** The whole north and south stills; six crops of north (1:1 or at 2 times) and two of south, stage 2 beside stage 3; the near side-on animal beside
+  the owner's picture at 2560 and at 4K; the far face-on animal of the 4K still at 3 times; the engine's own HDR recording (north, as the service
+  opens it): a pile of three at 2 times beside stage 2's, four frames in a row of a soft animal at 1:1, six frames over 12 s of a 1:1 cut; the
+  lens's opening swept from 0 to 6 cm on one moment.
+  - The near animals are pale bodies now, close to the owner's picture in tone; stage 2 beside them is a blue line drawing. Eight of north's twelve
+    animals are within 0.46 m and stay exactly as sharp as before (the sweep changes the nearest one by 0.00 codes at every step). The four behind
+    (57 to 80 cm; discs 3 to 8 px at 4K) lose their fine canals into tone and their outline goes soft: in a crossing group the rear one reads as behind.
+  - Water: more than 120 px from anything lit the most is code 1 and the mean 0.291, stage 2's own (0.295: it is the grade's grain). Between 10 and
+    120 px the mean is 0.292 where stage 2 had 0.379 (the old haze is gone); within 10 px 0.68 (0.69). In the HDR recording 0.012 nits (0.013).
+  - Nothing boils: the taps are fixed, and a soft animal's frame-to-frame change is even (1.9 to 2.0 codes). No ghost copies at 4K.
+  - HDR, frame 900 of the recording, stage 2 in brackets: middle 15 nits (12), 90th hundredth 66 (48), 99th 197 (217), most 707 (821), over 200
+    nits 0.98 % of lit (1.15 %), over 300 nits 4,167 px (4,115). The largest patch is 881 px (625): **the near animal's gonad, which over the paler
+    bowl is cream there, not peach (stage 2's was pale there too; it is larger now).** Stage 5 owns the gonads; it should give them their peach back there.
+- **What nobody has looked at.** The clips moving (I can only look at frames of them). An animal truly swimming across 0.45 m in the moving picture
+  (the sweep of the opening stands in for it). Day and the two ends of the lamp's colour in Unreal (on the processor only: by day 3.3 % of lit is over
+  code 215 and 0.27 % over 250; the violet and blue-green ends are calmer than before). The south view on the 4060. A TV.
+- **Cost (P4000, north as the service opens it, 3840 x 2160 at 0.77, HDR, 20 s after 30 s, five alternated pairs, 02:33 to 02:46):** stage 2 as
+  published 9.75 to 9.97 ms; stage 3 **11.80 to 11.97 ms**; 1,025 MB (1,024). **2.0 ms, of which 1.4 is the depth pass; 3.5 ms under the line.**
+  60.0 a second with 0 gaps in three of the five runs, 59.8 with 2 gaps and with 1 in the other two, where stage 2 had none. The per-frame files say
+  what those are: one stall of 67 to 117 ms (4 to 7 pictures lost at once), at a different moment each time, and stage 2 has one too (1 of its 11
+  runs today, 3 of my 11). That is not the frame's cost (12 ms of 16.7). **Whether the stage makes a stall likelier is not known.** The south view on
+  the P4000, one run: 11.84 ms, 60.0 a second, 0 gaps. For the lead's line on the 4060: nothing added but the second pass and 16 lookups; no texture.
+- **Still reads as drawn** (beside his picture): a face-on animal is a flat blue disc with a hard outline, a fan of ruled canals and four hard peach
+  rings, soft or not (stage 5). The dome is one even tone inside a white line of one weight. The arms are flat, bluer than the bell, with a shallow
+  hem where his are deep white frills, and end in plain points. The fringe is an even comb. The animals are copies. A pile of three near animals is
+  one pale grey wash. A far animal stays sharp where a near one lies over it (one depth a pixel). Two thirds of north's animals are in front of the
+  limit, so most of the frame is as sharp as it was: if the tank should have more back to it, that is `Depth.y` or the world's, not more blur.
+- **Tools.** `jellies_shader_check picture` draws the grade with the lens (the shader's own text through stand-ins for the engine's lookups) and
+  keeps `FILE_far.npy` with `--sums`; its halo is the bloom's, about. Its `move` and `compile` pass from the tree. No test names these files.
+- **Pictures, clips, scripts, drafts and the text I started from:** `C:\Users\Greg\sm-aquarium\renders\check_jellies_r3\` (`pictures\`:
+  `r3_north_2560.jpg`, `r3_south_2560.jpg`, `r3_south_as_live_1920.jpg`, `north_r2_vs_r3_*.png`, `south_r2_vs_r3_*.png`, `target_beside_*.png`,
+  `north_r3_4k_far_face_on_x3.png`, `engine_hdr_r2_vs_r3_pile_x2.png`, `engine_r3_four_frames_soft_animal_1to1.png`,
+  `jellies_r3_north_engine_12s.mp4`, `jellies_r3_north_engine_1to1_12s.mp4`, `jellies_r3_south_engine_12s.mp4`). Stills `renders/unreal/jellies_r3_n`,
+  `jellies_r3_s`, `jellies_r3_s_live`, `jellies_r3_n4k`. Private-project sets: `r3` (final), `r2_live` (what is published, for timing against);
+  `r3_d1`, `r3_d2`, `r3_d3` (can be deleted).
+- **Left:** stages 5, 6, 7. The plan has a dated line from this stage in section 2 and in stages 3, 5 and 6.
+
+**Realism pass, stage 5 (2 Jan, 06:00): bodies inside the bell, and no two alike.** **In the tree and the build project (they match: built from
+the tree at 05:38 with `live.txt` at `Live_a`, `--steps live` run); not published, not committed.** No live file changed, nothing staged under
+`wip/jellies/next/`. Two new vectors in `LOOK` (`Own`, `Gonad`): `jellies_export spec` has been run, so the shared numbers have them.
+- **The gonads are bodies** (`jellies_light.hlsl`, the under sheet). Four soft rolls, each round its own loop: its own size, its own opening (nearly
+  closed to an open horseshoe), ends hooked in and thinner, width changing along it. Each animal is fuller or emptier (its rolls denser more than
+  wider). They lie 0.055 R over the sheet (`Gonad.y`): the place looked up is shifted along the sight, held to 0.08, so they move against canals
+  and outline as the bell tilts. A roll is solid, dimmer to its flanks, with a pale ridge along the side of its back turned to the lamp, a little
+  broken along it; it hides the sheet under it, lies in a pale pouch, and the tissue round it carries some of its glow (`Gonad.w`). Its light has
+  its own ceiling (`Gonad.z` 0.62) and falls more slowly than the body's on a dim animal (power 0.75), so dim ones are light peach, not brown.
+  **First written as a tube brighter along its two edges: that is an outlined ring, and read as drawn. Changed to the solid roll.**
+- **Nothing new is carried from the vertex.** The sheet's outward direction and the lamp's way along it come from `ddx`/`ddy` of `UV0.x`, `Lit.x`
+  and the place, in the pixel shader. **A fourth carried value still costs 2.4 ms** (16.94 to 17.29 ms with one, 14.58 to 14.85 without, same
+  picture): the plan's line from stage 2, that it would now cost its own arithmetic only, is wrong.
+- **The bowl is a body, not a film with a drawing on it.** Thin and clear over the crown, 6 times denser towards the margin, unevenly. Canals start
+  at 0.30 to 0.64 R, come up out of the tissue slowly, wander, differ in weight; a third of the finest never grow; nothing crosses the middle.
+  The margin's weight follows the lobes (full along a lobe, thin in a notch) with a small bright body in each notch; the margin's own line the same,
+  and 65 % fainter where the margin is seen flat. **What is seen of the bowl's own depth has a ceiling (0.30):** without it the dense zone edge on
+  was a band past the HDR knee along a near animal's far rim (below).
+- **No two alike** (`Own`; 0 gives the old copies). Eight unequal lobes: each notch its own depth, a broad dip round it, the spacing strays
+  (`jellies_noise.hlsl`, `lobe()`); one animal in six has a healed cleft. A dent in four of ten, shallower while the bell is shut, and a margin that
+  turns in and flares in places (`jellies_move.hlsl`, `shape()`; both sheets alike, so the gel adds up). Fringe: lengths spread as logs, a few
+  long, in clumps of three to nine that lean together, let out more in one animal than the next. Arms: each animal's gather 0.70 to 1.25 of
+  `Fold.z` (the plan: 0.65 to 1.35); one animal in five has lost the end of one arm (drawing only: the world carries the whole arm).
+- **The keeper's "sliced bell": mended.** The fringe's last line times `smoothstep(0, 0.5, c)`, and the curtain is no longer an even comb. On the
+  keeper's moment (`check_jellies_cut/world_9502.npz`, processor, old beside new) the straight bar under the rim's end is gone.
+- **Not built, and why.** **An oval bell and a crown off the middle:** written four ways (through `bell()`'s slopes; as one stretch of the finished
+  point; with and without their own texture reads), each cost 1.2 to 1.9 ms, and still 1.7 with `Own.x` set to 0 at run time, so it is not their
+  arithmetic. `[branch]` on the kept-answer check and a `[loop]` guard round the whole node changed nothing. **Cause not known.** They belong in
+  the world's points, where they are free. Canals that join a neighbour (no time). The gonads' hue (the plan says no).
+- **What I saw.** The tree's north and south stills whole; six crops of north at 1:1 to 3 times, stage 3 beside stage 5; two of south; the side-on
+  animal and the near group beside the owner's picture; the keeper's moment on the processor; from the engine's HDR recording (north as the service
+  opens it) four frames in a row of the near animal at 1:1, one face-on animal at four moments over 13 s, and the patches over 300 nits marked.
+  - A near face-on animal is no longer a ruled fan and four flat rings: a clear middle, short fine canals near the margin, rolls with a lit top.
+    Side on, the gonads show through the dome as pale peach with a light core, nearer his. In a whole view the animals differ in outline and gonads.
+  - Over 13 s one animal's four gonads keep their own shapes; over four frames in a row nothing pops, and the frame changes less than stage 3's
+    (2.6 codes a frame against 3.1 on lit pixels; 1,200 to 1,300 pixels change by over 60 codes against 1,700 to 1,800).
+  - Water (stage 3 in brackets): more than 120 px from an animal the stills' mean is 0.184 codes north (0.184) and 0.187 south (0.186); between
+    10 and 120 px 0.231 (0.224) and 0.259 (0.247); in the recording 0.012 nits (0.012).
+  - **HDR (the engine's recording, every 150th frame of 20 s, stage 3 of the same series in brackets):** over 300 nits 2,625 px in the mean
+    (3,821), the largest patch 550 px in the mean and 1,063 at most (806; 1,216), 99th hundredth 162 nits (181), most 929 (837: single lines).
+    Before the bowl's ceiling stage 5 was the hotter: 4,360 px, largest patch 1,181 in the mean and once 2,386.
+  - By day (processor only, `--body 2.2`): 99th hundredth 231 nits (stage 3 284), over code 250 0.12 % of lit (0.28 %).
+- **What nobody has looked at.** The clips moving (frames only), so the gonads' shift as a bell tilts is not judged in motion. A torn arm, a cleft
+  and a dent each found and looked at in an Unreal still (the card's dice are not the processor's, so I could not aim at one). What the largest
+  bright patches are after the ceiling. A 4K still (the recording's 1:1 frames instead). Day and the lamp's colour ends in Unreal. The 4060. A TV.
+- **Cost (P4000, north as the service opens it, 3840 x 2160 at 0.77, HDR, 20 s after 30 s, three alternated pairs, 05:40 to 05:47):** stage 3
+  11.91, 11.82, 11.80 ms; stage 5 **13.36, 13.41, 13.15 ms**; 1,025 MB both. **1.4 to 1.5 ms; 2.1 ms under the line.** Stage 5: 60.0 a second
+  with 0, 1 and 0 gaps (stage 3: 2, 0, 2). The series before the ceiling: 13.29, 13.33, 13.13 against 11.79, 11.84, 11.79, no gaps in six.
+  Where it goes, from single probes: the vertex (shape, lobes, margin) 0.4; bowl, canals and margin 0.5; fringe 0.4 to 0.5; gonads 0.2.
+  South view on the P4000, one run: 13.14 ms, 60.0 a second, 0 gaps. For the lead's line on the 4060: no texture, no mesh, no new pass.
+- **Still reads as drawn** (beside his picture). The gonads are still the strongest marks in a whole view: even peach rings, smooth as piped
+  icing, where his are pale frilled tubes hardly darker than the bell. A face-on bell is still a blue translucent disc: its pale zone is slight,
+  its middle dark. The canals near the margin are straight ticks of like length. The dome's silhouette line is one weight. The arms are flat
+  ribbons with a shallow hem and plain points (his: deep white frills in layers). The fringe is sparse and blue where his is a long fine pale
+  curtain. A pile of near animals is one pale wash. The whole is still clean and luminous in the way of an illustration or an X-ray.
+- **Tools.** `jellies_shader_check`: `Own`, `Gonad`, `ddx`/`ddy` of the place and of two numbers, `sincos`. `move` and `compile` pass from the tree.
+- **Pictures, clips, scripts, drafts, every timing series and the text I started from:** `C:\Users\Greg\sm-aquarium\renders\check_jellies_r5\`
+  (`pictures\`: `r5_north_2560.jpg`, `r5_south_2560.jpg`, `north_r3_vs_r5_*.png`, `south_r3_vs_r5_*.png`, `target_beside_r3_r5_*.png`,
+  `keeper_moment_fringe_r3_vs_r5_processor_x4.png`, `engine_r5_*.png`, `engine_hdr_over300_r3_vs_r5_before_ceiling.png`,
+  `jellies_r5_north_engine_12s.mp4`, `jellies_r5_north_engine_1to1_12s.mp4`, `jellies_r5_south_engine_12s.mp4`). Stills
+  `renders/unreal/jellies_r5_n`, `jellies_r5_s`. Private-project sets: `r5` (final), `r3`, `r2_live`.
+- **Left:** stages 6 and 7. The plan has dated lines from this stage in section 2 and in stages 5, 6 and 7.
+
 ## The lamp, the specks, the opening (owner, 27 Dec)
 
 Asked: "where the blacklight element is placed ... a bit more verisimilitude"; "particles ... should scintillate more -- they are uv illuminated after all"; "jellyfish shouldn't all start in the middle of the tank, but all over, and at varying distances".

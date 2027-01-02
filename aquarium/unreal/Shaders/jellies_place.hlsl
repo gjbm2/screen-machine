@@ -19,7 +19,7 @@ static float4 kept_nrm, kept_tell, kept_lit;
 if (kept_old == Old) { Nrm = kept_nrm; Tell = kept_tell; Lit = kept_lit; return kept_at; }
 JELLY j;
 j.row = int(Row + Old + 0.5);
-j.gel = Gel; j.fold = Fold; j.thread = Thread;
+j.gel = Gel; j.fold = Fold; j.thread = Thread; j.differ = Own;
 j.open(Points);
 int part = int(UV1.x + 0.5);
 if (j.at(Points, 0).w <= 0.0) { Nrm = float4(j.axis, 0.0); Lit = float4(0.0, 0.0, 0.0, 1.0); Tell = float4(0.0, 0.0, 1.0, 1.0); kept_old = Old; kept_nrm = Nrm; kept_tell = Tell; kept_lit = Lit; kept_at = float3(0.0, 0.0, 0.0) - LP; return kept_at; }          // nobody in this row
@@ -40,7 +40,8 @@ else if (part == 3) {
 	way = next - at;
 	side = UV0.x * 2.0 - 1.0;
 	half_ = Rim.x;
-	gain = Rim.y * (0.8 + 0.4 * j.own.bumps(UV0.y * 96.0, j.seed + 5.0, 96.0));
+	float flat_on = abs(dot(n, normalize(eye - at)));                                              // the margin is a thin lip: seen flat, face on, it is a faint line; edge on, from the side, the bright one
+	gain = Rim.y * (0.8 + 0.4 * j.own.bumps(UV0.y * 96.0, j.seed + 5.0, 96.0)) * (0.45 + 0.55 * sqrt(j.own.lobe(UV0.y, Fold.y).y)) * (1.0 + 0.3 * sin(UV0.y * 18.8495559 + j.seed * 40.0)) * (1.0 - 0.65 * smoothstep(0.25, 0.85, flat_on));   // its weight is the lobes': full along a lobe, thin in a notch, no two lobes alike (jellies_light has the same for the line drawn in the sheet)
 } else if (part == 5) {
 	// the fringe's curtain, and which way it faces: its hairs are drawn in it (jellies_light)
 	float3 none, next = j.skirt(Points, UV0.y + 0.004, UV0.x * Thread.z, none);
@@ -60,6 +61,8 @@ else if (part == 3) {
 		at = j.arm(Points, floor(u), lerp(s0, s1, t), frac(u), 0.25, 0.0, n, way, broad);         // it hangs beside the frills more than it follows them
 		half_ = Arm.x * (1.0 - 0.6 * t);
 		gain = Arm.y * min(many, 2.0) * (1.0 - 0.85 * t) * (0.35 + 0.9 * r3) * smoothstep(0.0, 0.2, t);
+		float ha = j.own.die(j.seed, 21.0);
+		if (frac(ha * 17.9) < 0.2 * Own.w && floor(frac(ha * 323.1) * 4.0) == floor(u) && s1 > 0.30 + 0.45 * frac(ha * 141.3)) gain = 0.0;   // none hangs from what a torn arm has lost (jellies_light)
 		sway = 0.085;
 	}
 	// each strays a little by itself, by where it is in the water
@@ -75,7 +78,7 @@ if (half_ > 0.0) {
 	float3 look = eye - at, across = cross(way, look);
 	float far_ = length(look), wide = half_ * j.rad, seen = max(wide, far_ * Px * (1.5 + 2.5 * soft_));
 	at = at + across * (side * 2.0 * seen / max(length(across), 0.000001));
-	gain = gain * wide / seen;
+	gain = -0.8 * log(1.0 - wide / seen * (1.0 - exp(-1.25 * gain)));                              // spread over more than its own width it keeps its light, not its depth: the share of the pixel it fills, of what it would show there (look3-camera.md, 4b). A thin line: as before, gain x wide / seen
 	n = look * (1.0 / max(far_, 0.0001));
 }
 // What presses against the glass lies flat on it. The camera draws from the glass on: a skin that reached through was cut off there, and the sheet

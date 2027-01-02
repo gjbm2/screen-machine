@@ -10,6 +10,9 @@ engine gives a Custom node. No Unreal, no graphics card.
 A moment is a frame saved from the live page (points, places and its lamp's colour); --world takes the scene's own world after so many seconds.
 --page-eye looks from where the page's eye stands, to lay beside its picture of the same moment; --near fills the picture with one animal.
 --sums keeps what the sheets add up to before the grade (lit, depth, warm: jellies_light.hlsl), to try the grade's numbers on without drawing again.
+Beside it FILE_far.npy: the nearest sheet's distance from the eye's plane a pixel (cm), as the animals' second pass writes it into the scene's depth,
+which the grade's lens reads (stage 3 of the realism pass). The grade here is the shader's own text too: it reads its neighbours through stand-ins for
+the engine's functions (SHIM), and the halo is the engine's one bloom size, about.
 JELLIES_KEEP=FOLDER keeps each --world moment there (world_SECONDS.npz) and reads it back the next time: many pictures of one moment, or a clip
 whose moments another script has put there, without running the world again for each.
 """
@@ -79,30 +82,67 @@ static inline float clamp(float a, float lo, float hi) { return a < lo ? lo : a 
 static inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 static inline float3 lerp(float3 a, float3 b, float t) { return a + (b - a) * t; }
 static inline float smoothstep(float a, float b, float x) { float t = sat1((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+static inline void sincos(float a, float &s, float &c) { s = sinf(a); c = cosf(a); }
 // how much a value changes from one pixel to the next: the light asks it of UV0.x and then UV0.y and of nothing else, so the driver looks at both neighbours beforehand
 static float Seen[2][2]; static int Asked = 0;
 static inline float fwidth(float a) { int i = Asked++; return fabsf(Seen[0][i] - a) + fabsf(Seen[1][i] - a); }
+static inline float log(float a) { return logf(a); }
+// and from one pixel to the next across and down: of the place (a float3: WP), and of UV0.x and then Lit.x, in that order and of nothing else
+static float3 SeenP[2]; static float SeenS[2][2]; static int Dx = 0, Dy = 0;
+static inline float3 ddx(float3 p) { return SeenP[0] - p; }
+static inline float3 ddy(float3 p) { return SeenP[1] - p; }
+static inline float ddx(float a) { return SeenS[0][Dx++] - a; }
+static inline float ddy(float a) { return SeenS[1][Dy++] - a; }
+// What the engine gives the grade, a post material's Custom node, to read the picture round its own pixel (MaterialTemplate.ush): here from the sums
+// the sheets added up and from the nearest sheet's distance, a pixel each.
+struct FMaterialPixelParameters { float2 uv; };
+static FMaterialPixelParameters Parameters;
+static const float *GSum = 0, *GFar = 0; static int GW = 1, GH = 1; static float GHigh = 1;
+#define PPI_SceneDepth 1
+#define PPI_PostProcessInput0 14
+static inline float2 GetDefaultSceneTextureUV(const FMaterialPixelParameters &P, int) { return P.uv; }
+static inline float4 GetSceneTextureBufferSize(int) { return float4((float)GW, (float)GH, 1.0f / GW, 1.0f / GH); }
+static inline float4 GetSceneTextureViewSize(int) { return float4((float)GW, GHigh, 1.0f / GW, 1.0f / GHigh); }
+static inline float2 ClampSceneTextureUV(float2 u, int) { return float2(clamp(u.x, 0.5f / GW, 1 - 0.5f / GW), clamp(u.y, 0.5f / GH, 1 - 0.5f / GH)); }
+static inline float4 SceneTextureLookup(float2 u, int, bool) { float x = u.x * GW - 0.5f, y = u.y * GH - 0.5f; int x0 = (int)floorf(x), y0 = (int)floorf(y); float fx = x - x0, fy = y - y0, o[3] = {0, 0, 0};
+	for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { int X = min(max(x0 + i, 0), GW - 1), Y = min(max(y0 + j, 0), GH - 1); float w = (i ? fx : 1 - fx) * (j ? fy : 1 - fy); const float *q = GSum + 3 * ((size_t)Y * GW + X);
+		o[0] += w * q[0]; o[1] += w * q[1]; o[2] += w * q[2]; }
+	return float4(o[0], o[1], o[2], 0); }
+static inline float CalcSceneDepth(float2 u) { int X = min(max((int)floorf(u.x * GW), 0), GW - 1), Y = min(max((int)floorf(u.y * GH), 0), GH - 1); return GFar[(size_t)Y * GW + X]; }
 struct SamplerState {};
 struct Texture2D { const float *p; int w; float4 Load(int3 i) const { const float *q = p + 4 * ((size_t)i.y * w + i.x); return float4(q[0], q[1], q[2], q[3]); } };
 #define out
 """
 
+# the engine's own, for the compile step: the names the grade calls, in the shapes MaterialTemplate.ush has them
+ENGINE = """struct FMaterialPixelParameters { float2 uv; };
+static FMaterialPixelParameters Parameters;
+Texture2D gIn; Texture2D gDepth; SamplerState gS;
+#define PPI_SceneDepth 1
+#define PPI_PostProcessInput0 14
+float2 GetDefaultSceneTextureUV(FMaterialPixelParameters P, const uint i) { return P.uv; }
+float4 GetSceneTextureBufferSize(const uint i) { return float4(3840, 2160, 1.0 / 3840, 1.0 / 2160); }
+float4 GetSceneTextureViewSize(const uint i) { return float4(3840, 2160, 1.0 / 3840, 1.0 / 2160); }
+float2 ClampSceneTextureUV(float2 u, const uint i) { return saturate(u); }
+float4 SceneTextureLookup(float2 u, int i, bool f) { return gIn.SampleLevel(gS, u, 0); }
+float CalcSceneDepth(float2 u) { return gDepth.SampleLevel(gS, u, 0).r; }
+"""
 TEX = lambda n: f"Texture2D {n}, SamplerState {n}Sampler"      # noqa: E731
 V4 = lambda *n: ", ".join(f"float4 {x}" for x in n)             # noqa: E731
-VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm", "Hue", "Film", "Shade")
+VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm", "Hue", "Film", "Shade", "Lens", "Own", "Gonad")
 # the Custom nodes, as aq_jellies.py is to wire them: files, inputs, outputs, and which programs they run in
 NODES = {
     "jellies_place": (("jellies_noise", "jellies_move", "jellies_place"),
-                      f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, float Body, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Shade"),
+                      f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, float Body, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Shade", "Own"),
                       "float4 Nrm, float4 Tell, float4 Lit", "vs ps"),
     "jellies_light": (("jellies_noise", "jellies_light"),
                       "float3 WP, float3 Eye, float4 N, float4 Tell, float4 Lit, float2 UV0, float2 UV1, float Front, float Glow, float Px, "
-                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade"), "", "ps"),
+                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade", "Own", "Gonad"), "", "ps"),
     "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far, float Focus, float Time",
                            "float2 Tell", "vs ps"),
     "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float Specks, float Glow, float Bright", "", "ps"),
     "jellies_water": (("jellies_water",), "float3 WP, float4 Tint, float Water", "", "ps"),
-    "jellies_grade": (("jellies_grade",), "float4 Scene, float2 Pixel, float Grain, float4 Tint, " + V4("Hue", "Film", "Pale", "Warm"), "", "ps"),
+    "jellies_grade": (("jellies_grade",), "float4 Scene, float Far, float2 Pixel, float Grain, float4 Tint, float3 Eye, float Px, float Wall, " + V4("Hue", "Film", "Pale", "Warm", "Depth", "Lens"), "", "ps"),
 }
 
 
@@ -119,12 +159,12 @@ def library(folder: Path):
     # `out` marks what a method writes: a reference here
     shared = re.sub(r"\bout (float\d?) (\w+)", r"\1 &\2", text("jellies_noise", "jellies_move")).replace("Texture2D T", "const Texture2D &T")
     drive = r"""
-struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm, Hue, Film, Shade; };
+struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm, Hue, Film, Shade, Lens, Own, Gonad; };
 struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Focus; float4 Tint; float Bright, Time, Body; };
 extern "C" void place(int n, const float *uv0, const float *uv1, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell, float *mid, float *veil) {
 	Texture2D P{points, 1232}; SamplerState S; float3 h(home[0], home[1], home[2]);
 	for (int i = 0; i < n; i++) { float3 lp(0.3f * (i % 7), 0.1f * (i % 5), 1.0f); float4 N, M, T;
-		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), row, old, P, S, e->Body, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Shade, N, T, M) + lp + h;
+		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), row, old, P, S, e->Body, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Shade, k->Own, N, T, M) + lp + h;
 		memcpy(at + 3 * i, &o, 12); memcpy(nrm + 3 * i, &N, 12); memcpy(tell + 4 * i, &T, 16); memcpy(mid + 3 * i, &M, 12); veil[2 * i] = M.w; veil[2 * i + 1] = N.w; }          // the fourth of Lit and of Nrm: the bell's shade, and whether the bell lies before the point
 }
 extern "C" void specks(int n, const float *uv0, const float *uv1, const float *points, const Look *k, const View *e, float *at, float *tell) {
@@ -134,7 +174,7 @@ extern "C" void specks(int n, const float *uv0, const float *uv1, const float *p
 }
 // Triangles, added to what is there. V: position 3, normal 3, tell 4, uv0 2, uv1 2, lit 3, and the fourth of lit and of the normal = 19 floats a corner. what 0: an animal, 1: specks.
 // back: of what is drawn of the bell's two sheets, how much has a normal that disagrees with which side is seen (by area).
-extern "C" long draw(int what, int nt, const int *tri, const float *V, const Look *k, const View *e, float *img, long *back) {
+extern "C" long draw(int what, int nt, const int *tri, const float *V, const Look *k, const View *e, float *img, long *back, float *far_) {
 	long painted = 0;
 	for (int t = 0; t < nt; t++) { const float *q[3]; float sx[3], sy[3], iz[3]; bool ok = true;
 		for (int c = 0; c < 3; c++) { q[c] = V + 19 * tri[3 * t + c]; float d = q[c][0] - e->Eye.x; if (!(d > 4)) { ok = false; break; } iz[c] = 1 / d; sx[c] = e->cx + (q[c][1] - e->Eye.y) * e->f / d; sy[c] = e->cy - (q[c][2] - e->Eye.z) * e->f / d; }
@@ -149,20 +189,23 @@ extern "C" long draw(int what, int nt, const int *tri, const float *V, const Loo
 			float v[19];
 			for (int pass = 0; pass < 3; pass++) { double X = px + (pass == 0), Y = py + (pass == 1), u[3], s = 0;
 				for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; u[c] = ((sx[a] - X) * (sy[b] - Y) - (sx[b] - X) * (sy[a] - Y)) / A * iz[c]; s += u[c]; }
-				for (int i = pass < 2 ? 10 : 0; i < (pass < 2 ? 12 : 19); i++) v[i] = (float)((u[0] * q[0][i] + u[1] * q[1][i] + u[2] * q[2][i]) / s);
-				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; } }
+				for (int i = 0; i < 19; i++) v[i] = (float)((u[0] * q[0][i] + u[1] * q[1][i] + u[2] * q[2][i]) / s);
+				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; SeenP[pass] = float3(v[0], v[1], v[2]); SeenS[pass][0] = v[10]; SeenS[pass][1] = v[14]; } }
 			if (v[0] < 0) continue;                                              // the engine's camera draws from the glass on
-			Asked = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
-			if (what == 0) { o = jellies_light(P, e->Eye, float4(v[3], v[4], v[5], v[18]), float4(v[6], v[7], v[8], v[9]), float4(v[14], v[15], v[16], v[17]), a, b, front, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Film, k->Shade);
+			Asked = 0; Dx = 0; Dy = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
+			if (what == 0) { o = jellies_light(P, e->Eye, float4(v[3], v[4], v[5], v[18]), float4(v[6], v[7], v[8], v[9]), float4(v[14], v[15], v[16], v[17]), a, b, front, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Film, k->Shade, k->Own, k->Gonad);
 				if (b.x < 1.5f) { back[0]++; back[1] += dot(N, e->Eye - P) * front < 0; } }
 			else o = jellies_speck_light(a, float2(v[6], v[7]), 1, 1, e->Bright);
-			float *p = img + 3 * ((size_t)y * e->w + x); p[0] += o.x; p[1] += o.y; p[2] += o.z; painted++; } }
+			float *p = img + 3 * ((size_t)y * e->w + x); p[0] += o.x; p[1] += o.y; p[2] += o.z; painted++;
+			if (what == 0) { float *z = far_ + (size_t)y * e->w + x; *z = min(*z, v[0] - e->Eye.x); } } }
 	return painted;
 }
 extern "C" void water(const View *e, float wall, float *img) { for (int y = 0; y < e->h; y++) for (int x = 0; x < e->w; x++) { float d = wall - e->Eye.x;
 	float3 c = jellies_water(float3(wall, e->Eye.y + (x + 0.5f - e->cx) * d / e->f, e->Eye.z - (y + 0.5f - e->cy) * d / e->f), e->Tint, 1); float *p = img + 3 * ((size_t)y * e->w + x); p[0] += c.x; p[1] += c.y; p[2] += c.z; } }
-extern "C" void grade(int w, int h, float grain, const Look *k, const View *e, float *img) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float *p = img + 3 * ((size_t)y * w + x);
-	float3 c = jellies_grade(float4(p[0], p[1], p[2], 1), float2(x + 0.5f, y + 0.5f), grain, e->Tint, k->Hue, k->Film, k->Pale, k->Warm); p[0] = c.x; p[1] = c.y; p[2] = c.z; } }
+// sums: what the sheets added up, far_: the nearest sheet's distance, both at the picture's size; img: the picture. high: the lines of the whole view this is a part of.
+extern "C" void grade(int w, int h, float grain, const Look *k, const View *e, const float *sums, const float *far_, float high, float px, float wall, float *img) { GSum = sums; GFar = far_; GW = w; GH = h; GHigh = high;
+	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const float *p = sums + 3 * ((size_t)y * w + x); float *o = img + 3 * ((size_t)y * w + x); Parameters.uv = float2((x + 0.5f) / w, (y + 0.5f) / h);
+	float3 c = jellies_grade(float4(p[0], p[1], p[2], 1), far_[(size_t)y * w + x], float2(x + 0.5f, y + 0.5f), grain, e->Tint, e->Eye, px, wall, k->Hue, k->Film, k->Pale, k->Warm, k->Depth, k->Lens); o[0] = c.x; o[1] = c.y; o[2] = c.z; } }
 """
     body = SHIM + "#define static\n" + shared + "".join(fn(n) for n in NODES) + "#undef static\n" + drive   # jellies_place keeps a vertex's answer in statics for the engine's four calls a value; here they would outlive the vertex
     so = folder / f"jellies-{hashlib.sha1(body.encode()).hexdigest()[:12]}.so"        # compiled again only when a shader has changed
@@ -261,7 +304,7 @@ def move(folder, a) -> bool:
     points, homes, _, _ = from_moment(a.moment, np.zeros(3))
     E = view((-150, 0, -6.5), 1745.0, (1920, 1080), (960, 540))
     E[3] = 1e-9                                                                          # no thread is widened to a pixel
-    plain, full = look(["Fold=0,0,0,200", "Thread=.003,380,.8,.16"]), look()
+    plain, full = look(["Fold=0,0,0,200", "Thread=.003,380,.8,.16", "Own=0,0,0,0"]), look()
     m, q = (g.ravel() for g in np.meshgrid(np.arange(32), np.arange(10), indexing="ij"))
     worst = dict.fromkeys(("points", "skin", "root", "tilt under", "tilt skin", "tilt arm", "crown"), 0.0)
     up = 1.0
@@ -332,7 +375,7 @@ def compile_all() -> bool:
             f = folder / f"{name}.{st}.hlsl"
             sem = "SV_Target" if st == "ps" else "SV_Position"
             ent = ", ".join(sig)
-            f.write_text(f"{decl}{node}float4 main({ent}) : {sem}\n{{\n{local}  float3 r = {total};\n  return float4(r, 1);\n}}\n")
+            f.write_text(f"{ENGINE if name == 'jellies_grade' else ''}{decl}{node}float4 main({ent}) : {sem}\n{{\n{local}  float3 r = {total};\n  return float4(r, 1);\n}}\n")
             o = folder / f"{name}.{st}.dxil"
             p = subprocess.run([str(dxc), "-T", f"{st}_6_6", "-E", "main", "-HV", "2018", "-Fo", win(folder) + f"\\{o.name}", win(f)], capture_output=True, text=True, errors="replace")
             said = (p.stdout + p.stderr).strip()
@@ -375,28 +418,33 @@ def picture(folder, a) -> bool:
     E = view(eye, f * ss, big, [x * ss for x in centre], tint, t, a.body)
     E[3] *= ss                                           # what a pixel is, is judged at the picture's own size
     img, t0, back = np.zeros((big[1], big[0], 3), np.float32), time.time(), np.zeros(2, np.int64)
+    far = np.full((big[1], big[0]), ex.SCENE["Wall"] - eye[0], np.float32)       # the nearest sheet's distance from the eye's plane (cm): behind everything the water's wall
     lib.water(ptr(E), ctypes.c_float(ex.SCENE["Wall"]), ptr(img))
     m = ex.read(ex.NAMES[a.level]) if not a.fresh else ex.animal(a.level)
     uv0, uv1, tri = f32(m["uv0"]), f32(m["uv1"]), np.ascontiguousarray(m["faces"], np.int32)
     painted = 0
     for i in range(len(homes)):
         at, nrm, tell = place(lib, uv0, uv1, homes[i], i, points, K, E)
-        painted += lib.draw(0, len(tri), ptr(tri), ptr(f32(np.hstack([at, nrm, tell, uv0, uv1, place.lit]))), ptr(K), ptr(E), ptr(img), ptr(back))
+        painted += lib.draw(0, len(tri), ptr(tri), ptr(f32(np.hstack([at, nrm, tell, uv0, uv1, place.lit]))), ptr(K), ptr(E), ptr(img), ptr(back), ptr(far))
     m = ex.specks()
     uv0, uv1, tri = f32(m["uv0"]), f32(m["uv1"]), np.ascontiguousarray(m["faces"], np.int32)
     at, tell = np.zeros((len(uv0), 3), np.float32), np.zeros((len(uv0), 2), np.float32)
     lib.specks(len(uv0), ptr(uv0), ptr(uv1), ptr(points), ptr(K), ptr(E), ptr(at), ptr(tell))
-    lib.draw(1, len(tri), ptr(tri), ptr(f32(np.hstack([at, at * 0, tell, tell * 0, uv0, uv1, at * 0, tell * 0]))), ptr(K), ptr(E), ptr(img), ptr(back))
+    lib.draw(1, len(tri), ptr(tri), ptr(f32(np.hstack([at, at * 0, tell, tell * 0, uv0, uv1, at * 0, tell * 0]))), ptr(K), ptr(E), ptr(img), ptr(back), ptr(far))
     print(f"{len(homes)} animals drawn in {time.time() - t0:.1f} s, each pixel of the picture {painted / big[0] / big[1]:.1f} times; brightest {img.max():.2f}, darkest {img.min():.4f}, "
           f"over 0.05: {100 * (img.max(2) > .05).mean():.1f} %, over 0.25: {100 * (img.max(2) > .25).mean():.1f} %; side and normal disagree on {100 * back[1] / max(back[0], 1):.2f} % of the bells")
     if ss == 2:
-        img = img.reshape(size[1], 2, size[0], 2, 3).mean((1, 3))
-    img = f32(img)
-    if a.sums:                                           # what the sheets add up to, before the grade: lit, depth, warm
-        np.save(a.sums, img)
-    lib.grade(size[0], size[1], ctypes.c_float(ex.SCENE["Grain"]), ptr(K), ptr(E), ptr(img))
-    s, b = size[1] / 960, ex.SCENE["Bloom"]
-    img = img * (1 - b) + b * sum(gaussian_filter(img, (r * s, r * s, 0)) for r in (6, 25)) / 2
+        img, far = img.reshape(size[1], 2, size[0], 2, 3).mean((1, 3)), far.reshape(size[1], 2, size[0], 2).min((1, 3))
+    sums, far = f32(img), f32(far)
+    if a.sums:                                           # what the sheets add up to, before the grade: lit, depth, warm; and the nearest sheet's distance
+        np.save(a.sums, sums)
+        np.save(a.sums[:-4] + "_far.npy", far)
+    img = np.zeros_like(sums)
+    high = f * w["height"] * 100 / (mid[0] - eye[0])     # the lines of the whole view at this lens: the picture's own, but for --near
+    lib.grade(size[0], size[1], ctypes.c_float(ex.SCENE["Grain"]), ptr(K), ptr(E), ptr(sums), ptr(far), ctypes.c_float(high), ctypes.c_float(0.5 / f), ctypes.c_float(ex.SCENE["Wall"]), ptr(img))
+    b, r = ex.SCENE["Bloom"], ex.SCENE["Halo"] * 0.005 * high * size[0] / size[1] / 2.6     # the engine's one bloom size, about: a Gaussian that ends at half the diameter
+    if b > 0:
+        img = img + b * gaussian_filter(img, (r, r, 0))
     v = np.where(img <= .0031308, img * 12.92, 1.055 * np.maximum(img, 1e-9) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)).save(a.out)
     print("picture:", a.out)

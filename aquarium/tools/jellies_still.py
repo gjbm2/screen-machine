@@ -120,7 +120,8 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--moment", default="", metavar="FILE.npz", help="points: a moment kept from the page, in front of --screen, instead of the world's")
     ap.add_argument("--only", default="", help="materials: which of moon,specks,water,grade")
-    ap.add_argument("--velocity", action="store_true", help="materials: with the second pass that tells an upscaler how the animals and the specks moved and puts them in the scene's depth (off since 1 Jan: the TVs' picture is the same without it, and 1.4 ms cheaper on the P4000)")
+    ap.add_argument("--no-depth", action="store_true", help="materials: the animals without the second pass that puts them in the scene's depth (1.4 ms cheaper on the P4000). The grade's lens reads that depth since stage 3 of the realism pass: without it nothing is soft with distance")
+    ap.add_argument("--velocity", action="store_true", help="(does nothing: the second pass is the default again since stage 3. Kept so that older command lines run)")
     ap.add_argument("--screen", default="south-screen")
     ap.add_argument("--scalar", action="append", default=[], metavar="NAME=N", help="level: another number for the still's jelly, such as Side=-1")
     ap.add_argument("--vector", action="append", default=[], metavar="NAME=A,B,C,D", help="level: another value of a vector of its look (jellies.json)")
@@ -156,7 +157,7 @@ def main(argv=None) -> None:
     load = f"import importlib, sys\nfor m in {mods!r}: sys.modules.pop(m, None)\nimportlib.invalidate_caches()\nimport {', '.join(mods)}\n"
     run = lambda text: us.session(load + "aq_jellies." + text)                                              # noqa: E731
     only = [x for x in a.only.split(",") if x]
-    calls = {"bring": "bring()", "materials": f"materials({only!r}, {a.velocity})", "level": f"level({a.screen!r}, True, {scalars!r}, {vectors!r})"}
+    calls = {"bring": "bring()", "materials": f"materials({only!r}, {not a.no_depth})", "level": f"level({a.screen!r}, True, {scalars!r}, {vectors!r})"}
     try:
         for s, text in calls.items():
             if s in steps:
