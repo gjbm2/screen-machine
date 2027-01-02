@@ -49,3 +49,7 @@ The lead's check on the Lab at 4K, one run each, SDR films, not a TV:
 ## 2 Jan, 11:30: stages 9, 8 and 6 built (644d57ec2), sent for publish
 
 North view 10.5 ms by `private_engine` (what is live: 13.3). My eye on `jellies_r6_n4k` at 1:1: a well-lit animal is near the target now (milky body, layered arms, white fringe). What still reads as drawn is in stage 10's list (the half-lit animal first: it is most of a whole view) and stage 11 (every bell the same round shape). The line for stages 10 and 11 is 12.0 ms, so the north card keeps room on the Lab. Nobody has watched stage 6's arms moving.
+
+## 2 Jan, 11:25: stages 9, 8 and 6 live (Live_a, 11:13), by the lead's film
+
+Both cards 59.5 to 60 fps on the Lab at 4K; the P4000 69 to 73 % busy (was 90 to 99), the 4060 47 to 52 %. Two things for stage 10, written into it: the gonads are nearly lost on south (stage 8 overshot; back to midway), and the film has more single-frame flicker than stage 5's from a very low level (hems or fringe, not yet separated; `check_jellies_r10\scripts\flick.py`). Not seen: a TV, HDR, the picture moving.
