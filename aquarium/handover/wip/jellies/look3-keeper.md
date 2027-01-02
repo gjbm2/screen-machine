@@ -25,3 +25,13 @@ Still a drawing, biggest first:
 2. **A face-on animal is a flat disc**: a hard outline, a fan of ruled canals to the centre, four hard-edged peach rings. Most animals in a whole view are face-on or three-quarter, so this is most of the picture.
 3. **Every line is equally sharp and of one weight**, near or far. No halo, no softness with distance.
 4. Arms splay singly and end in plain points; the target's hang as one frilled bunch.
+
+## The "sliced bell" seen live (2 Jan, 03:30): it is the fringe, and it is old
+
+The lead's film of stages 4 and 2 showed a side-on open bell with a straight upright edge, as if cut. Diagnosed on the processor:
+- **The bell is not cut.** The line is the fringe curtain hanging plumb from the rim's end, seen edge-on. The curtain's light is divided by `sqrt(c * c + 0.04)` (the last line of the `part == 5` block in `jellies_light.hlsl`), so it is up to 5 times brighter edge-on: a straight bright bar under the rim. When the bell closes the hairs stream and the bar goes.
+- **The first pass and stage 1 have it too**; stage 4's crisper corner above it makes it read more as a cut. The tank's walls, stage 4's tests and stage 2's kept vertex are cleared.
+- **How often:** any open, crown-up, coasting bell seen about side-on; very roughly 2 % of the time a screen.
+- **Smallest mend, drawn on one processor moment only:** multiply that line by `smoothstep(0.0, 0.5, c)`. Edge columns fall from 41 to 20 codes; the curtain face-on is unchanged. It softens the bar and keeps the shape.
+- **The cure is the fringe itself:** hairs that clump, curl and differ in length, not one even sheet hanging plumb (`skirt()` in `jellies_move.hlsl`, or the world's strands).
+- **Stage 5's builder: take the mend and as much of the cure as the stage allows**, and judge it on a side-on open bell. Pictures, the changed text and the kept world moment (seed 1, 153.5 s, animal 14, north): `C:\Users\Greg\sm-aquarium\renders\check_jellies_cut\`.
