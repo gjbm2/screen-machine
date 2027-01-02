@@ -45,3 +45,7 @@ The lead's check on the Lab at 4K, one run each, SDR films, not a TV:
 - **The sliced edge:** the bright bar is gone. The fringe still hangs plumb from the rim's end, so an open bell's outer side is for a moment a straight upright line, faint and fading downward; it reads as hairs, not as a cut.
 - In a small far bell the fine line where the dome meets the bowl looks slightly stepped at 1:1.
 - Not seen by anyone: a TV, HDR on a TV, or the picture judged moving.
+
+## 2 Jan, 11:30: stages 9, 8 and 6 built (644d57ec2), sent for publish
+
+North view 10.5 ms by `private_engine` (what is live: 13.3). My eye on `jellies_r6_n4k` at 1:1: a well-lit animal is near the target now (milky body, layered arms, white fringe). What still reads as drawn is in stage 10's list (the half-lit animal first: it is most of a whole view) and stage 11 (every bell the same round shape). The line for stages 10 and 11 is 12.0 ms, so the north card keeps room on the Lab. Nobody has watched stage 6's arms moving.
