@@ -404,6 +404,215 @@ the tree at 05:38 with `live.txt` at `Live_a`, `--steps live` run); not publishe
   `renders/unreal/jellies_r5_n`, `jellies_r5_s`. Private-project sets: `r5` (final), `r3`, `r2_live`.
 - **Left:** stages 6 and 7. The plan has dated lines from this stage in section 2 and in stages 5, 6 and 7.
 
+**Realism pass, stage 9 (2 Jan, 08:25): room on the P4000.** **In the tree and the build project (they match: built from the tree at 07:58 with
+`live.txt` at `Live_b`, `--steps live` run); not published, not committed.** No live file changed, nothing staged under `wip/jellies/next/`; no
+new number in `LOOK`, no mesh, no texture. Cost only: nothing of the look was meant to change, and nothing of it has, with one exception that must
+be read before the pictures are compared (the dice, below).
+- **The cost: 13.3 ms to 9.6 ms.** North view as the service opens it, P4000, `private_engine`, three alternated pairs: stage 5 (set `r5`) 13.39,
+  13.13, 13.41 ms; stage 9 (set `r9`) **9.55, 9.69, 9.57 ms**; 60.0 a second, 0 gaps, 1,025 MB in all six. South view, one pair: 13.24 and 9.40.
+  **3.7 ms back** (the plan asked for 1.5). Where it came from, each timed alone against what stood before it:
+  1. **What the vertex carries to the pixel rides in the mesh's spare coordinate sets: 3.3 ms** (12.63, 12.73 to 9.28, 9.47). The engine writes
+     each "vertex interpolator" out in a scope of its own, and a Custom node is another function in every scope, with its own kept answer
+     (`HLSLMaterialTranslator.cpp`, `GatherCustomVertexInterpolators`). So stage 2's statics made thirteen runs of `jellies_place` a vertex into four, not
+     one: the place, and once more for each of `Nrm`, `Tell`, `Lit`; and the same again in the depth pass (`VelocityShader.usf` works the carried values out
+     too). This is also why "a new carried value
+     costs 2.4 ms" (stages 4 and 5): it was one more run in both passes. Customized UVs 2 to 7 are written in the place's own scope: one
+     function, one run (`aq_jellies.py`, `moon()`, `carried()`). **All eight coordinate sets are now in use:** a carried number no longer costs
+     a run, but there is no place left for a thirteenth.
+  2. **"Where the vertex was" is this frame's answer: 0.5 to 0.9 ms.** The depth pass is the engine's velocity pass, which asks every vertex a
+     second time with last frame's inputs; those were another function again, run from last frame's points. Nothing reads the movement vectors
+     (the TVs smooth within each frame, `r.AntiAliasingMethod 1`; no motion blur). The vertex now gets its place, its local place and the eye as
+     text that is the same for both frames and `Old` stays 0, so the second question is answered from what was kept. The vectors now say how
+     the animal drifted, not how it beat. Alone, this is the same still as stage 5's to the last pixel (0 of 3.7 million differ).
+  3. **The pixel shader does no work whose answer is exactly nothing: 0.5 ms** (five pairs, 0.3 to 0.7). The bell's end and its lobes only near the
+     rim; a canal only where one of its rank can have started; the arms' crimp only in the lips; a hair's length only where the hair crosses
+     the pixel, and no fringe past the longest hair.
+- **The dice are `precise`, and each animal's own traits fell afresh, once.** The plan's test was "stills within 1 code of stage 5's". They are
+  not, and could not be. `NOISE::die` is `frac(sin(x * 127.1 + y * 311.7) * 43758.5)`: a compiler that joins the multiply and the add in one place
+  and not in another gets another last bit, and the sine times 43758 makes another number of it. So the driver threw other dice whenever the text
+  round a throw changed: with change 3 alone, five of north's twelve animals had other gonads; with change 1 alone, most differed a little all over, in the arms' crimp,
+  the bowl and the fringe (`pictures\unreal_*`). Every earlier stage will have reshuffled them too, unseen, and the vertex and the pixel shader, which
+  both ask `die(own, 21)` (how full the arms are, which arm is torn), need not have agreed. `die` now binds the compiler (`precise`:
+  `jellies_noise.hlsl`). **The proof that nothing else changed:** with `precise`, the text stage 9 started from, and that text with change 3,
+  with change 1, and with all three, give the same north still: 8, 69 and 77 pixels of 3.7 million differ, each by one code. Against stage 5's
+  still the individuals differ (which bell has a dent, each gonad's shape, each arm's frill, each fringe's length: 6 % of the picture by more
+  than a code); the whole does not (lit codes at the 10th, 50th, 90th and 99th hundredth 74, 116, 174, 228 against 75, 116, 174, 227;
+  saturation the same to two places; south the same). **From now on a still of unchanged shaders repeats to the last pixel, and a stage's
+  change can be told from chance.**
+- **What I saw.** Both views' stills whole, and 1:1 beside stage 5's and beside the owner's picture: the same animals in kind, no bell or arm
+  worse for its new dice; the distance to his picture is stage 5's, unchanged (its list above stands). The engine's own recording (north, HDR,
+  20 s): four frames in a row at 1:1, changes only along moving edges, nothing flickers, no part swaps its pattern; HDR by
+  `check_jellies_r5\scripts\patches.py`, eight frames each: over 300 nits 2,686 px in the mean (stage 5 2,674), largest patch 570 (571), 99th
+  hundredth 162 nits (162). The water is what it was: 60.3 % of north's still exactly black (stage 5 60.2), south 60.7 (60.7), and nothing over
+  code 1 more than 120 px from anything lit, in either.
+- **Nobody has looked at:** a TV. The 4060: whether its sine throws the same dice as the P4000's; if not, an animal has other traits on the south
+  TV than on the north one (that was as possible before, and `precise` cannot mend it: only dice without a sine would). The Lab's own busy share
+  of the P4000 with this live: `private_engine` says 3.7 ms, the lead's check must say what the Lab says.
+- **Where a frame goes now** (reckoned from the probes below, not measured again): the empty tank 5.3 ms; the animals' pixel shader about 2.9;
+  their vertices about 0.9 (one run in each pass); specks, the lens on lit pixels and the rest about 0.5. The pixel shader is now the dearest
+  thing by far; arms are 58 % of the vertices.
+- **Probes, each one run on the P4000 against stage 5 at 13.3 to 13.5** (`scripts\cost_*.txt`): no animals 5.27; the animals' pixel shader
+  returning a constant 9.91; no depth pass 11.83; nothing at all done in the depth pass's vertices 11.77; no arms in it 12.68; "where it was"
+  not worked out in it 12.53; the south tank's animals collapsed 13.31 (what is out of view already costs nothing).
+- **Tried and dropped:** the carried values as constants in the depth pass (nothing: they were never the cost there); the lens reading a
+  tap's depth before its colour (0.3 ms worse); `Old` as a constant alone (nothing: the function was still another). The mesh's corners are
+  merged (20,609 vertices for 36,672 triangles on the nearest level): nothing to win there.
+- **Tools.** `jellies_still --steps materials --draft FOLDER --keep NAME`: a draft built, kept as the private project's set NAME, and the tree's
+  own built again in the same job, so the build project never holds an experiment. `jellies_shader_check` knows `precise` and compiles without
+  joined multiply-adds, so two texts that differ only in skipped work draw the same picture to the last bit; its pictures have other dice
+  than those drawn before today.
+- **For whoever changes these materials.** (1) The vertex node must stay ONE function: every input the same text in both frames and in every
+  scope. A `g.vertex(...)` on it, or a node that differs for last frame among its inputs, brings the runs back (3 ms and more); time it. (2)
+  Compare stills with `scripts\cmpst.py`: anything over 1 code is the change's own doing now. (3) Bit-identical on the processor does not
+  mean identical on the card; only an Unreal still says. (4) Rows 80 and up of the points (last frame's) are no longer read by the animals'
+  material; the world still writes them. (5) Other scenes whose Custom node feeds both a world offset and vertex interpolators pay the same
+  price; the specks here do too (two runs a corner; small, left alone).
+- **Pictures, the clip, scripts, drafts, every timing series, the text I started from and the text as it ends:**
+  `C:\Users\Greg\sm-aquarium\renders\check_jellies_r9\` (`pictures\`: `r9_north_2560.jpg`, `r9_south_2560.jpg`, `north_r5_vs_r9_*`,
+  `south_r5_vs_r9_*`, `target_beside_r5_r9_*.png`, `engine_r9_four_frames_in_a_row_1to1.png`, `jellies_r9_north_engine_12s.mp4`, a viewing copy
+  of the recording; `unreal_pixel_skips_alone_reshuffle_gonads.png`, `unreal_coordinate_sets_alone_without_precise.png`). Stills
+  `renders/unreal/jellies_r9_n`, `jellies_r9_s`; the proof's stills `jellies_r9_{v0,vx,vr,vc,p0,px,pc,pf}_n`. Private-project sets: `r9`
+  (final), `r5` (what is live).
+- **Left:** stages 8, 6 and 7. Room against the line of 13.4 is 3.8 ms by `private_engine`; how much of it the Lab's card should keep is the
+  keeper's to say. The plan has dated lines from this stage in section 2 and in stages 9, 8 and 6.
+
+**Realism pass, stage 8 (2 Jan, 09:45): the face-on animal, and the gonads' weight.** **In the tree and the build project (they match: built
+from the tree at 09:18 with `live.txt` at `Live_b`, `jellies_export spec` and `--steps live` run); not published, not committed.** No live file
+changed, nothing staged under `wip/jellies/next/`; no mesh, no texture, no vertex work. Changed: `jellies_light.hlsl`, `LOOK` in
+`jellies_export.py` (new `Milk`, `Line`; `Thread`, `Power.w`, `Gonad.x`, `Lamp.w`), two inputs of the light node in `aq_jellies.py`, and
+`jellies_shader_check.py` to match.
+- **What changed, and why.**
+  1. **The bell's milk.** The inner bowl carries a pale body from crown to margin (`Milk`): a seen depth that follows the gel's thickness, denser
+     in the middle, uneven by clouds in the sheet's own flat coordinates (each animal its own), and not growing edge on. It is kept apart from the
+     tissue in the sums (`MK`): it pays out 0.85 of the tissue's light for its depth, is not the dense sheet that takes more of the lamp, and
+     carries none of the gonads' glow. The bell's tissue has a lit side across the animal (`Milk.z`, from `Lit.x`). The tissue's own edge-on
+     ceiling fell from 0.30 to 0.10 (`Milk.w`) so that the milk stands where that was. The plan asked for the milk in the gel; I put it on the
+     bowl, because in the gel it filled stage 4's clear band on a side view.
+  2. **The gonads.** Fat beaded tubes (beads of uneven size and spacing, strong on some stretches, thin stretches in the loop), depth 0.55 for
+     0.9 with a soft ceiling of 0.6, hiding 0.45 of the tissue under them for 0.85 and none of the milk, a small pale share (`Line.z` 0.12) with
+     their own peach. They are now a little lighter than the bell round them, cream with a peach tint, as in the owner's picture.
+  3. **Lines with a weight.** The silhouette's line goes by how the skin is turned to the lamp, and is uneven round the bell; the margin's line
+     and ribbon go by the lamp's side of the animal (`Line.x` 0.25 away from it, `Line.y` 1.5 on it).
+  4. **Canals.** The two finest ranks start on a coarser neighbour and leave it over a tenth of the radius (a fork), later than before.
+  5. **The fringe.** 320 hairs for 240, finer, longer, 2.5 times the stuff in each, so a hair is dense enough to pale: a white curtain. Its
+     gain edge on is held (0.30 for 0.04 under the root), which ended a bright even picket on face-on bells.
+  6. **`Lamp.w` 1.25 to 1.15.** With the milk an animal under the bar is dense over far more of its face; in the engine's recording the largest
+     patch over 300 nits grew from about 700 px to 1,500 (the crown seen edge on, gonads over milk). At 1.15 the top of the picture is where
+     stage 9's was; animals below half of it are untouched.
+- **Left out.** Item 6 (structure in a pile): not built. A pile's wash is the resolve's nature (mean light times an opacity that is full by a
+  depth of about 2), and the milk adds about 0.4 to every bell wall; changing the resolve is stage 3's ground and nothing free was found. Piles
+  are paler than stage 9's; arms, rims and gonads still read in them (`north_r9_vs_r8_pile_2x.png`). Nothing was left out for want of room.
+- **The cost: 9.5 ms to 10.0 ms.** North view as the service opens it, P4000, `private_engine`, alternated: stage 9 (set `r9`) 9.48, 9.62, 9.48,
+  9.56, 9.64 ms; stage 8 (set `r8`) **10.02, 10.01, 10.17, 10.02, 10.01 ms**; 60.0 a second, 0 gaps, 1,025 MB in all ten. (The first three pairs
+  were run before `Lamp.w` changed: the same shader text, one number.) South view, one pair:
+  9.45 and 9.83. **Room against 13.4: 3.4 ms.** Parts, two runs each in the same series: without the fringe's change 10.00, 9.99 (it costs
+  nothing); without the forks 9.81, 9.67 (about 0.2 to 0.3 ms); without the clouds and beads 9.98, 9.69 (not told apart: the card's other load
+  fell during the second round). The first draft alone was 10.06, 9.97, 10.05 against 9.52, 9.63, 9.70. Series: `scripts\cost_1.txt` to `cost_4.txt`.
+- **What I saw.**
+  - Both views whole at TV size, beside stage 9's (`north_r9_vs_r8_whole.png`, `south_r9_vs_r8_whole.png`): the first things seen are pale
+    bells and arms; the rings no longer lead. Lit codes of the north still at the 10th/50th/90th/99th hundredth: 76, 125, 179, 225 (stage 9:
+    66, 113, 172, 227). Water exactly black at as many pixels as stage 9's, less the wider fringe (2,220,912 against 2,222,313 of 3.69 million).
+  - 1:1 beside the owner's picture (`target_beside_r9_r8_{top,right,side,south}.png`) and the 4K still at 1:1 (`r8_north_4k_*_1to1.png`): a lit
+    face-on animal is a pale milky body whose middle is not its darkest part; a half-lit one is still a blue-grey disc (it has a third of the
+    light; that is the tank's depth, not touched). The side-on animal keeps the clear band and now has a fine white fringe.
+  - The engine's recording (north, HDR, 20 s): four frames in a row at 1:1, near and far
+    (`engine_r8_four_frames_in_a_row_{,top_}1to1.png`): change only along moving edges and hairs; the milk's clouds and the gonads hold still.
+    HDR, every 150th frame, stage 9 of the same series in brackets: over 300 nits 1,807 px in the mean (2,714), largest patch 482 px in the
+    mean and 831 at most (495; 708), 99th hundredth 153 nits (164), most 882 (989).
+  - The processor's picture of the same moment by day (`--body 2.2`): over 300 nits 5,436 px against stage 9's 6,961, largest patch 330 against 690.
+- **Nobody has looked at:** the two ends of the lamp's colour; the far mesh levels on their own; the 4060 (a builder cannot); the forks in
+  motion (in stills they read as lines of unequal length, a few meeting; I cannot call them forks at TV size).
+- **Still reads as drawn** (said plainly): the fringe on a face-on bell is an even comb of straight hairs round the whole rim; the gonads are
+  airbrushed tubes with no structure inside them (his have rungs); a lit bowl seen from the side is an even frosted cap with a hard bright
+  edge; arms are untouched flat ribbons; half-lit face-on animals are still flat blue discs; a thin dark zigzag line crosses some bowls (in
+  stage 9's stills too; probably an arm's edge seen through the bell, not looked into).
+- **To publish:** `Content/Aquarium/Jellies` of the build project. Materials changed: `M_JellyMoon` (the others rebuilt as they were); no mesh,
+  no texture, no service file. Give the lead the south view's rate and the 4060's memory before and after.
+- **Pictures, the clip, scripts, drafts, every timing series, the text I started from and the text as it ends:**
+  `C:\Users\Greg\sm-aquarium\renders\check_jellies_r8\` (`pictures\`, with `jellies_r8_north_engine_12s.mp4`, a viewing copy of the recording;
+  `processor\`; `scripts\edit.py` and `final.py` make the final text from `start\`). Stills `renders/unreal/jellies_r8_n`, `jellies_r8_s`,
+  `jellies_r8_n4k`. Private-project sets: `r8` (final), `r8_d1` (first draft), `r8_pA`, `r8_pB`, `r8_pC` (the parts), `r9`, `r5` (what is live).
+- **Left:** stages 6 and 7. The plan has dated lines from this stage in section 2 and in stages 8 and 6.
+
+**Realism pass, stage 6 (2 Jan, 11:10): meshes: a second lip inside each lip of the arms.** **In the tree and the build project (they match:
+built from the tree at 10:47 with `live.txt` at `Live_b`; `jellies_export mesh spec check` and `--steps live` run); not published, not
+committed.** No live file changed, nothing staged under `wip/jellies/next/`; no texture, no new `LOOK` number, `aq_jellies.py` untouched.
+Changed: `jellies_move.hlsl`, `jellies_place.hlsl`, `jellies_light.hlsl`, `jellies_export.py` (`LEVELS`, `MOST`, `columns()`, the second lips'
+strips, `JELLIES_MESH`), `jellies_shader_check.py` (`move` checks the second lips' normals), a new tool `jellies_private.py`; the meshes
+`SM_JellyMoon` and `SM_JellyMoon_L1`; the contract's mesh lines (`jellies-contract.md`, section 0 and section 3's table: tell the jellies' lead).
+**The new mesh and the new material must be published together:** the live material would draw the second lips as arms that do not exist.
+- **What changed, and why.**
+  1. **Second lips.** His picture has frills in layers; ours had one flat blade with one wavy hem. Inside each gathered lip of an arm now hangs
+     another: two more strips an arm (128 steps by 3 on the nearest level, 64 by 2 on the next, none on the farthest), part 3 with
+     `UV1.y` = arm + 4 and arm + 8 and `UV0.y` from root to hem. `JELLY::arm` roots it on the blade at 0.38 of the half width, stands it off
+     the blade by 0.25 to 0.8 rad and gives it 0.47 to 0.84 of the blade's half width, both changing along the arm, so its hem weaves in and
+     out of the first lip's; it is gathered over its whole width by the same meander with 0.78 of the waves. It is a sheer sheet with a
+     lighter hem (0.55 of the first's), none at the mouth nor at the tip. The pixel shader fades it out between bells of about 110 and 70
+     pixels across, so it is gone before the farthest level (which has none) takes over at 62: no pop. No new points from the world.
+  2. **The arm's columns stand in the mesh where the sheet bends** (`columns()`): four of the six a half in the lip, which curls (three until
+     now, by a cubic in the vertex shader, which is gone).
+  3. **Tools.** `JELLIES_MESH=NAME jellies_export mesh check` writes a mesh under work beside the live one (no spec); `jellies_private --mesh
+     NAME ...` is `private_engine` with that mesh; `scripts\mkdraft6.py` makes the `--draft` folder that brings it and stands the still's
+     animals in it.
+- **Where I left the plan, and what was left out (none of it for want of room).**
+  - **Arm 240 x 18: not taken.** Drawn and timed as the first draft (200 x 18 with second lips of 200 x 5: 59,072 triangles): 1.35 ms. On the
+    processor, at three times the size of the nearest animal in view, 18 columns could not be told from 12, nor lips of 200 x 5 from 160 x 4,
+    160 x 3, 128 x 3 (`processor\near_3x_*.png`). Every animal in the north view is 310 to 430 lines across, so a step of the arm is already
+    about 2 pixels. Kept: 200 x 12 and 128 x 3, 39,616 triangles, 0.5 ms.
+  - **"A level between": not built.** The second lips are on the two nearer levels and fade by size in the pixel shader instead.
+  - **Gonads as tubes of mesh: not built.** The resolve adds sheets up; a tube cannot lie under another sheet's milk, which is what stage 8
+    found they need, and stage 5 found that tubes bright along both edges read as outlined rings. The shader's gonads already shift against
+    the canals as the bell tilts. What a mesh would still bring (rungs inside the tube) is not worth that risk to me; the room is there
+    (2.9 ms) if the keeper wants it tried.
+  - **A second fringe curtain: not built.** The fringe is not the weakest thing in the picture; the plan had it "last, if at all".
+- **The cost: 10.0 ms to 10.5 ms.** North view as the service opens it, P4000, `private_engine`, alternated, three pairs: stage 8 (set `r8`)
+  10.02, 9.97, 10.04 ms; stage 6 (set `r6`) **10.54, 10.47, 10.58 ms**; 60.0 a second, 0 gaps, 1,025 MB in all six. South view, one pair:
+  10.03 and 10.46. **Room against 13.4: 2.9 ms.** Parts, two rounds alternated (`scripts\cost_2.txt`; the final series are `cost_4.txt` and `cost_4s.txt`), on the first draft: stage 8 10.08, 10.15;
+  18 columns alone 10.42, 10.36 (0.3 ms); with the second lips' vertices and no pixels of theirs 11.07, 11.13 (0.7 ms more); all of it
+  11.41, 11.29 (0.3 ms more for their pixels). So an arm's vertex costs about 0.07 ms a thousand points of the nearest level, and that is
+  where the first draft's 1.35 ms went. The first draft against stage 8, three pairs: 11.35, 11.37, 11.28 against 10.18, 9.98, 9.77.
+- **What I saw.**
+  - Both views whole at TV size (`r6_north_2560.jpg`, `r6_south_2560.jpg`) and beside stage 8's in crops (`north_r8_vs_r6_*.png`,
+    `south_r8_vs_r6_*.png`), the 4K still at 1:1 (`north_4k_r8_vs_r6_*.png`), and 1:1 beside the owner's picture
+    (`target_beside_r8_r6_*.png`): every arm has a second scalloped layer inside its hem; arms crumpled under a face-on bell and the arms of
+    south's largest animal read as gathered tissue where they were a smooth sheet with a wavy edge. Bells, gonads, fringe: as stage 8's
+    (same text). The finished stills equal the last draft's to the pixel (same text, the mesh under its real name).
+  - Lit codes of the north still at the 10th/50th/90th/99th hundredth: 84, 128, 185, 229 (stage 8: 82, 126, 180, 226). Pixels over code 215:
+    11,574 (9,360); south 12,360 (9,476). Water exactly black at 2,219,464 of 3.69 million pixels (2,220,912: the arms are fuller).
+  - The engine's recording (north, HDR, 20 s), four frames in a row at 1:1 on the side-on animal's arms (the last draft's run, which equals the final), beside stage 8's of the same series
+    (`engine_r6_four_frames_in_a_row_1to1.png`, `engine_r8_...`): no single pixels flashing; the change from frame to frame lies along the
+    hems as before, and there is 1.5 times as much of it (13.6 against 9.0 in the mean of the difference times 8), because there are more
+    hems. HDR, every 150th frame, stage 8 of the same series in brackets: over 300 nits 2,165 and 2,103 px in the mean of two runs (1,796 and 1,776), largest patch 579 and 508 px in
+    the mean and 1,032 at most (446 and 446; 872), 99th hundredth 165 nits (153 to 156), most 854 (948). The top of the picture is up a fifth
+    by area (the arms are denser), still under stage 9's 2,714 px; `Lamp.w` was not touched.
+- **Nobody has looked at:** the clip at speed (frames and measures only), so whether the finer frills shimmer on a TV is not known; a TV;
+  the 4060; the day and the lamp's two ends; the middle level on its own (no animal in either view is that small: its second lips are smooth
+  strips, and the fade was reckoned, not seen).
+- **Still reads as drawn** (said plainly): the frills are fine lace drawn in bright hem lines, where his arms have a smooth glassy blade and
+  a bold, deeply lobed, milky frill (the lobes' depth is the arm's own model, which this stage may not touch; giving the second lip the
+  weight of the large waves changed nothing to see, `processor\near_2x_final_vs_bold_lobes.png`); at three times the size the flounces have
+  straight sides; the gonads are still airbrushed loops with nothing inside them; the fringe on a face-on bell is still an even comb;
+  half-lit face-on animals are still flat blue discs; a lit bowl from the side is still a frosted cap with a hard bright edge. The thin dark
+  line stage 8 saw across some bowls is not the arms: it follows the margin's lobed outline at about 0.8 of the radius all the way round
+  (`north_4k_r8_vs_r6_face_on_2x.png`), so it is the under sheet's own drawing; not mended.
+- **If the hems glitter on the TV:** the second lip's hem is `roll`'s `(1.0 - 0.45 * two)` in `jellies_light.hlsl`; at 0.70 with 1.6 times
+  the sheet's body it is a softer layer with less line (`processor\near_2x_final_vs_denser_lip.png`; drawn on the processor only, not timed).
+- **Three things I did that were not the plan's.** (1) I first copied my working copy into an older scratch folder by mistake
+  (`scratchpad/jl6`, an earlier stage's): its copy of the tree and its `start/` were overwritten with today's text; that stage's record is in
+  `check_jellies_r4`. (2) The first `bring` with a draft imported the live `SM_JellyMoon`, its levels and `SM_JellySpecks` again from their
+  unchanged files (same triangle counts in the log). (3) The meshes under work (`SM_JellyMoonR6*`, `SM_JellyMoonR6a*`) stood in the build
+  project's folder beside the live one while I built; they are removed again (`drafts\clean_aq_jellies.py`), and their files in
+  `assets\jellies\` are left (not read by anything).
+- **To publish:** `Content/Aquarium/Jellies` of the build project. Changed: the meshes `SM_JellyMoon` (39,616 triangles for 36,672) and
+  `SM_JellyMoon_L1` (8,480 for 6,432), about 0.16 MB more on disk; the material `M_JellyMoon` (the others rebuilt as they were); no texture, no service
+  file. Mesh and material together. Give the lead the south view's rate and the 4060's memory before and after.
+- **Pictures, the clip, scripts, drafts, every timing series, the text I started from and the text as it ends:**
+  `C:\Users\Greg\sm-aquarium\renders\check_jellies_r6\` (`pictures\`, with `jellies_r6_north_engine_12s.mp4`, a viewing copy of the
+  recording; `processor\`; `scripts\edit.py`, `edit_a.py`, `edit_t.py` and `final.py` make the final text from `start\`). Stills
+  `renders/unreal/jellies_r6_n`, `jellies_r6_s`, `jellies_r6_n4k`. Private-project sets: `r6` (final), `r6_d1` (first draft), `r6_d2` (the
+  last draft, equal to the final), `r6_pA`, `r6_pB` (the parts), `r8`, `r5` (what is live).
+- **Left:** stage 7. The plan has dated lines from this stage in section 2 and in stages 6 and 7.
+
 ## The lamp, the specks, the opening (owner, 27 Dec)
 
 Asked: "where the blacklight element is placed ... a bit more verisimilitude"; "particles ... should scintillate more -- they are uv illuminated after all"; "jellyfish shouldn't all start in the middle of the tank, but all over, and at varying distances".

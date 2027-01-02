@@ -3,7 +3,12 @@
 struct NOISE {
 	float own;                                                                                     // the animal's own number
 
-	float die(float x, float y) { return frac(sin(x * 127.1 + y * 311.7) * 43758.5453); }
+	// The dice must fall the same wherever and whenever they are thrown: in the vertex and in the pixel shader (both ask die(own, 21) how full this
+	// animal's arms are, which arm is torn and how thick its gel is), and in every later build of either. A compiler may work x * 127.1 + y * 311.7
+	// out in one fused step here and in three there, and the sine times 43758 makes another number of a last bit: in the realism pass's stage 9
+	// four of north's twelve animals had other gonads after lines of the pixel shader that throw no dice were changed, and most had other arms and
+	// fringes after its inputs were wired another way. `precise` binds the compiler, for this number and for all it is made from.
+	float die(float x, float y) { precise float s = sin(x * 127.1 + y * 311.7) * 43758.5453; return frac(s); }
 	// Smooth, 0..1, one bump a unit; x comes round again after `per` units, so that nothing shows where the angle starts afresh.
 	float bumps(float x, float y, float per) {
 		float i = floor(x), j = floor(y), f = x - i, g = y - j;

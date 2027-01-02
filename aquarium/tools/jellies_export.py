@@ -2,6 +2,11 @@
 What the points mean: aquarium/handover/jellies-contract.md, section 0.
 
     nice -n 19 python -m aquarium.tools.jellies_export [mesh] [spec] [check]     # default: all three
+    JELLIES_MESH=SM_JellyMoonNext ... jellies_export mesh check                  # a mesh under work: other files beside the live ones, and no spec
+
+A mesh that is being worked on has another name until it is published (aquarium/handover/wip/jellies/look3-plan.md, stage 6): with JELLIES_MESH set
+the animal's three files are written and checked under that name, SM_JellySpecks and jellies.json are left alone, and `spec` refuses. In Unreal a draft
+of aq_jellies.py names it (jellies_still --draft), and jellies_private draws it in the private project.
 
 The shader puts every point where the texture of points says, so a rest position only has to be sensible: an open bell 26 cm across, its threads and arms
 hanging, origin at the crown. Frame as docs/AQUARIUM.md: metres, back +Y; seen from above the meridians go round as the page's do, x = cos a, z = -sin a,
@@ -13,10 +18,13 @@ Two coordinate sets in 32-bit floats, and no colours:
   1 under sheet     u                     turn                  0
   2 thread          along 0..1            side 0 or 1           0 .. 1: its place round the rim; below 0: a loose thread of an arm, -(arm + share across)
   3 mouth arm       along 0..1            across 0..1           arm 0-3
+  3 its second lips along 0..1            0 its root .. 1 its hem   arm + 4 (the lip on the one side of the blade), arm + 8 (on the other)
   4 rim line        side 0 or 1           turn                  0
   5 fringe          along 0..1            turn, seam doubled    0
 A thread's UV1.x is 2 + (how many of the nearest mesh's threads it stands for) / 100; an arm's is 3 + (its steps along) / 1000, so that the shader
-makes no frill finer than the mesh can bend.
+makes no frill finer than the mesh can bend (a second lip has steps of its own, fewer).
+An arm's columns stand where the sheet bends (columns()): the shader takes UV0.y as it is. Its second lips (the realism pass's stage 6) are two more
+strips an arm, one inside each gathered lip, on the two nearer levels; the pixel shader fades them out before the farthest level, which has none.
 The fringe (1 Jan) is one curtain hanging from the rim between the 32 simulated strands: its hundreds of hairs are drawn in it by the pixel shader,
 each smoothed over the pixel it falls in, so that they are single hairs close by and an even veil far off, and never crawl. A few real threads stray
 across it.
@@ -26,6 +34,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import struct
 import sys
 
@@ -47,11 +56,11 @@ RADIUS = 0.13                                   # the open bell of a middling an
 LOOK = {
     "Gel": (0.21, 0.065, 0.75, 1.0),            # the gel's thickness on the bell's axis, in radii, for a middling animal (each its own, 0.85 to 1.15 of it: jellies_move, deep(): nearly even to the shoulder, then falling to the margin as 1 - u^4.5. 0.17 with (1 - u^2)^0.75 until stage 4 of the realism pass: a lens, thin at the shoulder, where a moon jelly is thick); its depth, a radius of the way through it (0.40 until then: a milky dome. Gel is nearly water: what shows of a bell is its two skins, and the band between them must stay clear); how much more of it on the lamp's side; 1: every sheet adds or takes away its distance
     "Fold": (0.035, 0.35, 1.3, 22.0),           # how deep the rim pleats when shut; how ragged its edge; THE LAST TWO MEAN NEW THINGS (2 Jan, stage 2): how full an arm's lips are gathered (1 = the hem about 1.3 times the middle's length; past 1.57 a ruffle overhangs), and how many waves the middle ruffle has along an arm (the big one has 0.45 of them, the crimp drawn in the pixel 3.1 times)
-    "Thread": (0.0026, 240.0, 0.80, 0.30),      # the fringe: half a hair's width; how many hairs round the rim; how much of a strand's length the longest take; a hair's depth
+    "Thread": (0.0022, 320.0, 0.90, 0.75),      # the fringe: half a hair's width; how many hairs round the rim; how much of a strand's length the longest take; a hair's depth (0.0026, 240, 0.80 and 0.30 until stage 8: a sparse blue picket, each hair too thin to pale; the owner's picture has a fine, dense, white curtain)
     "Arm": (0.0030, 0.10, 3.4, 2.6),            # an arm's loose threads: half the width, depth; THE LAST TWO MEAN NEW THINGS (2 Jan, stage 2): the blade's depth (times 0.024: its middle is 2.8 times that, its lip 0.45), and its rolled hem's (times 0.11)
     "Rim": (0.0060, 0.85, 1.5, 0.10),           # the margin's line as a ribbon: half the width, depth; the line drawn in the sheet; the outer skin's line at the silhouette, over its film's own (its width is two pixels, in jellies_light: with the film's own edge it stands at about 1.2 of the bell's inside, as in the owner's picture)
-    "Power": (1.0, 3.0, 1.7, 0.9),              # depth: outer skin (a film: next to nothing face on, a line at the silhouette), under sheet (the inner bowl, the pale body of the animal), canals, gonads. (1.4 and 2.0 until stage 4: with a thicker fill in the skin. Tuned with Gel.y and Rim.w on pictures, along a line across the dome's edge beside the owner's picture: line 1.2 of the inside, the band behind it 0.3 to 0.4 of it)
-    "Lamp": (1.0, 1.0, 0.4, 1.25),              # how much of the lamp's fall-off is drawn across one animal (the lamp itself: the world's, scene/jellies.json "lamp"); the power that holds near and far animals together (1: as the lamp falls. 0.5 until the realism pass's stage 0: every animal was as bright as the next, and the tank had no depth); how much of the day's boost (MPC Body) the animals take, as a power; the most light one animal takes, a soft ceiling on the lamp and the day together (jellies_place.hlsl: without it the bodies right under the bar, and all the near ones by day, went past white in patches)
+    "Power": (1.0, 3.0, 1.7, 0.55),             # depth: outer skin (a film: next to nothing face on, a line at the silhouette), under sheet (the inner bowl, the pale body of the animal), canals, gonads. (1.4 and 2.0 until stage 4: with a thicker fill in the skin. Tuned with Gel.y and Rim.w on pictures, along a line across the dome's edge beside the owner's picture: line 1.2 of the inside, the band behind it 0.3 to 0.4 of it. Gonads 0.9 until stage 8: four rings were the first thing seen on a face-on animal)
+    "Lamp": (1.0, 1.0, 0.4, 1.15),              # how much of the lamp's fall-off is drawn across one animal (the lamp itself: the world's, scene/jellies.json "lamp"); the power that holds near and far animals together (1: as the lamp falls. 0.5 until the realism pass's stage 0: every animal was as bright as the next, and the tank had no depth); how much of the day's boost (MPC Body) the animals take, as a power; the most light one animal takes, a soft ceiling on the lamp and the day together (jellies_place.hlsl: without it the bodies right under the bar, and all the near ones by day, went past white in patches. 1.25 until stage 8: with the bell's milk an animal under the bar is dense over far more of its face, and in the engine's recording the largest patch over 300 nits grew from about 700 px to 1,500; at 1.15 the brightest hundredth of the picture is where it was, and the dim animals, which are below half of this, are as they were)
     "Depth": (0.75, 0.45, 1.10, 0.75),          # how fast the light dies away behind the glass, a metre; where things begin to go out of focus, and over how far (m); how much light reaches the animals (0.75: the brightest animal stays where it was with the lamp's power at 1; it multiplies light, not depth, since the realism pass). THE SECOND IS ALSO THE LENS'S (stage 3; jellies_grade.hlsl): the picture is sharp from the glass to that many metres behind it, and the grade's blur grows from there. (The third still widens lines a little far back, in the animals' own shader, at most 2 pixels: it keeps fine lines from shimmering under the blur)
     "Pale": (0.0, 0.0, 0.06, 0.0),              # (the first two are no longer read: until the realism pass they were the lamp's hue in the gel and in the lines, a sheet at a time; the colour is now the grade's, Hue below); how much of the lamp's hue is in the gonads, as a power of it
     "Hue": (0.92, 0.05, 8.0, 2.0),              # the colour, picked once a pixel by the grade from how dense the pile of tissue is: how much of the lamp's hue where it is thin; where it is dense; the power by which it pales between them (higher: sooner); how bright the pure hue is beside white (1: a blue arm is a dark cut-out; 2: it glows. Higher and the bodies' blue passes the HDR pass's knee). 0.08 and 1.7 until stage 3 of the realism pass: everything but rims and gonads was one saturated blue, a blue line drawing beside the owner's picture, whose animal is near white with only the thin dome tinted. At 8 a sheet of depth 0.2 (an arm's middle, a fold) is already pale; the clear band, the lips and the hairs keep the hue
@@ -59,15 +68,17 @@ LOOK = {
     "Shade": (2.0, 0.30, 0.33, 0.45),           # the bell's own shade and the glass (stage 4 of the realism pass; jellies_place, jellies_light): how much more of the lamp's light the tissue stops than it shows; the share of the light that comes from every side and is never shaded (the lamp block's fill); how much of the far wall's drawing is left where it is seen through the near wall (canals and margin: at 1 a side-on bell's near and far canals cross into a net); how much more a dense sheet gives back than a thin one (milky: up to 1 + this)
     "Lens": (3.0, 15.0, 0.0, 0.0),              # the camera's lens (stage 3; jellies_grade.hlsl): its opening, cm; the widest blur disc, in pixels of a 2160-line picture
     "Own": (1.0, 1.0, 1.0, 1.0),                # no two animals alike (stage 5; 0: all alike, as before): how far each bell's own shape goes (a dent in four of ten, the margin's curl); its fringe (how far let out, how much its hairs clump); how far its arms' fullness differs (0.70 to 1.25 of Fold.z); how many have lost the end of an arm (1: one in five)
-    "Gonad": (0.038, 0.055, 0.62, 0.8),         # the gonads as bodies in the gel (stage 5; jellies_light): the tube's half width, in bell radii; how far over the under sheet they lie, in radii (they shift with the view by that much, held to 0.08); the ceiling of their own light; how much of their light the tissue round them carries
+    "Gonad": (0.046, 0.055, 0.62, 0.8),         # the gonads as bodies in the gel (stage 5; jellies_light): the tube's half width, in bell radii; how far over the under sheet they lie, in radii (they shift with the view by that much, held to 0.08); the ceiling of their own light; how much of their light the tissue round them carries (half width 0.038 until stage 8: fatter, softer tubes)
+    "Milk": (0.42, 0.85, 0.25, 0.10),           # the face-on animal (stage 8; jellies_light): the seen depth of the milk in the inner bowl over the crown (it follows the gel's thickness to nothing at the margin, and does not grow edge on); how much light it pays out for that depth beside the tissue (under 1: it hazes what is under it more than it shines; at 0.6 a half-lit face-on animal went back to a blue disc); how much more of the lamp the bell's tissue takes on the lamp's side than at its middle; the ceiling of the bowl's own tissue edge on (0.30 until stage 8; with the milk on top of that the nearest side-on bowl was an opaque white lampshade)
+    "Line": (0.25, 1.5, 0.12, 0.45),            # lines with a weight (stage 8): the silhouette's and the margin's line away from the lamp, and on its side (1 and 1 until then: one even outline, a drawing's); the share of the gonads that is pale tissue like the bell's (the rest is their own peach; 0 until then. At 0.45 they were white rings on a lit animal: a dense pile pales by itself); how uneven the milk is (its clouds' depth)
     "Warm": (1.15, 0.72, 0.48, 0.0),             # the gonads' own colour (peach, by the owner's picture; under one lamp a real one is the lamp's hue, so it is held small. Paler than the 0.60, 0.40 of the first pass, whose curve paled each colour by itself: the one resolve does not. Over the gel's blue a weaker one is cream on a bright animal and grey-brown on a dim one)
 }
 SCENE = {"Speck": 0.62, "Focus": 53.0, "Grain": 1.0, "Bloom": 0.03, "Halo": 1.25, "Wall": 600.0, "Tint": (0.0402, 0.1500, 1.0)}     # the specks' light (1.7 until the realism pass: the grade now gives them the hue at Hue.w and the camera's exposure, and they are where they were); where the picture is sharp (cm behind the glass: the specks' own dots); the rest as aq_jellies.py uses them. Bloom, Halo (stage 3): the share of the light in a tight halo, and its diameter in hundredths of the picture's width: the engine's bloom at its smallest size only (aq_jellies.py, post(). Until then 0.04 over all six sizes, a haze that reached 40 pixels and more)
-# rows of the skin, rows of the under sheet, steps round | the fringe's curtain: round, along | real threads: how many, steps along | an arm: along, across | an arm's loose threads
-LEVELS = [dict(bell=(20, 12, 128), curtain=(256, 10), threads=(48, 8), arms=(200, 14), loose=(3, 8), rim=128),
-          dict(bell=(12, 8, 64), curtain=(64, 5), threads=(16, 4), arms=(64, 6), loose=(1, 4), rim=64),
-          dict(bell=(7, 5, 32), curtain=(32, 3), threads=(8, 3), arms=(16, 2), loose=(1, 3), rim=32)]
-MOST = (38000, 7000, 1900)                      # triangles (the first was 34000 with 18,200 of them in 1,300 fringe threads; now 5,900 in the fringe and 22,400 in the arms, whose frills need twelve steps a wave: at five they were thorns)
+# rows of the skin, rows of the under sheet, steps round | the fringe's curtain: round, along | real threads: how many, steps along | an arm: along, across | an arm's second lips: along, across (None: none) | an arm's loose threads
+LEVELS = [dict(bell=(20, 12, 128), curtain=(256, 10), threads=(48, 8), arms=(200, 12), lips=(128, 3), loose=(3, 8), rim=128),
+          dict(bell=(12, 8, 64), curtain=(64, 5), threads=(16, 4), arms=(64, 6), lips=(64, 2), loose=(1, 4), rim=64),
+          dict(bell=(7, 5, 32), curtain=(32, 3), threads=(8, 3), arms=(16, 2), lips=None, loose=(1, 3), rim=32)]
+MOST = (42000, 9000, 1900)                      # triangles (the first was 34000 with 18,200 of them in 1,300 fringe threads; then 38,000 with 5,900 in the fringe and 22,400 in the arms, whose frills need twelve steps a wave: at five they were thorns. Stage 6 of the realism pass: 19,200 in the arms as before, and 6,144 in their second lips; an arm of 18 columns and second lips of 200 by 5 were drawn and timed, cost 1.35 ms of the P4000's frame against 0.5, and could not be told from these in the nearest animal's picture)
 SWITCH = (190, 80)                              # the bell's width in lines of a 2160-line picture at which the next level takes over
 REACH = 0.65                                    # half the box an animal is culled by, metres: it can hang any way, and the instance never turns
 SPECKS = (1232, 64, 2)                          # texels a row, first row, rows
@@ -86,6 +97,21 @@ def threads(level):
     for a, b in zip(n[:level], n[1:level + 1]):
         at = at[(np.arange(b) * a) // b]
     return at, n[0] / n[level]
+
+
+def columns(wide):
+    """Where an arm's columns stand across it, 0..1. Closer together in the two lips (the outer 0.4 of each half: JELLY::arm, seam), which curl, than
+    on the blade between them, which is nearly flat but for its keel: of six columns a half, four are the lip's (with nine: six). The shader takes them as they are.
+    With fewer than six a half: drawn together towards both hems by w (1.4 - 0.4 w^2), which the shader did itself until stage 6."""
+    n = wide // 2
+    assert wide == 2 * n
+    if n >= 6:
+        k = round(n / 3)
+        half = np.r_[0.6 * np.arange(k) / k, 0.6 + 0.4 * np.arange(n - k + 1) / (n - k)]
+    else:
+        w = np.arange(n + 1) / n
+        half = w * (1.4 - 0.4 * w * w)
+    return np.round((np.r_[-half[:0:-1], half] + 1) / 2, 7)
 
 
 def loose(level):
@@ -150,13 +176,19 @@ def animal(level):
         half = 0.012 * ring(np.array(a * TAU + TAU / 4))
         s.grid(np.stack([line - half, line + half], 1) * RADIUS, (along[:, None], np.array([[0.0, 1.0]])), (2 + many / 100, a))
     steps, wide = size["arms"]
-    q, v = (np.arange(steps + 1) / steps)[:, None], (np.arange(wide + 1) / wide)[None]
+    q, v = (np.arange(steps + 1) / steps)[:, None], columns(wide)[None]
     out = lambda a: ring(np.array((a + 0.5) * TAU / 4))                                         # noqa: E731
     across = lambda a: ring(np.array((a + 0.5) * TAU / 4 + TAU / 4))                            # noqa: E731
     half = lambda q: 0.23 * np.sin(np.pi * np.clip(0.12 + 0.8 * q, 0, 1)) ** 0.8                 # noqa: E731
     for a in range(4):
         P = (0.2 + 0.7 * q + 0 * v)[..., None] * out(a) + (half(q) * (2 * v - 1))[..., None] * across(a) + (low + 0.38 - 2.5 * q + 0 * v)[..., None] * up
         s.grid(P * RADIUS, (q, v), (3 + steps / 1000, a))
+        if size["lips"]:                                            # a second lip inside each lip: UV0.y from its root on the blade to its hem, UV1.y the arm + 4 on the one side and + 8 on the other
+            q2, r = (np.arange(size["lips"][0] + 1) / size["lips"][0])[:, None], (np.arange(size["lips"][1] + 1) / size["lips"][1])[None]
+            for side in (1, 2):
+                v2 = 0.5 + (side * 2 - 3) * (0.25 + 0.2 * r)
+                P = (0.2 + 0.7 * q2 + 0 * r)[..., None] * out(a) + (half(q2) * (2 * v2 - 1))[..., None] * across(a) + (low + 0.38 - 2.5 * q2 + 0.03 * r)[..., None] * up
+                s.grid((P[:, ::-1] if side == 1 else P) * RADIUS, (q2, r[:, ::-1] if side == 1 else r), (3 + size["lips"][0] / 1000, a + 4 * side))
     pairs, many = loose(level)
     along = np.arange(size["loose"][1] + 1) / size["loose"][1]
     for a, v in pairs:
@@ -225,17 +257,21 @@ def read(name):
     return {**out, "faces": get(p["indices"]).reshape(-1, 3)}
 
 
-NAMES = [f"SM_JellyMoon{'_L%d' % i if i else ''}" for i in range(3)]
+WORK = os.environ.get("JELLIES_MESH", "")                                       # a mesh under work: its name
+NAMES = [f"{WORK or 'SM_JellyMoon'}{'_L%d' % i if i else ''}" for i in range(3)]
 
 
 def mesh():
     for i, name in enumerate(NAMES):
         write(name, animal(i))
-    write("SM_JellySpecks", specks())
+    if not WORK:
+        write("SM_JellySpecks", specks())
 
 
 def spec():
     """What the Unreal builder reads (aq_jellies.py): the files, levels of detail, bounds, how to import, and the look."""
+    if WORK:
+        raise SystemExit("spec: not with JELLIES_MESH set: jellies.json is the live mesh's and everybody's")
     meshes, bounds = {}, {}
     for name in [*NAMES, "SM_JellySpecks"]:
         meshes[name] = {"folder": "Jellies", "file": win(OUT / f"{name}.glb"), "stamp": ur.stamp(OUT / f"{name}.glb"), "nanite": False, "triangles": len(read(name)["faces"])}
@@ -283,13 +319,20 @@ def check():
         a, b = size["curtain"]
         t = uv0[part == 5].reshape(b + 1, a + 1, 2)
         assert (t[:, 0, 1] == 0).all() and (t[:, -1, 1] == 1).all() and (t[0, :, 0] == 0).all() and (t[-1, :, 0] == 1).all()
-        assert np.allclose(np.unique((uv1[part == 3, 0] - 3) * 1000), size["arms"][0], atol=1e-3)
-        assert set(np.unique(uv1[part == 3, 1])) == {0, 1, 2, 3}
+        assert np.allclose(np.unique((uv1[(part == 3) & (uv1[:, 1] < 3.5), 0] - 3) * 1000), size["arms"][0], atol=1e-3)
+        assert not size["lips"] or np.allclose(np.unique((uv1[(part == 3) & (uv1[:, 1] > 3.5), 0] - 3) * 1000), size["lips"][0], atol=1e-3)
+        assert set(np.unique(uv1[part == 3, 1])) == set(range(12 if size["lips"] else 4))
+        for a in range(4):                                           # an arm's columns as columns() has them, the keel one of them; its second lips from root to hem
+            assert np.allclose(np.unique(uv0[(part == 3) & (uv1[:, 1] == a), 1]), columns(size["arms"][1]), atol=1e-6) and 0.5 in uv0[(part == 3) & (uv1[:, 1] == a), 1]
+            for b in ((a + 4, a + 8) if size["lips"] else ()):
+                assert np.allclose(np.unique(uv0[(part == 3) & (uv1[:, 1] == b), 1]), np.arange(size["lips"][1] + 1) / size["lips"][1], atol=1e-6)
         # nothing the engine would merge: no two corners at one place with the same coordinates and the same normal
         key = np.c_[np.round(p / 2e-7), np.round(np.c_[uv0, uv1] * 65536)]
         assert np.unique(key, axis=0).shape[0] == len(p), name
         print(f"{name}: {len(f)} triangles, {len(p)} points, smallest {area.min() * 1e6:.4f} mm2, a thread stands for {many.round(2).tolist()}; by part",
               {int(k): int((part[f[:, 0]] == k).sum()) for k in np.unique(part)})
+    if WORK:
+        return
     m = read("SM_JellySpecks")
     wide, first, rows = SPECKS
     assert len(m["faces"]) == 2 * wide * rows and np.unique(m["uv1"], axis=0).shape[0] == wide * rows

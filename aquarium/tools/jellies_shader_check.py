@@ -13,6 +13,9 @@ A moment is a frame saved from the live page (points, places and its lamp's colo
 Beside it FILE_far.npy: the nearest sheet's distance from the eye's plane a pixel (cm), as the animals' second pass writes it into the scene's depth,
 which the grade's lens reads (stage 3 of the realism pass). The grade here is the shader's own text too: it reads its neighbours through stand-ins for
 the engine's functions (SHIM), and the halo is the engine's one bloom size, about.
+The animals' dice are `precise` in the shaders (jellies_noise.hlsl): the same throw gives the same number whatever text stands round it. Here that
+is g++ told never to join a multiply and an add into one step, for all of the text: two texts that differ only in work whose answer is nothing draw
+the same picture to the last bit. (Since the realism pass's stage 9; pictures drawn before it have other dice, so each animal's own traits differ.)
 JELLIES_KEEP=FOLDER keeps each --world moment there (world_SECONDS.npz) and reads it back the next time: many pictures of one moment, or a clip
 whose moments another script has put there, without running the world again for each.
 """
@@ -112,6 +115,7 @@ static inline float CalcSceneDepth(float2 u) { int X = min(max((int)floorf(u.x *
 struct SamplerState {};
 struct Texture2D { const float *p; int w; float4 Load(int3 i) const { const float *q = p + 4 * ((size_t)i.y * w + i.x); return float4(q[0], q[1], q[2], q[3]); } };
 #define out
+#define precise
 """
 
 # the engine's own, for the compile step: the names the grade calls, in the shapes MaterialTemplate.ush has them
@@ -129,7 +133,7 @@ float CalcSceneDepth(float2 u) { return gDepth.SampleLevel(gS, u, 0).r; }
 """
 TEX = lambda n: f"Texture2D {n}, SamplerState {n}Sampler"      # noqa: E731
 V4 = lambda *n: ", ".join(f"float4 {x}" for x in n)             # noqa: E731
-VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm", "Hue", "Film", "Shade", "Lens", "Own", "Gonad")
+VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Pale", "Warm", "Hue", "Film", "Shade", "Lens", "Own", "Gonad", "Milk", "Line")
 # the Custom nodes, as aq_jellies.py is to wire them: files, inputs, outputs, and which programs they run in
 NODES = {
     "jellies_place": (("jellies_noise", "jellies_move", "jellies_place"),
@@ -137,7 +141,7 @@ NODES = {
                       "float4 Nrm, float4 Tell, float4 Lit", "vs ps"),
     "jellies_light": (("jellies_noise", "jellies_light"),
                       "float3 WP, float3 Eye, float4 N, float4 Tell, float4 Lit, float2 UV0, float2 UV1, float Front, float Glow, float Px, "
-                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade", "Own", "Gonad"), "", "ps"),
+                      + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade", "Own", "Gonad", "Milk", "Line"), "", "ps"),
     "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far, float Focus, float Time",
                            "float2 Tell", "vs ps"),
     "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float Specks, float Glow, float Bright", "", "ps"),
@@ -159,7 +163,7 @@ def library(folder: Path):
     # `out` marks what a method writes: a reference here
     shared = re.sub(r"\bout (float\d?) (\w+)", r"\1 &\2", text("jellies_noise", "jellies_move")).replace("Texture2D T", "const Texture2D &T")
     drive = r"""
-struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm, Hue, Film, Shade, Lens, Own, Gonad; };
+struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth, Pale, Warm, Hue, Film, Shade, Lens, Own, Gonad, Milk, Line; };
 struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Focus; float4 Tint; float Bright, Time, Body; };
 extern "C" void place(int n, const float *uv0, const float *uv1, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell, float *mid, float *veil) {
 	Texture2D P{points, 1232}; SamplerState S; float3 h(home[0], home[1], home[2]);
@@ -193,7 +197,7 @@ extern "C" long draw(int what, int nt, const int *tri, const float *V, const Loo
 				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; SeenP[pass] = float3(v[0], v[1], v[2]); SeenS[pass][0] = v[10]; SeenS[pass][1] = v[14]; } }
 			if (v[0] < 0) continue;                                              // the engine's camera draws from the glass on
 			Asked = 0; Dx = 0; Dy = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
-			if (what == 0) { o = jellies_light(P, e->Eye, float4(v[3], v[4], v[5], v[18]), float4(v[6], v[7], v[8], v[9]), float4(v[14], v[15], v[16], v[17]), a, b, front, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Film, k->Shade, k->Own, k->Gonad);
+			if (what == 0) { o = jellies_light(P, e->Eye, float4(v[3], v[4], v[5], v[18]), float4(v[6], v[7], v[8], v[9]), float4(v[14], v[15], v[16], v[17]), a, b, front, 1, e->Px, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Power, k->Lamp, k->Depth, k->Film, k->Shade, k->Own, k->Gonad, k->Milk, k->Line);
 				if (b.x < 1.5f) { back[0]++; back[1] += dot(N, e->Eye - P) * front < 0; } }
 			else o = jellies_speck_light(a, float2(v[6], v[7]), 1, 1, e->Bright);
 			float *p = img + 3 * ((size_t)y * e->w + x); p[0] += o.x; p[1] += o.y; p[2] += o.z; painted++;
@@ -208,11 +212,14 @@ extern "C" void grade(int w, int h, float grain, const Look *k, const View *e, c
 	float3 c = jellies_grade(float4(p[0], p[1], p[2], 1), far_[(size_t)y * w + x], float2(x + 0.5f, y + 0.5f), grain, e->Tint, e->Eye, px, wall, k->Hue, k->Film, k->Pale, k->Warm, k->Depth, k->Lens); o[0] = c.x; o[1] = c.y; o[2] = c.z; } }
 """
     body = SHIM + "#define static\n" + shared + "".join(fn(n) for n in NODES) + "#undef static\n" + drive   # jellies_place keeps a vertex's answer in statics for the engine's four calls a value; here they would outlive the vertex
-    so = folder / f"jellies-{hashlib.sha1(body.encode()).hexdigest()[:12]}.so"        # compiled again only when a shader has changed
+    # No multiply and add joined into one step: joined, which g++ does here and there as it sees fit, a throw of the dice (NOISE::die) came out another
+    # number when nothing but the text round it had changed. The shaders say `precise` for the same reason.
+    exact = ["-ffp-contract=off"]
+    so = folder / f"jellies-{hashlib.sha1((body + ' '.join(exact)).encode()).hexdigest()[:12]}.so"        # compiled again only when a shader has changed
     if not so.exists():
         src = so.with_suffix(".cpp")
         src.write_text(body)
-        subprocess.run(["g++", "-O2", "-march=native", "-fsingle-precision-constant", "-fpermissive", "-shared", "-fPIC", "-w", str(src), "-o", str(so) + ".part"], check=True)
+        subprocess.run(["g++", "-O2", "-march=native", *exact, "-fsingle-precision-constant", "-fpermissive", "-shared", "-fPIC", "-w", str(src), "-o", str(so) + ".part"], check=True)
         os.replace(str(so) + ".part", so)
     lib = ctypes.CDLL(str(so))
     lib.draw.restype = ctypes.c_long
@@ -306,7 +313,7 @@ def move(folder, a) -> bool:
     E[3] = 1e-9                                                                          # no thread is widened to a pixel
     plain, full = look(["Fold=0,0,0,200", "Thread=.003,380,.8,.16", "Own=0,0,0,0"]), look()
     m, q = (g.ravel() for g in np.meshgrid(np.arange(32), np.arange(10), indexing="ij"))
-    worst = dict.fromkeys(("points", "skin", "root", "tilt under", "tilt skin", "tilt arm", "crown"), 0.0)
+    worst = dict.fromkeys(("points", "skin", "root", "tilt under", "tilt skin", "tilt arm", "tilt lip", "crown"), 0.0)
     up = 1.0
     for i in range(len(homes)):
         rad, h = points[i, 0, 3], homes[i]
@@ -325,18 +332,19 @@ def move(folder, a) -> bool:
         c, _, _ = place(lib, np.c_[np.zeros(32), np.arange(32) / 32], np.tile([1, 0], (32, 1)), h, i, points, plain, E)
         worst["crown"] = max(worst["crown"], np.abs(c - c[0]).max() / rad)
         r = np.random.default_rng(i)
-        for name, part, lo, hi in (("tilt under", 1, .06, .99), ("tilt skin", 0, .06, .95), ("tilt arm", 3, .02, .98)):
-            uv = np.c_[r.uniform(lo, hi, 400), r.uniform(.01, .99, 400)]
-            own = np.tile([3.2, i % 4] if part == 3 else [part, 0], (400, 1))                   # an arm of 200 steps: with all its frills
+        for name, part, lo, hi in (("tilt under", 1, .06, .99), ("tilt skin", 0, .06, .95), ("tilt arm", 3, .02, .98), ("tilt lip", 4, .22, .82)):
+            uv = np.c_[r.uniform(lo, hi, 400), r.uniform(.05 if part == 4 else .01, .99, 400)]
+            own = np.tile([3.2, i % 4 + (4 + 4 * (i % 2) if part == 4 else 0)] if part >= 3 else [part, 0], (400, 1))   # an arm of 200 steps: with all its frills; and one of its second lips
             d = 2e-3
             g = [place(lib, uv + o, own, h, i, points, full, E)[0].astype(float) for o in ((d, 0), (-d, 0), (0, d), (0, -d))]
             z = np.cross(g[2] - g[3], g[0] - g[1]) if part < 3 else np.cross(g[0] - g[1], g[2] - g[3])
             z /= np.linalg.norm(z, axis=1, keepdims=True) + 1e-9
-            tilt = np.degrees(np.arccos(np.clip((z * place(lib, uv, own, h, i, points, full, E)[1]).sum(1), -1, 1)))
+            along = (z * place(lib, uv, own, h, i, points, full, E)[1]).sum(1)
+            tilt = np.degrees(np.arccos(np.clip(np.abs(along) if part == 4 else along, -1, 1)))
             worst[name] = max(worst[name], float(np.percentile(tilt, 90)))
     print("worst of", len(homes), "animals, shares of the radius:", {k: round(float(v), 4) for k, v in worst.items() if "tilt" not in k},
           "| nine tenths of the normals within (degrees):", {k: round(v, 1) for k, v in worst.items() if "tilt" in k})
-    ok &= up > 0.5 and max(worst["points"], worst["root"], worst["crown"]) < 2e-3 and worst["skin"] < 5e-3 and max(worst["tilt under"], worst["tilt skin"]) < 12 and worst["tilt arm"] < 25
+    ok &= up > 0.5 and max(worst["points"], worst["root"], worst["crown"]) < 2e-3 and worst["skin"] < 5e-3 and max(worst["tilt under"], worst["tilt skin"]) < 12 and max(worst["tilt arm"], worst["tilt lip"]) < 25
     before = points.copy()
     before[0], before[ROWS] = 0, points[0]
     uv, own = np.c_[np.linspace(0, 1, 9), np.linspace(0, 1, 9)], np.tile([1, 0], (9, 1))

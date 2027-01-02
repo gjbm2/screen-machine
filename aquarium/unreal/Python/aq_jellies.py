@@ -165,16 +165,44 @@ def moon(velocity=True):
     g = added("M_JellyMoon", velocity)
     k = {n: g.vector(n, v) for n, v in S.spec["look"].items()}
     ins = shared(g)
+    # The second pass (added(), velocity) asks every vertex twice: where it is, and where it was. The engine writes a Custom node out as another
+    # function wherever the text of one of its inputs differs, and for "where it was" the nodes for the place, the local place and the eye all read
+    # last frame's (HLSLMaterialTranslator.cpp, CustomExpression() and bCompilingPreviousFrame), as did Old: so the whole of jellies_place ran again
+    # from last frame's points, 0.5 to 0.9 ms of the P4000's 4K frame, for movement vectors that nothing reads (the TVs smooth within each frame, no motion
+    # blur). Here the vertex gets those three as text that is the same in both (what the nodes write for this frame: MaterialTemplate.ush), and Old
+    # stays 0: "where it was" is then the same function, which hands back the answer it kept (jellies_place.hlsl), and the vectors say how the
+    # animal as a whole drifted, not how it beat. The picture is the same to the last bit; the depth is this frame's as before. (The realism pass's
+    # stage 9. If an upscaler that reads movement is ever turned on and the beat smears: "Old": ins["Old"] and the three nodes back, at that price.)
+    still = {"LP": g.raw("vertex place", "return GetPositionInstanceSpace(Parameters);", 3), "WP": g.raw("vertex home", "return WSDemote(GetWorldPosition(Parameters));", 3),
+             "Eye": g.raw("vertex eye", "return WSDemote(GetWorldCameraOrigin(Parameters));", 3), "Old": g.node("Constant", r=0.0)}
     move = g.custom("jelly", S.code("jellies_noise", "jellies_move", "jellies_place"),
-                    {"LP": g.node("LocalPosition"), **ins, "Row": g.own(ROW), "Body": g.mpc("Body"), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Shade", "Own")}},
+                    {"LP": still["LP"], **{n: still.get(n, e) for n, e in ins.items()}, "Row": g.own(ROW), "Body": g.mpc("Body"), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Shade", "Own")}},
                     3, [("Nrm", 4), ("Tell", 4), ("Lit", 4)])
     g.moved(move, REACH, "return")
+    # What the vertex carries to the pixel rides in the mesh's six spare coordinate sets (2 to 7), two numbers each, not in the engine's "vertex
+    # interpolators". The engine writes each interpolator's input out in a scope of its own (HLSLMaterialTranslator.cpp,
+    # GatherCustomVertexInterpolators(): AssignTempScope), and a Custom node is another function in every scope, with its own kept answer: so
+    # the whole of jellies_place ran four times a vertex, once for the place and once for each of the three carried values, and the same again
+    # in the second pass (VelocityShader.usf works the carried values out too): 3.4 ms of the P4000's 4K frame. The coordinate sets are written in the place's own scope: one function, one run a vertex (the realism pass's stage 9).
+    # The numbers and how they are interpolated are the same.
+    setp(g.m, num_customized_u_vs=8)
+
+    def carried(name, first):
+        for i, mask in enumerate((dict(r=True, g=True, b=False, a=False), dict(r=False, g=False, b=True, a=True))):
+            half = g.node("ComponentMask", **mask)
+            g.wire(move, name, half, "")
+            g.to(half, "", "CUSTOMIZED_U_VS%d" % (first + i))
+        whole = g.node("AppendVector")
+        g.wire(g.once("TextureCoordinate", coordinate_index=first), "", whole, "A")
+        g.wire(g.once("TextureCoordinate", coordinate_index=first + 1), "", whole, "B")
+        return whole
+
     # Side: 1, or -1 if the engine calls the other face the front
     front = g.custom("front", "return Sign * Side;", {"Sign": g.node("TwoSidedSign"), "Side": g.scalar("Side", 1.0)}, 1)
     light = g.custom("jelly light", S.code("jellies_noise", "jellies_light"),
-                     {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Lit": g.vertex(move, "Lit"),
+                     {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": carried("Nrm", 2), "Tell": carried("Tell", 4), "Lit": carried("Lit", 6),
                       "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, "Glow": g.mpc("Glow"), "Px": ins["Px"],
-                      **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade", "Own", "Gonad")}}, 3)
+                      **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth", "Film", "Shade", "Own", "Gonad", "Milk", "Line")}}, 3)
     g.outputs(light, EMISSIVE_COLOR="")
     return g.done()
 

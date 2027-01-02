@@ -17,7 +17,7 @@ crown-ward, x 100; 4 light 0..1 x 100; 5 how far closed 0..1 x 100; 6 the animal
 **Nothing staged** (owner, 23 Dec). No programme, no turns, no animal sent to the glass: the old `_programme`, `_near` and the events `near` and `gather` are gone, and the record lists no events. An animal comes close because it swam there. `event()` raises ValueError for any name.
 
 **Mesh.** One, `SM_JellyMoon`, open sheets, levels of detail; UV sets as section 3's table, parts 0 (dome), 1 (under sheet), 2 (thread), 3 (arm), 4 (rim line), 5 (fringe curtain, since 1 Jan). The fringe: a curtain sheet on the 32 strands that
-carries 240 hairs as a drawn pattern, and 48 real threads (until 1 Jan: about 1,300 threads gathered into locks); `jellies.md`, "The look, beside the owner's picture". `SM_JellySpecks`: one quad a speck, UV1 = (texel, row).
+carries 240 hairs as a drawn pattern, and 48 real threads (until 1 Jan: about 1,300 threads gathered into locks); `jellies.md`, "The look, beside the owner's picture". An arm also carries two **second lips** (2 Jan, the realism pass's stage 6): strips of part 3 with UV1.y = arm + 4 and arm + 8, placed by the shader from the arm's own 140 points (no new points, nothing new from the world); `SM_JellyMoon` and its material must be published together. `SM_JellySpecks`: one quad a speck, UV1 = (texel, row).
 
 **World.** `aquarium.service.world.jellies:World` / `:Cast`, the interface of section 5. One bell radius of the page is 0.13 m x the animal's size. Scene axes: x right, y up, glass at z = 0, water z < 0.
 **The tank is a box and the screen is its front glass** (owner, 24 Dec: "they should explore the available tank ... we may configure that enclosure to be the size of the screen OR to be larger than the screen"). `scene/jellies.json`
@@ -65,11 +65,12 @@ Open sheets, no closed bodies, one material each (`M_JellyMoon`, `M_JellyCrystal
 | 0 dome (outer skin) | u 0..1 | angle / 2 pi, 0..1 with the seam doubled | 0 |
 | 1 under sheet (carries the drawing) | u | angle / 2 pi | 0 |
 | 2 strand (fringe or tentacle), a ribbon turned to the eye | along 0..1 | side 0 or 1 | strand position 0..1 round the rim |
-| 3 mouth arm, a ruffled sheet | along 0..1 | across 0..1 | arm 0-3 |
+| 3 mouth arm, a ruffled sheet | along 0..1 | across 0..1 (the moon jelly: its columns stand where the sheet bends, and the shader takes them as they are) | arm 0-3 |
+| 3 an arm's second lip (moon jelly, 2 Jan) | along 0..1 | 0 its root on the blade .. 1 its hem | arm + 4 (the one side), arm + 8 (the other) |
 | 4 rim line, a ribbon turned to the eye | side 0 or 1 | angle / 2 pi | 0 |
 | 5 mouth skirt (crystal) | along 0..1 | angle / 2 pi | 0 |
 
-Specks: one quad each; UV0 = corner (0/1, 0/1), UV1 = (texel x, row). Three levels of detail for the animals (about 15,000 / 5,000 / 1,600 triangles; the moon jelly may use 25,000 near).
+Specks: one quad each; UV0 = corner (0/1, 0/1), UV1 = (texel x, row). Three levels of detail for the animals (about 15,000 / 5,000 / 1,600 triangles; the moon jelly may use 25,000 near; since 2 Jan it has 39,616 / 8,480 / 1,288: `jellies_export.py`, `LEVELS`).
 Texture `T_JellyMoonDrawing` (angle across, u down; linear): R canals and ring canal, G horseshoes, B fine muscle streaks. `T_JellyCrystalDrawing`: R spokes, G rim dashes, B gonads along the canals.
 
 ## 4 Light and colour

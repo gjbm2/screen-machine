@@ -211,8 +211,14 @@ struct JELLY {
 	// noise is keyed to the place on the sheet and the animal's number, so the frill travels with the arm and never waves by itself.
 	// (aquarium/handover/wip/jellies/look3-form.md, 2.1; Sharon and others 2002 for the sizes.)
 	// `wide`, `fine`: how much of the big and of the middle size this mesh can bend (0..1). nrm: the folded sheet's own normal; way: along it, frills
-	// and all, a unit; broad: the blade's half width here, in radii.
+	// and all, a unit; broad: the blade's half width here, in radii (for a second lip: its own width).
+	// A SECOND LIP (the realism pass's stage 6; a from 4: arm + 4 on the one side, arm + 8 on the other; v then runs from its root, 0, to its hem, 1).
+	// The owner's picture has frills in layers: inside each gathered lip hangs another. It is rooted on the blade at 0.38 of the blade's half width,
+	// stands off it into the fold by an angle that changes along the arm, is here narrower and there wider than what is left of the blade, so
+	// that its hem weaves in and out of the first lip's, and it is gathered over its whole width, by the same meander with waves of its own.
 	float3 arm(Texture2D T, float a, float s, float v, float wide, float fine, out float3 nrm, out float3 way, out float broad) {
+		float lay = floor((a + 0.5) * 0.25);
+		a = a - 4.0 * lay;
 		int base = 320 + int(a + 0.5) * 140;
 		float x = s * 27.0;
 		int i = min(int(x), 26);
@@ -231,8 +237,8 @@ struct JELLY {
 		float bl = max(length(b), 0.0001);
 		b = b * (1.0 / bl);
 		float3 n = cross(t, b);
-		float w0 = v * 2.0 - 1.0, w = w0 * (1.4 - 0.4 * w0 * w0);                                  // the mesh's columns, closer together towards both hems, where it bends
-		float aw = abs(w), side = w < 0.0 ? -1.0 : 1.0, id = a * 7.0 + seed;
+		float w = lay > 0.5 ? (lay > 1.5 ? 0.38 : -0.38) : v * 2.0 - 1.0;                             // across the blade, -1..1. (The mesh has its columns where the sheet bends: four in each lip, jellies_export.py. Until stage 6 they were even in the mesh and drawn together towards the hems here, and a lip had three)
+		float aw = abs(w), side = w < 0.0 ? -1.0 : 1.0, id = a * 7.0 + seed, two = lay > 0.5 ? 1.0 : 0.0;
 		// the pod's outline
 		float tip = saturate((s - 0.86) / 0.14);
 		float wl = bl * sqrt(max(1.0 - tip * tip, 0.04)) * (0.42 + 0.58 * smoothstep(0.0, 0.22, s)) * (0.85 + 0.3 * own.bumps(s * 3.0 + id, 1.0, 4096.0));
@@ -246,12 +252,26 @@ struct JELLY {
 		float3 P = C + b2 * (side * wl * X) + n2 * (wl * Y);
 		float3 S = A + (A1 - A0) * (0.5 * side * X * wl / bl);                                     // along: the world's sheet turns and widens as it goes
 		float3 B = u * (side * wl);                                                                // across
-		if (aw > seam) {
+		float rho = 0.0, d = 0.0, ub = ux * ul;                                                    // the gathered lip: how far out in it (0 its seam, 1 its hem), its width (cm), and how much of its way out is the world's sheet's own way across
+		if (two > 0.5) {
+			float dl = 0.25 + 0.55 * own.bumps(s * 3.7 + id * 5.1 + side * 2.0, 9.0, 4096.0), cd = cos(dl), sdl = sin(dl);
+			float3 u2 = u * cd + out_ * sdl;
+			out_ = out_ * cd - u * sdl;
+			u = u2;
+			ub = (ux * cd - uy * sdl) * ul;
+			rho = v;
+			d = wl * 0.62 * (0.75 + 0.60 * own.bumps(s * 2.9 + id * 4.3 + side, 8.0, 4096.0)) * smoothstep(0.05, 0.25, s) * (1.0 - smoothstep(0.84, 0.98, s)) + 0.0001;
+			wl = d;
+		} else if (aw > seam) {
+			rho = (aw - seam) / (1.0 - seam);
+			d = (1.0 - seam) * wl;
+		}
+		if (rho > 0.0) {
 			// the lip: what the two sizes ask of the hem (height, how that changes along, overhang along the seam, and how that changes)
-			float rho = (aw - seam) / (1.0 - seam), d = (1.0 - seam) * wl, root = fold.z * lush * smoothstep(0.06, 0.30, s), high = 0.0, high_s = 0.0, over = 0.0, over_s = 0.0;
+			float root = fold.z * lush * smoothstep(0.06, 0.30, s), high = 0.0, high_s = 0.0, over = 0.0, over_s = 0.0;
 			for (int j = 0; j < 2; j++) {
-				float many = fold.w * (j == 0 ? 0.45 : 1.0), most = j == 0 ? 0.50 : 1.05, can = j == 0 ? wide : fine;
-				float sd = side * (3.0 + j) + id * (1.7 + j), v1 = 6.2831853 * (2.3 + 1.7 * j), v2 = 6.2831853 * (5.1 + 2.3 * j);
+				float many = fold.w * (j == 0 ? 0.45 : 1.0) * (1.0 - 0.22 * two), most = (j == 0 ? 0.50 : 1.05) * (1.0 + 0.2 * two), can = j == 0 ? wide : fine;
+				float sd = side * (3.0 + j) + id * (1.7 + j) + 9.1 * two, v1 = 6.2831853 * (2.3 + 1.7 * j), v2 = 6.2831853 * (5.1 + 2.3 * j);
 				float th = 6.2831853 * many * (s - 0.38 / v1 * cos(v1 * s + sd) - 0.22 / v2 * cos(v2 * s + 2.0 * sd)) + 5.0 * sd;
 				float stray = 1.0 + 0.38 * sin(v1 * s + sd) + 0.22 * sin(v2 * s + 2.0 * sd);           // how much shorter the wave is here
 				float om = min(can * most * root * (0.20 + 1.30 * smoothstep(0.25, 0.75, own.bumps(s * (3.5 + 2.5 * j) + sd, 5.0 + j, 4096.0))), 1.9);
@@ -275,8 +295,8 @@ struct JELLY {
 			}
 			float slide = hold * rho * sqrt(rho);
 			P = P + u * reach + out_ * rise + t * (over * slide);
-			S = S + (A1 - A0) * (0.5 * side * reach * ux * ul / bl) + (u * reach_a + out_ * rise_a) * al_s + t * (over_s * slide);
-			B = (u * cz + out_ * sz) * (side * wl) + t * (side * 1.5 / (1.0 - seam) * sqrt(rho) * hold * over);
+			S = S + (A1 - A0) * (0.5 * side * reach * ub / bl) + (u * reach_a + out_ * rise_a) * al_s + t * (over_s * slide);
+			B = (u * cz + out_ * sz) * (side * d) + t * (side * 1.5 * sqrt(rho) * hold * over);
 		}
 		way = normalize(S + axis * 0.00001);
 		nrm = normalize(cross(S, B) + axis * 0.00001);

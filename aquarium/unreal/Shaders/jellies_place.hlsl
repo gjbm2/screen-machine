@@ -1,5 +1,6 @@
 // From the mesh and the instance to jellies_move, and back. UV0, UV1: jellies_export.py. LP: the vertex in the mesh; WP: the same in the world, so
-// WP - LP is where the animal is. Row: the instance's Variant. Old: 0, or 80 in the pass that asks where it was. Eye, Px: the camera, and the
+// WP - LP is where the animal is. Row: the instance's Variant. Old: 0 (80 is last frame's points, for a pass that asks where the vertex was:
+// the animals' material gives 0 in both passes since the realism pass's stage 9, aq_jellies.py, moon()). Eye, Px: the camera, and the
 // tangent of half a pixel. Returns how far to move the vertex. Out: Nrm, outward; Tell = the light that reaches this point, the animal's own number,
 // how far its centre is from the eye (cm; for an arm, which has no gel to measure: the blade's half width here, in radii), and for a sheet the bell's radius (cm), for a ribbon how bright it is here; Lit = the way to the lamp, L,
 // measured here: along L from the centre in bell radii, along L from the eye (cm), and the outward normal along L.
@@ -9,10 +10,14 @@
 // animal under the bar and the one at the back of the bottom). Lamp.z: the power of the day's boost. Lamp.w: the most light one animal takes.
 // Body: MPC_Jellies. Lit.w: the share of the lamp's light that the animal's own bell lets through to this point (1: in the open). Nrm.w: how
 // surely the bell's near wall lies between this point and the eye (0..1).
-// The engine asks for this whole text again for every single number it carries to the pixel (HLSLMaterialTranslator.cpp: `VertexInterpolator0(Parameters).x`,
-// `.y`, `.z`, `.w`, each a call of its own, and once more for the place): up to thirteen times a vertex for one answer. The first answer is kept
-// here and handed to the calls that follow in the same vertex (a static lives as long as one run of the shader). Old is part of the question:
-// the pass that asks where the vertex was has another answer.
+// The engine asks for this whole text again and again in one vertex: once for the place, once for each coordinate set that carries numbers to
+// the pixel, and once more for where the vertex was. The first answer is kept here and handed to the calls that follow in the same vertex (a
+// static lives as long as one run of the shader). That only works among calls of ONE function, and the engine writes a Custom node out as
+// another function, with statics of its own, wherever the text of an input differs or the scope does (HLSLMaterialTranslator.cpp,
+// CustomExpression()). Until the realism pass's stage 9 the carried values were "vertex interpolators", each in a scope of its own, and "where
+// it was" had other inputs: all of this ran four times a vertex in the first pass and five in the second, 4 ms of the P4000's 13.4 at 4K.
+// aq_jellies.py, moon(), has how it is one function now, and must stay one. Old is part of the question: a pass that asked with last frame's
+// points would have another answer.
 static float kept_old = -1.0;
 static float3 kept_at;
 static float4 kept_nrm, kept_tell, kept_lit;
@@ -31,8 +36,8 @@ float soft_ = saturate((home.x * 0.01 - Depth.y) / Depth.z);                    
 if (part <= 1) at = j.bell(Points, UV0.x, UV0.y, part == 1, n);
 else if (part == 3) {
 	// no frill finer than this mesh can bend: with under eight steps a wave a round ruffle is a row of thorns
-	float steps = (UV1.x - 3.0) * 1000.0;
-	at = j.arm(Points, UV1.y, UV0.x, UV0.y, saturate(steps / (0.45 * Fold.w) * 0.25 - 1.0), saturate(steps / Fold.w * 0.25 - 1.0), n, way, broad);
+	float steps = (UV1.x - 3.0) * 1000.0, fw = Fold.w * (UV1.y > 3.5 ? 0.78 : 1.0);            // (a second lip, UV1.y from 4, has 0.78 of the waves: JELLY::arm)
+	at = j.arm(Points, UV1.y, UV0.x, UV0.y, saturate(steps / (0.45 * fw) * 0.25 - 1.0), saturate(steps / fw * 0.25 - 1.0), n, way, broad);
 } else if (part == 4) {
 	// the margin's own line: one even line all the way round, a little beaded
 	at = j.bell(Points, j.own.edge(UV0.y, Fold.y) - 0.004, UV0.y, true, n);
@@ -109,7 +114,7 @@ float over_ = smoothstep(-0.15, 0.15, dot(at - j.bc, j.bx) / j.ba);             
 float shaded = part <= 1 ? smoothstep(0.0, 0.8, -dot(n, L)) * (1.0 - lamp_.y) : lerp(lamp_.x, lamp_.z * (1.0 - lamp_.y), over_);
 float dens = (Power.x + Power.y) * 0.020 + 0.002 + Rim.z * 0.0073 + Power.w * 0.049 + Power.z * 0.0082;
 // Both ride in the fourth place of what is carried to the pixel anyway (Lit, Nrm): a value of their own made the engine work the whole vertex out
-// once more, 2.5 ms of the P4000's 16 at 4K. Nrm.w: the under sheet's far wall is seen through the near wall unless the way to the eye goes out
+// once more, 2.5 ms of the P4000's 16 at 4K (until stage 9; now there is no coordinate set left for one: aq_jellies.py, moon()). Nrm.w: the under sheet's far wall is seen through the near wall unless the way to the eye goes out
 // at the mouth.
 Lit = float4(lamp3, lerp(1.0, (1.0 - Shade.y) * exp(-1.8 * Shade.x * dens) + Shade.y, shaded));
 Nrm = float4(n, 1.0 - eye_.y);

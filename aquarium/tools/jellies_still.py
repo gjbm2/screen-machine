@@ -19,11 +19,15 @@ level is opened again at the end, whatever happens. The same picture without Unr
 --draft FOLDER: an experiment that must not stand in the shared tree. Files of that folder with the names of the scene's own (jellies_*.hlsl, aq_jellies.py)
 go into the project in place of the tree's for this one command, and the tree's go back at its end. What was built from them (materials, the still's level)
 stays in the project until it is built again without --draft: always end on that.
+--keep NAME (with --steps materials): the scene's folder as it was just built goes to the private project as its set NAME
+(<workspace>/unreal/AquariumJelliesLook/sets/NAME, for private_engine), and the same materials are built once more from the tree, in the same job.
+So an experiment (a draft, or --no-depth) never stays in the build project, which the keeper may publish from at any moment.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import struct
 import time
@@ -132,6 +136,7 @@ def main(argv=None) -> None:
     ap.add_argument("--cvar", action="append", default=[], metavar="NAME=N")
     ap.add_argument("--timeout", type=int, default=600, help="seconds for the picture itself")
     ap.add_argument("--draft", default="", metavar="FOLDER", help="files of this folder in place of the tree's own, in the project and for this command only")
+    ap.add_argument("--keep", default="", metavar="NAME", help="materials: what was built, kept as the private project's set NAME, and then the tree's own built again in its place")
     a = ap.parse_args(argv)
     steps, (w, h) = a.steps.split(","), (int(x) for x in a.size.split("x"))
     if bad := [s for s in steps if s not in STEPS]:
@@ -158,10 +163,19 @@ def main(argv=None) -> None:
     run = lambda text: us.session(load + "aq_jellies." + text)                                              # noqa: E731
     only = [x for x in a.only.split(",") if x]
     calls = {"bring": "bring()", "materials": f"materials({only!r}, {not a.no_depth})", "level": f"level({a.screen!r}, True, {scalars!r}, {vectors!r})"}
+    if a.keep and (steps != ["materials"] or not re.fullmatch(r"\w+", a.keep)):
+        raise SystemExit("FAILED: --keep NAME goes with --steps materials alone, and NAME is letters, digits and _")
     try:
         for s, text in calls.items():
             if s in steps:
                 said(s, run(text))
+        if a.keep:
+            kept = workspace() / "unreal" / "AquariumJelliesLook" / "sets" / a.keep
+            kept.mkdir(parents=True, exist_ok=True)
+            for f in (ur.proj_dir() / "Content" / "Aquarium" / "Jellies").iterdir():
+                if f.is_file():
+                    shutil.copy2(f, kept / f.name)
+            print(f"kept as the private project's set {a.keep}", flush=True)
         if "still" in steps:
             out = renders() / "unreal" / a.name
             out.mkdir(parents=True, exist_ok=True)
@@ -180,9 +194,13 @@ def main(argv=None) -> None:
         if "live" in steps:
             said("live", run(f"live({need!r}, {a.screen!r})"))
     finally:
-        run("leave()")
         if a.draft:
             ss.copy(files, ur.proj_dir())                                                                   # the tree's own again
+        try:
+            if a.keep:
+                said("materials, the tree's own again", run(f"materials({only!r}, True)"))
+        finally:
+            run("leave()")
 
 
 if __name__ == "__main__":
