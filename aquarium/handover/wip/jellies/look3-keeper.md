@@ -35,3 +35,13 @@ The lead's film of stages 4 and 2 showed a side-on open bell with a straight upr
 - **Smallest mend, drawn on one processor moment only:** multiply that line by `smoothstep(0.0, 0.5, c)`. Edge columns fall from 41 to 20 codes; the curtain face-on is unchanged. It softens the bar and keeps the shape.
 - **The cure is the fringe itself:** hairs that clump, curl and differ in length, not one even sheet hanging plumb (`skirt()` in `jellies_move.hlsl`, or the world's strands).
 - **Stage 5's builder: take the mend and as much of the cure as the stage allows**, and judge it on a side-on open bell. Pictures, the changed text and the kept world moment (seed 1, 153.5 s, animal 14, north): `C:\Users\Greg\sm-aquarium\renders\check_jellies_cut\`.
+
+## Stages 3 and 5 live (2 Jan, 06:05, slot Live_b, commit 34aef519e)
+
+The lead's check on the Lab at 4K, one run each, SDR films, not a TV:
+- RTX 4060, south view: 60 fps, card 57-59 % busy (stages 4 and 2: 42-54 %).
+- **P4000, north view on the Lab: 59.5-60 fps, but the card is 90-99 % busy** (stages 4 and 2: 82-84 %). It holds 60 with nothing to spare. **The line for every later stage is therefore 13.4 ms by `private_engine`, not the plan's 15.5**; stage 9 wins room back first.
+- One dip to 40 fps for 2 s in north's film fell on a 0.6 s pause of the aquarium service itself; not put down to this change.
+- **The sliced edge:** the bright bar is gone. The fringe still hangs plumb from the rim's end, so an open bell's outer side is for a moment a straight upright line, faint and fading downward; it reads as hairs, not as a cut.
+- In a small far bell the fine line where the dome meets the bowl looks slightly stepped at 1:1.
+- Not seen by anyone: a TV, HDR on a TV, or the picture judged moving.

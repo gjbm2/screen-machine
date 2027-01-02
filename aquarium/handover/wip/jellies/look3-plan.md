@@ -208,6 +208,20 @@ Left the plan in one place: the experiments were drawn from drafts (`jellies_sti
 **2 Jan, from stage 2.** The gather's height is `om` in `JELLY::arm` (per size, from `Fold.z` and a slow noise along the arm) and the fibre's curl follows from it, so the bend response is one multiply on `om`. The world's edge over middle is 1.05 to 1.29 an arm (measured on the world at 40 s), a narrow range: scale it before use. Two lip strands from the world would also cure the flat blade between the lips, which is the thing still most unlike his picture.
 **2 Jan, from stage 5.** Each animal's gather is already its own: `lush` in `JELLY::open` and in `jellies_light` (0.70 to 1.25 of `Fold.z`, from `die(seed, 21)`): the bend response multiplies the same `om`. One animal in five has a torn arm, drawn only (`jellies_light`, the arm's `ends`; `jellies_place` hides the loose threads past the cut): lip strands from the world must end there too. The oval bell and the crown off the middle wait for the world's points (they cost 1.2 to 1.9 ms in the vertex shader): if `jelly_sheet.py` is opened for the strands, that is the time, and the same proof holds (the points the swimming is made of unchanged; the oval laid on only as they are written out).
 
+### Stage 9: room on the P4000 (added by the keeper, 2 Jan; built BEFORE stages 8 and 6)
+
+**Why.** Stages 3 and 5 went live at 13.2 to 13.4 ms by `private_engine`. On the Lab the P4000 then holds 59.5 to 60 fps but is 90 to 99 % busy (82 to 84 % with stages 4 and 2 at 9.8 to 10.0 ms). The card also encodes the view, which `private_engine` does not count. **So the true line is what is live now, 13.4 ms, not 15.5**, and there is no room for stages 8 and 6 until some is won back.
+**Class:** cost only. **The picture must not change**: the Unreal north and south stills within 1 code of stage 5's, and the engine's recording judged on four frames in a row.
+**Aim.** At least 1.5 ms back on the north view as the service opens it, alternated against stage 5's set (`r5`). Say plainly if less was found, and where the time goes.
+**Where to look, dearest first (none measured as a saving yet):**
+1. **The depth pass (1.4 ms).** It draws every animal a second time with the whole vertex shader, only to give the lens one distance a pixel. Try: the second pass on the coarser mesh levels; bells only, with arms and fringe taking their bell's distance; a cheaper vertex path when only depth is wanted; or the distance carried some other way that costs less than a pass.
+2. **Vertex code that costs far more than its arithmetic** (stage 5: an oval written four ways cost 1.2 to 1.9 ms even with its branch not taken; stage 2: the engine ran the whole vertex once for each number of each carried value until its answer was kept in statics). Find out what the engine compiles: read the generated shader, count how often `jellies_place` runs a vertex now, and whether the kept answer is really reused in both passes.
+3. **The fringe (0.4 to 0.5 ms since stage 5).**
+4. **The lens's 16 lookups (0.6 ms):** fewer taps where nothing near is soft, or an early way out for pixels in front of the limit (two thirds of north's animals).
+5. **Overdraw:** sheets that add nothing at a pixel (far walls dimmed to a third, arms behind bells).
+**Do not** lower the lines (0.77), the smoothing, or the look's numbers to win time: those are the owner's picture.
+**Could go wrong.** A saving that shows only in `private_engine` and not on the Lab, or the other way round: give the lead's check both figures to compare.
+
 ### Stage 8: the face-on animal, and the gonads' weight (added by the keeper, 2 Jan, on stage 5's pictures)
 
 **Class:** shaders, in the pixel; numbers. **Files:** `jellies_light.hlsl`, `jellies_grade.hlsl`, `jellies_export.py` (`LOOK`), `aq_jellies.py`, `jellies_shader_check.py`. No mesh, no world file, no new carried value (2.4 ms each).
@@ -220,7 +234,7 @@ Left the plan in one place: the experiments were drawn from drafts (`jellies_sti
 5. **The fringe** is long, fine and pale, a soft curtain; now it is sparse and blue. Keep stage 5's clumps and its mend of the edge-on bar.
 6. **A pile of near animals** keeps some structure instead of one pale wash, if the resolve allows it without cost.
 **Look for.** A whole-view still at TV size, eyes half shut: the first things seen are bells and arms, not rings. A face-on animal beside the target's dome at 1:1. Four frames in a row of the engine's recording: nothing crawls.
-**Cost.** Room is 2.1 ms on the P4000 (13.2 to 13.4 of 15.5). Pixel work only; time the first draft alone. If room is found on the way (the fringe costs 0.4 to 0.5 ms, some vertex code costs far more than its arithmetic), say where.
+**Cost.** The line is 13.4 ms on the P4000 by `private_engine`, not 15.5 (see stage 9, which is built first): this stage ends at or under 13.4, so it may spend only what stage 9 won back. Pixel work only; time the first draft alone. If room is found on the way (the fringe costs 0.4 to 0.5 ms, some vertex code costs far more than its arithmetic), say where.
 **Could go wrong.** The bowl's dense zone passes the HDR knee first: judge on several frames of the engine's recording (`check_jellies_r5/scripts/patches.py`), not one still. Milk over the whole disc can bring back the first pass's flat grey fill: it must keep a lit side and a thin, bluer rim band.
 
 ## 4 What not to do
