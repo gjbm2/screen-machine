@@ -208,6 +208,21 @@ Left the plan in one place: the experiments were drawn from drafts (`jellies_sti
 **2 Jan, from stage 2.** The gather's height is `om` in `JELLY::arm` (per size, from `Fold.z` and a slow noise along the arm) and the fibre's curl follows from it, so the bend response is one multiply on `om`. The world's edge over middle is 1.05 to 1.29 an arm (measured on the world at 40 s), a narrow range: scale it before use. Two lip strands from the world would also cure the flat blade between the lips, which is the thing still most unlike his picture.
 **2 Jan, from stage 5.** Each animal's gather is already its own: `lush` in `JELLY::open` and in `jellies_light` (0.70 to 1.25 of `Fold.z`, from `die(seed, 21)`): the bend response multiplies the same `om`. One animal in five has a torn arm, drawn only (`jellies_light`, the arm's `ends`; `jellies_place` hides the loose threads past the cut): lip strands from the world must end there too. The oval bell and the crown off the middle wait for the world's points (they cost 1.2 to 1.9 ms in the vertex shader): if `jelly_sheet.py` is opened for the strands, that is the time, and the same proof holds (the points the swimming is made of unchanged; the oval laid on only as they are written out).
 
+### Stage 8: the face-on animal, and the gonads' weight (added by the keeper, 2 Jan, on stage 5's pictures)
+
+**Class:** shaders, in the pixel; numbers. **Files:** `jellies_light.hlsl`, `jellies_grade.hlsl`, `jellies_export.py` (`LOOK`), `aq_jellies.py`, `jellies_shader_check.py`. No mesh, no world file, no new carried value (2.4 ms each).
+**Why.** In a whole view most animals are face-on or three-quarter, and after stage 5 those are still what reads as drawn: a dark blue disc with a dark middle and four bold peach rings. Side-on near animals are now close to the target in tone; face-on ones are not.
+**Build, biggest first.**
+1. **The dome is milky all over.** The target's dome is a pale body with light in it from crown to margin; ours, face-on, is a dark translucent disc with a slight pale zone near the margin. The gel's own scatter should veil the whole disc, stronger on the lamp's side and where the gel is thick, uneven, never one flat tone. The middle must not be the darkest part.
+2. **The gonads weigh less.** They are the strongest marks in a whole view: even peach rings, smooth as piped icing. The target's are pale frilled tubes hardly darker than the bell, peach only as a tint, seen through milky gel. Lower their contrast against the bell, break the even edge (frill, gaps, width), and let the dome's milk lie over them.
+3. **The silhouette line is not one weight.** Heavier on the lamp's side and where the margin turns to the eye, nearly lost elsewhere.
+4. **Canals near the margin** differ in length and fork once; not like ticks on a dial.
+5. **The fringe** is long, fine and pale, a soft curtain; now it is sparse and blue. Keep stage 5's clumps and its mend of the edge-on bar.
+6. **A pile of near animals** keeps some structure instead of one pale wash, if the resolve allows it without cost.
+**Look for.** A whole-view still at TV size, eyes half shut: the first things seen are bells and arms, not rings. A face-on animal beside the target's dome at 1:1. Four frames in a row of the engine's recording: nothing crawls.
+**Cost.** Room is 2.1 ms on the P4000 (13.2 to 13.4 of 15.5). Pixel work only; time the first draft alone. If room is found on the way (the fringe costs 0.4 to 0.5 ms, some vertex code costs far more than its arithmetic), say where.
+**Could go wrong.** The bowl's dense zone passes the HDR knee first: judge on several frames of the engine's recording (`check_jellies_r5/scripts/patches.py`), not one still. Milk over the whole disc can bring back the first pass's flat grey fill: it must keep a lit side and a thin, bluer rim band.
+
 ## 4 What not to do
 
 - **No softening of the whole picture, no grain, no veiling glare, no motion blur, no big discs for the specks, no engine depth of field.** Each was drawn and rejected (camera, tells).
